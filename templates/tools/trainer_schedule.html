@@ -1,0 +1,65 @@
+<div class="card no-print" id="ts-upload">
+  <h2>🗓️ تنظيم وتقسيم جداول المدربين</h2>
+  <p class="muted">ارفع ملف الجدول العام للتخصصات (Excel أو PDF)، ويمكنك رفع أكثر من ملف معًا.</p>
+  <div class="dropzone" id="ts-drop">
+    <div class="big">📂</div>
+    <div><b>اسحب الملفات هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">الصيغ المدعومة: xlsx، xls، pdf — بحد أقصى {{ max_mb }} ميجابايت للملف</div>
+    <input type="file" id="ts-files" accept=".xlsx,.xls,.pdf" multiple hidden>
+  </div>
+  <ul class="file-list" id="ts-file-list"></ul>
+  <div class="row" style="margin-top:16px">
+    <label class="field">عنوان الجدول (اختياري)
+      <input type="text" id="ts-title" placeholder="الجدول التدريبي">
+    </label>
+    <div class="field">شعار المؤسسة (اختياري)
+      <div class="logo-box">
+        <button type="button" class="btn secondary sm" id="ts-logo-btn">🖼️ إضافة شعار</button>
+        <img id="ts-logo-preview" class="hidden" alt="الشعار">
+        <button type="button" class="btn secondary sm hidden" id="ts-logo-clear">إزالة</button>
+        <input type="file" id="ts-logo" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <button class="btn" id="ts-run" disabled>تنظيم الجدول</button>
+    <span class="muted" id="ts-status"></span>
+  </div>
+  <div id="ts-error"></div>
+</div>
+
+<div id="ts-result" class="hidden">
+  <div class="card no-print">
+    <div class="row between">
+      <div class="chips" id="ts-summary"></div>
+      <div class="row">
+        <label class="row muted" style="gap:6px"><input type="checkbox" id="ts-export-filtered"> تحميل النتائج المعروضة فقط</label>
+        <button class="btn green" data-export="xlsx">⬇️ تحميل Excel</button>
+        <button class="btn red" data-export="pdf">⬇️ تحميل PDF</button>
+      </div>
+    </div>
+    <div id="ts-warnings"></div>
+    <div class="row" style="margin-top:14px">
+      <label class="field">المدرب<select id="f-trainer"></select></label>
+      <label class="field">التخصص<select id="f-specialty"></select></label>
+      <label class="field">اليوم<select id="f-day"></select></label>
+      <label class="field">بحث سريع<input type="search" id="f-search" placeholder="مادة، قاعة، شعبة..."></label>
+      <label class="row muted" style="gap:6px;flex:0 0 auto"><input type="checkbox" id="f-conflicts"> التعارضات فقط</label>
+    </div>
+    <p class="muted" style="margin:10px 0 0">💡 اضغط على أي خلية لتعديل محتواها، أو على ✎ بجانب اسم المدرب لتعديل الاسم.</p>
+  </div>
+  <div id="ts-tables"></div>
+</div>
+
+<dialog id="ts-dialog">
+  <form method="dialog">
+    <div class="dlg-head" id="ts-dlg-title">تعديل الخلية</div>
+    <div class="dlg-body" id="ts-dlg-body"></div>
+    <div class="dlg-foot">
+      <button class="btn" value="save" id="ts-dlg-save">حفظ</button>
+      <button type="button" class="btn secondary" id="ts-dlg-add">＋ إضافة حصة</button>
+      <button class="btn secondary" value="cancel" formnovalidate>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+<script src="/static/js/trainer_schedule.js" defer></script>

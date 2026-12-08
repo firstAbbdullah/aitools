@@ -1,0 +1,39 @@
+from datetime import datetime
+
+import analyzer
+import exporters
+from tools.base import Tool, ToolResult
+
+MEDIA = {
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "pdf": "application/pdf",
+}
+
+
+class TrainerScheduleTool(Tool):
+    def __init__(self):
+        super().__init__(
+            id="trainer_schedule",
+            name="تنظيم وتقسيم جداول المدربين",
+            description="ارفع الجدول العام للتخصصات (Excel أو PDF) واحصل على جدول مستقل ومنسق لكل مدرب جاهز للطباعة.",
+            icon="🗓️",
+            accept=[".xlsx", ".xls", ".pdf"],
+            template="tools/trainer_schedule.html",
+        )
+
+    def process(self, files, options):
+        return analyzer.analyze(files)
+
+    def export(self, payload, fmt, logo):
+        entries = analyzer.sanitize(payload.get("entries"))
+        if not entries:
+            raise ValueError("لا توجد بيانات للتصدير")
+        title = str(payload.get("title") or exporters.TITLE)[:120]
+        stamp = datetime.now().strftime("%Y%m%d-%H%M")
+        if fmt == "xlsx":
+            data = exporters.to_excel(entries, logo, title)
+        elif fmt == "pdf":
+            data = exporters.to_pdf(entries, logo, title)
+        else:
+            raise ValueError("صيغة غير مدعومة")
+        return ToolResult(data, f"trainer-schedules-{stamp}.{fmt}", MEDIA[fmt])

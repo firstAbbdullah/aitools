@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>لوحة التحكم — منصة أدوات الإنتاجية اليومية</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand"><div class="mark">🛠️</div><div>لوحة تحكم الأدمن<small>منصة أدوات الإنتاجية اليومية</small></div></div>
+    {% if logged_in %}<div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><button class="btn secondary sm" id="logout">تسجيل الخروج</button></div>{% endif %}
+  </div>
+</header>
+
+{% if not logged_in %}
+<main class="wrap">
+  <div class="card login-box">
+    <h2>تسجيل الدخول</h2>
+    <p class="muted">أدخل كلمة مرور الأدمن للمتابعة.</p>
+    <form id="login-form" class="grid">
+      <input type="password" id="password" placeholder="كلمة المرور" autocomplete="current-password" required autofocus>
+      <button class="btn" type="submit">دخول</button>
+      <div id="login-error"></div>
+    </form>
+  </div>
+</main>
+<script>
+document.getElementById('login-form').onsubmit = async ev => {
+  ev.preventDefault();
+  const res = await fetch('/admin/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({password: document.getElementById('password').value})});
+  if (res.ok) return location.reload();
+  const b = await res.json().catch(() => ({}));
+  document.getElementById('login-error').innerHTML = `<div class="alert error">${b.detail || 'فشل تسجيل الدخول'}</div>`;
+};
+</script>
+{% else %}
+<main class="wrap">
+  <div id="pw-warn"></div>
+
+  <section class="card">
+    <h2>🔑 إعداد مفتاح Gemini API</h2>
+    <p class="muted">يُستخدم لتوحيد الحقول وقراءة ملفات PDF المصوّرة. المفتاح المحفوظ هنا له الأولوية، وإن لم يُحفظ يُقرأ تلقائيًا من متغير البيئة <code>GEMINI_API_KEY</code>.</p>
+    <div class="row" style="margin:8px 0 12px">
+      <span>الحالة: <span id="key-status" class="badge">…</span></span>
+      <span class="muted">النموذج: <code id="key-model"></code></span>
+    </div>
+    <div class="row">
+      <label class="field" style="flex:3">مفتاح جديد<input type="password" id="key-input" placeholder="AIza..." autocomplete="off"></label>
+      <button class="btn" id="key-save">حفظ</button>
+      <button class="btn secondary" id="key-test">اختبار الاتصال</button>
+      <button class="btn secondary" id="key-clear">حذف المفتاح المحفوظ</button>
+    </div>
+    <div id="key-msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>🧰 الأدوات المتاحة للمستخدمين</h2>
+    <table class="list"><thead><tr><th>الأداة</th><th>الوصف</th><th>الحالة</th></tr></thead><tbody id="tools-body"></tbody></table>
+  </section>
+
+  <section class="card">
+    <div class="row between"><h2>📊 إحصائيات الاستخدام</h2><span class="muted" id="stats-updated"></span></div>
+    <div class="grid stat-grid" id="stats-grid" style="margin-top:12px"></div>
+    <h3 style="margin-top:20px">آخر 14 يومًا</h3>
+    <div class="table-wrap"><table class="list"><thead><tr><th>اليوم</th><th>زيارات</th><th>عمليات تنظيم</th><th>ملفات</th><th>Excel</th><th>PDF</th><th>طلبات Gemini</th><th>أخطاء</th></tr></thead><tbody id="daily-body"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <div class="row between"><h2>🧾 سجل الأخطاء</h2>
+      <div class="row"><button class="btn secondary sm" id="refresh">تحديث</button><button class="btn red sm" id="clear-errors">مسح السجل</button></div></div>
+    <div class="table-wrap"><table class="list"><thead><tr><th style="width:170px">الوقت</th><th style="width:200px">المصدر</th><th>الرسالة</th></tr></thead><tbody id="errors-body"></tbody></table></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const api = async (url, opts = {}) => {
+  const res = await fetch(url, {headers: {'Content-Type': 'application/json'}, ...opts});
+  if (res.status === 401) { location.reload(); throw new Error('انتهت الجلسة'); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || 'فشل الطلب');
+  return body;
+};
+const msg = (el, text, err) => $(el).innerHTML = `<div class="alert ${err ? 'error' : ''}">${esc(text)}</div>`;
+const SRC = {admin: ['محفوظ من لوحة التحكم', 'ok'], env: ['مقروء من متغير البيئة', 'ok'], none: ['غير مُعد', 'no']};
+
+async function load() {
+  const d = await api('/admin/api/overview');
+  $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">⚠️ تستخدم كلمة المرور الافتراضية. اضبط المتغير البيئي ADMIN_PASSWORD قبل النشر.</div>' : '';
+  const [label, cls] = SRC[d.api_key.source];
+  $('key-status').className = 'badge ' + cls;
+  $('key-status').textContent = label + (d.api_key.masked ? ` (${d.api_key.masked})` : '');
+  $('key-model').textContent = d.api_key.model;
+
+  $('tools-body').innerHTML = d.tools.map(t => `<tr><td>${t.icon} <b>${esc(t.name)}</b></td><td class="muted">${esc(t.description)}</td>
+    <td><label class="toggle"><input type="checkbox" data-tool="${t.id}" ${t.enabled ? 'checked' : ''}><span></span></label></td></tr>`).join('');
+  $('tools-body').querySelectorAll('[data-tool]').forEach(cb => cb.onchange = async () => {
+    try { await api('/admin/api/tools/' + cb.dataset.tool, {method: 'POST', body: JSON.stringify({enabled: cb.checked})}); }
+    catch (e) { cb.checked = !cb.checked; alert(e.message); }
+  });
+
+  const T = d.stats.totals || {};
+  const cards = [['visits', 'زيارات صفحة المستخدم'], ['process', 'عمليات تنظيم'], ['files', 'ملفات مرفوعة'],
+    ['export_xlsx', 'تحميلات Excel'], ['export_pdf', 'تحميلات PDF'], ['ai_calls', 'طلبات Gemini'], ['errors', 'أخطاء مسجلة']];
+  $('stats-grid').innerHTML = cards.map(([k, l]) => `<div class="stat"><div class="v">${T[k] || 0}</div><div class="l">${l}</div></div>`).join('');
+  $('stats-updated').textContent = d.stats.updated ? 'آخر تحديث: ' + new Date(d.stats.updated).toLocaleString('ar') : '';
+  const days = Object.entries(d.stats.daily || {}).reverse().slice(0, 14);
+  $('daily-body').innerHTML = days.map(([day, v]) => `<tr><td>${day}</td>${['visits', 'process', 'files', 'export_xlsx', 'export_pdf', 'ai_calls', 'errors'].map(k => `<td>${v[k] || 0}</td>`).join('')}</tr>`).join('')
+    || '<tr><td colspan="8" class="muted">لا توجد بيانات بعد</td></tr>';
+
+  $('errors-body').innerHTML = d.errors.map((e, i) => `<tr><td>${esc(new Date(e.time).toLocaleString('ar'))}</td><td><code>${esc(e.source)}</code></td>
+    <td>${esc(e.message)} ${Object.keys(e.context || {}).length ? `<div class="muted">${esc(JSON.stringify(e.context))}</div>` : ''}
+    ${e.trace ? `<details><summary class="muted">التفاصيل</summary><pre class="trace">${esc(e.trace)}</pre></details>` : ''}</td></tr>`).join('')
+    || '<tr><td colspan="3" class="muted">لا توجد أخطاء مسجلة 🎉</td></tr>';
+}
+
+$('key-save').onclick = async () => {
+  const key = $('key-input').value.trim();
+  if (!key) return msg('key-msg', 'أدخل المفتاح أولًا', true);
+  try { await api('/admin/api/key', {method: 'POST', body: JSON.stringify({key})}); $('key-input').value = ''; msg('key-msg', 'تم حفظ المفتاح'); load(); }
+  catch (e) { msg('key-msg', e.message, true); }
+};
+$('key-clear').onclick = async () => {
+  if (!confirm('حذف المفتاح المحفوظ؟ سيُستخدم مفتاح متغير البيئة إن وُجد.')) return;
+  await api('/admin/api/key', {method: 'POST', body: JSON.stringify({key: ''})}); msg('key-msg', 'تم حذف المفتاح المحفوظ'); load();
+};
+$('key-test').onclick = async () => {
+  msg('key-msg', 'جارٍ الاختبار...');
+  try { const r = await api('/admin/api/key/test', {method: 'POST'}); msg('key-msg', '✅ الاتصال ناجح: ' + r.reply); }
+  catch (e) { msg('key-msg', e.message, true); }
+  load();
+};
+$('clear-errors').onclick = async () => { if (confirm('مسح سجل الأخطاء بالكامل؟')) { await api('/admin/api/errors', {method: 'DELETE'}); load(); } };
+$('refresh').onclick = load;
+$('logout').onclick = async () => { await fetch('/admin/logout', {method: 'POST'}); location.href = '/admin'; };
+load();
+</script>
+{% endif %}
+</body>
+</html>

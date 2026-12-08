@@ -1,0 +1,17 @@
+import storage
+from tools.base import Tool, ToolResult
+from tools.trainer_schedule import TrainerScheduleTool
+
+REGISTRY: dict[str, Tool] = {t.id: t for t in (TrainerScheduleTool(),)}
+
+
+def enabled_tools() -> list[Tool]:
+    disabled = set(storage.load_settings()["disabled_tools"])
+    return [t for t in REGISTRY.values() if t.id not in disabled]
+
+
+def get_enabled(tool_id: str) -> Tool | None:
+    return next((t for t in enabled_tools() if t.id == tool_id), None)
+
+
+__all__ = ["REGISTRY", "Tool", "ToolResult", "enabled_tools", "get_enabled"]

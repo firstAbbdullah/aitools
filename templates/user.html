@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منصة أدوات الإنتاجية اليومية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand"><div class="mark">⚡</div><div>منصة أدوات الإنتاجية اليومية<small>برامج وأدوات تنظيم يومية تختصر وقتك</small></div></div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="card no-print">
+    <h2>اختر الأداة</h2>
+    <p class="muted">اختر البرنامج المناسب لمهمتك، ثم ارفع ملفاتك واحصل على النتيجة جاهزة للتحميل.</p>
+    {% if tools %}
+    <div class="grid tools-grid" id="toolList">
+      {% for t in tools %}
+      <button type="button" class="tool-card" data-tool="{{ t.id }}">
+        <div class="icon">{{ t.icon }}</div>
+        <h3>{{ t.name }}</h3>
+        <div class="muted">{{ t.description }}</div>
+      </button>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert">لا توجد أدوات متاحة حاليًا، يرجى المحاولة لاحقًا.</div>
+    {% endif %}
+  </section>
+
+  {% for t in tools %}
+  <section class="tool-panel hidden" id="panel-{{ t.id }}" data-tool="{{ t.id }}">
+    {% include t.template %}
+  </section>
+  {% endfor %}
+</main>
+<footer>منصة أدوات الإنتاجية اليومية</footer>
+<script>
+const MAX_MB = {{ max_mb }};
+document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => {
+  document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c === card));
+  document.querySelectorAll('.tool-panel').forEach(p => p.classList.toggle('hidden', p.dataset.tool !== card.dataset.tool));
+  document.getElementById('panel-' + card.dataset.tool).scrollIntoView({behavior: 'smooth'});
+}));
+const only = document.querySelectorAll('.tool-card');
+if (only.length === 1) only[0].click();
+</script>
+</body>
+</html>

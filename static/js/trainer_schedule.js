@@ -1,0 +1,210 @@
+(() => {
+  const TOOL = 'trainer_schedule';
+  const $ = id => document.getElementById(id);
+  const FIELDS = {subject: 'المادة', level: 'المستوى/الشعبة', room: 'القاعة', specialty: 'التخصص', trainer: 'المدرب', day: 'اليوم', time_slot: 'الفترة'};
+  const state = {files: [], logo: null, data: null, cell: null};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  const drop = $('ts-drop'), input = $('ts-files');
+  drop.addEventListener('click', () => input.click());
+  ['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', ev => addFiles(ev.dataTransfer.files));
+  input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
+
+  function addFiles(list) {
+    for (const f of list) {
+      if (!/\.(xlsx|xls|pdf)$/i.test(f.name)) { showError(`صيغة الملف «${f.name}» غير مدعومة`); continue; }
+      if (f.size > MAX_MB * 1048576) { showError(`حجم الملف «${f.name}» كبير جدًا`); continue; }
+      if (!state.files.some(x => x.name === f.name && x.size === f.size)) state.files.push(f);
+    }
+    renderFiles();
+  }
+  function renderFiles() {
+    $('ts-file-list').innerHTML = state.files.map((f, i) => `<li>📄 ${esc(f.name)} <button data-i="${i}" title="إزالة">✕</button></li>`).join('');
+    $('ts-file-list').querySelectorAll('button').forEach(b => b.onclick = () => { state.files.splice(+b.dataset.i, 1); renderFiles(); });
+    $('ts-run').disabled = !state.files.length;
+  }
+
+  $('ts-logo-btn').onclick = () => $('ts-logo').click();
+  $('ts-logo').onchange = () => {
+    const f = $('ts-logo').files[0];
+    if (!f) return;
+    if (f.size > 2 * 1048576) { showError('حجم الشعار يجب ألا يتجاوز 2 ميجابايت'); return; }
+    const r = new FileReader();
+    r.onload = () => { state.logo = r.result; $('ts-logo-preview').src = r.result; toggleLogo(true); if (state.data) render(); };
+    r.readAsDataURL(f);
+  };
+  $('ts-logo-clear').onclick = () => { state.logo = null; $('ts-logo').value = ''; toggleLogo(false); if (state.data) render(); };
+  function toggleLogo(on) { $('ts-logo-preview').classList.toggle('hidden', !on); $('ts-logo-clear').classList.toggle('hidden', !on); }
+
+  function showError(msg) { $('ts-error').innerHTML = msg ? `<div class="alert error">${esc(msg)}</div>` : ''; }
+  function busy(btn, on, text) {
+    btn.disabled = on;
+    if (on) { btn.dataset.html = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span> ${text}`; }
+    else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
+  }
+
+  $('ts-run').onclick = async () => {
+    showError('');
+    const fd = new FormData();
+    state.files.forEach(f => fd.append('files', f));
+    busy($('ts-run'), true, 'جارٍ التنظيم...');
+    try {
+      const res = await fetch(`/tools/${TOOL}/process`, {method: 'POST', body: fd});
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || 'تعذر معالجة الملفات');
+      state.data = body;
+      setupFilters();
+      render();
+      $('ts-result').classList.remove('hidden');
+      $('ts-result').scrollIntoView({behavior: 'smooth'});
+    } catch (e) { showError(e.message); }
+    finally { busy($('ts-run'), false); }
+  };
+
+  function conflicts(entries) {
+    const g = new Map();
+    entries.forEach((e, i) => {
+      if (!e.trainer || e.trainer === 'غير محدد') return;
+      const k = [e.trainer, e.day, e.time_slot].join('|');
+      if (!g.has(k)) g.set(k, []);
+      g.get(k).push(i);
+    });
+    const out = new Set();
+    for (const [k, idx] of g) {
+      if (new Set(idx.map(i => entries[i].level + '|' + entries[i].subject)).size > 1) out.add(k);
+    }
+    return out;
+  }
+
+  function fillSelect(sel, items, all) {
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">${all}</option>` + items.map(v => `<option>${esc(v)}</option>`).join('');
+    if (items.includes(cur)) sel.value = cur;
+  }
+  function setupFilters() {
+    const d = state.data;
+    d.trainers = [...new Set(d.entries.map(e => e.trainer))].sort((a, b) => a.localeCompare(b, 'ar'));
+    d.specialties = [...new Set(d.entries.map(e => e.specialty).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    fillSelect($('f-trainer'), d.trainers, 'كل المدربين');
+    fillSelect($('f-specialty'), d.specialties, 'كل التخصصات');
+    fillSelect($('f-day'), d.days, 'كل الأيام');
+  }
+  ['f-trainer', 'f-specialty', 'f-day', 'f-conflicts'].forEach(id => $(id).addEventListener('change', render));
+  $('f-search').addEventListener('input', render);
+
+  function filtered() {
+    const t = $('f-trainer').value, s = $('f-specialty').value, d = $('f-day').value;
+    const q = $('f-search').value.trim().toLowerCase(), onlyBad = $('f-conflicts').checked;
+    const bad = conflicts(state.data.entries);
+    return state.data.entries.map((e, i) => ({e, i})).filter(({e}) =>
+      (!t || e.trainer === t) && (!s || e.specialty === s) && (!d || e.day === d) &&
+      (!q || Object.values(e).join(' ').toLowerCase().includes(q)) &&
+      (!onlyBad || bad.has([e.trainer, e.day, e.time_slot].join('|'))));
+  }
+
+  function render() {
+    const d = state.data, rows = filtered(), bad = conflicts(d.entries);
+    const byT = new Map();
+    rows.forEach(r => { if (!byT.has(r.e.trainer)) byT.set(r.e.trainer, []); byT.get(r.e.trainer).push(r); });
+    const days = $('f-day').value ? [$('f-day').value] : d.days;
+    const trainers = [...byT.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
+    $('ts-summary').innerHTML = `
+      <span class="chip">المدربون<b>${new Set(d.entries.map(e => e.trainer)).size}</b></span>
+      <span class="chip">الحصص<b>${d.entries.length}</b></span>
+      <span class="chip">التخصصات<b>${d.specialties.length}</b></span>
+      <span class="chip ${bad.size ? 'warn' : ''}">تعارضات<b>${bad.size}</b></span>`;
+    const warn = [...(d.warnings || [])];
+    if (bad.size) warn.unshift(`يوجد ${bad.size} حالة لنفس المدرب بأكثر من شعبة في نفس التوقيت (مظللة باللون الأحمر).`);
+    $('ts-warnings').innerHTML = warn.map(w => `<div class="alert">⚠️ ${esc(w)}</div>`).join('');
+    const logo = state.logo ? `<img src="${state.logo}" alt="">` : '';
+    const title = $('ts-title').value.trim();
+    $('ts-tables').innerHTML = trainers.length ? trainers.map(tr => {
+      const cells = new Map();
+      byT.get(tr).forEach(r => { const k = r.e.day + '|' + r.e.time_slot; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(r); });
+      const specs = [...new Set(byT.get(tr).map(r => r.e.specialty).filter(Boolean))].join('، ');
+      const head = d.slots.map(s => `<th>${esc(s.replace(' - ', '\n'))}</th>`).join('');
+      const body = days.map(day => `<tr><th class="day">${esc(day)}</th>${d.slots.map(s => {
+        const list = cells.get(day + '|' + s) || [];
+        const cls = bad.has([tr, day, s].join('|')) ? 'conflict' : '';
+        const html = list.map(({e}) => `<div class="ses"><div class="s">${esc(e.subject)}</div><div class="m">${esc([e.level, e.room].filter(Boolean).join(' | '))}</div></div>`).join('');
+        return `<td class="${cls}" data-t="${esc(tr)}" data-d="${esc(day)}" data-s="${esc(s)}">${html}</td>`;
+      }).join('')}</tr>`).join('');
+      return `<div class="sched">
+        <div class="sched-head"><div><div class="t">جدول المدرب: ${esc(tr)} <button class="btn secondary sm no-print" data-rename="${esc(tr)}">✎</button></div>
+        <div class="muted">${esc([title, specs && 'التخصص: ' + specs].filter(Boolean).join(' — '))}</div></div>${logo}</div>
+        <div class="table-wrap"><table class="tt"><thead><tr><th class="day">اليوم / الفترة</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+    }).join('') : '<div class="card"><p class="muted">لا توجد نتائج مطابقة للفلاتر الحالية.</p></div>';
+    $('ts-tables').querySelectorAll('td[data-t]').forEach(td => td.onclick = () => openCell(td.dataset.t, td.dataset.d, td.dataset.s));
+    $('ts-tables').querySelectorAll('[data-rename]').forEach(b => b.onclick = () => rename(b.dataset.rename));
+  }
+
+  function rename(old) {
+    const name = prompt('الاسم الجديد للمدرب:', old);
+    if (!name || !name.trim() || name.trim() === old) return;
+    state.data.entries.forEach(e => { if (e.trainer === old) e.trainer = name.trim(); });
+    if ($('f-trainer').value === old) $('f-trainer').value = '';
+    setupFilters();
+    render();
+  }
+
+  function options(list, cur) { return list.map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join(''); }
+  function entryForm(e, i) {
+    const d = state.data;
+    const inp = f => `<label class="field">${FIELDS[f]}<input type="text" data-f="${f}" value="${esc(e[f])}"></label>`;
+    return `<div class="entry-edit" data-i="${i}">${inp('subject')}${inp('level')}${inp('room')}${inp('specialty')}${inp('trainer')}
+      <label class="field">اليوم<select data-f="day">${options(d.days, e.day)}</select></label>
+      <label class="field">الفترة<select data-f="time_slot">${options(d.slots, e.time_slot)}</select></label>
+      <div class="full"><button type="button" class="btn secondary sm" data-del>🗑️ حذف الحصة</button></div></div>`;
+  }
+  function openCell(trainer, day, slot) {
+    state.cell = {trainer, day, slot};
+    const list = state.data.entries.map((e, i) => ({e, i})).filter(({e}) => e.trainer === trainer && e.day === day && e.time_slot === slot);
+    $('ts-dlg-title').textContent = `${trainer} — ${day} — ${slot}`;
+    $('ts-dlg-body').innerHTML = list.length ? list.map(({e, i}) => entryForm(e, i)).join('') : '';
+    if (!list.length) addBlank();
+    bindDel();
+    $('ts-dialog').showModal();
+  }
+  function addBlank() {
+    const {trainer, day, slot} = state.cell;
+    $('ts-dlg-body').insertAdjacentHTML('beforeend', entryForm({trainer, day, time_slot: slot, subject: '', level: '', room: '', specialty: ''}, 'new'));
+    bindDel();
+  }
+  function bindDel() { $('ts-dlg-body').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const box = b.closest('.entry-edit'); box.dataset.deleted = '1'; box.classList.add('hidden'); }); }
+  $('ts-dlg-add').onclick = addBlank;
+  $('ts-dialog').addEventListener('close', () => {
+    if ($('ts-dialog').returnValue !== 'save') return;
+    const entries = state.data.entries, remove = new Set();
+    $('ts-dlg-body').querySelectorAll('.entry-edit').forEach(box => {
+      const rec = {};
+      box.querySelectorAll('[data-f]').forEach(el => rec[el.dataset.f] = el.value.trim());
+      rec.trainer = rec.trainer || 'غير محدد';
+      if (box.dataset.i === 'new') { if (!box.dataset.deleted && rec.subject) entries.push(rec); }
+      else if (box.dataset.deleted) remove.add(+box.dataset.i);
+      else Object.assign(entries[+box.dataset.i], rec);
+    });
+    state.data.entries = entries.filter((_, i) => !remove.has(i));
+    setupFilters();
+    render();
+  });
+
+  document.querySelectorAll('[data-export]').forEach(btn => btn.onclick = async () => {
+    const fmt = btn.dataset.export;
+    const entries = $('ts-export-filtered').checked ? filtered().map(r => r.e) : state.data.entries;
+    if (!entries.length) { alert('لا توجد بيانات للتحميل'); return; }
+    busy(btn, true, 'جارٍ التجهيز...');
+    try {
+      const res = await fetch(`/tools/${TOOL}/export/${fmt}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({entries, logo: state.logo, title: $('ts-title').value.trim()})});
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'تعذر تجهيز الملف');
+      const blob = await res.blob();
+      const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `schedules.${fmt}`;
+      const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: name});
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (e) { alert(e.message); }
+    finally { busy(btn, false); }
+  });
+})();
