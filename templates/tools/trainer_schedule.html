@@ -1,11 +1,11 @@
 <div class="card no-print" id="ts-upload">
   <h2>🗓️ تنظيم وتقسيم جداول المدربين</h2>
-  <p class="muted">ارفع ملف الجدول العام للتخصصات (Excel أو PDF)، ويمكنك رفع أكثر من ملف معًا.</p>
+  <p class="muted">ارفع ملف الجدول العام للتخصصات (Excel أو PDF أو صورة للجدول)، ويمكنك رفع أكثر من ملف معًا.</p>
   <div class="dropzone" id="ts-drop">
     <div class="big">📂</div>
     <div><b>اسحب الملفات هنا</b> أو اضغط للاختيار</div>
-    <div class="muted">الصيغ المدعومة: xlsx، xls، pdf — بحد أقصى {{ max_mb }} ميجابايت للملف</div>
-    <input type="file" id="ts-files" accept=".xlsx,.xls,.pdf" multiple hidden>
+    <div class="muted">الصيغ المدعومة: xlsx، xls، pdf، png، jpg، jpeg، webp — بحد أقصى {{ max_mb }} ميجابايت للملف و{{ max_image_mb }} للصورة</div>
+    <input type="file" id="ts-files" accept=".xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp" multiple hidden>
   </div>
   <ul class="file-list" id="ts-file-list"></ul>
   <div class="row" style="margin-top:16px">

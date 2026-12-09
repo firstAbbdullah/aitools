@@ -68,6 +68,16 @@ def extract_pdf(data: bytes) -> list[dict]:
     return _call([types.Part.from_bytes(data=data, mime_type="application/pdf"), PROMPT])
 
 
+IMAGE_HINT = """The image is a photo or scan of an Arabic timetable. Read it right-to-left:
+the first column on the RIGHT is usually days or row labels, and time periods run from right to left.
+Merged cells span several periods or rows; repeat their content for each covered slot."""
+
+
+def extract_image(data: bytes, mime_type: str) -> list[dict]:
+    from google.genai import types
+    return _call([types.Part.from_bytes(data=data, mime_type=mime_type), PROMPT + "\n" + IMAGE_HINT])
+
+
 def test_key() -> str:
     resp = _client().models.generate_content(model=MODEL, contents=["Reply with: OK"])
     return (resp.text or "").strip()

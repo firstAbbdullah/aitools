@@ -14,14 +14,15 @@
 
   function addFiles(list) {
     for (const f of list) {
-      if (!/\.(xlsx|xls|pdf)$/i.test(f.name)) { showError(`صيغة الملف «${f.name}» غير مدعومة`); continue; }
-      if (f.size > MAX_MB * 1048576) { showError(`حجم الملف «${f.name}» كبير جدًا`); continue; }
+      if (!/\.(xlsx|xls|pdf|png|jpe?g|webp)$/i.test(f.name)) { showError(`صيغة الملف «${f.name}» غير مدعومة`); continue; }
+      const limit = /\.(png|jpe?g|webp)$/i.test(f.name) ? MAX_IMAGE_MB : MAX_MB;
+      if (f.size > limit * 1048576) { showError(`حجم الملف «${f.name}» يتجاوز ${limit} ميجابايت`); continue; }
       if (!state.files.some(x => x.name === f.name && x.size === f.size)) state.files.push(f);
     }
     renderFiles();
   }
   function renderFiles() {
-    $('ts-file-list').innerHTML = state.files.map((f, i) => `<li>📄 ${esc(f.name)} <button data-i="${i}" title="إزالة">✕</button></li>`).join('');
+    $('ts-file-list').innerHTML = state.files.map((f, i) => `<li>${/\.(png|jpe?g|webp)$/i.test(f.name) ? '🖼️' : '📄'} ${esc(f.name)} <button data-i="${i}" title="إزالة">✕</button></li>`).join('');
     $('ts-file-list').querySelectorAll('button').forEach(b => b.onclick = () => { state.files.splice(+b.dataset.i, 1); renderFiles(); });
     $('ts-run').disabled = !state.files.length;
   }

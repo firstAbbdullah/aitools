@@ -45,6 +45,11 @@ _KV_RE = re.compile(r"^\s*(المدرب|مدرب|المقرر|الماده|ال�
 _DIACRITICS = re.compile(r"[ً-ْـ]")
 _INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
+IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp"}
+MAX_IMAGE_SIDE = 3072
+MSG_IMAGE_UNAVAILABLE = ("قراءة الجداول من الصور غير متاحة حاليًا. "
+                         "يرجى رفع الجدول بصيغة Excel أو PDF، أو المحاولة لاحقًا.")
+
 _cache: "OrderedDict[str, list[dict]]" = OrderedDict()
 
 
@@ -519,9 +524,41 @@ def build_result(entries: list[dict], warnings: list[str] | None = None) -> dict
     }
 
 
+def prepare_image(data: bytes) -> tuple[bytes, str]:
+    from PIL import Image, ImageOps
+    try:
+        img = Image.open(io.BytesIO(data))
+        fmt = (img.format or "").upper()
+        img.load()
+    except Exception:
+        raise AnalysisError("الصورة المرفوعة غير صالحة أو تالفة.")
+    if fmt not in ("PNG", "JPEG", "WEBP"):
+        raise AnalysisError("صيغة الصورة غير مدعومة. الصيغ المدعومة: png، jpg، jpeg، webp")
+    img = ImageOps.exif_transpose(img)
+    if max(img.size) <= MAX_IMAGE_SIDE and fmt != "WEBP" and img.mode in ("RGB", "L", "RGBA", "P"):
+        return data, IMAGE_TYPES["jpg" if fmt == "JPEG" else "png"]
+    img.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "JPEG", quality=90)
+    return buf.getvalue(), "image/jpeg"
+
+
+def _extract_image(name: str, data: bytes, use_ai: bool) -> list[dict]:
+    if not use_ai:
+        raise AnalysisError(f"«{name}»: {MSG_IMAGE_UNAVAILABLE}")
+    payload, mime = prepare_image(data)
+    try:
+        return llm.extract_image(payload, mime)
+    except Exception as exc:
+        storage.log_error("analyzer.ai_image", exc, {"file": name, "mime": mime, "bytes": len(payload)})
+        raise AnalysisError(f"تعذر قراءة الجدول من الصورة «{name}». تأكد من وضوح الصورة أو جرّب لاحقًا.")
+
+
 def _extract_file(name: str, data: bytes, use_ai: bool) -> tuple[list[dict], list[str]]:
     ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
     warnings = []
+    if ext in IMAGE_TYPES:
+        return _extract_image(name, data, use_ai), warnings
     if ext in ("xlsx", "xlsm"):
         tables = read_xlsx(data)
     elif ext == "xls":
@@ -533,7 +570,7 @@ def _extract_file(name: str, data: bytes, use_ai: bool) -> tuple[list[dict], lis
                 raise AnalysisError(f"الملف «{name}» عبارة عن صورة ممسوحة ولا يمكن قراءته حاليًا، يرجى رفع نسخة Excel أو PDF نصي.")
             return llm.extract_pdf(data), warnings
     else:
-        raise AnalysisError(f"صيغة الملف «{name}» غير مدعومة. الصيغ المدعومة: xlsx, xls, pdf")
+        raise AnalysisError(f"صيغة الملف «{name}» غير مدعومة. الصيغ المدعومة: xlsx, xls, pdf, png, jpg, jpeg, webp")
     entries = []
     for title, grid in tables:
         found, _ = parse_table(title, grid, use_ai)

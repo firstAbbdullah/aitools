@@ -15,9 +15,9 @@ class TrainerScheduleTool(Tool):
         super().__init__(
             id="trainer_schedule",
             name="تنظيم وتقسيم جداول المدربين",
-            description="ارفع الجدول العام للتخصصات (Excel أو PDF) واحصل على جدول مستقل ومنسق لكل مدرب جاهز للطباعة.",
+            description="ارفع الجدول العام للتخصصات (Excel أو PDF أو صورة) واحصل على جدول مستقل ومنسق لكل مدرب جاهز للطباعة.",
             icon="🗓️",
-            accept=[".xlsx", ".xls", ".pdf"],
+            accept=[".xlsx", ".xls", ".pdf", ".png", ".jpg", ".jpeg", ".webp"],
             template="tools/trainer_schedule.html",
         )
 

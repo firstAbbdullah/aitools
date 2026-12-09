@@ -42,6 +42,7 @@
 <footer>منصة أدوات الإنتاجية اليومية</footer>
 <script>
 const MAX_MB = {{ max_mb }};
+const MAX_IMAGE_MB = {{ max_image_mb }};
 document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => {
   document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c === card));
   document.querySelectorAll('.tool-panel').forEach(p => p.classList.toggle('hidden', p.dataset.tool !== card.dataset.tool));

@@ -20,6 +20,8 @@ BASE = Path(__file__).parent
 MAX_FILE_MB = 20
 MAX_FILES = 10
 MAX_LOGO_MB = 2
+MAX_IMAGE_MB = 10
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 
 app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -66,7 +68,7 @@ def _decode_logo(value: str | None) -> bytes | None:
 async def user_page(request: Request):
     storage.track("visits")
     tools = enabled_tools()
-    return templates.TemplateResponse(request, "user.html", {"tools": tools, "max_mb": MAX_FILE_MB})
+    return templates.TemplateResponse(request, "user.html", {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB})
 
 
 @app.get("/tools")
@@ -82,18 +84,24 @@ async def process(tool_id: str, files: list[UploadFile] = File(...)):
     if not files or len(files) > MAX_FILES:
         raise HTTPException(400, f"يمكن رفع من 1 إلى {MAX_FILES} ملفات")
     payload = []
-    for f in files:
-        name = Path(f.filename or "file").name
-        if tool.accept and not name.lower().endswith(tuple(tool.accept)):
-            raise HTTPException(400, f"صيغة الملف «{name}» غير مدعومة")
-        data = await f.read(MAX_FILE_MB * 1024 * 1024 + 1)
-        if len(data) > MAX_FILE_MB * 1024 * 1024:
-            raise HTTPException(400, f"حجم الملف «{name}» يتجاوز {MAX_FILE_MB} ميجابايت")
-        payload.append((name, data))
     try:
+        for f in files:
+            name = Path(f.filename or "file").name
+            if tool.accept and not name.lower().endswith(tuple(tool.accept)):
+                raise HTTPException(400, f"صيغة الملف «{name}» غير مدعومة")
+            limit = MAX_IMAGE_MB if name.lower().endswith(IMAGE_EXT) else MAX_FILE_MB
+            data = await f.read(limit * 1024 * 1024 + 1)
+            if len(data) > limit * 1024 * 1024:
+                raise HTTPException(400, f"حجم الملف «{name}» يتجاوز {limit} ميجابايت")
+            if not data:
+                raise HTTPException(400, f"الملف «{name}» فارغ")
+            payload.append((name, data))
         result = await run_in_threadpool(tool.process, payload, {})
     except AnalysisError as exc:
         raise HTTPException(422, str(exc))
+    finally:
+        for f in files:
+            await f.close()
     storage.track("process", tool.id)
     storage.track("files", tool.id, len(payload))
     return result
