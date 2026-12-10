@@ -6,7 +6,7 @@
 
 ```bash
 pip install -r requirements.txt
-export ADMIN_PASSWORD='كلمة-مرور-قوية'      # الافتراضي admin123
+export ADMIN_PASSCODE='رمز-سري-قوي'          # رمز دخول لوحة التحكم (admin123 للتطوير المحلي فقط إن لم يُضبط)
 export GEMINI_API_KEY='...'                 # اختياري، ويمكن ضبطه من لوحة التحكم
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
@@ -14,12 +14,14 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 - صفحة المستخدم: `http://localhost:8000/`
 - لوحة التحكم: `http://localhost:8000/admin`
 
+حماية لوحة التحكم: نموذج عربي لإدخال الرمز السري `ADMIN_PASSCODE` (يُقبل الاسم القديم `ADMIN_PASSWORD` أيضًا)، ثم كوكي جلسة موقّعة HttpOnly و SameSite=Strict لمدة 8 ساعات، مرتبطة ببصمة الرمز فتنتهي كل الجلسات عند تغييره. خمس محاولات خاطئة تقفل الدخول 5 دقائق لنفس العنوان، وكل مسارات `/admin/api/...` تتطلب الجلسة.
+
 متغيرات اختيارية: `SECRET_KEY` (توقيع الجلسات، يُولَّد تلقائيًا ويُحفظ)، `DATA_DIR` (مكان حفظ الإعدادات والإحصائيات والأخطاء، افتراضيًا `data/`)، `COOKIE_SECURE=1` عند التشغيل خلف HTTPS.
 
 ## النشر على Render (Docker)
 
 `Dockerfile` في الجذر يثبّت `tesseract-ocr` و`tesseract-ocr-ara` و`poppler-utils` وخط Amiri، ثم الحزم، ويشغّل `uvicorn` على `0.0.0.0:$PORT`.
-في Render: أنشئ Web Service من المستودع واختر بيئة Docker، واضبط `ADMIN_PASSWORD` و`SECRET_KEY`، و`COOKIE_SECURE=1`.
+في Render: أنشئ Web Service من المستودع واختر بيئة Docker، واضبط `ADMIN_PASSCODE` و`SECRET_KEY`، و`COOKIE_SECURE=1`.
 لحفظ الإعدادات والإحصائيات بين عمليات النشر أضف Disk واربطه بالمسار `/app/data`.
 محليًا بدون Docker: ثبّت Tesseract مع اللغة العربية (`apt install tesseract-ocr tesseract-ocr-ara`)، وإلا تعمل الأداة على الصفحات النصية فقط.
 

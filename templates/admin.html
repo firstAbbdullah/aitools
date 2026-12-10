@@ -12,32 +12,24 @@
 <header class="topbar">
   <div class="wrap">
     <div class="brand"><div class="mark">🛠️</div><div>لوحة تحكم الأدمن<small>منصة أدوات الإنتاجية اليومية</small></div></div>
-    {% if logged_in %}<div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><button class="btn secondary sm" id="logout">تسجيل الخروج</button></div>{% endif %}
+    {% if logged_in %}<div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><button class="btn secondary sm" type="submit">تسجيل الخروج</button></form></div>{% endif %}
   </div>
 </header>
 
 {% if not logged_in %}
 <main class="wrap">
   <div class="card login-box">
-    <h2>تسجيل الدخول</h2>
-    <p class="muted">أدخل كلمة مرور الأدمن للمتابعة.</p>
-    <form id="login-form" class="grid">
-      <input type="password" id="password" placeholder="كلمة المرور" autocomplete="current-password" required autofocus>
+    <h2>🔒 الدخول إلى لوحة التحكم</h2>
+    <p class="muted">أدخل الرمز السري للأدمن للمتابعة.</p>
+    <form method="post" action="/admin/login" class="grid" autocomplete="off">
+      <label class="field">الرمز السري
+        <input type="password" name="passcode" placeholder="••••••••" autocomplete="current-password" required autofocus maxlength="200">
+      </label>
       <button class="btn" type="submit">دخول</button>
-      <div id="login-error"></div>
+      {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
     </form>
   </div>
 </main>
-<script>
-document.getElementById('login-form').onsubmit = async ev => {
-  ev.preventDefault();
-  const res = await fetch('/admin/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({password: document.getElementById('password').value})});
-  if (res.ok) return location.reload();
-  const b = await res.json().catch(() => ({}));
-  document.getElementById('login-error').innerHTML = `<div class="alert error">${b.detail || 'فشل تسجيل الدخول'}</div>`;
-};
-</script>
 {% else %}
 <main class="wrap">
   <div id="pw-warn"></div>
@@ -91,7 +83,7 @@ const SRC = {admin: ['محفوظ من لوحة التحكم', 'ok'], env: ['مق
 
 async function load() {
   const d = await api('/admin/api/overview');
-  $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">⚠️ تستخدم كلمة المرور الافتراضية. اضبط المتغير البيئي ADMIN_PASSWORD قبل النشر.</div>' : '';
+  $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">⚠️ تستخدم الرمز السري الافتراضي للتطوير. اضبط المتغير البيئي ADMIN_PASSCODE قبل النشر.</div>' : '';
   const [label, cls] = SRC[d.api_key.source];
   $('key-status').className = 'badge ' + cls;
   $('key-status').textContent = label + (d.api_key.masked ? ` (${d.api_key.masked})` : '');
@@ -137,7 +129,6 @@ $('key-test').onclick = async () => {
 };
 $('clear-errors').onclick = async () => { if (confirm('مسح سجل الأخطاء بالكامل؟')) { await api('/admin/api/errors', {method: 'DELETE'}); load(); } };
 $('refresh').onclick = load;
-$('logout').onclick = async () => { await fetch('/admin/logout', {method: 'POST'}); location.href = '/admin'; };
 load();
 </script>
 {% endif %}

@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -26,6 +26,7 @@ IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
+auth.admin_passcode()  # logs a warning at startup when ADMIN_PASSCODE is not set
 
 
 @app.middleware("http")
@@ -153,24 +154,54 @@ async def tool_action(tool_id: str, name: str, request: Request):
 
 # ---------- Admin ----------
 
+def _admin_view(request: Request, error: str = "", status: int = 200):
+    return templates.TemplateResponse(request, "admin.html", {"logged_in": auth.is_admin(request), "error": error},
+                                      status_code=status)
+
+
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_page(request: Request):
-    return templates.TemplateResponse(request, "admin.html", {"logged_in": auth.is_admin(request)})
+    return _admin_view(request)
+
+
+async def _read_passcode(request: Request) -> tuple[str, bool]:
+    """Returns (passcode, is_html_form). Accepts the HTML form or a JSON body."""
+    ctype = request.headers.get("content-type", "")
+    if ctype.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
+        form = await request.form()
+        return str(form.get("passcode") or form.get("password") or "")[:200], True
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    return str(body.get("passcode") or body.get("password") or "")[:200], False
 
 
 @app.post("/admin/login")
 async def admin_login(request: Request):
-    body = await request.json()
-    response = JSONResponse({"ok": True})
-    if not auth.login(request, response, str(body.get("password", ""))):
+    passcode, is_form = await _read_passcode(request)
+    try:
+        ok = bool(passcode) and auth.check_passcode(request, passcode)
+    except HTTPException as exc:  # lockout
+        if is_form:
+            return _admin_view(request, exc.detail, exc.status_code)
+        raise
+    if not ok:
         storage.log_error("admin.login", "Failed admin login attempt", {"ip": request.client.host if request.client else ""})
-        raise HTTPException(401, "كلمة المرور غير صحيحة")
+        message = "الرمز السري غير صحيح، حاول مرة أخرى." if passcode else "يرجى إدخال الرمز السري."
+        if is_form:
+            return _admin_view(request, message, 401)
+        raise HTTPException(401, message)
+    response = RedirectResponse("/admin", status_code=303) if is_form else JSONResponse({"ok": True})
+    auth.start_session(response)
     return response
 
 
 @app.post("/admin/logout")
-async def admin_logout():
-    response = JSONResponse({"ok": True})
+async def admin_logout(request: Request):
+    is_json = request.headers.get("content-type", "").startswith("application/json")
+    response = JSONResponse({"ok": True}) if is_json else RedirectResponse("/admin", status_code=303)
     auth.logout(response)
     return response
 
@@ -188,7 +219,7 @@ async def admin_overview():
         "tools": [{**t.public(), "enabled": t.id not in disabled} for t in REGISTRY.values()],
         "stats": storage.stats(),
         "errors": storage.errors(100),
-        "default_password": auth.admin_password() == "admin123",
+        "default_password": auth.using_default(),
     }
 
 
