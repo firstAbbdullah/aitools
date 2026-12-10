@@ -1,0 +1,63 @@
+<div class="card no-print" id="lb-upload">
+  <h2>📚 مُعدّ الدروس والعروض والأنشطة التفاعلية</h2>
+  <p class="muted">ارفع ملف PDF للكتاب أو المذكرة، وحدد الصفحات المطلوبة، واحصل على بنك أسئلة بإجاباته، وشرائح عرض، ومسابقات تفاعلية، واستراتيجيات تدريس جاهزة.</p>
+  <div class="dropzone" id="lb-drop">
+    <div class="big">📘</div>
+    <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">ملف واحد بحد أقصى {{ max_mb }} ميجابايت — تتم معالجة {{ lesson_max_pages }} صفحة كحد أقصى في كل مرة</div>
+    <input type="file" id="lb-file" accept=".pdf" hidden>
+  </div>
+  <ul class="file-list" id="lb-file-list"></ul>
+  <div class="row" style="margin-top:16px">
+    <label class="field">من صفحة (اختياري)<input type="number" id="lb-start" min="1" placeholder="1"></label>
+    <label class="field">إلى صفحة (اختياري)<input type="number" id="lb-end" min="1" placeholder="آخر صفحة"></label>
+    <label class="field">مستوى الأسئلة
+      <select id="lb-level"><option value="beginner">مبتدئ</option><option value="intermediate" selected>متوسط</option><option value="advanced">متقدم</option></select>
+    </label>
+    <label class="field">عدد الأسئلة<input type="number" id="lb-questions" min="5" max="40" value="15"></label>
+    <label class="field">عدد الشرائح<input type="number" id="lb-slides" min="3" max="30" value="10"></label>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <label class="field">عنوان الدرس / العرض (اختياري)<input type="text" id="lb-title" placeholder="يُستخدم في الملفات المحمّلة"></label>
+    <div class="field">شعار الجهة (اختياري)
+      <div class="logo-box">
+        <button type="button" class="btn secondary sm" id="lb-logo-btn">🖼️ إضافة شعار</button>
+        <img id="lb-logo-preview" class="hidden" alt="الشعار">
+        <button type="button" class="btn secondary sm hidden" id="lb-logo-clear">إزالة</button>
+        <input type="file" id="lb-logo" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <button class="btn" id="lb-run" disabled>إعداد المحتوى</button>
+    <span class="muted" id="lb-status"></span>
+  </div>
+  <div id="lb-error"></div>
+</div>
+
+<div id="lb-result" class="hidden">
+  <div class="card no-print">
+    <div class="row between">
+      <div class="chips" id="lb-summary"></div>
+      <div class="row">
+        <button class="btn" data-lb-export="pptx">⬇️ PowerPoint</button>
+        <button class="btn red" data-lb-export="pdf">⬇️ PDF الأسئلة والإجابات</button>
+        <button class="btn secondary" data-lb-export="kahoot">⬇️ Kahoot</button>
+        <button class="btn secondary" data-lb-export="quizizz">⬇️ Quizizz</button>
+        <button class="btn secondary" data-lb-export="wordwall">⬇️ Wordwall</button>
+      </div>
+    </div>
+    <div id="lb-warnings"></div>
+    <div id="lb-lessons" class="muted" style="margin-top:10px"></div>
+    <p class="muted" style="margin:10px 0 0">💡 جميع الحقول قابلة للتعديل، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
+  </div>
+  <div class="tabs no-print" role="tablist">
+    <button class="tab active" data-tab="questions">📝 بنك الأسئلة والإجابات</button>
+    <button class="tab" data-tab="slides">🖥️ شرائح العرض التقديمي</button>
+    <button class="tab" data-tab="quiz">🎮 المسابقات التفاعلية</button>
+    <button class="tab" data-tab="strategies">🎯 استراتيجيات التدريس</button>
+  </div>
+  <div class="card tab-body" id="lb-tab-body"></div>
+</div>
+<script>const LESSON_MAX_PAGES = {{ lesson_max_pages }};</script>
+<script src="/static/js/lesson_builder.js" defer></script>
