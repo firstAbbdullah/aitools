@@ -12,6 +12,23 @@
 <header class="topbar">
   <div class="wrap">
     <div class="brand"><div class="mark">⚡</div><div>منصة أدوات الإنتاجية اليومية<small>برامج وأدوات تنظيم يومية تختصر وقتك</small></div></div>
+    <nav class="account no-print" aria-label="الحساب">
+      {% if user or is_admin %}
+      <div class="account-menu">
+        <button type="button" class="account-btn" id="account-toggle" aria-haspopup="true" aria-expanded="false">
+          <span class="avatar">{{ (user.full_name or user.username)[:1] if user else "🛠️" }}</span>
+          <span>{{ (user.full_name or user.username) if user else "الأدمن" }}</span>{% if user and is_admin %}<span class="role-tag">أدمن</span>{% endif %} ▾
+        </button>
+        <div class="account-dropdown hidden" id="account-dropdown" role="menu">
+          {% if user %}<div class="who">@{{ user.username }}</div>{% endif %}
+          {% if is_admin %}<a href="/admin" role="menuitem">🛠️ لوحة التحكم</a>{% else %}<button type="button" role="menuitem" data-open-login="admin">🔐 دخول الأدمن</button>{% endif %}
+          <button type="button" role="menuitem" id="account-logout">🚪 تسجيل الخروج</button>
+        </div>
+      </div>
+      {% else %}
+      <button type="button" class="btn login-btn" data-open-login="user">👤 تسجيل الدخول</button>
+      {% endif %}
+    </nav>
   </div>
 </header>
 <main class="wrap">
@@ -40,6 +57,39 @@
   {% endfor %}
 </main>
 <footer>منصة أدوات الإنتاجية اليومية</footer>
+
+<dialog id="login-dialog" aria-labelledby="login-title">
+  <div class="dialog-head"><h3 id="login-title">تسجيل الدخول</h3><button type="button" class="x" id="login-close" aria-label="إغلاق">✕</button></div>
+  <div class="dialog-body">
+    <p class="muted" style="margin-top:0">جميع الأدوات متاحة دون تسجيل؛ الحساب اختياري.</p>
+    <div class="seg" role="tablist">
+      <button type="button" class="seg-btn active" data-pane="user">👤 دخول المستخدم</button>
+      <button type="button" class="seg-btn" data-pane="admin">🛠️ دخول الأدمن</button>
+    </div>
+    <div class="pane" id="pane-user">
+      <div class="seg small" role="tablist">
+        <button type="button" class="seg-btn active" data-mode="login">لدي حساب</button>
+        <button type="button" class="seg-btn" data-mode="register">إنشاء حساب جديد</button>
+      </div>
+      <form id="user-form" class="grid" autocomplete="on">
+        <label class="field">اسم المستخدم<input type="text" name="username" required minlength="3" maxlength="32" autocomplete="username" dir="auto"></label>
+        <label class="field register-only hidden">الاسم الكامل (اختياري)<input type="text" name="full_name" maxlength="80" autocomplete="name"></label>
+        <label class="field">كلمة المرور<input type="password" name="password" required minlength="8" maxlength="128" autocomplete="current-password"></label>
+        <label class="field register-only hidden">تأكيد كلمة المرور<input type="password" name="confirm" minlength="8" maxlength="128" autocomplete="new-password"></label>
+        <button class="btn" type="submit" id="user-submit">دخول</button>
+        <div class="form-msg" id="user-msg"></div>
+      </form>
+    </div>
+    <div class="pane hidden" id="pane-admin">
+      <form id="admin-form" class="grid">
+        <label class="field">رمز الأدمن<input type="password" name="passcode" required maxlength="200" autocomplete="current-password"></label>
+        <button class="btn" type="submit">دخول لوحة التحكم</button>
+        <div class="form-msg" id="admin-msg"></div>
+      </form>
+    </div>
+  </div>
+</dialog>
+<script src="/static/js/account.js" defer></script>
 <script>
 const MAX_MB = {{ max_mb }};
 const MAX_IMAGE_MB = {{ max_image_mb }};

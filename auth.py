@@ -8,74 +8,82 @@ from collections import defaultdict
 from fastapi import HTTPException, Request, Response
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+import db
 import storage
 
 COOKIE = "admin_session"
+USER_COOKIE = "user_session"
 MAX_AGE = 8 * 3600
+USER_MAX_AGE = 30 * 24 * 3600
 MAX_FAILS = 5
 LOCK_SECONDS = 300
+DEV_PASSCODE = db.DEV_PASSCODE
 
-DEV_PASSCODE = "admin123"  # local development only; never used when ADMIN_PASSCODE is set
-
-_fails: dict[str, list[float]] = defaultdict(list)
-_warned = False
+_fails: dict[tuple[str, str], list[float]] = defaultdict(list)
 log = logging.getLogger("platform.auth")
 
 
-def _serializer() -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(storage.load_settings()["secret_key"], salt="admin-auth")
+def _serializer(salt: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(storage.load_settings()["secret_key"], salt=salt)
 
 
-def admin_passcode() -> str:
-    """ADMIN_PASSCODE, then the older ADMIN_PASSWORD name, then a development-only default (logged loudly)."""
-    global _warned
-    code = (os.getenv("ADMIN_PASSCODE") or os.getenv("ADMIN_PASSWORD") or "").strip()
-    if code:
-        return code
-    if not _warned:
-        log.warning("ADMIN_PASSCODE is not set: using the development passcode. Set ADMIN_PASSCODE before deploying.")
-        _warned = True
-    return DEV_PASSCODE
+def _secure() -> bool:
+    return os.getenv("COOKIE_SECURE", "0") == "1"
 
 
-def using_default() -> bool:
-    return admin_passcode() == DEV_PASSCODE
-
-
-def _fingerprint() -> str:
-    """Ties sessions to the current passcode: changing ADMIN_PASSCODE signs everyone out."""
-    return hmac.new(admin_passcode().encode(), b"admin-session", hashlib.sha256).hexdigest()[:16]
+def _fp(stored_hash: str) -> str:
+    """Short keyed fingerprint of a stored hash: a session dies when the secret behind it changes."""
+    key = storage.load_settings()["secret_key"].encode()
+    return hmac.new(key, stored_hash.encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def locked_out(request: Request) -> bool:
+# ---------- brute-force protection (per IP, per scope) ----------
+
+def locked_out(request: Request, scope: str = "admin") -> bool:
+    key = (scope, _client_ip(request))
     now = time.time()
-    hits = [t for t in _fails[_client_ip(request)] if now - t < LOCK_SECONDS]
-    _fails[_client_ip(request)] = hits
-    return len(hits) >= MAX_FAILS
+    _fails[key] = [t for t in _fails[key] if now - t < LOCK_SECONDS]
+    return len(_fails[key]) >= MAX_FAILS
+
+
+def _guard(request: Request, scope: str) -> None:
+    if locked_out(request, scope):
+        raise HTTPException(429, "محاولات كثيرة، حاول بعد 5 دقائق")
+
+
+def _record(request: Request, scope: str, ok: bool) -> None:
+    key = (scope, _client_ip(request))
+    if ok:
+        _fails.pop(key, None)
+    else:
+        _fails[key].append(time.time())
+        log.warning("failed %s login attempt ip=%s", scope, key[1])
+
+
+# ---------- admin ----------
+
+def admin_passcode_ready() -> None:
+    db.init()  # seeds the hash from ADMIN_PASSCODE on first run and logs a warning when it is missing
+
+
+def using_default() -> bool:
+    return db.admin_passcode_is_default()
 
 
 def check_passcode(request: Request, passcode: str) -> bool:
-    """Constant-time check with a per-IP lockout after repeated failures."""
-    if locked_out(request):
-        raise HTTPException(429, "محاولات كثيرة، حاول بعد 5 دقائق")
-    if not hmac.compare_digest(passcode.strip().encode(), admin_passcode().encode()):
-        _fails[_client_ip(request)].append(time.time())
-        log.warning("failed admin passcode attempt ip=%s", _client_ip(request))
-        return False
-    _fails.pop(_client_ip(request), None)
-    return True
+    _guard(request, "admin")
+    ok = db.check_admin_passcode(passcode.strip())
+    _record(request, "admin", ok)
+    return ok
 
 
 def start_session(response: Response) -> None:
-    token = _serializer().dumps({"role": "admin", "iat": int(time.time()), "fp": _fingerprint()})
-    response.set_cookie(
-        COOKIE, token, max_age=MAX_AGE, httponly=True, samesite="strict",
-        secure=os.getenv("COOKIE_SECURE", "0") == "1", path="/",
-    )
+    token = _serializer("admin-auth").dumps({"role": "admin", "iat": int(time.time()), "fp": _fp(db.admin_passcode_hash())})
+    response.set_cookie(COOKIE, token, max_age=MAX_AGE, httponly=True, samesite="strict", secure=_secure(), path="/")
 
 
 def logout(response: Response) -> None:
@@ -87,12 +95,61 @@ def is_admin(request: Request) -> bool:
     if not token:
         return False
     try:
-        data = _serializer().loads(token, max_age=MAX_AGE)
+        data = _serializer("admin-auth").loads(token, max_age=MAX_AGE)
     except (BadSignature, SignatureExpired):
         return False
-    return data.get("role") == "admin" and hmac.compare_digest(str(data.get("fp", "")), _fingerprint())
+    return data.get("role") == "admin" and hmac.compare_digest(str(data.get("fp", "")), _fp(db.admin_passcode_hash()))
 
 
 def require_admin(request: Request) -> None:
     if not is_admin(request):
         raise HTTPException(401, "غير مصرح")
+
+
+def change_passcode(request: Request, current: str, new: str, confirm: str) -> None:
+    _guard(request, "admin")
+    if not db.check_admin_passcode(current.strip()):
+        _record(request, "admin", False)
+        raise HTTPException(400, "الرمز الحالي غير صحيح.")
+    new = new.strip()
+    try:
+        db.validate_password(new, "الرمز الجديد")
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    if new != confirm.strip():
+        raise HTTPException(400, "تأكيد الرمز الجديد غير مطابق.")
+    if new == current.strip():
+        raise HTTPException(400, "الرمز الجديد مطابق للرمز الحالي.")
+    db.set_admin_passcode(new)
+
+
+# ---------- users ----------
+
+def user_login(request: Request, username: str, password: str) -> dict | None:
+    _guard(request, "user")
+    user = db.authenticate(username, password)
+    _record(request, "user", user is not None)
+    return user
+
+
+def start_user_session(response: Response, user: dict) -> None:
+    token = _serializer("user-auth").dumps({"uid": user["id"], "fp": _fp(user["password_hash"])})
+    response.set_cookie(USER_COOKIE, token, max_age=USER_MAX_AGE, httponly=True, samesite="lax", secure=_secure(), path="/")
+
+
+def user_logout(response: Response) -> None:
+    response.delete_cookie(USER_COOKIE, path="/")
+
+
+def current_user(request: Request) -> dict | None:
+    token = request.cookies.get(USER_COOKIE)
+    if not token:
+        return None
+    try:
+        data = _serializer("user-auth").loads(token, max_age=USER_MAX_AGE)
+    except (BadSignature, SignatureExpired):
+        return None
+    user = db.get_user(data.get("uid"))
+    if not user or not hmac.compare_digest(str(data.get("fp", "")), _fp(user["password_hash"])):
+        return None
+    return {"id": user["id"], "username": user["username"], "full_name": user["full_name"]}

@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 import auth
+import db
 import llm
 import storage
 from analyzer import AnalysisError
@@ -26,7 +27,7 @@ IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
-auth.admin_passcode()  # logs a warning at startup when ADMIN_PASSCODE is not set
+auth.admin_passcode_ready()  # creates the database and seeds the admin passcode hash on first run
 
 
 @app.middleware("http")
@@ -74,10 +75,73 @@ async def _close(files) -> None:
 async def user_page(request: Request):
     storage.track("visits")
     tools = enabled_tools()
-    ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB}
+    ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB,
+           "user": auth.current_user(request), "is_admin": auth.is_admin(request)}
     for t in tools:
         ctx.update(t.context())
     return templates.TemplateResponse(request, "user.html", ctx)
+
+
+# ---------- User accounts (optional: every tool works for visitors) ----------
+
+async def _json_body(request: Request) -> dict:
+    if not request.headers.get("content-type", "").startswith("application/json"):
+        raise HTTPException(415, "طلب غير صالح")
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "طلب غير صالح")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "طلب غير صالح")
+    return body
+
+
+def _user_json(user: dict) -> dict:
+    return {"id": user["id"], "username": user["username"], "full_name": user["full_name"]}
+
+
+@app.post("/auth/register")
+async def user_register(request: Request):
+    body = await _json_body(request)
+    auth._guard(request, "register")
+    try:
+        user = await run_in_threadpool(db.create_user, str(body.get("username") or "")[:64],
+                                       str(body.get("password") or "")[:200], str(body.get("full_name") or "")[:200])
+    except db.AccountError as exc:
+        auth._record(request, "register", False)
+        raise HTTPException(400, str(exc))
+    storage.track("user_register")
+    response = JSONResponse({"ok": True, "user": _user_json(user)})
+    auth.start_user_session(response, user)
+    return response
+
+
+@app.post("/auth/login")
+async def user_login(request: Request):
+    body = await _json_body(request)
+    username, password = str(body.get("username") or "")[:64], str(body.get("password") or "")[:200]
+    if not username or not password:
+        raise HTTPException(400, "يرجى إدخال اسم المستخدم وكلمة المرور.")
+    user = await run_in_threadpool(auth.user_login, request, username, password)
+    if not user:
+        raise HTTPException(401, "اسم المستخدم أو كلمة المرور غير صحيحة.")
+    storage.track("user_login")
+    response = JSONResponse({"ok": True, "user": _user_json(user)})
+    auth.start_user_session(response, user)
+    return response
+
+
+@app.post("/auth/logout")
+async def user_logout(request: Request):
+    response = JSONResponse({"ok": True})
+    auth.user_logout(response)
+    auth.logout(response)
+    return response
+
+
+@app.get("/auth/me")
+async def whoami(request: Request):
+    return {"user": auth.current_user(request), "is_admin": auth.is_admin(request)}
 
 
 @app.get("/tools")
@@ -182,7 +246,7 @@ async def _read_passcode(request: Request) -> tuple[str, bool]:
 async def admin_login(request: Request):
     passcode, is_form = await _read_passcode(request)
     try:
-        ok = bool(passcode) and auth.check_passcode(request, passcode)
+        ok = bool(passcode) and await run_in_threadpool(auth.check_passcode, request, passcode)
     except HTTPException as exc:  # lockout
         if is_form:
             return _admin_view(request, exc.detail, exc.status_code)
@@ -220,6 +284,7 @@ async def admin_overview():
         "stats": storage.stats(),
         "errors": storage.errors(100),
         "default_password": auth.using_default(),
+        "users": {"count": db.count_users(), "recent": db.list_users(100)},
     }
 
 
@@ -250,6 +315,23 @@ async def admin_toggle_tool(tool_id: str, request: Request):
     disabled = set(storage.load_settings()["disabled_tools"])
     (disabled.discard if enabled else disabled.add)(tool_id)
     storage.update_settings(disabled_tools=sorted(disabled))
+    return {"ok": True}
+
+
+@app.post("/admin/api/passcode", dependencies=[Depends(auth.require_admin)])
+async def admin_change_passcode(request: Request):
+    body = await _json_body(request)
+    await run_in_threadpool(auth.change_passcode, request, str(body.get("current") or "")[:200],
+                            str(body.get("new") or "")[:200], str(body.get("confirm") or "")[:200])
+    response = JSONResponse({"ok": True})
+    auth.start_session(response)  # keep this admin signed in; other admin sessions end with the old passcode
+    return response
+
+
+@app.delete("/admin/api/users/{user_id}", dependencies=[Depends(auth.require_admin)])
+async def admin_delete_user(user_id: int):
+    if not db.delete_user(user_id):
+        raise HTTPException(404, "المستخدم غير موجود")
     return {"ok": True}
 
 

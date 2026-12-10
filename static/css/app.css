@@ -141,3 +141,24 @@ textarea{resize:vertical;line-height:1.6}
 .ca-score input{text-align:center}
 .ca-item-row{display:grid;grid-template-columns:170px 1fr 1fr 1fr auto;gap:8px;align-items:start;margin-bottom:8px}
 @media(max-width:900px){.ca-item-row{grid-template-columns:1fr}}
+.account{display:flex;align-items:center}
+.login-btn{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35)}
+.account-menu{position:relative}
+.account-btn{display:flex;align-items:center;gap:8px;font:inherit;font-weight:700;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:5px 14px 5px 6px;cursor:pointer}
+.account-btn .avatar{width:30px;height:30px;border-radius:50%;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:800}
+.role-tag{background:#f3d27a;color:#5a4300;border-radius:8px;padding:0 8px;font-size:.75rem}
+.account-dropdown{position:absolute;inset-inline-end:0;top:calc(100% + 8px);min-width:210px;background:#fff;color:var(--text);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:6px;z-index:50}
+.account-dropdown a,.account-dropdown button{display:block;width:100%;text-align:start;padding:9px 12px;border-radius:8px;color:var(--text);text-decoration:none;font:inherit;background:none;border:0;cursor:pointer}
+.account-dropdown a:hover,.account-dropdown button:hover{background:var(--soft)}
+.account-dropdown .who{padding:6px 12px;color:var(--muted);font-size:.85rem;border-bottom:1px solid var(--line);margin-bottom:4px}
+.dialog-head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+.dialog-head h3{margin:0;color:var(--navy)}
+.dialog-head .x{border:0;background:none;font-size:1.1rem;cursor:pointer;color:var(--muted)}
+.dialog-body{padding:18px 20px 22px}
+#login-dialog{width:min(440px,94vw)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:14px}
+.seg.small{margin-bottom:12px}
+.seg-btn{font:inherit;font-weight:700;border:0;border-radius:9px;padding:9px;background:none;color:var(--muted);cursor:pointer}
+.seg-btn.active{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.form-msg:empty{display:none}
+@media (max-width:700px){.account{align-self:flex-end}}

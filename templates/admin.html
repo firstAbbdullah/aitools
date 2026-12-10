@@ -51,6 +51,24 @@
   </section>
 
   <section class="card">
+    <h2>🔑 تغيير رمز الأدمن</h2>
+    <p class="muted">يُحفظ الرمز مشفرًا في قاعدة البيانات ويُطبَّق فورًا دون إعادة نشر، وتنتهي جلسات الأدمن الأخرى المفتوحة.</p>
+    <form id="pass-form" class="row" autocomplete="off">
+      <label class="field">الرمز الحالي<input type="password" name="current" required autocomplete="current-password"></label>
+      <label class="field">الرمز الجديد (8 أحرف على الأقل)<input type="password" name="new" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <label class="field">تأكيد الرمز الجديد<input type="password" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <button class="btn" type="submit" style="align-self:flex-end">حفظ الرمز</button>
+    </form>
+    <div id="pass-msg"></div>
+  </section>
+
+  <section class="card">
+    <div class="row between"><h2>👥 حسابات المستخدمين</h2><span class="badge" id="users-count">0</span></div>
+    <p class="muted">الحسابات اختيارية؛ جميع الأدوات متاحة للزوار دون تسجيل.</p>
+    <div class="table-wrap"><table class="list"><thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>تاريخ الإنشاء</th><th>آخر دخول</th><th></th></tr></thead><tbody id="users-body"></tbody></table></div>
+  </section>
+
+  <section class="card">
     <h2>🧰 الأدوات المتاحة للمستخدمين</h2>
     <table class="list"><thead><tr><th>الأداة</th><th>الوصف</th><th>الحالة</th></tr></thead><tbody id="tools-body"></tbody></table>
   </section>
@@ -83,7 +101,7 @@ const SRC = {admin: ['محفوظ من لوحة التحكم', 'ok'], env: ['مق
 
 async function load() {
   const d = await api('/admin/api/overview');
-  $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">⚠️ تستخدم الرمز السري الافتراضي للتطوير. اضبط المتغير البيئي ADMIN_PASSCODE قبل النشر.</div>' : '';
+  $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">⚠️ تستخدم رمز الأدمن الافتراضي للتطوير. غيّره الآن من قسم «تغيير رمز الأدمن» أدناه.</div>' : '';
   const [label, cls] = SRC[d.api_key.source];
   $('key-status').className = 'badge ' + cls;
   $('key-status').textContent = label + (d.api_key.masked ? ` (${d.api_key.masked})` : '');
@@ -94,6 +112,17 @@ async function load() {
   $('tools-body').querySelectorAll('[data-tool]').forEach(cb => cb.onchange = async () => {
     try { await api('/admin/api/tools/' + cb.dataset.tool, {method: 'POST', body: JSON.stringify({enabled: cb.checked})}); }
     catch (e) { cb.checked = !cb.checked; alert(e.message); }
+  });
+
+  const when = v => v ? new Date(v).toLocaleString('ar') : '—';
+  $('users-count').textContent = d.users.count;
+  $('users-body').innerHTML = d.users.recent.map(u => `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.full_name) || '—'}</td>
+    <td>${esc(when(u.created_at))}</td><td>${esc(when(u.last_login))}</td>
+    <td><button class="btn secondary sm" data-del-user="${u.id}" data-name="${esc(u.username)}">حذف</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">لا توجد حسابات بعد</td></tr>';
+  $('users-body').querySelectorAll('[data-del-user]').forEach(b => b.onclick = async () => {
+    if (!confirm(`حذف حساب «${b.dataset.name}»؟`)) return;
+    try { await api('/admin/api/users/' + b.dataset.delUser, {method: 'DELETE'}); load(); } catch (e) { alert(e.message); }
   });
 
   const T = d.stats.totals || {};
@@ -126,6 +155,15 @@ $('key-test').onclick = async () => {
   try { const r = await api('/admin/api/key/test', {method: 'POST'}); msg('key-msg', '✅ الاتصال ناجح: ' + r.reply); }
   catch (e) { msg('key-msg', e.message, true); }
   load();
+};
+$('pass-form').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.new.value !== f.confirm.value) return msg('pass-msg', 'تأكيد الرمز الجديد غير مطابق.', true);
+  try {
+    await api('/admin/api/passcode', {method: 'POST', body: JSON.stringify({current: f.current.value, new: f.new.value, confirm: f.confirm.value})});
+    f.reset(); msg('pass-msg', '✅ تم تغيير رمز الأدمن بنجاح.'); load();
+  } catch (err) { msg('pass-msg', err.message, true); }
 };
 $('clear-errors').onclick = async () => { if (confirm('مسح سجل الأخطاء بالكامل؟')) { await api('/admin/api/errors', {method: 'DELETE'}); load(); } };
 $('refresh').onclick = load;

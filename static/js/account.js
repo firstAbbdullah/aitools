@@ -1,0 +1,81 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const dlg = $('login-dialog');
+  let mode = 'login';
+
+  async function post(url, body) {
+    const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'تعذر إتمام الطلب، حاول مرة أخرى.');
+    return data;
+  }
+  const show = (el, text, ok) => { $(el).innerHTML = text ? `<div class="alert ${ok ? '' : 'error'}">${esc(text)}</div>` : ''; };
+
+  function pane(name) {
+    dlg.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('active', b.dataset.pane === name));
+    $('pane-user').classList.toggle('hidden', name !== 'user');
+    $('pane-admin').classList.toggle('hidden', name !== 'admin');
+    show('user-msg', ''); show('admin-msg', '');
+    setTimeout(() => dlg.querySelector(`#pane-${name} input`).focus(), 30);
+  }
+  function setMode(m) {
+    mode = m;
+    dlg.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    dlg.querySelectorAll('.register-only').forEach(el => el.classList.toggle('hidden', m !== 'register'));
+    const f = $('user-form');
+    f.confirm.required = m === 'register';
+    f.password.autocomplete = m === 'register' ? 'new-password' : 'current-password';
+    $('user-submit').textContent = m === 'register' ? 'إنشاء الحساب' : 'دخول';
+    show('user-msg', '');
+  }
+  function open(name) {
+    if (!dlg.open) dlg.showModal();
+    pane(name || 'user');
+  }
+
+  document.querySelectorAll('[data-open-login]').forEach(b => b.addEventListener('click', () => open(b.dataset.openLogin)));
+  $('login-close').onclick = () => dlg.close();
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  dlg.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => pane(b.dataset.pane));
+  dlg.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+  $('user-form').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, btn = $('user-submit');
+    const body = {username: f.username.value.trim(), password: f.password.value};
+    if (mode === 'register') {
+      if (f.password.value !== f.confirm.value) return show('user-msg', 'تأكيد كلمة المرور غير مطابق.');
+      body.full_name = f.full_name.value.trim();
+    }
+    btn.disabled = true;
+    try {
+      await post(mode === 'register' ? '/auth/register' : '/auth/login', body);
+      show('user-msg', mode === 'register' ? 'تم إنشاء الحساب بنجاح.' : 'تم تسجيل الدخول.', true);
+      location.reload();
+    } catch (err) { show('user-msg', err.message); btn.disabled = false; }
+  };
+  $('admin-form').onsubmit = async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button');
+    btn.disabled = true;
+    try {
+      await post('/admin/login', {passcode: e.target.passcode.value});
+      location.href = '/admin';
+    } catch (err) { show('admin-msg', err.message); btn.disabled = false; e.target.passcode.select(); }
+  };
+
+  // account dropdown
+  const toggle = $('account-toggle'), menu = $('account-dropdown');
+  if (toggle) {
+    toggle.onclick = e => {
+      e.stopPropagation();
+      const on = menu.classList.toggle('hidden') === false;
+      toggle.setAttribute('aria-expanded', on);
+    };
+    document.addEventListener('click', e => { if (!menu.contains(e.target)) { menu.classList.add('hidden'); toggle.setAttribute('aria-expanded', 'false'); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.classList.add('hidden'); });
+    $('account-logout').onclick = async () => { await post('/auth/logout').catch(() => {}); location.reload(); };
+    menu.querySelectorAll('[data-open-login]').forEach(b => b.addEventListener('click', () => menu.classList.add('hidden')));
+  }
+})();
