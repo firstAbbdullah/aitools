@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import secrets
 import threading
@@ -15,6 +16,10 @@ ERRORS_FILE = DATA_DIR / "errors.jsonl"
 MAX_ERRORS = 300
 
 _lock = threading.Lock()
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
+                    format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
+logger = logging.getLogger("platform")
 
 
 def _now() -> str:
@@ -88,6 +93,8 @@ def log_error(source: str, exc: BaseException | str, context: dict | None = None
     else:
         msg, tb = str(exc), ""
     rec = {"time": _now(), "source": source, "message": msg[:1000], "trace": tb, "context": context or {}}
+    logger.error("%s: %s | context=%s%s", source, msg, json.dumps(context or {}, ensure_ascii=False),
+                 ("\n" + tb) if tb else "")
     with _lock:
         with ERRORS_FILE.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")

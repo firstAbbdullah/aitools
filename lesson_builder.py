@@ -1,9 +1,11 @@
 import io
+import logging
 import re
 import unicodedata
 
 from pydantic import BaseModel
 
+import lesson_local
 import llm
 import storage
 from analyzer import AnalysisError, _is_reversed, _reverse_rtl
@@ -14,7 +16,9 @@ MAX_CHARS = 90_000
 MIN_TEXT = 200
 LEVELS = {"beginner": "مبتدئ", "intermediate": "متوسط", "advanced": "متقدم"}
 QUIZ_TIMES = (5, 10, 20, 30, 60, 90, 120, 240)
-MSG_UNAVAILABLE = "خدمة إعداد الدروس غير متاحة حاليًا، يرجى المحاولة لاحقًا أو التواصل مع إدارة المنصة."
+MSG_NO_TEXT = ("الصفحات المحددة لا تحتوي على نص قابل للقراءة (قد تكون صورًا ممسوحة). "
+               "جرّب نطاق صفحات آخر أو نسخة PDF نصية من الكتاب.")
+log = logging.getLogger("platform.lesson_builder")
 
 
 class Term(BaseModel):
@@ -231,33 +235,66 @@ def normalize(pack: dict) -> dict:
     return out
 
 
-def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
-    if len(files) != 1 or not files[0][0].lower().endswith(".pdf"):
-        raise AnalysisError("يرجى رفع ملف PDF واحد للكتاب أو المذكرة.")
-    if not llm.available():
-        raise AnalysisError(MSG_UNAVAILABLE)
-    opts = options_from(raw_options)
-    name, data = files[0]
-    text, sub_pdf, s, e, warnings = extract_pages(data, opts["start"], opts["end"])
+def _generate_remote(text: str, sub_pdf: bytes, opts: dict) -> dict:
     n = opts["questions"]
     n_mcq, n_tf = max(2, round(n * 0.5)), max(1, round(n * 0.25))
     prompt = PROMPT.format(level=LEVELS[opts["level"]], n_questions=n, n_mcq=n_mcq, n_tf=n_tf,
                            n_short=max(1, n - n_mcq - n_tf), n_slides=opts["slides"], n_quiz=min(n, 30),
                            catalog=catalog_text(), text=text if len(text) >= MIN_TEXT else "(المحتوى مرفق كملف PDF)")
-    try:
-        if len(text) >= MIN_TEXT:
-            contents = [prompt]
-        else:
-            from google.genai import types
-            contents = [types.Part.from_bytes(data=sub_pdf, mime_type="application/pdf"), prompt]
-        pack = normalize(llm.generate_json(contents, LessonPack, temperature=0.4))
-    except AnalysisError:
-        raise
-    except Exception as exc:
-        storage.log_error("lesson_builder.generate", exc, {"file": name, "pages": f"{s}-{e}"})
-        raise AnalysisError("تعذر إعداد المحتوى من هذا الملف حاليًا، يرجى المحاولة مرة أخرى بعد قليل.")
-    if not (pack["mcq"] or pack["slides"]):
+    if len(text) >= MIN_TEXT:
+        contents = [prompt]
+    else:
+        from google.genai import types
+        contents = [types.Part.from_bytes(data=sub_pdf, mime_type="application/pdf"), prompt]
+    return normalize(llm.generate_json(contents, LessonPack, temperature=0.4))
+
+
+def _generate_local(text: str, opts: dict) -> dict:
+    return normalize(lesson_local.generate(text, opts["level"], opts["questions"], opts["slides"]))
+
+
+def _usable(pack: dict | None) -> bool:
+    return bool(pack and (pack.get("mcq") or pack.get("slides")))
+
+
+def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
+    if len(files) != 1 or not files[0][0].lower().endswith(".pdf"):
+        raise AnalysisError("يرجى رفع ملف PDF واحد للكتاب أو المذكرة.")
+    opts = options_from(raw_options)
+    name, data = files[0]
+    text, sub_pdf, s, e, warnings = extract_pages(data, opts["start"], opts["end"])
+    remote = llm.available()
+    log.info("start file=%s pages=%s-%s chars=%d level=%s questions=%d slides=%d engine=%s",
+             name, s, e, len(text), opts["level"], opts["questions"], opts["slides"], "remote" if remote else "local")
+    pack, engine = None, "local"
+    if remote:
+        try:
+            pack, engine = _generate_remote(text, sub_pdf, opts), "remote"
+        except Exception as exc:
+            storage.log_error("lesson_builder.remote", exc, {"file": name, "pages": f"{s}-{e}"})
+        if not _usable(pack):
+            log.warning("remote result unusable, switching to local engine file=%s", name)
+            pack = None
+    if pack is None:
+        if len(text) < MIN_TEXT:
+            log.warning("no extractable text file=%s pages=%s-%s chars=%d", name, s, e, len(text))
+            raise AnalysisError(MSG_NO_TEXT)
+        try:
+            pack, engine = _generate_local(text, opts), "local"
+        except Exception as exc:
+            storage.log_error("lesson_builder.local", exc, {"file": name, "pages": f"{s}-{e}", "chars": len(text)})
+            raise AnalysisError("حدث خلل أثناء إعداد المحتوى من هذا الملف، يرجى المحاولة مرة أخرى أو تجربة نطاق صفحات آخر.")
+    if not _usable(pack):
+        log.warning("empty result file=%s pages=%s-%s engine=%s", name, s, e, engine)
         raise AnalysisError("لم يتم العثور على محتوى تعليمي كافٍ في الصفحات المحددة، جرّب نطاق صفحات آخر.")
+    total_q = len(pack["mcq"]) + len(pack["true_false"]) + len(pack["short_answer"])
+    if engine == "local" and total_q < opts["questions"]:
+        warnings.append("عدد الأسئلة الناتجة أقل من المطلوب لقلة المحتوى في الصفحات المحددة، "
+                        "يمكنك إضافة أسئلة يدويًا أو توسيع نطاق الصفحات.")
+    log.info("done file=%s engine=%s mcq=%d tf=%d short=%d slides=%d quiz=%d strategies=%d",
+             name, engine, len(pack["mcq"]), len(pack["true_false"]), len(pack["short_answer"]),
+             len(pack["slides"]), len(pack["quiz"]), len(pack["strategies"]))
+    storage.track(f"lesson_{engine}")
     pack.update({"meta": {"file": name, "pages": [s, e], "level": opts["level"], "level_label": LEVELS[opts["level"]]},
                  "warnings": warnings})
     return pack
