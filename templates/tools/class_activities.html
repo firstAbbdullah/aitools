@@ -1,0 +1,77 @@
+<div class="card no-print" id="ca-setup">
+  <h2>🧩 مُعدّ أنشطة الصف والمجموعات</h2>
+  <p class="muted">أدخل بيانات الدرس، ثم الصق محتواه أو ارفع ملف PDF، واحصل على بطاقات مراجعة للقص، وتحدٍّ للمجموعات بجدول نقاط، ونشاط صح أم خطأ وربط مفاهيم، مع خطوات التنفيذ للمعلم.</p>
+  <div class="row ca-fields">
+    <label class="field">عنوان الدرس / الموضوع<input type="text" id="ca-title" maxlength="150" placeholder="مثال: الخلية ومكوناتها"></label>
+    <label class="field">المرحلة / الصف<input type="text" id="ca-stage" maxlength="150" placeholder="مثال: الصف السادس"></label>
+    <label class="field">نمط العمل
+      <select id="ca-mode"><option value="groups">مجموعات صغيرة</option><option value="pairs">ثنائيات</option><option value="whole">نشاط صفي شامل</option></select>
+    </label>
+    <label class="field">مدة النشاط (دقيقة)<input type="number" id="ca-duration" min="10" max="120" value="40"></label>
+    <label class="field">عدد المجموعات / الفرق<input type="number" id="ca-groups" min="2" max="10" value="4"></label>
+  </div>
+
+  <div class="tabs" role="tablist" style="margin-top:18px">
+    <button class="tab active" data-src="text">✍️ لصق نص الدرس</button>
+    <button class="tab" data-src="pdf">📄 رفع ملف PDF</button>
+  </div>
+  <div class="card tab-body" style="margin-bottom:0">
+    <div id="ca-src-text">
+      <textarea id="ca-text" rows="9" maxlength="60000" placeholder="الصق فقرات الدرس أو مفاهيمه، ويمكنك إضافة أسئلة بإجاباتها، مثل:
+النواة هي مركز التحكم في الخلية.
+س: ما وظيفة الجذور؟
+ج: امتصاص الماء وتثبيت النبات."></textarea>
+      <div class="muted" style="margin-top:6px">💡 كل تعريف بصيغة «المفهوم هو ...» أو «المفهوم: ...» يتحول إلى بطاقة، والأسئلة المنتهية بـ «؟» يُعدّ السطر التالي لها إجابتها.</div>
+    </div>
+    <div id="ca-src-pdf" class="hidden">
+      <div class="dropzone" id="ca-drop">
+        <div class="big">📘</div>
+        <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
+        <div class="muted">ملف واحد بحد أقصى {{ max_mb }} ميجابايت — تُقرأ {{ ca_max_pages }} صفحة كحد أقصى</div>
+        <input type="file" id="ca-file" accept=".pdf" hidden>
+      </div>
+      <ul class="file-list" id="ca-file-list"></ul>
+      <div class="row" style="margin-top:12px">
+        <label class="field">من صفحة (اختياري)<input type="number" id="ca-from" min="1" placeholder="1"></label>
+        <label class="field">إلى صفحة (اختياري)<input type="number" id="ca-to" min="1" placeholder="آخر صفحة"></label>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <div class="field">شعار الجهة (اختياري)
+      <div class="logo-box">
+        <button type="button" class="btn secondary sm" id="ca-logo-btn">🖼️ إضافة شعار</button>
+        <img id="ca-logo-preview" class="hidden" alt="الشعار">
+        <button type="button" class="btn secondary sm hidden" id="ca-logo-clear">إزالة</button>
+        <input type="file" id="ca-logo" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="ca-run">إعداد الأنشطة</button>
+    <span class="muted" id="ca-status"></span>
+  </div>
+  <div id="ca-error"></div>
+</div>
+
+<div id="ca-result" class="hidden">
+  <div class="card no-print">
+    <div class="row between">
+      <div class="chips" id="ca-summary"></div>
+      <div class="row">
+        <button class="btn red" data-ca-export="pdf">⬇️ PDF للطباعة</button>
+        <button class="btn green" data-ca-export="xlsx">⬇️ Excel</button>
+      </div>
+    </div>
+    <div id="ca-warnings"></div>
+    <p class="muted" style="margin:10px 0 0">💡 جميع النصوص قابلة للتعديل، ويمكنك إضافة البطاقات والأسئلة أو حذفها، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
+  </div>
+  <div class="tabs no-print" role="tablist" id="ca-tabs">
+    <button class="tab active" data-tab="guide">📋 دليل المعلم</button>
+    <button class="tab" data-tab="cards">🃏 بطاقات المراجعة</button>
+    <button class="tab" data-tab="challenge">🏆 تحدي المجموعات</button>
+    <button class="tab" data-tab="quick">✅ صح أم خطأ والربط</button>
+  </div>
+  <div class="card tab-body" id="ca-tab-body"></div>
+</div>
+<script src="/static/js/class_activities.js" defer></script>
