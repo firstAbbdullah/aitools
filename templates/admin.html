@@ -64,9 +64,33 @@
 
   <section class="card">
     <div class="row between"><h2>👥 حسابات المستخدمين</h2><span class="badge" id="users-count">0</span></div>
-    <p class="muted">الحسابات اختيارية؛ جميع الأدوات متاحة للزوار دون تسجيل.</p>
-    <div class="table-wrap"><table class="list"><thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>تاريخ الإنشاء</th><th>آخر دخول</th><th></th></tr></thead><tbody id="users-body"></tbody></table></div>
+    <p class="muted">الحسابات اختيارية؛ جميع الأدوات متاحة للزوار دون تسجيل. الحساب المعطّل لا يستطيع تسجيل الدخول وتنتهي جلساته فورًا.</p>
+    <input type="search" id="users-filter" class="users-filter" placeholder="بحث باسم المستخدم أو الاسم أو الجهة...">
+    <div class="table-wrap"><table class="list users-table"><thead><tr><th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>الجهة</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="users-body"></tbody></table></div>
   </section>
+
+  <dialog id="user-dialog" aria-labelledby="ud-title">
+    <div class="dialog-head"><h3 id="ud-title">تعديل المستخدم</h3><button type="button" class="x" id="ud-close" aria-label="إغلاق">✕</button></div>
+    <div class="dialog-body">
+      <form id="ud-form" class="grid">
+        <label class="field">اسم المستخدم<input type="text" name="username" required minlength="3" maxlength="32" dir="auto"></label>
+        <label class="field">الاسم الكامل<input type="text" name="full_name" maxlength="80"></label>
+        <label class="field">الجهة<input type="text" name="organization" maxlength="120"></label>
+        <label class="check-row"><input type="checkbox" name="is_active"> الحساب مفعّل</label>
+        <button class="btn" type="submit">حفظ البيانات</button>
+        <div id="ud-msg"></div>
+      </form>
+      <hr class="sep">
+      <form id="ud-pass" class="grid" autocomplete="off">
+        <h4 style="margin:0">🔑 إعادة تعيين كلمة المرور</h4>
+        <label class="field">كلمة المرور الجديدة<input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+        <label class="field">تأكيد كلمة المرور<input type="password" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+        <button class="btn secondary" type="submit">تعيين كلمة المرور</button>
+        <div class="muted">ستنتهي جلسات المستخدم الحالية ويلزمه الدخول بكلمة المرور الجديدة.</div>
+        <div id="ud-pass-msg"></div>
+      </form>
+    </div>
+  </dialog>
 
   <section class="card">
     <h2>🧰 الأدوات المتاحة للمستخدمين</h2>
@@ -116,14 +140,8 @@ async function load() {
 
   const when = v => v ? new Date(v).toLocaleString('ar') : '—';
   $('users-count').textContent = d.users.count;
-  $('users-body').innerHTML = d.users.recent.map(u => `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.full_name) || '—'}</td>
-    <td>${esc(when(u.created_at))}</td><td>${esc(when(u.last_login))}</td>
-    <td><button class="btn secondary sm" data-del-user="${u.id}" data-name="${esc(u.username)}">حذف</button></td></tr>`).join('')
-    || '<tr><td colspan="5" class="muted">لا توجد حسابات بعد</td></tr>';
-  $('users-body').querySelectorAll('[data-del-user]').forEach(b => b.onclick = async () => {
-    if (!confirm(`حذف حساب «${b.dataset.name}»؟`)) return;
-    try { await api('/admin/api/users/' + b.dataset.delUser, {method: 'DELETE'}); load(); } catch (e) { alert(e.message); }
-  });
+  USERS = d.users.recent;
+  renderUsers();
 
   const T = d.stats.totals || {};
   const cards = [['visits', 'زيارات صفحة المستخدم'], ['process', 'عمليات تنظيم'], ['files', 'ملفات مرفوعة'],
@@ -139,6 +157,66 @@ async function load() {
     ${e.trace ? `<details><summary class="muted">التفاصيل</summary><pre class="trace">${esc(e.trace)}</pre></details>` : ''}</td></tr>`).join('')
     || '<tr><td colspan="3" class="muted">لا توجد أخطاء مسجلة 🎉</td></tr>';
 }
+
+let USERS = [], editing = null;
+const whenU = v => v ? new Date(v).toLocaleString('ar') : '—';
+function renderUsers() {
+  const q = $('users-filter').value.trim().toLowerCase();
+  const list = USERS.filter(u => !q || [u.username, u.full_name, u.organization].some(v => (v || '').toLowerCase().includes(q)));
+  $('users-body').innerHTML = list.map(u => `<tr class="${u.is_active ? '' : 'inactive'}"><td>${u.id}</td><td><b>${esc(u.username)}</b></td>
+    <td>${esc(u.full_name) || '—'}</td><td>${esc(u.organization) || '—'}</td>
+    <td>${esc(whenU(u.created_at))}</td><td>${esc(whenU(u.last_login))}</td>
+    <td><span class="badge ${u.is_active ? 'ok' : 'no'}">${u.is_active ? 'مفعّل' : 'معطّل'}</span></td>
+    <td class="actions"><button class="btn secondary sm" data-edit-user="${u.id}">تعديل</button>
+      <button class="btn secondary sm" data-toggle-user="${u.id}">${u.is_active ? 'تعطيل' : 'تفعيل'}</button>
+      <button class="btn red sm" data-del-user="${u.id}">حذف</button></td></tr>`).join('')
+    || `<tr><td colspan="8" class="muted">${USERS.length ? 'لا توجد نتائج مطابقة' : 'لا توجد حسابات بعد'}</td></tr>`;
+}
+const userById = id => USERS.find(u => u.id === +id);
+$('users-filter').oninput = renderUsers;
+$('users-body').onclick = async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.editUser) return openUser(userById(b.dataset.editUser));
+  if (b.dataset.toggleUser) {
+    const u = userById(b.dataset.toggleUser);
+    if (u.is_active && !confirm(`تعطيل حساب «${u.username}»؟ لن يتمكن من الدخول حتى تعيد تفعيله.`)) return;
+    try { await api('/admin/api/users/' + u.id, {method: 'POST', body: JSON.stringify({is_active: !u.is_active})}); load(); } catch (err) { alert(err.message); }
+  }
+  if (b.dataset.delUser) {
+    const u = userById(b.dataset.delUser);
+    if (!confirm(`حذف حساب «${u.username}» نهائيًا؟`)) return;
+    try { await api('/admin/api/users/' + u.id, {method: 'DELETE'}); load(); } catch (err) { alert(err.message); }
+  }
+};
+function openUser(u) {
+  editing = u;
+  const f = $('ud-form');
+  f.username.value = u.username; f.full_name.value = u.full_name || ''; f.organization.value = u.organization || '';
+  f.is_active.checked = u.is_active;
+  $('ud-pass').reset(); $('ud-msg').innerHTML = ''; $('ud-pass-msg').innerHTML = '';
+  $('ud-title').textContent = `تعديل المستخدم #${u.id}`;
+  $('user-dialog').showModal();
+}
+$('ud-close').onclick = () => $('user-dialog').close();
+$('ud-form').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api('/admin/api/users/' + editing.id, {method: 'POST', body: JSON.stringify({username: f.username.value.trim(),
+      full_name: f.full_name.value.trim(), organization: f.organization.value.trim(), is_active: f.is_active.checked})});
+    msg('ud-msg', '✅ تم حفظ بيانات المستخدم.'); load();
+  } catch (err) { msg('ud-msg', err.message, true); }
+};
+$('ud-pass').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.password.value !== f.confirm.value) return msg('ud-pass-msg', 'تأكيد كلمة المرور غير مطابق.', true);
+  try {
+    await api(`/admin/api/users/${editing.id}/password`, {method: 'POST', body: JSON.stringify({password: f.password.value, confirm: f.confirm.value})});
+    f.reset(); msg('ud-pass-msg', '✅ تم تعيين كلمة المرور الجديدة.');
+  } catch (err) { msg('ud-pass-msg', err.message, true); }
+};
 
 $('key-save').onclick = async () => {
   const key = $('key-input').value.trim();

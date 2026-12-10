@@ -38,6 +38,8 @@
   };
   $('ts-logo-clear').onclick = () => { state.logo = null; $('ts-logo').value = ''; toggleLogo(false); if (state.data) render(); };
   function toggleLogo(on) { $('ts-logo-preview').classList.toggle('hidden', !on); $('ts-logo-clear').classList.toggle('hidden', !on); }
+  // signed-in users: start with the logo saved in their profile (still replaceable or removable here)
+  document.addEventListener('profile:logo', e => { if (!state.logo) { state.logo = e.detail; $('ts-logo-preview').src = e.detail; toggleLogo(true); if (state.data) render(); } });
 
   function showError(msg) { $('ts-error').innerHTML = msg ? `<div class="alert error">${esc(msg)}</div>` : ''; }
   function busy(btn, on, text) {
@@ -198,7 +200,8 @@
     busy(btn, true, 'جارٍ التجهيز...');
     try {
       const res = await fetch(`/tools/${TOOL}/export/${fmt}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({entries, logo: state.logo, title: $('ts-title').value.trim()})});
+        body: JSON.stringify({entries, logo: state.logo, title: $('ts-title').value.trim(),
+          organization: $('ts-org').value.trim(), author: $('ts-author').value.trim()})});
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'تعذر تجهيز الملف');
       const blob = await res.blob();
       const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `schedules.${fmt}`;

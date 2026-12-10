@@ -11,9 +11,9 @@ DEFAULT_TITLE = "الخطة الفصلية لتوزيع المنهج"
 def _info_pairs(plan: dict) -> list[tuple[str, str]]:
     h, cal = plan["header"], plan["calendar"]
     return [("المادة / الحقيبة", h["subject"]), ("المرحلة / الصف", h["stage"]),
-            ("المدرب / المعلم", h["teacher"]), ("الفصل الدراسي", h["term"]),
-            ("عدد الأسابيع", str(len(cal["weeks"]))),
-            ("الفترة", f"{cal['weeks'][0]['start']} - {cal['weeks'][-1]['end']}" if cal["weeks"] else "")]
+            ("المدرب / المعلم", h["teacher"]), ("الجهة", h.get("organization", "")),
+            ("الفصل الدراسي", h["term"]), ("عدد الأسابيع", str(len(cal["weeks"]))),
+            ("الفترة", f"{cal['weeks'][0]['start']} - {cal['weeks'][-1]['end']}" if cal["weeks"] else ""), ("", "")]
 
 
 def to_excel(plan: dict, logo: bytes | None = None) -> bytes:

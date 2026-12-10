@@ -126,8 +126,13 @@ def change_passcode(request: Request, current: str, new: str, confirm: str) -> N
 # ---------- users ----------
 
 def user_login(request: Request, username: str, password: str) -> dict | None:
+    """Raises db.AccountError for a disabled account (correct password, so not counted as a failure)."""
     _guard(request, "user")
-    user = db.authenticate(username, password)
+    try:
+        user = db.authenticate(username, password)
+    except db.AccountError:
+        _record(request, "user", True)
+        raise
     _record(request, "user", user is not None)
     return user
 
@@ -150,6 +155,14 @@ def current_user(request: Request) -> dict | None:
     except (BadSignature, SignatureExpired):
         return None
     user = db.get_user(data.get("uid"))
-    if not user or not hmac.compare_digest(str(data.get("fp", "")), _fp(user["password_hash"])):
+    if not user or not user["is_active"] or not hmac.compare_digest(str(data.get("fp", "")), _fp(user["password_hash"])):
         return None
-    return {"id": user["id"], "username": user["username"], "full_name": user["full_name"]}
+    return {"id": user["id"], "username": user["username"], "full_name": user["full_name"],
+            "organization": user["organization"], "has_logo": bool(user["logo_file"]), "logo_file": user["logo_file"]}
+
+
+def require_user(request: Request) -> dict:
+    user = current_user(request)
+    if not user:
+        raise HTTPException(401, "يرجى تسجيل الدخول أولًا.")
+    return user

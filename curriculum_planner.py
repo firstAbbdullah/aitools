@@ -214,7 +214,7 @@ def build(files, options: dict) -> dict:
 def sanitize_plan(payload: dict) -> dict:
     h = payload.get("header") or {}
     header = {k: re.sub(r"\s+", " ", str(h.get(k) or "")).strip()[:150]
-              for k in ("subject", "stage", "teacher", "term", "title")}
+              for k in ("subject", "stage", "teacher", "organization", "term", "title")}
     cal = weeks(h.get("start_date"), h.get("weeks") or DEFAULT_WEEKS, h.get("calendar") or "gregorian")
     raw = payload.get("grid") or []
     grid = []

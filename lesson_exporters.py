@@ -135,7 +135,8 @@ def to_pptx(pack: dict, logo: bytes | None = None, title: str = "") -> bytes:
         s.shapes.add_picture(buf, int(W / 2 - w * scale / 2), int(Inches(0.75)), int(w * scale), int(h * scale))
     tf = textbox(s, Inches(1), Inches(2.3), W - Inches(2), Inches(2.6), anchor="middle")
     para(tf, deck_title, size=40, bold=True, color="FFFFFF", first=True, align="c")
-    sub = " — ".join(x for x in (f"المستوى: {meta.get('level_label')}" if meta.get("level_label") else "",
+    sub = " — ".join(x for x in (meta.get("organization") or "", f"إعداد: {meta['author']}" if meta.get("author") else "",
+                                 f"المستوى: {meta.get('level_label')}" if meta.get("level_label") else "",
                                  f"الصفحات {meta['pages'][0]} - {meta['pages'][1]}" if meta.get("pages") else "") if x)
     if sub:
         para(tf, sub, size=18, color="DCE6F1", align="c")
@@ -324,7 +325,8 @@ def to_pdf(pack: dict, logo: bytes | None = None, title: str = "") -> bytes:
         story.append(Image(lb, width=w * sc, height=h * sc))
         story.append(Spacer(1, 3 * mm))
     story.append(P(doc_title, "h1"))
-    info = [x for x in (f"المستوى: {meta.get('level_label')}" if meta.get("level_label") else "",
+    info = [x for x in (meta.get("organization") or "", f"إعداد: {meta['author']}" if meta.get("author") else "",
+                        f"المستوى: {meta.get('level_label')}" if meta.get("level_label") else "",
                         f"الصفحات {meta['pages'][0]} - {meta['pages'][1]}" if meta.get("pages") else "") if x]
     if info:
         story.append(P(" — ".join(info), "sub"))

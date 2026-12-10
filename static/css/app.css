@@ -5,7 +5,7 @@ body{font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg)
 a{color:var(--accent)}
 .topbar{background:linear-gradient(135deg,var(--navy),var(--navy-2));color:#fff;padding:18px 0;box-shadow:0 2px 12px rgba(0,0,0,.12)}
 .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:1.3rem}
+.brand{color:inherit;text-decoration:none;display:flex;align-items:center;gap:12px;font-weight:800;font-size:1.3rem}
 .brand .mark{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.15);display:grid;place-items:center;font-size:1.4rem}
 .brand small{display:block;font-weight:400;font-size:.8rem;opacity:.8}
 .wrap{max-width:1280px;margin:0 auto;padding:0 20px}
@@ -162,3 +162,19 @@ textarea{resize:vertical;line-height:1.6}
 .seg-btn.active{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .form-msg:empty{display:none}
 @media (max-width:700px){.account{align-self:flex-end}}
+/* admin: users management */
+.users-filter{width:100%;max-width:360px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:6px 0 10px}
+.users-table td.actions{white-space:nowrap}
+.users-table td.actions .btn{margin-inline-end:4px}
+.users-table tr.inactive td{color:var(--muted)}
+.check-row{display:flex;align-items:center;gap:8px;font-weight:600}
+.sep{border:0;border-top:1px solid var(--line);margin:18px 0}
+#user-dialog{width:min(520px,94vw)}
+/* profile page */
+.profile-grid{display:grid;grid-template-columns:1fr 260px;gap:24px;align-items:start}
+@media (max-width:760px){.profile-grid{grid-template-columns:1fr}}
+.logo-card{border:1px dashed var(--line);border-radius:var(--radius);padding:16px;text-align:center;background:var(--soft)}
+.logo-card .logo-frame{height:150px;display:grid;place-items:center;background:#fff;border-radius:10px;margin-bottom:12px;overflow:hidden}
+.logo-card .logo-frame img{max-width:100%;max-height:140px;object-fit:contain}
+.logo-card .logo-frame .empty{color:var(--muted);font-size:.9rem}
+.logo-card .row{justify-content:center}

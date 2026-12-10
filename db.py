@@ -86,6 +86,7 @@ def init() -> None:
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
+            _migrate(conn)
             reset = (os.getenv("ADMIN_PASSCODE_RESET") or "").strip()
             row = conn.execute("SELECT value FROM settings WHERE key='admin_passcode_hash'").fetchone()
             if row is None or reset:
@@ -103,6 +104,23 @@ def init() -> None:
         finally:
             conn.close()
         _ready = True
+
+
+USER_COLUMNS = {
+    "organization": "TEXT NOT NULL DEFAULT ''",
+    "logo_file": "TEXT",
+    "is_active": "INTEGER NOT NULL DEFAULT 1",
+}
+
+
+def _migrate(conn) -> None:
+    """Add columns introduced after the first release to an existing users table."""
+    have = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+    with conn:
+        for name, decl in USER_COLUMNS.items():
+            if name not in have:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
+                log.info("users table: added column %s", name)
 
 
 def _put(conn, key: str, value: str) -> None:
@@ -156,11 +174,24 @@ def validate_password(pw: str, label: str = "كلمة المرور") -> None:
         raise AccountError(f"طول {label} أكبر من المسموح.")
 
 
-def create_user(username: str, password: str, full_name: str = "") -> dict:
+def _clean_name(value: str, limit: int = 80) -> str:
+    return re.sub(r"\s+", " ", value or "").strip()[:limit]
+
+
+def _check_username(username: str) -> str:
     username = (username or "").strip()
-    full_name = re.sub(r"\s+", " ", full_name or "").strip()[:80]
     if not USERNAME_RE.match(username):
         raise AccountError("اسم المستخدم يجب أن يكون من 3 إلى 32 حرفًا (حروف أو أرقام أو _ . -) دون مسافات.")
+    return username
+
+
+INACTIVE_MSG = "هذا الحساب معطّل، تواصل مع مسؤول المنصة."
+USER_FIELDS = "id, username, full_name, organization, logo_file, is_active, created_at, last_login"
+
+
+def create_user(username: str, password: str, full_name: str = "") -> dict:
+    username = _check_username(username)
+    full_name = _clean_name(full_name)
     validate_password(password)
     try:
         with connect() as conn:
@@ -174,6 +205,7 @@ def create_user(username: str, password: str, full_name: str = "") -> dict:
 
 
 def authenticate(username: str, password: str) -> dict | None:
+    """Return the user on a correct password; raise AccountError when the account is disabled."""
     with connect() as conn:
         row = conn.execute("SELECT * FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
         if not row:
@@ -181,22 +213,28 @@ def authenticate(username: str, password: str) -> dict | None:
             return None
         if not verify_secret(password or "", row["password_hash"]):
             return None
+        if not row["is_active"]:
+            raise AccountError(INACTIVE_MSG)
         conn.execute("UPDATE users SET last_login=? WHERE id=?", (_now(), row["id"]))
     return get_user(row["id"])
 
 
 def get_user(uid) -> dict | None:
     with connect() as conn:
-        row = conn.execute("SELECT id, username, full_name, password_hash, created_at, last_login FROM users WHERE id=?",
-                           (uid,)).fetchone()
+        row = conn.execute(f"SELECT {USER_FIELDS}, password_hash FROM users WHERE id=?", (uid,)).fetchone()
     return dict(row) if row else None
 
 
-def list_users(limit: int = 200) -> list[dict]:
+def list_users(limit: int = 1000) -> list[dict]:
     with connect() as conn:
-        rows = conn.execute("SELECT id, username, full_name, created_at, last_login FROM users ORDER BY id DESC LIMIT ?",
-                            (limit,)).fetchall()
-    return [dict(r) for r in rows]
+        rows = conn.execute(f"SELECT {USER_FIELDS} FROM users ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["has_logo"] = bool(d.pop("logo_file"))
+        d["is_active"] = bool(d["is_active"])
+        out.append(d)
+    return out
 
 
 def count_users() -> int:
@@ -204,6 +242,54 @@ def count_users() -> int:
         return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
 
 
-def delete_user(uid: int) -> bool:
+def update_user(uid: int, *, username: str | None = None, full_name: str | None = None,
+                organization: str | None = None, is_active: bool | None = None) -> dict:
+    """Admin/profile edit: only the given fields change."""
+    sets, args = [], []
+    if username is not None:
+        sets.append("username=?"); args.append(_check_username(username))
+    if full_name is not None:
+        sets.append("full_name=?"); args.append(_clean_name(full_name))
+    if organization is not None:
+        sets.append("organization=?"); args.append(_clean_name(organization, 120))
+    if is_active is not None:
+        sets.append("is_active=?"); args.append(1 if is_active else 0)
+    if not get_user(uid):
+        raise LookupError("user not found")
+    if sets:
+        try:
+            with connect() as conn:
+                conn.execute(f"UPDATE users SET {', '.join(sets)} WHERE id=?", (*args, uid))
+        except sqlite3.IntegrityError:
+            raise AccountError("اسم المستخدم مستخدم بالفعل، اختر اسمًا آخر.")
+        log.info("user id=%s updated: %s", uid, ", ".join(x.split("=")[0] for x in sets))
+    return get_user(uid)
+
+
+def set_password(uid: int, password: str) -> None:
+    """Reset a password; the new hash also invalidates the user's existing sessions."""
+    validate_password(password)
     with connect() as conn:
-        return conn.execute("DELETE FROM users WHERE id=?", (uid,)).rowcount > 0
+        if conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_secret(password), uid)).rowcount == 0:
+            raise LookupError("user not found")
+    log.info("password reset for user id=%s", uid)
+
+
+def set_logo(uid: int, filename: str | None) -> str | None:
+    """Store the logo file name and return the previous one (so the caller can delete it)."""
+    with connect() as conn:
+        row = conn.execute("SELECT logo_file FROM users WHERE id=?", (uid,)).fetchone()
+        if not row:
+            raise LookupError("user not found")
+        conn.execute("UPDATE users SET logo_file=? WHERE id=?", (filename, uid))
+    return row["logo_file"]
+
+
+def delete_user(uid: int) -> tuple[bool, str | None]:
+    """Delete a user; returns (deleted, logo file name to remove)."""
+    with connect() as conn:
+        row = conn.execute("SELECT logo_file FROM users WHERE id=?", (uid,)).fetchone()
+        if not row:
+            return False, None
+        conn.execute("DELETE FROM users WHERE id=?", (uid,))
+    return True, row["logo_file"]

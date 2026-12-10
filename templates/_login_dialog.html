@@ -1,0 +1,31 @@
+<dialog id="login-dialog" aria-labelledby="login-title">
+  <div class="dialog-head"><h3 id="login-title">تسجيل الدخول</h3><button type="button" class="x" id="login-close" aria-label="إغلاق">✕</button></div>
+  <div class="dialog-body">
+    <p class="muted" style="margin-top:0">جميع الأدوات متاحة دون تسجيل؛ الحساب اختياري.</p>
+    <div class="seg" role="tablist">
+      <button type="button" class="seg-btn active" data-pane="user">👤 دخول المستخدم</button>
+      <button type="button" class="seg-btn" data-pane="admin">🛠️ دخول الأدمن</button>
+    </div>
+    <div class="pane" id="pane-user">
+      <div class="seg small" role="tablist">
+        <button type="button" class="seg-btn active" data-mode="login">لدي حساب</button>
+        <button type="button" class="seg-btn" data-mode="register">إنشاء حساب جديد</button>
+      </div>
+      <form id="user-form" class="grid" autocomplete="on">
+        <label class="field">اسم المستخدم<input type="text" name="username" required minlength="3" maxlength="32" autocomplete="username" dir="auto"></label>
+        <label class="field register-only hidden">الاسم الكامل (اختياري)<input type="text" name="full_name" maxlength="80" autocomplete="name"></label>
+        <label class="field">كلمة المرور<input type="password" name="password" required minlength="8" maxlength="128" autocomplete="current-password"></label>
+        <label class="field register-only hidden">تأكيد كلمة المرور<input type="password" name="confirm" minlength="8" maxlength="128" autocomplete="new-password"></label>
+        <button class="btn" type="submit" id="user-submit">دخول</button>
+        <div class="form-msg" id="user-msg"></div>
+      </form>
+    </div>
+    <div class="pane hidden" id="pane-admin">
+      <form id="admin-form" class="grid">
+        <label class="field">رمز الأدمن<input type="password" name="passcode" required maxlength="200" autocomplete="current-password"></label>
+        <button class="btn" type="submit">دخول لوحة التحكم</button>
+        <div class="form-msg" id="admin-msg"></div>
+      </form>
+    </div>
+  </div>
+</dialog>

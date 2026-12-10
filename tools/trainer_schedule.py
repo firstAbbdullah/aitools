@@ -29,11 +29,13 @@ class TrainerScheduleTool(Tool):
         if not entries:
             raise ValueError("لا توجد بيانات للتصدير")
         title = str(payload.get("title") or exporters.TITLE)[:120]
+        org = str(payload.get("organization") or "").strip()[:120]
+        author = str(payload.get("author") or "").strip()[:80]
         stamp = datetime.now().strftime("%Y%m%d-%H%M")
         if fmt == "xlsx":
-            data = exporters.to_excel(entries, logo, title)
+            data = exporters.to_excel(entries, logo, title, org, author)
         elif fmt == "pdf":
-            data = exporters.to_pdf(entries, logo, title)
+            data = exporters.to_pdf(entries, logo, title, org, author)
         else:
             raise ValueError("صيغة غير مدعومة")
         return ToolResult(data, f"trainer-schedules-{stamp}.{fmt}", MEDIA[fmt])

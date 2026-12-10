@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الملف — منصة أدوات الإنتاجية اليومية</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+{% include "_topbar.html" %}
+<main class="wrap">
+  <section class="card">
+    <h2>🪪 الهوية والبيانات الأساسية</h2>
+    <p class="muted">تُملأ هذه البيانات تلقائيًا في جميع الأدوات (الجداول، الدروس، توزيع المنهج، الأنشطة) ويمكنك تعديلها داخل أي أداة متى شئت.</p>
+    <div class="profile-grid">
+      <form id="pf-form" class="grid">
+        <label class="field">اسم المستخدم<input type="text" value="{{ user.username }}" disabled dir="auto"></label>
+        <label class="field">الاسم الكامل (اسم المعلم أو المدرب)<input type="text" name="full_name" maxlength="80" value="{{ user.full_name }}" autocomplete="name"></label>
+        <label class="field">اسم الجهة (المدرسة، المعهد، أو الإدارة)<input type="text" name="organization" maxlength="120" value="{{ user.organization }}" autocomplete="organization"></label>
+        <div class="row"><button class="btn" type="submit" id="pf-save">💾 حفظ البيانات</button><a class="btn secondary" href="/">🧰 الذهاب إلى الأدوات</a></div>
+        <div id="pf-msg"></div>
+      </form>
+      <div class="logo-card">
+        <h3 style="margin-top:0">شعار الجهة</h3>
+        <div class="logo-frame">
+          <img id="pf-logo" alt="شعار الجهة" {% if profile.logo_url %}src="{{ profile.logo_url }}"{% else %}class="hidden"{% endif %}>
+          <span class="empty {% if profile.logo_url %}hidden{% endif %}" id="pf-logo-empty">لا يوجد شعار بعد</span>
+        </div>
+        <div class="row">
+          <button type="button" class="btn secondary sm" id="pf-logo-btn">{{ "🖼️ تغيير الشعار" if profile.logo_url else "🖼️ رفع شعار" }}</button>
+          <button type="button" class="btn red sm {% if not profile.logo_url %}hidden{% endif %}" id="pf-logo-del">حذف</button>
+        </div>
+        <input type="file" id="pf-logo-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
+        <p class="muted" style="font-size:.82rem">PNG أو JPG بحد أقصى 2 ميجابايت.</p>
+        <div id="pf-logo-msg"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>منصة أدوات الإنتاجية اليومية</footer>
+{% include "_login_dialog.html" %}
+<script src="/static/js/account.js" defer></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const msg = (el, text, err) => $(el).innerHTML = text ? `<div class="alert ${err ? 'error' : ''}">${esc(text)}</div>` : '';
+  const call = async (url, opts) => {
+    const res = await fetch(url, opts);
+    if (res.status === 401) { location.href = '/?login=1'; throw new Error('انتهت الجلسة، سجّل الدخول من جديد.'); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || 'تعذر إتمام الطلب، حاول مرة أخرى.');
+    return body;
+  };
+  $('pf-form').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target;
+    $('pf-save').disabled = true;
+    try {
+      await call('/profile', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({full_name: f.full_name.value.trim(), organization: f.organization.value.trim()})});
+      msg('pf-msg', '✅ تم حفظ البيانات، وستظهر تلقائيًا في الأدوات.');
+    } catch (err) { msg('pf-msg', err.message, true); }
+    finally { $('pf-save').disabled = false; }
+  };
+  const showLogo = url => {
+    $('pf-logo').classList.toggle('hidden', !url);
+    $('pf-logo-empty').classList.toggle('hidden', !!url);
+    $('pf-logo-del').classList.toggle('hidden', !url);
+    $('pf-logo-btn').textContent = url ? '🖼️ تغيير الشعار' : '🖼️ رفع شعار';
+    if (url) $('pf-logo').src = url; else $('pf-logo').removeAttribute('src');
+  };
+  $('pf-logo-btn').onclick = () => $('pf-logo-file').click();
+  $('pf-logo-file').onchange = async () => {
+    const file = $('pf-logo-file').files[0];
+    $('pf-logo-file').value = '';
+    if (!file) return;
+    if (!/\.(png|jpe?g)$/i.test(file.name)) return msg('pf-logo-msg', 'صيغة الشعار غير مدعومة، استخدم PNG أو JPG.', true);
+    if (file.size > 2 * 1024 * 1024) return msg('pf-logo-msg', 'حجم الشعار يتجاوز 2 ميجابايت.', true);
+    const fd = new FormData();
+    fd.append('file', file);
+    msg('pf-logo-msg', 'جارٍ رفع الشعار...');
+    try {
+      const r = await call('/profile/logo', {method: 'POST', body: fd});
+      showLogo(r.logo_url);
+      msg('pf-logo-msg', '✅ تم حفظ الشعار.');
+    } catch (err) { msg('pf-logo-msg', err.message, true); }
+  };
+  $('pf-logo-del').onclick = async () => {
+    if (!confirm('حذف شعار الجهة؟')) return;
+    try { await call('/profile/logo', {method: 'DELETE'}); showLogo(null); msg('pf-logo-msg', 'تم حذف الشعار.'); }
+    catch (err) { msg('pf-logo-msg', err.message, true); }
+  };
+})();
+</script>
+</body>
+</html>

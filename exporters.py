@@ -68,7 +68,12 @@ def _sheet_name(name: str, used: set) -> str:
     return cand
 
 
-def to_excel(entries: list[dict], logo: bytes | None = None, title: str = TITLE) -> bytes:
+def credit_line(org: str = "", author: str = "") -> str:
+    """Organisation / prepared-by line shown under document titles."""
+    return " — ".join(filter(None, [f"الجهة: {org}" if org else "", f"إعداد: {author}" if author else ""]))
+
+
+def to_excel(entries: list[dict], logo: bytes | None = None, title: str = TITLE, org: str = "", author: str = "") -> bytes:
     from openpyxl import Workbook
     from openpyxl.drawing.image import Image as XLImage
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -124,7 +129,8 @@ def to_excel(entries: list[dict], logo: bytes | None = None, title: str = TITLE)
     ws = wb.active
     ws.title = "الجدول الشامل"
     stamp = datetime.now().strftime("%Y-%m-%d")
-    r0 = setup(ws, len(FIELDS), title, f"تاريخ الإصدار: {stamp} — عدد الحصص: {len(entries)}")
+    credit = credit_line(org, author)
+    r0 = setup(ws, len(FIELDS), title, " — ".join(filter(None, [credit, f"تاريخ الإصدار: {stamp}", f"عدد الحصص: {len(entries)}"])))
     cols = ["trainer", "day", "time_slot", "subject", "level", "room", "specialty"]
     for j, f in enumerate(cols, 1):
         c = ws.cell(r0, j, LABELS[f])
@@ -148,7 +154,7 @@ def to_excel(entries: list[dict], logo: bytes | None = None, title: str = TITLE)
     for t in tables:
         sh = wb.create_sheet(_sheet_name(t["trainer"], used))
         ncols = len(slots) + 1
-        sub = " — ".join(filter(None, [title, ("التخصص: " + "، ".join(t["specialties"])) if t["specialties"] else "",
+        sub = " — ".join(filter(None, [title, credit, ("التخصص: " + "، ".join(t["specialties"])) if t["specialties"] else "",
                                         f"عدد الحصص: {t['count']}"]))
         r = setup(sh, ncols, f"جدول المدرب: {t['trainer']}", sub)
         c = sh.cell(r, 1, "اليوم / الفترة")
@@ -212,7 +218,7 @@ def _wrap(text: str, font: str, size: float, width: float) -> str:
     return "\n".join(ar(l) for l in out)
 
 
-def to_pdf(entries: list[dict], logo: bytes | None = None, title: str = TITLE) -> bytes:
+def to_pdf(entries: list[dict], logo: bytes | None = None, title: str = TITLE, org: str = "", author: str = "") -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle
@@ -247,7 +253,7 @@ def to_pdf(entries: list[dict], logo: bytes | None = None, title: str = TITLE) -
             story.append(img)
             story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(ar(f"جدول المدرب: {t['trainer']}"), h1))
-        info = [title] + (["التخصص: " + "، ".join(t["specialties"])] if t["specialties"] else [])
+        info = [title] + ([credit_line(org, author)] if org or author else []) + (["التخصص: " + "، ".join(t["specialties"])] if t["specialties"] else [])
         info.append(f"عدد الحصص: {t['count']}")
         story.append(Paragraph(ar(" — ".join(info)), sub))
         story.append(Spacer(1, 3 * mm))

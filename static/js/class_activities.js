@@ -42,6 +42,8 @@
   };
   $('ca-logo-clear').onclick = () => { state.logo = null; $('ca-logo').value = ''; toggleLogo(false); };
   function toggleLogo(on) { $('ca-logo-preview').classList.toggle('hidden', !on); $('ca-logo-clear').classList.toggle('hidden', !on); }
+  // signed-in users: start with the logo saved in their profile (still replaceable or removable here)
+  document.addEventListener('profile:logo', e => { if (!state.logo) { state.logo = e.detail; $('ca-logo-preview').src = e.detail; toggleLogo(true); } });
 
   function showError(msg) { $('ca-error').innerHTML = msg ? `<div class="alert error">${esc(msg)}</div>` : ''; }
   function busy(btn, on, text) {
@@ -49,7 +51,8 @@
     if (on) { btn.dataset.html = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span> ${text}`; }
     else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
   }
-  const settings = () => ({title: $('ca-title').value.trim(), stage: $('ca-stage').value.trim(), mode: $('ca-mode').value,
+  const settings = () => ({title: $('ca-title').value.trim(), stage: $('ca-stage').value.trim(),
+    teacher: $('ca-teacher').value.trim(), organization: $('ca-organization').value.trim(), mode: $('ca-mode').value,
     duration: $('ca-duration').value, groups: $('ca-groups').value});
 
   // ----- generate -----
@@ -88,7 +91,7 @@
   };
 
   // keep header in sync with the setup fields after generation
-  ['ca-title', 'ca-stage', 'ca-mode', 'ca-duration', 'ca-groups'].forEach(id => $(id).addEventListener('change', () => {
+  ['ca-title', 'ca-stage', 'ca-teacher', 'ca-organization', 'ca-mode', 'ca-duration', 'ca-groups'].forEach(id => $(id).addEventListener('change', () => {
     const p = state.pack;
     if (!p) return;
     const s = settings();
@@ -99,7 +102,7 @@
       const old = p.header.teams[i];
       return old && !(auto(old) && id === 'ca-mode') ? old : (word === 'المجموعة' ? `${word} ${ORD[i]}` : `${word} ${i + 1}`);
     });
-    Object.assign(p.header, {title: s.title, stage: s.stage, mode: s.mode, mode_label: MODES[s.mode],
+    Object.assign(p.header, {title: s.title, stage: s.stage, teacher: s.teacher, organization: s.organization, mode: s.mode, mode_label: MODES[s.mode],
       duration: Math.max(10, Math.min(120, parseInt(s.duration, 10) || 40)), groups: n, teams});
     p.rounds.forEach(r => r.items.forEach(it => { if (it.team >= n) it.team = it.team % n; }));
     renderHeader();

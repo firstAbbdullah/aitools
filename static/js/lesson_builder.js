@@ -35,6 +35,8 @@
   };
   $('lb-logo-clear').onclick = () => { state.logo = null; $('lb-logo').value = ''; toggleLogo(false); };
   function toggleLogo(on) { $('lb-logo-preview').classList.toggle('hidden', !on); $('lb-logo-clear').classList.toggle('hidden', !on); }
+  // signed-in users: start with the logo saved in their profile (still replaceable or removable here)
+  document.addEventListener('profile:logo', e => { if (!state.logo) { state.logo = e.detail; $('lb-logo-preview').src = e.detail; toggleLogo(true); } });
 
   function showError(msg) { $('lb-error').innerHTML = msg ? `<div class="alert error">${esc(msg)}</div>` : ''; }
   function busy(btn, on, text) {
@@ -173,7 +175,8 @@
     busy(btn, true, 'جارٍ التجهيز...');
     try {
       const res = await fetch(`/tools/${TOOL}/export/${fmt}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({pack: state.pack, logo: state.logo, title: $('lb-title').value.trim()})});
+        body: JSON.stringify({pack: state.pack, logo: state.logo, title: $('lb-title').value.trim(),
+          organization: $('lb-org').value.trim(), author: $('lb-author').value.trim()})});
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'تعذر تجهيز الملف');
       const blob = await res.blob();
       const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `lesson.${fmt}`;

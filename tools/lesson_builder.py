@@ -37,7 +37,10 @@ class LessonBuilderTool(Tool):
         if fmt not in FORMATS:
             raise ValueError("صيغة غير مدعومة")
         pack = lesson_builder.normalize(payload.get("pack") or {})
-        pack["meta"] = (payload.get("pack") or {}).get("meta") or {}
+        meta = (payload.get("pack") or {}).get("meta")
+        pack["meta"] = dict(meta) if isinstance(meta, dict) else {}
+        for key, limit in (("organization", 120), ("author", 80)):
+            pack["meta"][key] = re.sub(r"\s+", " ", str(payload.get(key) or "")).strip()[:limit]
         if not (pack["mcq"] or pack["slides"] or pack["quiz"]):
             raise ValueError("لا توجد بيانات للتصدير")
         title = re.sub(r"\s+", " ", str(payload.get("title") or "")).strip()[:150]

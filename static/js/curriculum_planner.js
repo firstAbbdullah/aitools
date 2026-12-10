@@ -4,7 +4,7 @@
   const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-  const FIELDS = ['subject', 'stage', 'teacher', 'term', 'title', 'start', 'weeks', 'calendar'];
+  const FIELDS = ['subject', 'stage', 'teacher', 'organization', 'term', 'title', 'start', 'weeks', 'calendar'];
   const maxWeeks = () => +$('cp-weeks').max || 30;
   const state = {file: null, logo: null, grid: [], cal: null, lessons: [], dragFrom: null};
 
@@ -264,11 +264,14 @@
   };
   $('cp-logo-clear').onclick = () => { state.logo = null; $('cp-logo').value = ''; toggleLogo(false); };
   function toggleLogo(on) { $('cp-logo-preview').classList.toggle('hidden', !on); $('cp-logo-clear').classList.toggle('hidden', !on); }
+  // signed-in users: start with the logo saved in their profile (still replaceable or removable here)
+  document.addEventListener('profile:logo', e => { if (!state.logo) { state.logo = e.detail; $('cp-logo-preview').src = e.detail; toggleLogo(true); } });
 
   document.querySelectorAll('[data-cp-export]').forEach(btn => btn.onclick = async () => {
     const fmt = btn.dataset.cpExport;
     if (!$('cp-start').value) return alert('يرجى تحديد تاريخ بداية الأسبوع الأول');
     const header = {subject: $('cp-subject').value, stage: $('cp-stage').value, teacher: $('cp-teacher').value,
+      organization: $('cp-organization').value,
       term: $('cp-term').value, title: $('cp-title').value, start_date: $('cp-start').value,
       weeks: weekCount(), calendar: $('cp-calendar').value};
     busy(btn, true, 'جارٍ التجهيز...');

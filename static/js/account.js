@@ -40,6 +40,15 @@
   dlg.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => pane(b.dataset.pane));
   dlg.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 
+  // /?login=1 (e.g. redirected from /profile) opens the sign-in dialog
+  let next = null;
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('login') === '1' && document.querySelector('[data-open-login]')) {
+    if (qs.get('next') === 'profile') next = '/profile';
+    history.replaceState(null, '', location.pathname);
+    open('user');
+  }
+
   $('user-form').onsubmit = async e => {
     e.preventDefault();
     const f = e.target, btn = $('user-submit');
@@ -52,7 +61,7 @@
     try {
       await post(mode === 'register' ? '/auth/register' : '/auth/login', body);
       show('user-msg', mode === 'register' ? 'تم إنشاء الحساب بنجاح.' : 'تم تسجيل الدخول.', true);
-      location.reload();
+      if (next) location.href = next; else location.reload();
     } catch (err) { show('user-msg', err.message); btn.disabled = false; }
   };
   $('admin-form').onsubmit = async e => {
@@ -75,7 +84,10 @@
     };
     document.addEventListener('click', e => { if (!menu.contains(e.target)) { menu.classList.add('hidden'); toggle.setAttribute('aria-expanded', 'false'); } });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.classList.add('hidden'); });
-    $('account-logout').onclick = async () => { await post('/auth/logout').catch(() => {}); location.reload(); };
+    $('account-logout').onclick = async () => {
+      await post('/auth/logout').catch(() => {});
+      if (location.pathname === '/profile') location.href = '/'; else location.reload();
+    };
     menu.querySelectorAll('[data-open-login]').forEach(b => b.addEventListener('click', () => menu.classList.add('hidden')));
   }
 })();

@@ -40,6 +40,7 @@ def _clamp(value, lo, hi, default) -> int:
 def options_from(raw: dict) -> dict:
     mode = raw.get("mode") if raw.get("mode") in MODES else "groups"
     return {"title": _s(raw.get("title"), 150), "stage": _s(raw.get("stage"), 150), "mode": mode,
+            "teacher": _s(raw.get("teacher"), 80), "organization": _s(raw.get("organization"), 120),
             "duration": _clamp(raw.get("duration"), 10, 120, 40), "groups": _clamp(raw.get("groups"), 2, 10, 4)}
 
 
@@ -227,7 +228,8 @@ def generate(text: str, raw_options: dict, seed: int = 11) -> dict:
         warnings.append("عدد المفاهيم المعرّفة قليل لنشاط الربط؛ أضف مفاهيم وتعريفاتها يدويًا.")
     counts = {"cards": len(cards)}
     title = opts["title"] or (lessons[0]["title"] if lessons else "")
-    pack = {"header": {"title": title, "stage": opts["stage"], "mode": opts["mode"], "mode_label": MODES[opts["mode"]],
+    pack = {"header": {"title": title, "stage": opts["stage"], "teacher": opts["teacher"],
+                       "organization": opts["organization"], "mode": opts["mode"], "mode_label": MODES[opts["mode"]],
                        "duration": opts["duration"], "groups": n, "teams": teams},
             "concepts": concepts[:12], "activities": _activities(opts, teams, counts), "cards": cards,
             "rules": _rules([r["points"] for r in rounds] or [1, 2, 3]), "rounds": rounds,
@@ -280,7 +282,8 @@ def normalize(pack: dict) -> dict:
     defaults = team_names(opts["mode"], n)
     teams = [names[i] if i < len(names) and names[i] else defaults[i] for i in range(n)]
     lst = lambda v, lim=60: [_s(x, 400) for x in (v if isinstance(v, list) else []) if _s(x)][:lim]
-    out = {"header": {"title": opts["title"], "stage": opts["stage"], "mode": opts["mode"], "mode_label": MODES[opts["mode"]],
+    out = {"header": {"title": opts["title"], "stage": opts["stage"], "teacher": opts["teacher"],
+                      "organization": opts["organization"], "mode": opts["mode"], "mode_label": MODES[opts["mode"]],
                       "duration": opts["duration"], "groups": n, "teams": teams},
            "activities": [], "cards": [], "rules": lst(pack.get("rules"), 20), "rounds": [], "true_false": [], "matching": []}
     for a in (pack.get("activities") or [])[:6]:

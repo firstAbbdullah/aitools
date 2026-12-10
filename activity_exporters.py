@@ -17,6 +17,7 @@ def _title(pack: dict) -> str:
 def _info(pack: dict) -> list[tuple[str, str]]:
     h = pack["header"]
     return [("الدرس / الموضوع", h.get("title") or "—"), ("المرحلة / الصف", h.get("stage") or "—"),
+            ("المعلم / المدرب", h.get("teacher") or "—"), ("الجهة", h.get("organization") or "—"),
             ("نمط العمل", h["mode_label"]), ("مدة النشاط", f"{h['duration']} دقيقة"),
             ("عدد الفرق", str(h["groups"])), ("الفرق", "، ".join(h["teams"]))]
 
@@ -252,6 +253,14 @@ def to_excel(pack: dict, logo: bytes | None = None) -> bytes:
             r = 2
         r = title_row(ws, r, _title(pack), ncols, 16)
         h = pack["header"]
+        credit = "   |   ".join(x for x in (f"الجهة: {h['organization']}" if h.get("organization") else "",
+                                              f"المعلم: {h['teacher']}" if h.get("teacher") else "") if x)
+        if credit:
+            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncols)
+            c = ws.cell(r, 1, credit)
+            c.font, c.alignment = F(11, True, NAVY), center
+            ws.row_dimensions[r].height = 22
+            r += 1
         line = f"المرحلة: {h.get('stage') or '—'}   |   نمط العمل: {h['mode_label']}   |   المدة: {h['duration']} دقيقة   |   عدد الفرق: {h['groups']}"
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncols)
         c = ws.cell(r, 1, line)

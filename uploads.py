@@ -1,0 +1,60 @@
+"""User-uploaded files (organisation logos) stored under DATA_DIR/uploads."""
+import io
+import logging
+import re
+import secrets
+
+import storage
+
+LOGO_DIR = storage.DATA_DIR / "uploads" / "logos"
+MAX_LOGO_BYTES = 2 * 1024 * 1024
+MAX_LOGO_SIDE = 600
+_NAME_RE = re.compile(r"^u\d+-[0-9a-f]{16}\.png$")
+log = logging.getLogger("platform.uploads")
+
+
+class UploadError(ValueError):
+    pass
+
+
+def save_logo(uid: int, data: bytes) -> str:
+    """Validate a PNG/JPG logo, re-encode it as a bounded PNG and return its file name."""
+    if not data:
+        raise UploadError("الملف فارغ.")
+    if len(data) > MAX_LOGO_BYTES:
+        raise UploadError("حجم الشعار يتجاوز 2 ميجابايت.")
+    from PIL import Image, UnidentifiedImageError
+    try:
+        with Image.open(io.BytesIO(data)) as probe:
+            fmt = probe.format
+            probe.verify()
+        if fmt not in ("PNG", "JPEG"):
+            raise UploadError("صيغة الشعار غير مدعومة، استخدم PNG أو JPG.")
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except UploadError:
+        raise
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        raise UploadError("ملف الشعار غير صالح أو تالف.")
+    img = img.convert("RGBA") if img.mode in ("P", "LA", "RGBA", "PA") or "transparency" in img.info else img.convert("RGB")
+    img.thumbnail((MAX_LOGO_SIDE, MAX_LOGO_SIDE))
+    LOGO_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"u{int(uid)}-{secrets.token_hex(8)}.png"
+    img.save(LOGO_DIR / name, "PNG", optimize=True)
+    return name
+
+
+def logo_path(name: str | None):
+    if not name or not _NAME_RE.match(name):
+        return None
+    path = LOGO_DIR / name
+    return path if path.is_file() else None
+
+
+def delete_logo(name: str | None) -> None:
+    path = logo_path(name)
+    if path:
+        try:
+            path.unlink()
+        except OSError as exc:
+            log.warning("could not delete logo %s: %s", name, exc)

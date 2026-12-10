@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -14,6 +14,7 @@ import auth
 import db
 import llm
 import storage
+import uploads
 from analyzer import AnalysisError
 from tools import REGISTRY, enabled_tools, get_enabled
 
@@ -71,12 +72,21 @@ async def _close(files) -> None:
 
 # ---------- User ----------
 
+def _profile_json(user: dict | None) -> dict | None:
+    """What the tools pre-fill from the signed-in user's profile."""
+    if not user:
+        return None
+    return {"full_name": user["full_name"], "organization": user["organization"],
+            "logo_url": f"/profile/logo?v={user['logo_file'][-12:-4]}" if user["has_logo"] else None}
+
+
 @app.get("/", response_class=HTMLResponse)
 async def user_page(request: Request):
     storage.track("visits")
     tools = enabled_tools()
+    user = auth.current_user(request)
     ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB,
-           "user": auth.current_user(request), "is_admin": auth.is_admin(request)}
+           "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request)}
     for t in tools:
         ctx.update(t.context())
     return templates.TemplateResponse(request, "user.html", ctx)
@@ -97,7 +107,8 @@ async def _json_body(request: Request) -> dict:
 
 
 def _user_json(user: dict) -> dict:
-    return {"id": user["id"], "username": user["username"], "full_name": user["full_name"]}
+    return {"id": user["id"], "username": user["username"], "full_name": user["full_name"],
+            "organization": user.get("organization", "")}
 
 
 @app.post("/auth/register")
@@ -122,7 +133,10 @@ async def user_login(request: Request):
     username, password = str(body.get("username") or "")[:64], str(body.get("password") or "")[:200]
     if not username or not password:
         raise HTTPException(400, "يرجى إدخال اسم المستخدم وكلمة المرور.")
-    user = await run_in_threadpool(auth.user_login, request, username, password)
+    try:
+        user = await run_in_threadpool(auth.user_login, request, username, password)
+    except db.AccountError as exc:
+        raise HTTPException(403, str(exc))
     if not user:
         raise HTTPException(401, "اسم المستخدم أو كلمة المرور غير صحيحة.")
     storage.track("user_login")
@@ -141,7 +155,68 @@ async def user_logout(request: Request):
 
 @app.get("/auth/me")
 async def whoami(request: Request):
-    return {"user": auth.current_user(request), "is_admin": auth.is_admin(request)}
+    user = auth.current_user(request)
+    return {"user": _user_json(user) if user else None, "profile": _profile_json(user), "is_admin": auth.is_admin(request)}
+
+
+# ---------- Profile (signed-in users) ----------
+
+@app.get("/profile", response_class=HTMLResponse)
+async def profile_page(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        return RedirectResponse("/?login=1&next=profile", status_code=303)
+    return templates.TemplateResponse(request, "profile.html", {
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request)})
+
+
+@app.post("/profile")
+async def profile_save(request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    try:
+        updated = await run_in_threadpool(db.update_user, user["id"],
+                                          full_name=str(body.get("full_name") or "")[:200],
+                                          organization=str(body.get("organization") or "")[:300])
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "user": _user_json(updated)}
+
+
+@app.post("/profile/logo")
+async def profile_logo_upload(request: Request, file: UploadFile = File(...)):
+    user = auth.require_user(request)
+    try:
+        name = Path(file.filename or "").name.lower()
+        if not name.endswith((".png", ".jpg", ".jpeg")):
+            raise HTTPException(400, "صيغة الشعار غير مدعومة، استخدم PNG أو JPG.")
+        data = await file.read(uploads.MAX_LOGO_BYTES + 1)
+    finally:
+        await file.close()
+    try:
+        new = await run_in_threadpool(uploads.save_logo, user["id"], data)
+    except uploads.UploadError as exc:
+        raise HTTPException(400, str(exc))
+    old = await run_in_threadpool(db.set_logo, user["id"], new)
+    uploads.delete_logo(old)
+    return {"ok": True, "logo_url": _profile_json({**user, "has_logo": True, "logo_file": new})["logo_url"]}
+
+
+@app.delete("/profile/logo")
+async def profile_logo_delete(request: Request):
+    user = auth.require_user(request)
+    old = await run_in_threadpool(db.set_logo, user["id"], None)
+    uploads.delete_logo(old)
+    return {"ok": True}
+
+
+@app.get("/profile/logo")
+async def profile_logo(request: Request):
+    user = auth.require_user(request)  # each user can only read their own logo
+    path = uploads.logo_path(user["logo_file"])
+    if not path:
+        raise HTTPException(404, "لا يوجد شعار")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/tools")
@@ -284,7 +359,7 @@ async def admin_overview():
         "stats": storage.stats(),
         "errors": storage.errors(100),
         "default_password": auth.using_default(),
-        "users": {"count": db.count_users(), "recent": db.list_users(100)},
+        "users": {"count": db.count_users(), "recent": db.list_users()},
     }
 
 
@@ -330,8 +405,43 @@ async def admin_change_passcode(request: Request):
 
 @app.delete("/admin/api/users/{user_id}", dependencies=[Depends(auth.require_admin)])
 async def admin_delete_user(user_id: int):
-    if not db.delete_user(user_id):
+    deleted, logo = await run_in_threadpool(db.delete_user, user_id)
+    if not deleted:
         raise HTTPException(404, "المستخدم غير موجود")
+    uploads.delete_logo(logo)
+    return {"ok": True}
+
+
+@app.post("/admin/api/users/{user_id}", dependencies=[Depends(auth.require_admin)])
+async def admin_update_user(user_id: int, request: Request):
+    body = await _json_body(request)
+    fields = {}
+    for key, limit in (("username", 64), ("full_name", 200), ("organization", 300)):
+        if key in body:
+            fields[key] = str(body.get(key) or "")[:limit]
+    if "is_active" in body:
+        fields["is_active"] = bool(body["is_active"])
+    try:
+        user = await run_in_threadpool(lambda: db.update_user(user_id, **fields))
+    except LookupError:
+        raise HTTPException(404, "المستخدم غير موجود")
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "user": {**_user_json(user), "is_active": bool(user["is_active"])}}
+
+
+@app.post("/admin/api/users/{user_id}/password", dependencies=[Depends(auth.require_admin)])
+async def admin_reset_password(user_id: int, request: Request):
+    body = await _json_body(request)
+    password, confirm = str(body.get("password") or "")[:200], str(body.get("confirm") or "")[:200]
+    if password != confirm:
+        raise HTTPException(400, "تأكيد كلمة المرور غير مطابق.")
+    try:
+        await run_in_threadpool(db.set_password, user_id, password)
+    except LookupError:
+        raise HTTPException(404, "المستخدم غير موجود")
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
     return {"ok": True}
 
 
