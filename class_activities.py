@@ -255,7 +255,8 @@ def build(files, options: dict) -> dict:
     ext = pdf_text.extract(data, options.get("start_page"), options.get("end_page"), max_pages=MAX_PAGES)
     text = ext["text"][:MAX_CHARS]
     if pdf_text.letters(text) < MIN_LETTERS * 2:
-        raise AnalysisError("تعذر استخراج نص واضح من الصفحات المحددة. جرّب نطاق صفحات آخر أو نسخة أوضح من الملف.")
+        raise AnalysisError(pdf_text.no_text_message(
+            ext, "تعذر استخراج نص واضح من الصفحات المحددة. جرّب نطاق صفحات آخر أو نسخة أوضح من الملف."))
     try:
         pack = generate(text, options)
     except AnalysisError:

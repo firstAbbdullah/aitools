@@ -3,6 +3,9 @@ import logging
 import os
 import re
 import shutil
+import signal
+import subprocess
+import time
 import unicodedata
 
 from analyzer import AnalysisError, _is_reversed, _reverse_rtl
@@ -10,11 +13,26 @@ from analyzer import AnalysisError, _is_reversed, _reverse_rtl
 log = logging.getLogger("platform.pdf_text")
 
 MIN_PAGE_CHARS = 40
+
+
+def _env_int(name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(os.getenv(name, default))))
+    except ValueError:
+        return default
+
+
 OCR_LANG = os.getenv("OCR_LANG", "ara+eng")
-OCR_DPI = int(os.getenv("OCR_DPI", "250"))
-OCR_TIMEOUT = int(os.getenv("OCR_TIMEOUT", "60"))
+OCR_DPI = _env_int("OCR_DPI", 120, 72, 200)            # low DPI keeps each page fast
+OCR_MAX_WIDTH = _env_int("OCR_MAX_WIDTH", 1800, 800, 3000)
+OCR_TIMEOUT = _env_int("OCR_TIMEOUT", 18, 5, 20)       # hard limit per page, seconds
+OCR_BUDGET = _env_int("OCR_BUDGET", 90, 20, 600)       # total OCR time per request, seconds
+OCR_MAX_TIMEOUTS = 2                                    # consecutive timeouts before OCR is stopped
+# one thread per tesseract run avoids CPU contention on small (Render) instances
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 _LETTERS = re.compile(r"[A-Za-z\u0600-\u06FF]")
 _ARABIC = re.compile(r"[\u0600-\u06FF]")
+_LATIN_NOISE = re.compile(r"(?<!\S)(?:[A-Za-z]{1,2}|[^\w\s\u0600-\u06FF]{1,3}[A-Za-z]{0,3}[^\w\s\u0600-\u06FF]*)(?!\S)")
 _INVISIBLE = re.compile(r"[\u200b-\u200f\u061c\u202a-\u202e\u2066-\u2069\ufeff]")
 ARABIC_DOMINANT = 0.5
 
@@ -29,14 +47,37 @@ def clean(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+class OcrTimeout(Exception):
+    pass
+
+
+def _tesseract_cmd() -> str:
+    cmd = os.getenv("TESSERACT_CMD")
+    if cmd:
+        return cmd
+    try:
+        import pytesseract
+        return getattr(pytesseract.pytesseract, "tesseract_cmd", "tesseract") or "tesseract"
+    except ImportError:
+        return "tesseract"
+
+
 def ocr_available() -> bool:
     try:
         import pymupdf  # noqa: F401
-        import pytesseract
     except ImportError:
         return False
-    cmd = getattr(pytesseract.pytesseract, "tesseract_cmd", "tesseract")
+    cmd = _tesseract_cmd()
     return bool(shutil.which(cmd) or os.path.exists(cmd))
+
+
+MSG_OCR_SLOW = ("تعذر قراءة الصفحات المصوّرة المحددة في الوقت المسموح. جرّب نطاق صفحات أصغر، "
+                "أو نسخة PDF نصية أو أوضح من الملف.")
+
+
+def no_text_message(ext: dict, default: str) -> str:
+    """User-facing message when an extraction produced no usable text."""
+    return MSG_OCR_SLOW if ext.get("ocr_timeouts") else default
 
 
 def page_range(total: int, start, end, max_pages: int) -> tuple[int, int, list[str]]:
@@ -76,18 +117,73 @@ def _embedded(reader, plumber, i: int) -> tuple[str, str]:
     return best, method
 
 
-def _ocr(doc, i: int) -> tuple[str, str]:
-    import pytesseract
+def _page_image(doc, i: int) -> bytes:
+    """Render a page small and grayscale; returns PNG bytes for tesseract."""
     from PIL import Image
     pix = doc[i].get_pixmap(dpi=OCR_DPI, colorspace="gray", alpha=False)
     img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
-    run = lambda lang: clean(pytesseract.image_to_string(img, lang=lang, config="--psm 3", timeout=OCR_TIMEOUT))
-    text, lang = run(OCR_LANG), OCR_LANG
+    if img.width > OCR_MAX_WIDTH:
+        img = img.resize((OCR_MAX_WIDTH, max(1, round(img.height * OCR_MAX_WIDTH / img.width))), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=False, compress_level=1)
+    return buf.getvalue()
+
+
+def _run_tesseract(png: bytes, lang: str, timeout: float) -> str:
+    """One tesseract run fed through stdin, in its own process group so a timeout kills everything it started."""
+    env = dict(os.environ, OMP_THREAD_LIMIT=os.environ.get("OMP_THREAD_LIMIT", "1"))
+    proc = subprocess.Popen([_tesseract_cmd(), "stdin", "stdout", "-l", lang, "--psm", "3"], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True)
+    try:
+        out, err = proc.communicate(png, timeout=max(1.0, timeout))
+    except subprocess.TimeoutExpired:
+        _kill_group(proc)
+        raise OcrTimeout(f"tesseract exceeded {timeout:.0f}s")
+    except BaseException:
+        _kill_group(proc)
+        raise
+    if proc.returncode != 0:
+        raise RuntimeError(err.decode("utf-8", "replace").strip()[-300:] or f"exit {proc.returncode}")
+    return out.decode("utf-8", "replace")
+
+
+def _kill_group(proc) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        proc.kill()
+    try:
+        proc.communicate(timeout=3)  # reap: no zombie left behind
+    except Exception:
+        pass
+
+
+def _strip_latin_noise(text: str) -> str:
+    """On Arabic pages the eng model emits stray 1-2 letter Latin fragments; drop them (single pass, no rerun)."""
     n = letters(text)
-    if "+" in OCR_LANG and "ara" in OCR_LANG.split("+") and n and len(_ARABIC.findall(text)) / n >= ARABIC_DOMINANT:
-        arabic_only = run("ara")
-        if len(_ARABIC.findall(arabic_only)) >= len(_ARABIC.findall(text)) * 0.9:
-            text, lang = arabic_only, "ara"
+    if not n or len(_ARABIC.findall(text)) / n < ARABIC_DOMINANT:
+        return text
+    return "\n".join(re.sub(r"[ \t]{2,}", " ", _LATIN_NOISE.sub("", line)).strip() for line in text.split("\n"))
+
+
+def _ocr(doc, i: int, timeout: float = OCR_TIMEOUT) -> tuple[str, str]:
+    """One page, one time limit. A quick Arabic-only refinement runs only when the first pass finished
+    in under half the limit; it is never a retry after a failure or timeout."""
+    t0 = time.monotonic()
+    png = _page_image(doc, i)
+    text, lang = clean(_run_tesseract(png, OCR_LANG, timeout)), OCR_LANG
+    n = letters(text)
+    left = timeout - (time.monotonic() - t0)
+    arabic = len(_ARABIC.findall(text))
+    if "ara" in OCR_LANG.split("+") and "+" in OCR_LANG and n and arabic / n >= ARABIC_DOMINANT:
+        if left > timeout / 2:
+            try:
+                refined = clean(_run_tesseract(png, "ara", left))
+                if len(_ARABIC.findall(refined)) >= arabic * 0.9:
+                    return refined, "ara"
+            except OcrTimeout:
+                log.info("page %d: Arabic refinement skipped (time limit)", i + 1)
+        text = clean(_strip_latin_noise(text))
     return text, lang
 
 
@@ -113,6 +209,7 @@ def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: i
         plumber = None
     doc, ocr_ok, ocr_checked = None, False, False
     pages, report = [], []
+    ocr_spent, timeouts_in_row, ocr_stopped_at = 0.0, 0, None
     try:
         for i in range(s - 1, e):
             text, method = _embedded(reader, plumber, i)
@@ -121,16 +218,33 @@ def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: i
                     ocr_ok, ocr_checked = ocr_available(), True
                     if not ocr_ok:
                         log.warning("OCR unavailable (tesseract or PyMuPDF missing); image pages will be skipped")
-                if ocr_ok:
+                remaining = OCR_BUDGET - ocr_spent
+                if ocr_ok and ocr_stopped_at is None and remaining < 3:
+                    ocr_stopped_at = i + 1
+                    log.warning("page %d: OCR budget of %ds used up; remaining image pages skipped", i + 1, OCR_BUDGET)
+                if ocr_ok and ocr_stopped_at is None:
+                    t0 = time.monotonic()
                     try:
                         if doc is None:
                             import pymupdf
                             doc = pymupdf.open(stream=data, filetype="pdf")
-                        ocr_text, lang = _ocr(doc, i)
+                        ocr_text, lang = _ocr(doc, i, min(OCR_TIMEOUT, remaining))
+                        timeouts_in_row = 0
                         if letters(ocr_text) > letters(text):
                             text, method = ocr_text, f"ocr:{lang}"
+                    except OcrTimeout as exc:
+                        timeouts_in_row += 1
+                        method = "ocr:timeout"
+                        log.warning("page %d: OCR timeout after %.1fs (%s); moving to next page", i + 1, time.monotonic() - t0, exc)
+                        if timeouts_in_row >= OCR_MAX_TIMEOUTS:
+                            ocr_stopped_at = i + 2
+                            log.warning("OCR stopped after %d consecutive timeouts", timeouts_in_row)
                     except Exception as exc:
+                        method = "ocr:failed"
                         log.warning("page %d: OCR failed: %s: %s", i + 1, type(exc).__name__, exc)
+                    finally:
+                        ocr_spent += time.monotonic() - t0
+                        log.info("page %d: OCR took %.1fs (total %.1fs)", i + 1, time.monotonic() - t0, ocr_spent)
             n = letters(text)
             status = "ok" if n >= min_chars else "empty"
             log.info("page %d: method=%s chars=%d letters=%d status=%s", i + 1, method, len(text), n, status)
@@ -143,6 +257,9 @@ def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: i
         if doc is not None:
             doc.close()
 
+    if ocr_stopped_at is not None and ocr_stopped_at <= e:
+        warnings.append(f"توقفت قراءة الصفحات المصوّرة عند الصفحة {ocr_stopped_at} لأنها استغرقت وقتًا طويلًا. "
+                        "حدّد نطاق صفحات أصغر أو استخدم نسخة PDF نصية.")
     empty = [r["page"] for r in report if r["status"] == "empty"]
     if empty and len(empty) < len(report):
         shown = "، ".join(map(str, empty[:10])) + ("…" if len(empty) > 10 else "")
@@ -150,6 +267,7 @@ def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: i
     methods = {}
     for r in report:
         methods[r["method"]] = methods.get(r["method"], 0) + 1
-    log.info("extract summary pages=%d-%d methods=%s skipped=%d", s, e, methods, len(empty))
+    log.info("extract summary pages=%d-%d methods=%s skipped=%d ocr_seconds=%.1f", s, e, methods, len(empty), ocr_spent)
     return {"text": "\n\n".join(pages), "start": s, "end": e, "warnings": warnings, "pages": report,
-            "ocr_available": ocr_ok if ocr_checked else None}
+            "ocr_available": ocr_ok if ocr_checked else None, "ocr_seconds": round(ocr_spent, 1),
+            "ocr_timeouts": sum(1 for r in report if r["method"] == "ocr:timeout")}

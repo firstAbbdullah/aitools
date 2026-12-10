@@ -177,7 +177,8 @@ def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 1) -> tu
 def extract_lessons(data: bytes, start=None, end=None) -> dict:
     ext = pdf_text.extract(data, start, end, max_pages=MAX_TOC_PAGES, min_chars=15)
     if pdf_text.letters(ext["text"]) < 20:
-        raise AnalysisError("تعذر قراءة نص واضح من الصفحات المحددة. حدّد صفحات الفهرس بدقة أو استخدم نسخة أوضح من الملف.")
+        raise AnalysisError(pdf_text.no_text_message(
+            ext, "تعذر قراءة نص واضح من الصفحات المحددة. حدّد صفحات الفهرس بدقة أو استخدم نسخة أوضح من الملف."))
     toc = parse_toc(ext["text"])
     if not toc["lessons"]:
         raise AnalysisError("لم يتم العثور على عناوين دروس في الصفحات المحددة. جرّب تحديد صفحات الفهرس فقط.")

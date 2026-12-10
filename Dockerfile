@@ -6,7 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PORT=8000 \
     DATA_DIR=/app/data \
-    OCR_LANG=ara+eng
+    OCR_LANG=ara+eng \
+    OCR_DPI=120 \
+    OCR_TIMEOUT=18 \
+    OMP_THREAD_LIMIT=1
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

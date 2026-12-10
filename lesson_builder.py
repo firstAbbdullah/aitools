@@ -109,7 +109,7 @@ def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
     if pdf_text.letters(text) < MIN_TEXT:
         log.warning("no usable text file=%s pages=%s-%s letters=%d ocr_available=%s",
                     name, s, e, pdf_text.letters(text), ext["ocr_available"])
-        raise AnalysisError(MSG_NO_TEXT)
+        raise AnalysisError(pdf_text.no_text_message(ext, MSG_NO_TEXT))
     try:
         pack = _generate_local(text, opts)
     except Exception as exc:
