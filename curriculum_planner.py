@@ -1,0 +1,223 @@
+import logging
+import re
+import unicodedata
+from datetime import date, timedelta
+
+import pdf_text
+from analyzer import AnalysisError, norm
+
+log = logging.getLogger("platform.curriculum_planner")
+
+DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"]
+DEFAULT_WEEKS = 10
+MAX_WEEKS = 30
+MAX_TOC_PAGES = 40
+MAX_CELL = 300
+ORDINALS = ["الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
+            "الحادي عشر", "الثاني عشر", "الثالث عشر", "الرابع عشر", "الخامس عشر", "السادس عشر", "السابع عشر",
+            "الثامن عشر", "التاسع عشر", "العشرون"]
+CALENDARS = {"gregorian": "ميلادي", "hijri": "هجري"}
+
+_UNIT_RE = re.compile(r"^(?:ال)?(?:وحده|باب|فصل|محور|جزء|قسم)(?:\s|$|[:：\-])")
+_LESSON_RE = re.compile(r"^(?:ال)?(?:درس|موضوع|نشاط|مهاره|تجربه|مشروع)(?:\s|$|[:：\-])")
+_NUMBERED_RE = re.compile(r"^\(?\d{1,2}(?:\s*[-.\-/]\s*\d{1,2}){0,2}\)?\s*[-.:)]?\s+(?=\D)")
+_PAGE_TAIL = re.compile(r"(?:\s*[.…_ـ·•\-–—]{2,}\s*|\s+)(?:ص\s*\.?\s*)?\d{1,4}\s*$")
+_PAGE_HEAD = re.compile(r"^\d{1,4}(?:\s*[.…_ـ·•\-–—]{2,}\s*|\s+)(?=[؀-ۿA-Za-z])")
+_LEADER_CUT = re.compile(r"\s*(?:[.…_·•]{3,}|…{2,}|\.{2,}\s*\S{0,4}\s*$)")
+_NOISE_TOKEN = re.compile(r"[^\w]+|\w|(\w)\1+|[\d٠-٩۰-۹/+*.\-]+\w?|\w?[\d٠-٩۰-۹/+*.\-]+")
+_LEADERS = re.compile(r"[.…_ـ·•]{2,}|[–—-]{3,}")
+_JUNK = {"الفهرس", "فهرس", "المحتويات", "فهرس المحتويات", "قائمه المحتويات", "الصفحه", "رقم الصفحه", "الموضوع",
+         "الموضوعات", "المقدمه", "مقدمه", "contents", "index", "page", "الصفحة"}
+_JUNK_WORDS = {"الموضوع", "الموضوعات", "العنوان", "الصفحه", "الصفحات", "رقم", "ص", "الدرس", "الدروس", "الوحده",
+               "الفهرس", "المحتويات", "فهرس", "contents", "page", "unit", "lesson"}
+_SKIP_PREFIX = ("مقدمه", "المقدمه", "تمهيد", "التمهيد", "المراجع", "مراجع", "الملاحق", "ملحق", "فهرس", "الفهرس", "قائمه المراجع")
+_INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def parse_start(value: str | None) -> tuple[date, str | None]:
+    try:
+        d = date.fromisoformat(str(value or "").strip())
+    except ValueError:
+        raise AnalysisError("تاريخ بداية الأسبوع الأول غير صحيح.")
+    if not 1940 <= d.year <= 2075:
+        raise AnalysisError("تاريخ بداية الأسبوع الأول خارج النطاق المدعوم.")
+    shift = (d.weekday() + 1) % 7
+    if shift:
+        return d - timedelta(days=shift), "تم ضبط تاريخ البداية على يوم الأحد من الأسبوع نفسه."
+    return d, None
+
+
+def fmt_date(d: date, calendar: str) -> str:
+    if calendar == "hijri":
+        from hijridate import Gregorian
+        h = Gregorian(d.year, d.month, d.day).to_hijri()
+        return f"{h.year}/{h.month:02d}/{h.day:02d}هـ"
+    return f"{d.year}/{d.month:02d}/{d.day:02d}م"
+
+
+def week_label(i: int) -> str:
+    return f"الأسبوع {ORDINALS[i]}" if i < len(ORDINALS) else f"الأسبوع {i + 1}"
+
+
+def weeks(start: str | None, count, calendar: str = "gregorian") -> dict:
+    calendar = calendar if calendar in CALENDARS else "gregorian"
+    try:
+        count = max(1, min(MAX_WEEKS, int(count)))
+    except (TypeError, ValueError):
+        count = DEFAULT_WEEKS
+    first, note = parse_start(start)
+    out = []
+    for i in range(count):
+        s = first + timedelta(days=7 * i)
+        e = s + timedelta(days=4)
+        out.append({"index": i, "label": week_label(i), "start_iso": s.isoformat(), "end_iso": e.isoformat(),
+                    "start": fmt_date(s, calendar), "end": fmt_date(e, calendar),
+                    "days": [fmt_date(s + timedelta(days=k), calendar) for k in range(5)]})
+    return {"start": first.isoformat(), "calendar": calendar, "calendar_label": CALENDARS[calendar],
+            "weeks": out, "notes": [note] if note else []}
+
+
+def clean_title(line: str) -> str:
+    t = unicodedata.normalize("NFKC", line).translate(_INDIC).strip()
+    t = re.sub(r"[​-‏؜‪-‮⁦-⁩﻿]", "", t)
+    m = _LEADER_CUT.search(t)
+    if m and pdf_text.letters(t[:m.start()]) >= 3:
+        t = t[:m.start()]
+    for _ in range(2):
+        t = _PAGE_TAIL.sub("", t).strip()
+        t = _PAGE_HEAD.sub("", t).strip()
+    t = _LEADERS.sub(" ", t)
+    t = re.sub(r"^[\s•▪◦●○■□◆◇►▶✓✔*\-–—|:.]+|[\s•▪◦●○■□◆◇►▶*\-–—|:.]+$", "", t)
+    words = t.split()
+    while len(words) > 2 and _NOISE_TOKEN.fullmatch(words[-1]):
+        words.pop()
+    t = " ".join(words)
+    return re.sub(r"\s{2,}", " ", t).strip()
+
+
+def _is_junk(title: str) -> bool:
+    n = norm(title)
+    letters = pdf_text.letters(title)
+    return (letters < 3 or n in _JUNK or set(n.split()) <= _JUNK_WORDS or n.startswith(_SKIP_PREFIX) or len(title) > 90 or len(title.split()) > 12
+            or re.fullmatch(r"[\d\s/.\-]+", title) is not None or (title.endswith(".") and len(title.split()) > 8))
+
+
+def parse_toc(text: str) -> dict:
+    rows = []
+    for raw in text.split("\n"):
+        raw = raw.strip()
+        if not raw or raw.startswith("[صفحة "):
+            continue
+        had_page = bool(_PAGE_TAIL.search(unicodedata.normalize("NFKC", raw).translate(_INDIC))
+                        or _PAGE_HEAD.match(unicodedata.normalize("NFKC", raw).translate(_INDIC)))
+        title = clean_title(raw)
+        if _is_junk(title):
+            continue
+        n = norm(title)
+        kind = "unit" if _UNIT_RE.match(n) else "lesson" if _LESSON_RE.match(n) else (
+            "numbered" if _NUMBERED_RE.match(title) else "plain")
+        rows.append({"title": title, "kind": kind, "page": had_page})
+
+    explicit = [r for r in rows if r["kind"] == "lesson"]
+    if len(explicit) >= 3:
+        picked = lambda r: r["kind"] == "lesson"
+        mode = "lesson-keywords"
+    elif sum(1 for r in rows if r["kind"] == "numbered") >= 3:
+        picked = lambda r: r["kind"] == "numbered"
+        mode = "numbered"
+    elif sum(1 for r in rows if r["page"] and r["kind"] != "unit") >= 3:
+        picked = lambda r: r["page"] and r["kind"] != "unit"
+        mode = "toc-pages"
+    else:
+        picked = lambda r: r["kind"] in ("plain", "numbered", "lesson") and len(r["title"].split()) <= 8
+        mode = "headings"
+
+    units, lessons, seen = [], [], set()
+    current = None
+    for r in rows:
+        if r["kind"] == "unit":
+            current = {"title": r["title"], "lessons": []}
+            units.append(current)
+            continue
+        if not picked(r):
+            continue
+        title = _NUMBERED_RE.sub("", r["title"]).strip() if mode == "numbered" else r["title"]
+        key = norm(title)
+        if not title or key in seen:
+            continue
+        seen.add(key)
+        lessons.append({"title": title, "unit": current["title"] if current else ""})
+        if current:
+            current["lessons"].append(title)
+    log.info("toc parsed mode=%s rows=%d units=%d lessons=%d", mode, len(rows), len(units), len(lessons))
+    return {"units": units, "lessons": lessons, "mode": mode}
+
+
+def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 1) -> tuple[list[list[str]], int]:
+    slots = n_weeks * 5
+    per_lesson = max(1, min(days_per_lesson, slots // max(1, len(lessons))))
+    seq = [title for title in lessons for _ in range(per_lesson)]
+    grid_flat = [""] * slots
+    overflow = 0
+    if len(seq) <= slots:
+        for i, t in enumerate(seq):
+            grid_flat[i] = t
+    else:
+        per, extra = divmod(len(seq), slots)
+        pos = 0
+        for i in range(slots):
+            take = per + (1 if i < extra else 0)
+            items = list(dict.fromkeys(seq[pos:pos + take]))
+            grid_flat[i] = "\n".join(items)
+            pos += take
+        overflow = len(seq) - slots
+    return [grid_flat[w * 5:(w + 1) * 5] for w in range(n_weeks)], overflow
+
+
+def extract_lessons(data: bytes, start=None, end=None) -> dict:
+    ext = pdf_text.extract(data, start, end, max_pages=MAX_TOC_PAGES, min_chars=15)
+    if pdf_text.letters(ext["text"]) < 20:
+        raise AnalysisError("تعذر قراءة نص واضح من الصفحات المحددة. حدّد صفحات الفهرس بدقة أو استخدم نسخة أوضح من الملف.")
+    toc = parse_toc(ext["text"])
+    if not toc["lessons"]:
+        raise AnalysisError("لم يتم العثور على عناوين دروس في الصفحات المحددة. جرّب تحديد صفحات الفهرس فقط.")
+    toc.update({"pages": [ext["start"], ext["end"]], "warnings": ext["warnings"],
+                "ocr_pages": sum(1 for p in ext["pages"] if p["method"].startswith("ocr"))})
+    return toc
+
+
+def build(files, options: dict) -> dict:
+    if len(files) != 1 or not files[0][0].lower().endswith(".pdf"):
+        raise AnalysisError("يرجى رفع ملف PDF واحد للكتاب أو الفهرس.")
+    name, data = files[0]
+    log.info("start file=%s range=%s-%s", name, options.get("start_page") or "", options.get("end_page") or "")
+    toc = extract_lessons(data, options.get("start_page"), options.get("end_page"))
+    try:
+        n_weeks = max(1, min(MAX_WEEKS, int(options.get("weeks") or DEFAULT_WEEKS)))
+        dpl = max(1, min(5, int(options.get("days_per_lesson") or 1)))
+    except ValueError:
+        n_weeks, dpl = DEFAULT_WEEKS, 1
+    titles = [l["title"] for l in toc["lessons"]]
+    grid, overflow = distribute(titles, n_weeks, dpl)
+    warnings = list(toc["warnings"])
+    if dpl > 1 and len(titles) * dpl > n_weeks * 5:
+        warnings.append("عدد الأيام غير كافٍ لتخصيص الأيام المطلوبة لكل درس، فتم تقليلها تلقائيًا لتتسع الدروس في الأسابيع المحددة.")
+    if overflow:
+        warnings.append(f"عدد الدروس أكبر من الأيام المتاحة، فتم وضع أكثر من درس في بعض الأيام. يمكنك زيادة عدد الأسابيع أو تعديل التوزيع.")
+    log.info("done file=%s lessons=%d units=%d weeks=%d days_per_lesson=%d overflow=%d ocr_pages=%d",
+             name, len(titles), len(toc["units"]), n_weeks, dpl, overflow, toc["ocr_pages"])
+    return {"lessons": toc["lessons"], "units": toc["units"], "grid": grid, "warnings": warnings,
+            "meta": {"file": name, "pages": toc["pages"], "ocr_pages": toc["ocr_pages"], "mode": toc["mode"]}}
+
+
+def sanitize_plan(payload: dict) -> dict:
+    h = payload.get("header") or {}
+    header = {k: re.sub(r"\s+", " ", str(h.get(k) or "")).strip()[:150]
+              for k in ("subject", "stage", "teacher", "term", "title")}
+    cal = weeks(h.get("start_date"), h.get("weeks") or DEFAULT_WEEKS, h.get("calendar") or "gregorian")
+    raw = payload.get("grid") or []
+    grid = []
+    for w in range(len(cal["weeks"])):
+        row = raw[w] if w < len(raw) and isinstance(raw[w], list) else []
+        grid.append([str(row[d] if d < len(row) and row[d] is not None else "").strip()[:MAX_CELL] for d in range(5)])
+    return {"header": header, "calendar": cal, "grid": grid}

@@ -27,6 +27,9 @@ class Tool:
     def context(self) -> dict:
         return {}
 
+    def action(self, name: str, payload: dict) -> dict:
+        raise ValueError("الإجراء غير مدعوم")
+
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "description": self.description,
                 "icon": self.icon, "accept": self.accept, "max_files": self.max_files}

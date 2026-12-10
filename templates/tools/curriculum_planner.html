@@ -1,0 +1,71 @@
+<div class="card no-print" id="cp-setup">
+  <h2>🗓️ مُوزِّع المنهج والخطط الفصلية</h2>
+  <p class="muted">أدخل بيانات المادة وتاريخ بداية الفصل، ثم اكتب الدروس في جدول الأسابيع أو استخرجها من فهرس الكتاب، وعدّل التوزيع كما تريد قبل التحميل.</p>
+  <div class="row cp-fields">
+    <label class="field">المادة / الحقيبة<input type="text" id="cp-subject" maxlength="150" placeholder="مثال: لغتي الجميلة"></label>
+    <label class="field">المرحلة / الصف<input type="text" id="cp-stage" maxlength="150" placeholder="مثال: الصف الخامس الابتدائي"></label>
+    <label class="field">المدرب / المعلم<input type="text" id="cp-teacher" maxlength="150"></label>
+    <label class="field">الفصل الدراسي<input type="text" id="cp-term" maxlength="150" placeholder="مثال: الفصل الدراسي الثاني"></label>
+  </div>
+  <div class="row cp-fields" style="margin-top:12px">
+    <label class="field">بداية الأسبوع الأول (الأحد)<input type="date" id="cp-start"></label>
+    <label class="field">عدد الأسابيع<input type="number" id="cp-weeks" min="1" max="{{ cp_max_weeks }}" value="{{ cp_default_weeks }}"></label>
+    <label class="field">التقويم
+      <select id="cp-calendar"><option value="hijri">هجري</option><option value="gregorian">ميلادي</option></select>
+    </label>
+    <label class="field">عنوان الخطة (اختياري)<input type="text" id="cp-title" maxlength="150" placeholder="الخطة الفصلية لتوزيع المنهج"></label>
+    <div class="field">شعار الجهة (اختياري)
+      <div class="logo-box">
+        <button type="button" class="btn secondary sm" id="cp-logo-btn">🖼️ إضافة شعار</button>
+        <img id="cp-logo-preview" class="hidden" alt="الشعار">
+        <button type="button" class="btn secondary sm hidden" id="cp-logo-clear">إزالة</button>
+        <input type="file" id="cp-logo" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+  </div>
+  <div id="cp-notes"></div>
+</div>
+
+<div class="card no-print" id="cp-import">
+  <h3>📘 استخراج الدروس من الكتاب (اختياري)</h3>
+  <p class="muted">ارفع ملف PDF للكتاب أو لصفحات الفهرس فقط، وحدد الصفحات إن أردت، وستُوزَّع الدروس بالترتيب على أيام الأسابيع.</p>
+  <div class="dropzone" id="cp-drop">
+    <div class="big">📄</div>
+    <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">ملف واحد بحد أقصى {{ max_mb }} ميجابايت — تُقرأ {{ cp_max_pages }} صفحة كحد أقصى، ويُفضّل تحديد صفحات الفهرس</div>
+    <input type="file" id="cp-file" accept=".pdf" hidden>
+  </div>
+  <ul class="file-list" id="cp-file-list"></ul>
+  <div class="row" style="margin-top:14px">
+    <label class="field">من صفحة (اختياري)<input type="number" id="cp-from" min="1" placeholder="1"></label>
+    <label class="field">إلى صفحة (اختياري)<input type="number" id="cp-to" min="1" placeholder="آخر صفحة"></label>
+    <label class="field">أيام لكل درس
+      <select id="cp-dpl"><option value="1">يوم واحد</option><option value="2">يومان</option><option value="3">3 أيام</option><option value="5">أسبوع كامل</option></select>
+    </label>
+    <button class="btn" id="cp-run" disabled>سحب الدروس من الملف</button>
+    <span class="muted" id="cp-status"></span>
+  </div>
+  <div id="cp-error"></div>
+  <div id="cp-warnings"></div>
+  <div id="cp-lessons" class="hidden">
+    <div class="row between" style="margin-top:10px">
+      <b>الدروس المستخرجة (<span id="cp-count">0</span>)</b>
+      <button class="btn secondary sm" id="cp-redistribute">↻ إعادة التوزيع على الأسابيع</button>
+    </div>
+    <ol class="cp-lesson-list" id="cp-lesson-list"></ol>
+  </div>
+</div>
+
+<div class="card" id="cp-plan">
+  <div class="row between no-print">
+    <h3 style="margin:0">جدول توزيع المنهج</h3>
+    <div class="row">
+      <button class="btn secondary sm" id="cp-clear">🧹 تفريغ الجدول</button>
+      <button class="btn green" data-cp-export="xlsx">⬇️ Excel</button>
+      <button class="btn red" data-cp-export="pdf">⬇️ PDF</button>
+    </div>
+  </div>
+  <p class="muted no-print" style="margin:8px 0 14px">💡 اكتب في أي خانة مباشرة، واسحب الخانة وأفلتها فوق خانة أخرى لتبديل الدرسين، أو استخدم ⤵ لإدراج يوم فارغ وإزاحة ما بعده.</p>
+  <div id="cp-grid" class="cp-grid"></div>
+</div>
+<script src="/static/js/curriculum_planner.js" defer></script>

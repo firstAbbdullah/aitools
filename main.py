@@ -134,6 +134,23 @@ async def export(tool_id: str, fmt: str, request: Request):
         "Content-Disposition": f"attachment; filename=\"{res.filename}\"; filename*=UTF-8''{quote(res.filename)}"})
 
 
+@app.post("/tools/{tool_id}/action/{name}")
+async def tool_action(tool_id: str, name: str, request: Request):
+    tool = get_enabled(tool_id)
+    if not tool:
+        raise HTTPException(404, "الأداة غير متاحة حاليًا")
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "طلب غير صالح")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "طلب غير صالح")
+    try:
+        return await run_in_threadpool(tool.action, name, body)
+    except (ValueError, AnalysisError) as exc:
+        raise HTTPException(400, str(exc))
+
+
 # ---------- Admin ----------
 
 @app.get("/admin", response_class=HTMLResponse)
