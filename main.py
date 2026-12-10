@@ -62,13 +62,21 @@ def _decode_logo(value: str | None) -> bytes | None:
     return data
 
 
+async def _close(files) -> None:
+    for f in files or []:
+        await f.close()
+
+
 # ---------- User ----------
 
 @app.get("/", response_class=HTMLResponse)
 async def user_page(request: Request):
     storage.track("visits")
     tools = enabled_tools()
-    return templates.TemplateResponse(request, "user.html", {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB})
+    ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB}
+    for t in tools:
+        ctx.update(t.context())
+    return templates.TemplateResponse(request, "user.html", ctx)
 
 
 @app.get("/tools")
@@ -77,12 +85,16 @@ async def list_tools():
 
 
 @app.post("/tools/{tool_id}/process")
-async def process(tool_id: str, files: list[UploadFile] = File(...)):
+async def process(tool_id: str, request: Request, files: list[UploadFile] = File(...)):
     tool = get_enabled(tool_id)
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
-    if not files or len(files) > MAX_FILES:
-        raise HTTPException(400, f"يمكن رفع من 1 إلى {MAX_FILES} ملفات")
+    limit_files = min(MAX_FILES, tool.max_files)
+    if not files or len(files) > limit_files:
+        await _close(files)
+        raise HTTPException(400, "يمكن رفع ملف واحد فقط" if limit_files == 1 else f"يمكن رفع من 1 إلى {limit_files} ملفات")
+    form = await request.form()
+    options = {k: str(v)[:100] for k, v in form.items() if isinstance(v, str)}
     payload = []
     try:
         for f in files:
@@ -96,12 +108,11 @@ async def process(tool_id: str, files: list[UploadFile] = File(...)):
             if not data:
                 raise HTTPException(400, f"الملف «{name}» فارغ")
             payload.append((name, data))
-        result = await run_in_threadpool(tool.process, payload, {})
+        result = await run_in_threadpool(tool.process, payload, options)
     except AnalysisError as exc:
         raise HTTPException(422, str(exc))
     finally:
-        for f in files:
-            await f.close()
+        await _close(files)
     storage.track("process", tool.id)
     storage.track("files", tool.id, len(payload))
     return result

@@ -16,6 +16,7 @@ class Tool:
     icon: str = "🧰"
     accept: list[str] = field(default_factory=list)
     template: str = ""
+    max_files: int = 10
 
     def process(self, files: list[tuple[str, bytes]], options: dict) -> dict:
         raise NotImplementedError
@@ -23,6 +24,9 @@ class Tool:
     def export(self, payload: dict, fmt: str, logo: bytes | None) -> ToolResult:
         raise NotImplementedError
 
+    def context(self) -> dict:
+        return {}
+
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "description": self.description,
-                "icon": self.icon, "accept": self.accept}
+                "icon": self.icon, "accept": self.accept, "max_files": self.max_files}

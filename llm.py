@@ -40,19 +40,23 @@ def _client():
     return genai.Client(api_key=key)
 
 
-def _call(contents) -> list[dict]:
+def generate_json(contents, schema, temperature: float = 0):
     from google.genai import types
     resp = _client().models.generate_content(
         model=MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
-            response_schema=list[Session],
-            temperature=0,
+            response_schema=schema,
+            temperature=temperature,
         ),
     )
     storage.track("ai_calls")
-    data = json.loads(resp.text or "[]")
+    return json.loads(resp.text or "null")
+
+
+def _call(contents) -> list[dict]:
+    data = generate_json(contents, list[Session]) or []
     if isinstance(data, dict):
         data = data.get("items") or data.get("sessions") or []
     return [{k: str(d.get(k, "") or "").strip() for k in FIELDS} for d in data if isinstance(d, dict)]

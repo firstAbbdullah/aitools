@@ -1,8 +1,9 @@
 import storage
 from tools.base import Tool, ToolResult
+from tools.lesson_builder import LessonBuilderTool
 from tools.trainer_schedule import TrainerScheduleTool
 
-REGISTRY: dict[str, Tool] = {t.id: t for t in (TrainerScheduleTool(),)}
+REGISTRY: dict[str, Tool] = {t.id: t for t in (TrainerScheduleTool(), LessonBuilderTool())}
 
 
 def enabled_tools() -> list[Tool]:
