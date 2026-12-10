@@ -1,166 +1,20 @@
-import io
 import logging
 import re
-import unicodedata
-
-from pydantic import BaseModel
 
 import lesson_local
-import llm
+import pdf_text
 import storage
-from analyzer import AnalysisError, _is_reversed, _reverse_rtl
-from teaching_strategies import BY_ID, catalog_text
+from analyzer import AnalysisError
+from teaching_strategies import BY_ID
 
 MAX_PAGES = 30
 MAX_CHARS = 90_000
 MIN_TEXT = 200
 LEVELS = {"beginner": "مبتدئ", "intermediate": "متوسط", "advanced": "متقدم"}
 QUIZ_TIMES = (5, 10, 20, 30, 60, 90, 120, 240)
-MSG_NO_TEXT = ("الصفحات المحددة لا تحتوي على نص قابل للقراءة (قد تكون صورًا ممسوحة). "
-               "جرّب نطاق صفحات آخر أو نسخة PDF نصية من الكتاب.")
+MSG_NO_TEXT = ("تعذر استخراج نص واضح من الصفحات المحددة. تأكد من وضوح الصفحات وجودة المسح، "
+               "أو جرّب نطاق صفحات آخر أو نسخة PDF نصية من الكتاب.")
 log = logging.getLogger("platform.lesson_builder")
-
-
-class Term(BaseModel):
-    term: str
-    definition: str
-
-
-class Lesson(BaseModel):
-    title: str
-    summary: str
-    key_terms: list[Term]
-
-
-class MCQ(BaseModel):
-    question: str
-    options: list[str]
-    answer_index: int
-    explanation: str
-
-
-class TrueFalse(BaseModel):
-    statement: str
-    answer: bool
-    explanation: str
-
-
-class ShortQ(BaseModel):
-    question: str
-    answer: str
-
-
-class Slide(BaseModel):
-    title: str
-    bullets: list[str]
-    notes: str
-
-
-class QuizItem(BaseModel):
-    question: str
-    options: list[str]
-    correct: int
-    time: int
-
-
-class StrategyPlan(BaseModel):
-    lesson_title: str
-    strategy_id: str
-    reason: str
-    duration: str
-    tools: list[str]
-    steps: list[str]
-    closing_task: str
-
-
-class LessonPack(BaseModel):
-    lessons: list[Lesson]
-    mcq: list[MCQ]
-    true_false: list[TrueFalse]
-    short_answer: list[ShortQ]
-    slides: list[Slide]
-    quiz: list[QuizItem]
-    strategies: list[StrategyPlan]
-
-
-PROMPT = """أنت مساعد تربوي خبير. حوّل المحتوى التعليمي التالي (من صفحات كتاب أو مذكرة باللغة العربية) إلى حزمة إعداد درس.
-اكتب كل المخرجات بالعربية الفصحى الواضحة، واعتمد فقط على المحتوى المقدّم دون اختلاق معلومات خارجه.
-
-المطلوب (مستوى الصعوبة: {level}):
-1. lessons: حدّد الدروس/الموضوعات الموجودة في المحتوى (من 1 إلى 5)، لكل درس عنوان وملخص في 2-3 جمل و3-8 مصطلحات مع تعريف قصير لكل منها.
-2. بنك الأسئلة ({n_questions} سؤالًا إجمالًا تقريبًا): mcq عددها {n_mcq} (4 خيارات، answer_index يبدأ من 0)، true_false عددها {n_tf}، short_answer عددها {n_short}. لكل سؤال شرح مختصر للإجابة.
-3. slides: عرض تقديمي من {n_slides} شريحة بالضبط: شريحة افتتاحية للأهداف، ثم شرائح المحتوى، ثم شريحة ملخص. لكل شريحة عنوان قصير و3-5 نقاط مختصرة (أقل من 15 كلمة للنقطة) وملاحظات شرح للمعلم في 2-4 جمل.
-4. quiz: {n_quiz} سؤالًا للمسابقات التفاعلية (Kahoot/Quizizz): السؤال أقل من 110 حرفًا، 4 خيارات قصيرة كل منها أقل من 70 حرفًا، correct رقم الخيار الصحيح من 1 إلى 4 (وزّع مواقع الإجابة الصحيحة)، time بالثواني من (10، 20، 30، 60) حسب الصعوبة.
-5. strategies: لكل درس اختر استراتيجية أو اثنتين فقط من المكتبة التالية (استخدم strategy_id كما هو) الأنسب لطبيعة المحتوى ولمستوى الصعوبة:
-{catalog}
-   ولكل استراتيجية مختارة اكتب خطة جاهزة للمعلم:
-   - reason: سبب اختيارها لهذا الدرس تحديدًا (مرتبط بطبيعة المحتوى).
-   - duration: المدة المقترحة، tools: الأدوات اللازمة.
-   - steps: 4-7 خطوات تنفيذ عملية مملوءة بمفاهيم الدرس وأسئلته وأمثلته الفعلية (اذكر المصطلحات والأسئلة نصًا، لا كلامًا عامًا).
-   - closing_task: سؤال أو مهمة ختامية محددة للتحقق من الفهم.
-
-المحتوى:
-<<<
-{text}
->>>"""
-
-
-def _clean_text(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text or "")
-    text = re.sub(r"[ \t]+", " ", text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
-
-
-def page_range(total: int, start, end) -> tuple[int, int, list[str]]:
-    warnings = []
-    try:
-        s = int(start) if str(start or "").strip() else 1
-        e = int(end) if str(end or "").strip() else total
-    except ValueError:
-        raise AnalysisError("رقم صفحة البداية أو النهاية غير صحيح.")
-    if s < 1 or e < 1 or s > total:
-        raise AnalysisError(f"أرقام الصفحات يجب أن تكون بين 1 و{total}.")
-    e = min(e, total)
-    if e < s:
-        raise AnalysisError("صفحة النهاية يجب أن تكون بعد صفحة البداية.")
-    if e - s + 1 > MAX_PAGES:
-        if str(end or "").strip():
-            raise AnalysisError(f"الحد الأقصى {MAX_PAGES} صفحة في الطلب الواحد، يرجى تضييق نطاق الصفحات.")
-        e = s + MAX_PAGES - 1
-        warnings.append(f"تمت معالجة الصفحات من {s} إلى {e} فقط (الحد الأقصى {MAX_PAGES} صفحة). حدّد نطاقًا آخر لبقية الكتاب.")
-    return s, e, warnings
-
-
-def extract_pages(data: bytes, start=None, end=None) -> tuple[str, bytes, int, int, list[str]]:
-    from pypdf import PdfReader, PdfWriter
-    try:
-        reader = PdfReader(io.BytesIO(data))
-        total = len(reader.pages)
-    except Exception:
-        raise AnalysisError("تعذر فتح ملف PDF، تأكد من أنه سليم وغير محمي بكلمة مرور.")
-    if total == 0:
-        raise AnalysisError("ملف PDF لا يحتوي على صفحات.")
-    s, e, warnings = page_range(total, start, end)
-    texts = []
-    for i in range(s - 1, e):
-        try:
-            texts.append(reader.pages[i].extract_text() or "")
-        except Exception:
-            texts.append("")
-    if len("".join(texts).strip()) < MIN_TEXT:
-        import pdfplumber
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            texts = [(pdf.pages[i].extract_text() or "") for i in range(s - 1, e)]
-    text = "\n\n".join(f"[صفحة {s + k}]\n{t}" for k, t in enumerate(texts) if t.strip())
-    if text and _is_reversed(text):
-        text = _reverse_rtl(text)
-    text = _clean_text(text)
-    writer = PdfWriter()
-    for i in range(s - 1, e):
-        writer.add_page(reader.pages[i])
-    buf = io.BytesIO()
-    writer.write(buf)
-    return text[:MAX_CHARS], buf.getvalue(), s, e, warnings
 
 
 def _clamp(value, lo, hi, default) -> int:
@@ -235,20 +89,6 @@ def normalize(pack: dict) -> dict:
     return out
 
 
-def _generate_remote(text: str, sub_pdf: bytes, opts: dict) -> dict:
-    n = opts["questions"]
-    n_mcq, n_tf = max(2, round(n * 0.5)), max(1, round(n * 0.25))
-    prompt = PROMPT.format(level=LEVELS[opts["level"]], n_questions=n, n_mcq=n_mcq, n_tf=n_tf,
-                           n_short=max(1, n - n_mcq - n_tf), n_slides=opts["slides"], n_quiz=min(n, 30),
-                           catalog=catalog_text(), text=text if len(text) >= MIN_TEXT else "(المحتوى مرفق كملف PDF)")
-    if len(text) >= MIN_TEXT:
-        contents = [prompt]
-    else:
-        from google.genai import types
-        contents = [types.Part.from_bytes(data=sub_pdf, mime_type="application/pdf"), prompt]
-    return normalize(llm.generate_json(contents, LessonPack, temperature=0.4))
-
-
 def _generate_local(text: str, opts: dict) -> dict:
     return normalize(lesson_local.generate(text, opts["level"], opts["questions"], opts["slides"]))
 
@@ -262,39 +102,33 @@ def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
         raise AnalysisError("يرجى رفع ملف PDF واحد للكتاب أو المذكرة.")
     opts = options_from(raw_options)
     name, data = files[0]
-    text, sub_pdf, s, e, warnings = extract_pages(data, opts["start"], opts["end"])
-    remote = llm.available()
-    log.info("start file=%s pages=%s-%s chars=%d level=%s questions=%d slides=%d engine=%s",
-             name, s, e, len(text), opts["level"], opts["questions"], opts["slides"], "remote" if remote else "local")
-    pack, engine = None, "local"
-    if remote:
-        try:
-            pack, engine = _generate_remote(text, sub_pdf, opts), "remote"
-        except Exception as exc:
-            storage.log_error("lesson_builder.remote", exc, {"file": name, "pages": f"{s}-{e}"})
-        if not _usable(pack):
-            log.warning("remote result unusable, switching to local engine file=%s", name)
-            pack = None
-    if pack is None:
-        if len(text) < MIN_TEXT:
-            log.warning("no extractable text file=%s pages=%s-%s chars=%d", name, s, e, len(text))
-            raise AnalysisError(MSG_NO_TEXT)
-        try:
-            pack, engine = _generate_local(text, opts), "local"
-        except Exception as exc:
-            storage.log_error("lesson_builder.local", exc, {"file": name, "pages": f"{s}-{e}", "chars": len(text)})
-            raise AnalysisError("حدث خلل أثناء إعداد المحتوى من هذا الملف، يرجى المحاولة مرة أخرى أو تجربة نطاق صفحات آخر.")
+    log.info("start file=%s level=%s questions=%d slides=%d range=%s-%s",
+             name, opts["level"], opts["questions"], opts["slides"], opts["start"] or "", opts["end"] or "")
+    ext = pdf_text.extract(data, opts["start"], opts["end"], max_pages=MAX_PAGES)
+    text, s, e, warnings = ext["text"][:MAX_CHARS], ext["start"], ext["end"], ext["warnings"]
+    if pdf_text.letters(text) < MIN_TEXT:
+        log.warning("no usable text file=%s pages=%s-%s letters=%d ocr_available=%s",
+                    name, s, e, pdf_text.letters(text), ext["ocr_available"])
+        raise AnalysisError(MSG_NO_TEXT)
+    try:
+        pack = _generate_local(text, opts)
+    except Exception as exc:
+        storage.log_error("lesson_builder.generate", exc, {"file": name, "pages": f"{s}-{e}", "chars": len(text)})
+        raise AnalysisError("حدث خلل أثناء إعداد المحتوى من هذا الملف، يرجى المحاولة مرة أخرى أو تجربة نطاق صفحات آخر.")
     if not _usable(pack):
-        log.warning("empty result file=%s pages=%s-%s engine=%s", name, s, e, engine)
+        log.warning("empty result file=%s pages=%s-%s", name, s, e)
         raise AnalysisError("لم يتم العثور على محتوى تعليمي كافٍ في الصفحات المحددة، جرّب نطاق صفحات آخر.")
-    total_q = len(pack["mcq"]) + len(pack["true_false"]) + len(pack["short_answer"])
-    if engine == "local" and total_q < opts["questions"]:
+    if len(pack["mcq"]) + len(pack["true_false"]) + len(pack["short_answer"]) < opts["questions"]:
         warnings.append("عدد الأسئلة الناتجة أقل من المطلوب لقلة المحتوى في الصفحات المحددة، "
                         "يمكنك إضافة أسئلة يدويًا أو توسيع نطاق الصفحات.")
-    log.info("done file=%s engine=%s mcq=%d tf=%d short=%d slides=%d quiz=%d strategies=%d",
-             name, engine, len(pack["mcq"]), len(pack["true_false"]), len(pack["short_answer"]),
+    ocr_pages = sum(1 for p in ext["pages"] if p["method"].startswith("ocr"))
+    log.info("done file=%s pages=%s-%s ocr_pages=%d mcq=%d tf=%d short=%d slides=%d quiz=%d strategies=%d",
+             name, s, e, ocr_pages, len(pack["mcq"]), len(pack["true_false"]), len(pack["short_answer"]),
              len(pack["slides"]), len(pack["quiz"]), len(pack["strategies"]))
-    storage.track(f"lesson_{engine}")
-    pack.update({"meta": {"file": name, "pages": [s, e], "level": opts["level"], "level_label": LEVELS[opts["level"]]},
+    storage.track("lesson_local")
+    if ocr_pages:
+        storage.track("lesson_ocr_pages", n=ocr_pages)
+    pack.update({"meta": {"file": name, "pages": [s, e], "level": opts["level"], "level_label": LEVELS[opts["level"]],
+                          "ocr_pages": ocr_pages},
                  "warnings": warnings})
     return pack

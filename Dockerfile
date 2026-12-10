@@ -1,0 +1,30 @@
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PORT=8000 \
+    DATA_DIR=/app/data \
+    OCR_LANG=ara+eng
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils fontconfig \
+    && (apt-get install -y --no-install-recommends fonts-hosny-amiri || echo "Amiri package unavailable, using bundled font") \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY . .
+RUN mkdir -p "$DATA_DIR" static/fonts \
+    && for f in Amiri-Regular Amiri-Bold; do \
+         [ -f "static/fonts/$f.ttf" ] || cp "$(fc-list | grep -m1 "$f" | cut -d: -f1)" "static/fonts/$f.ttf"; \
+       done \
+    && tesseract --list-langs | grep -q ara \
+    && python -c "import main, lesson_builder, pdf_text, pymupdf, pytesseract"
+
+EXPOSE 8000
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]
