@@ -26,6 +26,19 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS user_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    tool_id TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    fmt TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS user_files_owner ON user_files(user_id, position);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -293,3 +306,80 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
             return False, None
         conn.execute("DELETE FROM users WHERE id=?", (uid,))
     return True, row["logo_file"]
+
+
+# ---------- saved outputs ("ملفاتي وتنزيلاتي") ----------
+
+FILE_FIELDS = "id, name, tool_id, tool_name, fmt, size, position, created_at"
+
+
+def add_file(uid: int, name: str, tool_id: str, tool_name: str, fmt: str, stored_name: str, size: int) -> dict:
+    """New files go to the top of the user's list."""
+    with connect() as conn:
+        top = conn.execute("SELECT MIN(position) FROM user_files WHERE user_id=?", (uid,)).fetchone()[0]
+        cur = conn.execute("INSERT INTO user_files(user_id, name, tool_id, tool_name, fmt, stored_name, size, position, created_at) "
+                           "VALUES(?,?,?,?,?,?,?,?,?)",
+                           (uid, name, tool_id, tool_name, fmt, stored_name, size, (top if top is not None else 1) - 1, _now()))
+        fid = cur.lastrowid
+    return get_file(uid, fid)
+
+
+def list_files(uid: int) -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute(f"SELECT {FILE_FIELDS} FROM user_files WHERE user_id=? ORDER BY position, id DESC", (uid,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def count_files(uid: int) -> tuple[int, int]:
+    with connect() as conn:
+        n, size = conn.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM user_files WHERE user_id=?", (uid,)).fetchone()
+    return n, size
+
+
+def get_file(uid: int, fid: int, with_path: bool = False) -> dict | None:
+    """Always scoped to the owner: another user's id reads as missing."""
+    cols = FILE_FIELDS + (", stored_name" if with_path else "")
+    with connect() as conn:
+        row = conn.execute(f"SELECT {cols} FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
+    return dict(row) if row else None
+
+
+def get_files(uid: int, ids: list[int]) -> list[dict]:
+    """The owner's files for the given ids, in the user's saved order."""
+    order = {r["id"]: i for i, r in enumerate(list_files(uid))}
+    found = [get_file(uid, i, with_path=True) for i in dict.fromkeys(ids)]
+    return sorted((f for f in found if f), key=lambda f: order.get(f["id"], 0))
+
+
+def rename_file(uid: int, fid: int, name: str) -> dict | None:
+    with connect() as conn:
+        if conn.execute("UPDATE user_files SET name=? WHERE id=? AND user_id=?", (name, fid, uid)).rowcount == 0:
+            return None
+    return get_file(uid, fid)
+
+
+def delete_file(uid: int, fid: int) -> str | None:
+    """Delete the record; returns its stored file name (None when missing)."""
+    with connect() as conn:
+        row = conn.execute("SELECT stored_name FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
+        if not row:
+            return None
+        conn.execute("DELETE FROM user_files WHERE id=?", (fid,))
+    return row["stored_name"]
+
+
+def reorder_files(uid: int, ids: list[int]) -> None:
+    """Persist a new order; ids not listed keep their relative order after the listed ones."""
+    current = [f["id"] for f in list_files(uid)]
+    wanted = [i for i in dict.fromkeys(ids) if i in set(current)]
+    final = wanted + [i for i in current if i not in set(wanted)]
+    with connect() as conn:
+        conn.executemany("UPDATE user_files SET position=? WHERE id=? AND user_id=?",
+                         [(pos, fid, uid) for pos, fid in enumerate(final)])
+
+
+def delete_user_files(uid: int) -> list[str]:
+    with connect() as conn:
+        names = [r[0] for r in conn.execute("SELECT stored_name FROM user_files WHERE user_id=?", (uid,))]
+        conn.execute("DELETE FROM user_files WHERE user_id=?", (uid,))
+    return names

@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PORT=8000 \
     DATA_DIR=/app/data \
+    STORAGE_DIR=/app/data/uploads \
     OCR_LANG=ara+eng \
     OCR_DPI=120 \
     OCR_TIMEOUT=18 \
@@ -27,7 +28,7 @@ RUN mkdir -p "$DATA_DIR" static/fonts \
          [ -f "static/fonts/$f.ttf" ] || cp "$(fc-list | grep -m1 "$f" | cut -d: -f1)" "static/fonts/$f.ttf"; \
        done \
     && tesseract --list-langs | grep -q ara \
-    && python -c "import main, db, uploads, lesson_builder, pdf_text, curriculum_planner, class_activities, hijridate, pymupdf, pytesseract"
+    && python -c "import main, db, uploads, user_files, lesson_builder, pdf_text, curriculum_planner, class_activities, hijridate, pymupdf, pytesseract"
 
 EXPOSE 8000
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]

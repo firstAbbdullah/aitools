@@ -2,11 +2,15 @@
 import io
 import logging
 import re
+import os
 import secrets
+from pathlib import Path
 
 import storage
 
-LOGO_DIR = storage.DATA_DIR / "uploads" / "logos"
+# Root for user uploads and saved outputs; point STORAGE_DIR at a persistent disk in production.
+STORAGE_DIR = Path(os.getenv("STORAGE_DIR") or storage.DATA_DIR / "uploads")
+LOGO_DIR = STORAGE_DIR / "logos"
 MAX_LOGO_BYTES = 2 * 1024 * 1024
 MAX_LOGO_SIDE = 600
 _NAME_RE = re.compile(r"^u\d+-[0-9a-f]{16}\.png$")

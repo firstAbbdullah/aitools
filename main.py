@@ -1,6 +1,7 @@
 import base64
 import io
 import re
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -15,6 +16,7 @@ import db
 import llm
 import storage
 import uploads
+import user_files
 from analyzer import AnalysisError
 from tools import REGISTRY, enabled_tools, get_enabled
 
@@ -219,6 +221,115 @@ async def profile_logo(request: Request):
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
 
+# ---------- My files (saved outputs of signed-in users) ----------
+
+def _attachment(content: bytes, name: str, media: str) -> Response:
+    ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.") or "file"
+    if not re.search(r"\.[a-z]{3,4}$", ascii_name):
+        ascii_name += "." + name.rsplit(".", 1)[-1]
+    return Response(content, media_type=media, headers={
+        "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"})
+
+
+def _file_ids(body: dict) -> list[int]:
+    ids = body.get("ids")
+    if not isinstance(ids, list):
+        raise HTTPException(400, "طلب غير صالح")
+    try:
+        return [int(i) for i in ids][:500]
+    except (TypeError, ValueError):
+        raise HTTPException(400, "طلب غير صالح")
+
+
+def _file_json(rec: dict) -> dict:
+    return {k: rec[k] for k in ("id", "name", "tool_id", "tool_name", "fmt", "size", "position", "created_at")}
+
+
+@app.get("/profile/files")
+async def my_files(request: Request):
+    user = auth.require_user(request)
+    files = await run_in_threadpool(db.list_files, user["id"])
+    return {"files": [_file_json(f) for f in files], "limits": {"files": user_files.MAX_FILES_PER_USER,
+                                                                 "bytes": user_files.MAX_BYTES_PER_USER}}
+
+
+@app.get("/profile/files/{file_id}")
+async def my_file_download(file_id: int, request: Request):
+    user = auth.require_user(request)
+    rec = await run_in_threadpool(db.get_file, user["id"], file_id, True)
+    path = user_files.file_path(rec["stored_name"]) if rec else None
+    if not path:
+        raise HTTPException(404, "الملف غير موجود")
+    return _attachment(path.read_bytes(), user_files.download_name(rec), user_files.MEDIA[rec["fmt"]])
+
+
+@app.post("/profile/files/order")
+async def my_files_order(request: Request):
+    user = auth.require_user(request)
+    ids = _file_ids(await _json_body(request))
+    await run_in_threadpool(db.reorder_files, user["id"], ids)
+    return {"ok": True}
+
+
+@app.post("/profile/files/zip")
+async def my_files_zip(request: Request):
+    user = auth.require_user(request)
+    ids = _file_ids(await _json_body(request))
+    files = await run_in_threadpool(db.get_files, user["id"], ids)
+    try:
+        data = await run_in_threadpool(user_files.make_zip, files)
+    except user_files.FileError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("files_zip")
+    return _attachment(data, f"ملفاتي {datetime.now().strftime('%Y-%m-%d %H.%M')}.zip", "application/zip")
+
+
+@app.post("/profile/files/merge")
+async def my_files_merge(request: Request):
+    user = auth.require_user(request)
+    ids = _file_ids(await _json_body(request))
+    files = await run_in_threadpool(db.get_files, user["id"], ids)
+    try:
+        kind, data = await run_in_threadpool(user_files.merge, files)
+    except user_files.FileError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("files_merge")
+    name = f"ملف مدمج ({user_files.count_label(len(files))})"
+    headers = {}
+    try:  # the merged result is saved too, so it shows up in the list
+        rec = await run_in_threadpool(user_files.save, user, "merged", "دمج الملفات", kind, f"merged.{kind}", data,
+                                      {"title": user_files.count_label(len(files))})
+        name = rec["name"] if rec else name
+        headers["X-Saved-File"] = str(rec["id"]) if rec else "skipped"
+    except user_files.FileError:
+        headers["X-Saved-File"] = "full"
+    response = _attachment(data, f"{name}.{kind}", user_files.MEDIA[kind])
+    response.headers.update(headers)
+    return response
+
+
+@app.post("/profile/files/{file_id}/rename")
+async def my_file_rename(file_id: int, request: Request):
+    user = auth.require_user(request)
+    name = user_files.clean_name(str((await _json_body(request)).get("name") or "")[:300])
+    if not name:
+        raise HTTPException(400, "اكتب اسمًا صالحًا للملف.")
+    rec = await run_in_threadpool(db.rename_file, user["id"], file_id, name)
+    if not rec:
+        raise HTTPException(404, "الملف غير موجود")
+    return {"ok": True, "file": _file_json(rec)}
+
+
+@app.delete("/profile/files/{file_id}")
+async def my_file_delete(file_id: int, request: Request):
+    user = auth.require_user(request)
+    stored = await run_in_threadpool(db.delete_file, user["id"], file_id)
+    if not stored:
+        raise HTTPException(404, "الملف غير موجود")
+    user_files.remove(stored)
+    return {"ok": True}
+
+
 @app.get("/tools")
 async def list_tools():
     return [t.public() for t in enabled_tools()]
@@ -270,8 +381,20 @@ async def export(tool_id: str, fmt: str, request: Request):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     storage.track(f"export_{fmt}", tool.id)
-    return Response(res.content, media_type=res.media_type, headers={
-        "Content-Disposition": f"attachment; filename=\"{res.filename}\"; filename*=UTF-8''{quote(res.filename)}"})
+    headers = {"Content-Disposition": f"attachment; filename=\"{res.filename}\"; filename*=UTF-8''{quote(res.filename)}",
+               "X-Saved-File": "guest"}
+    user = auth.current_user(request)
+    if user:  # signed-in users also get a copy in "ملفاتي وتنزيلاتي"
+        try:
+            rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename, res.content, body)
+            headers["X-Saved-File"] = str(rec["id"]) if rec else "skipped"
+        except user_files.FileError as exc:
+            headers["X-Saved-File"] = "full"
+            headers["X-Saved-File-Message"] = quote(str(exc))
+        except Exception as exc:  # saving the copy must never block the download itself
+            storage.log_error("user_files.save", exc, {"tool": tool.id})
+            headers["X-Saved-File"] = "error"
+    return Response(res.content, media_type=res.media_type, headers=headers)
 
 
 @app.post("/tools/{tool_id}/action/{name}")
@@ -405,10 +528,12 @@ async def admin_change_passcode(request: Request):
 
 @app.delete("/admin/api/users/{user_id}", dependencies=[Depends(auth.require_admin)])
 async def admin_delete_user(user_id: int):
+    await run_in_threadpool(db.delete_user_files, user_id)
     deleted, logo = await run_in_threadpool(db.delete_user, user_id)
     if not deleted:
         raise HTTPException(404, "المستخدم غير موجود")
     uploads.delete_logo(logo)
+    user_files.remove_user_dir(user_id)
     return {"ok": True}
 
 

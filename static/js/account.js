@@ -90,4 +90,38 @@
     };
     menu.querySelectorAll('[data-open-login]').forEach(b => b.addEventListener('click', () => menu.classList.add('hidden')));
   }
+
+  // ----- export notices: saved copy for signed-in users, a gentle hint for visitors -----
+  function toast(html, kind) {
+    let box = document.getElementById('toast-box');
+    if (!box) { box = document.createElement('div'); box.id = 'toast-box'; box.className = 'toast-box no-print'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+    const t = document.createElement('div');
+    t.className = 'toast ' + (kind || '');
+    t.innerHTML = html + '<button type="button" class="toast-x" aria-label="إغلاق">✕</button>';
+    t.querySelector('.toast-x').onclick = () => t.remove();
+    box.appendChild(t);
+    setTimeout(() => t.remove(), 7000);
+  }
+  window.platformToast = toast;
+  let hinted = false;
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const res = await nativeFetch(...args);
+    const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+    if (res.ok && /\/tools\/[^/]+\/export\//.test(url)) {
+      const saved = res.headers.get('X-Saved-File');
+      if (saved === 'guest') {
+        if (!hinted) {
+          hinted = true;
+          toast('💡 سجّل الدخول ليُحفظ كل ملف تُنشئه تلقائيًا في صفحة «الملف». <button type="button" class="link-btn" data-open-login="user">تسجيل الدخول</button>');
+          document.querySelectorAll('.toast [data-open-login]').forEach(b => b.onclick = () => open('user'));
+        }
+      } else if (/^\d+$/.test(saved || '')) {
+        toast('✅ حُفظت نسخة من الملف في <a href="/profile#my-files">ملفاتي وتنزيلاتي</a>.', 'ok');
+      } else if (saved === 'full') {
+        toast('⚠️ ' + esc(decodeURIComponent(res.headers.get('X-Saved-File-Message') || 'لم تُحفظ نسخة من الملف.')), 'warn');
+      }
+    }
+    return res;
+  };
 })();
