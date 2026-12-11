@@ -11,17 +11,18 @@ import db
 from uploads import STORAGE_DIR
 
 FILES_DIR = STORAGE_DIR / "files"
-SAVED_FORMATS = {"pdf", "xlsx", "pptx"}
+SAVED_FORMATS = {"pdf", "xlsx", "pptx", "csv"}
 MEDIA = {
     "pdf": "application/pdf",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "csv": "text/csv; charset=utf-8",
 }
-FORMAT_LABEL = {"pdf": "PDF", "xlsx": "Excel", "pptx": "PowerPoint"}
+FORMAT_LABEL = {"pdf": "PDF", "xlsx": "Excel", "pptx": "PowerPoint", "csv": "CSV"}
 MAX_FILES_PER_USER = 300
 MAX_BYTES_PER_USER = 300 * 1024 * 1024
 MAX_BULK = 50
-_STORED_RE = re.compile(r"^u(\d+)/[0-9a-f]{20}\.(pdf|xlsx|pptx)$")
+_STORED_RE = re.compile(r"^u(\d+)/[0-9a-f]{20}\.(pdf|xlsx|pptx|csv)$")
 log = logging.getLogger("platform.user_files")
 
 # What each export is, in words the user recognises (tool id, export format) -> label
@@ -31,6 +32,7 @@ LABELS = {
     ("lesson_builder", "kahoot"): "مسابقة Kahoot", ("lesson_builder", "quizizz"): "مسابقة Quizizz",
     ("curriculum_planner", "xlsx"): "خطة توزيع المنهج", ("curriculum_planner", "pdf"): "خطة توزيع المنهج",
     ("class_activities", "xlsx"): "أنشطة الصف", ("class_activities", "pdf"): "أنشطة الصف",
+    ("data_cleaner", "xlsx"): "بيانات منظمة", ("data_cleaner", "csv"): "بيانات منظمة",
 }
 
 
@@ -46,7 +48,7 @@ class FileError(ValueError):
 def clean_name(name: str, limit: int = 120) -> str:
     """A safe display/file name: no path separators or control characters, extension removed."""
     name = re.sub(r"[\x00-\x1f\x7f/\\:*?\"<>|]+", " ", str(name or ""))
-    name = re.sub(r"\.(pdf|xlsx|pptx)$", "", name.strip(), flags=re.I)
+    name = re.sub(r"\.(pdf|xlsx|pptx|csv)$", "", name.strip(), flags=re.I)
     return re.sub(r"\s+", " ", name).strip(" .")[:limit]
 
 
@@ -154,8 +156,8 @@ def merge_kind(files: list[dict]) -> str:
         raise FileError(f"لا يمكن دمج صيغ مختلفة ({found}) في ملف واحد. حمّلها مجلدًا مضغوطًا (ZIP) بدلًا من الدمج، "
                         "أو حدّد ملفات PDF فقط أو Excel فقط.")
     kind = kinds.pop() if kinds else ""
-    if kind == "pptx":
-        raise FileError("الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات PowerPoint مجلدًا مضغوطًا (ZIP).")
+    if kind in ("pptx", "csv"):
+        raise FileError(f"الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات {FORMAT_LABEL[kind]} مجلدًا مضغوطًا (ZIP).")
     if len(files) < 2:
         raise FileError("حدّد ملفين أو أكثر للدمج.")
     return kind

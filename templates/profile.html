@@ -147,7 +147,7 @@
   };
 
   // ---------- my files ----------
-  const DOC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h7.5l4 4v14h-11.5z"/><path d="M14 3v4h4"/></svg>', LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint'};
+  const DOC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h7.5l4 4v14h-11.5z"/><path d="M14 3v4h4"/></svg>', LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV'};
   let files = [];
   const selected = new Set();
   const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' م.ب' : Math.max(1, Math.round(n / 1024)) + ' ك.ب';
@@ -288,7 +288,7 @@
     msg('mf-msg', '');
     const kinds = new Set(files.filter(f => selected.has(f.id)).map(f => f.fmt));
     if (kinds.size > 1) throw new Error(`لا يمكن دمج صيغ مختلفة (${[...kinds].map(k => LABEL[k]).join('، ')}) في ملف واحد. استخدم «تحميل المحدد (ZIP)» بدلًا من الدمج، أو حدّد ملفات PDF فقط أو Excel فقط.`);
-    if (kinds.has('pptx')) throw new Error('الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات PowerPoint مجلدًا مضغوطًا (ZIP).');
+    for (const k of ['pptx', 'csv']) if (kinds.has(k)) throw new Error(`الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات ${LABEL[k]} مجلدًا مضغوطًا (ZIP).`);
     await download('/profile/files/merge', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: selectedIds()})}, 'merged');
     msg('mf-msg', 'تم دمج الملفات بالترتيب الحالي، وحُفظ الملف المدمج في أعلى القائمة.');
     await loadFiles();

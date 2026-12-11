@@ -1,0 +1,150 @@
+{% from "_icons.html" import icon %}
+<div class="card no-print" id="dc-setup">
+  <h2>مُنظّم ومُنسّق بيانات Excel و CSV</h2>
+  <p class="muted">ارفع جدولك، واختر ما تريد تنظيفه، وراجع المعاينة قبل وبعد مباشرة، ثم صدّر ملف Excel منسقًا أو CSV يفتح في Excel دون تكسّر الحروف العربية.</p>
+  <div class="dropzone" id="dc-drop" tabindex="0" role="button" aria-label="اختيار ملف Excel أو CSV">
+    <div class="big"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="1.5"/><path d="M3.5 9h17M3.5 14h17M9.5 4v16"/></svg></div>
+    <div><b>اسحب ملف Excel أو CSV هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">xlsx أو xls أو csv — ملف واحد بحد أقصى {{ max_mb }} ميجابايت و{{ "{:,}".format(dc_max_rows).replace(",", "٬") }} صف. يُكتشف ترميز CSV العربي (UTF-8 أو Windows-1256) تلقائيًا.</div>
+    <input type="file" id="dc-file" accept=".xlsx,.xls,.csv" hidden>
+  </div>
+  <div id="dc-error"></div>
+  <div class="dc-source hidden" id="dc-source">
+    <div class="dc-file">
+      <span class="dc-file-ico" aria-hidden="true">{{ icon("file", 20) }}</span>
+      <div class="dc-file-text"><strong id="dc-name"></strong><span id="dc-meta" class="muted"></span></div>
+      <button type="button" class="btn secondary sm" id="dc-replace">ملف آخر</button>
+    </div>
+    <div class="row dc-source-opts">
+      <label class="field hidden" id="dc-sheet-field">ورقة العمل<select id="dc-sheet"></select></label>
+      <label class="field">صف العناوين<select id="dc-header-row"></select></label>
+    </div>
+  </div>
+</div>
+
+<div class="hidden" id="dc-work">
+  <section class="dc-stats no-print" aria-label="إحصائية مختصرة">
+    <div class="dc-stat"><span class="v" id="dc-s-rows">0</span><span class="l">صف بيانات</span></div>
+    <div class="dc-stat"><span class="v" id="dc-s-cols">0</span><span class="l">عمود</span></div>
+    <div class="dc-stat warn"><span class="v" id="dc-s-dups">0</span><span class="l">صف مكرر تمامًا</span></div>
+    <div class="dc-stat warn"><span class="v" id="dc-s-empty">0</span><span class="l">صف فارغ</span></div>
+    <div class="dc-stat warn"><span class="v" id="dc-s-ecols">0</span><span class="l">عمود فارغ</span></div>
+    <div class="dc-stat after"><span class="v" id="dc-s-after">0</span><span class="l">صف بعد التنظيف</span></div>
+  </section>
+
+  <div class="card no-print" id="dc-options">
+    <div class="row between">
+      <h3 style="margin:0">خيارات التنظيف والتنسيق</h3>
+      <div class="row">
+        <button type="button" class="btn sm" id="dc-quick">تنظيف سريع</button>
+        <button type="button" class="btn secondary sm" id="dc-reset">إلغاء كل الخيارات</button>
+      </div>
+    </div>
+    <p class="muted" style="margin:6px 0 0">«تنظيف سريع» يحذف الصفوف والأعمدة الفارغة والصفوف المكررة ويرتّب المسافات. كل تغيير يظهر في المعاينة فورًا، والملف الأصلي لا يتغير.</p>
+
+    <div class="dc-groups">
+      <fieldset class="dc-group">
+        <legend>الفراغات</legend>
+        <label class="check"><input type="checkbox" data-dc="drop_empty_rows"> حذف الصفوف الفارغة تمامًا</label>
+        <label class="check"><input type="checkbox" data-dc="drop_empty_cols"> حذف الأعمدة الفارغة تمامًا</label>
+      </fieldset>
+
+      <fieldset class="dc-group">
+        <legend>التكرارات</legend>
+        <div class="seg dc-seg" role="radiogroup" aria-label="حذف التكرارات">
+          <label><input type="radio" name="dc-dedupe" value="none" data-dc="dedupe" checked><span>إبقاء الكل</span></label>
+          <label><input type="radio" name="dc-dedupe" value="row" data-dc="dedupe"><span>الصف كاملًا</span></label>
+          <label><input type="radio" name="dc-dedupe" value="column" data-dc="dedupe"><span>حسب عمود</span></label>
+        </div>
+        <div class="row dc-sub" id="dc-dedupe-col-row">
+          <label class="field">العمود المرجعي<select id="dc-dedupe-col" data-dc="dedupe_col"></select></label>
+          <label class="field">عند التكرار<select data-dc="keep"><option value="first">أبقِ أول ظهور</option><option value="last">أبقِ آخر ظهور</option></select></label>
+        </div>
+        <p class="muted dc-help">مثل رقم الجوال أو البريد أو رقم الهوية أو رمز الصنف. الخانات الفارغة لا تُعدّ تكرارًا.</p>
+      </fieldset>
+
+      <fieldset class="dc-group">
+        <legend>النصوص والأرقام</legend>
+        <label class="check"><input type="checkbox" data-dc="trim"> إزالة المسافات في بداية النص ونهايته</label>
+        <label class="check"><input type="checkbox" data-dc="collapse"> توحيد المسافات المكررة داخل النص</label>
+        <label class="field">صيغة الأرقام
+          <select data-dc="digits"><option value="keep">كما هي</option><option value="latin">أرقام إنجليزية 0123</option><option value="arabic">أرقام عربية ٠١٢٣</option></select>
+        </label>
+      </fieldset>
+
+      <fieldset class="dc-group">
+        <legend>أعمدة الجوال</legend>
+        <div class="chips-pick" id="dc-phone-cols" data-pick="phone_cols"></div>
+        <label class="field">الصيغة الموحدة
+          <select data-dc="phone_format"><option value="local">محلية 05XXXXXXXX</option><option value="intl">دولية ‎+9665XXXXXXXX</option></select>
+        </label>
+      </fieldset>
+
+      <fieldset class="dc-group">
+        <legend>أعمدة التاريخ</legend>
+        <div class="chips-pick" id="dc-date-cols" data-pick="date_cols"></div>
+        <label class="field">الصيغة الموحدة
+          <select data-dc="date_format"><option value="iso">2026-03-15 (سنة-شهر-يوم)</option><option value="dmy">15/03/2026 (يوم/شهر/سنة)</option></select>
+        </label>
+      </fieldset>
+
+      <fieldset class="dc-group">
+        <legend>الفرز</legend>
+        <div class="row dc-sub">
+          <label class="field">حسب العمود<select id="dc-sort-col" data-dc="sort_col"></select></label>
+          <label class="field">الاتجاه<select data-dc="sort_dir"><option value="asc">تصاعدي (أ → ي، 1 → 9)</option><option value="desc">تنازلي (ي → أ، 9 → 1)</option></select></label>
+        </div>
+      </fieldset>
+    </div>
+
+    <details class="dc-columns" id="dc-columns-box" open>
+      <summary><b>الأعمدة: الإبقاء والاستبعاد والترتيب وإعادة التسمية</b> <span class="muted" id="dc-cols-note"></span></summary>
+      <div class="table-wrap">
+        <table class="dc-cols-table">
+          <thead><tr><th>إبقاء</th><th>العمود في الملف</th><th>الاسم في الملف الناتج</th><th>مثال</th><th>الترتيب</th></tr></thead>
+          <tbody id="dc-cols"></tbody>
+        </table>
+      </div>
+    </details>
+    <div id="dc-report" class="dc-report" aria-live="polite"></div>
+  </div>
+
+  <div class="card" id="dc-preview">
+    <div class="row between no-print">
+      <h3 style="margin:0">المعاينة <span class="muted" style="font-weight:400">(أول {{ dc_preview_rows }} صفًا)</span></h3>
+      <div class="seg dc-view-seg" role="group" aria-label="المعاينة">
+        <button type="button" class="seg-btn active" data-dc-view="both">قبل وبعد</button>
+        <button type="button" class="seg-btn" data-dc-view="before">قبل التنظيف</button>
+        <button type="button" class="seg-btn" data-dc-view="after">بعد التنظيف</button>
+      </div>
+    </div>
+    <div class="dc-previews" id="dc-previews">
+      <section class="dc-pv" data-pv="before"><h4>قبل التنظيف <span class="muted" id="dc-before-dim"></span></h4><div class="table-wrap dc-table-wrap" id="dc-before"></div></section>
+      <section class="dc-pv" data-pv="after"><h4>بعد التنظيف <span class="muted" id="dc-after-dim"></span><span class="spinner dc-busy hidden" id="dc-busy"></span></h4><div class="table-wrap dc-table-wrap" id="dc-after"></div></section>
+    </div>
+  </div>
+
+  <div class="card no-print" id="dc-export">
+    <h3>التصدير</h3>
+    <label class="check"><input type="checkbox" id="dc-show-header" checked> إضافة ترويسة أعلى ملف Excel (العنوان والجهة والمُعِد والشعار)</label>
+    <div class="row dc-header-fields" id="dc-header-fields">
+      <label class="field">عنوان الملف<input type="text" id="dc-title" maxlength="150" placeholder="مثال: كشف بيانات الطلاب"></label>
+      <label class="field">الجهة<input type="text" id="dc-organization" maxlength="150" data-profile="organization" placeholder="المدرسة أو المعهد أو الإدارة"></label>
+      <label class="field">إعداد<input type="text" id="dc-author" maxlength="150" data-profile="full_name"></label>
+      <div class="field">الشعار (اختياري)
+        <div class="logo-box">
+          <button type="button" class="btn secondary sm" id="dc-logo-btn">إضافة شعار</button>
+          <img id="dc-logo-preview" class="hidden" alt="الشعار">
+          <button type="button" class="btn secondary sm hidden" id="dc-logo-clear">إزالة</button>
+          <input type="file" id="dc-logo" accept="image/png,image/jpeg,image/webp" hidden>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn dl" data-dc-export="xlsx">{{ icon("download", 17) }} Excel منسق (.xlsx)</button>
+      <button class="btn secondary dl" data-dc-export="csv">{{ icon("download", 17) }} CSV (UTF-8)</button>
+      <span class="muted">ملف Excel: من اليمين لليسار، صف عناوين مثبّت، فلتر تلقائي، وعرض أعمدة مناسب. ملف CSV بترميز UTF-8 مع BOM.</span>
+    </div>
+  </div>
+</div>
+<script src="/static/js/data_cleaner.js" defer></script>

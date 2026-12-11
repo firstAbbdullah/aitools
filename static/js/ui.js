@@ -250,7 +250,7 @@
   }
   const recent = $('recent-files');
   if (recent) {
-    const LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint'};
+    const LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV'};
     fetch('/profile/files').then(r => (r.ok ? r.json() : null)).then(d => {
       const files = (d && d.files || []).slice(0, 4);
       if (!files.length) return;
