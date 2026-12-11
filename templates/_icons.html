@@ -5,6 +5,8 @@
 {%- elif name == "lesson_builder" -%}<path d="M4 5.5c2.7-1 5.3-1 8 .6 2.7-1.6 5.3-1.6 8-.6v13c-2.7-1-5.3-1-8 .6-2.7-1.6-5.3-1.6-8-.6z"/><path d="M12 6.1v13"/>
 {%- elif name == "curriculum_planner" -%}<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M9 4v16.5M15 4v16.5M3.5 9h17"/><path d="M5.6 12.5h1.6M11.2 15h1.6M16.8 17.5h1.6"/>
 {%- elif name == "class_activities" -%}<rect x="3.5" y="5" width="8" height="10" rx="1.2" transform="rotate(-6 7.5 10)"/><rect x="12.5" y="9" width="8" height="10" rx="1.2" transform="rotate(5 16.5 14)"/><path d="M6 9.2h3M15.2 13.2h3"/>
+{%- elif name == "sun" -%}<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>
+{%- elif name == "moon" -%}<path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/>
 {%- elif name == "search" -%}<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>
 {%- elif name == "sliders" -%}<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
 {%- elif name == "user" -%}<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>
@@ -18,6 +20,45 @@
 {%- elif name == "grid" -%}<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>
 {%- elif name == "download" -%}<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/>
 {%- else -%}<circle cx="12" cy="12" r="7"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+
+{# Function illustrations for the tool cards: each tool draws what it produces.
+   Colours come from CSS (.a-*) so they follow the theme and the tool's own colour (--tc). #}
+{% macro art(name) -%}
+<svg class="tc-svg" viewBox="0 0 200 120" aria-hidden="true" focusable="false">
+{%- if name == "trainer_schedule" -%}
+<rect class="a-sheet" x="14" y="10" width="172" height="100" rx="6"/>
+<rect class="a-fill" x="14" y="10" width="172" height="20" rx="6"/><rect class="a-fill" x="14" y="22" width="172" height="8"/>
+<rect class="a-strong" x="150" y="10" width="36" height="100" rx="6" opacity=".9"/><rect class="a-strong" x="150" y="10" width="10" height="100"/>
+<path class="a-grid" d="M14 50h136M14 70h136M14 90h136M52 30v80M84 30v80M116 30v80"/>
+<rect class="a-soft" x="56" y="34" width="24" height="12" rx="2.5"/><rect class="a-soft" x="88" y="54" width="24" height="12" rx="2.5"/>
+<rect class="a-mark" x="20" y="74" width="28" height="12" rx="2.5"/><rect class="a-soft" x="120" y="94" width="26" height="12" rx="2.5"/>
+<rect class="a-soft" x="20" y="34" width="28" height="12" rx="2.5"/>
+{%- elif name == "lesson_builder" -%}
+<rect class="a-back" x="44" y="8" width="132" height="80" rx="6" transform="rotate(-6 110 48)"/>
+<rect class="a-back2" x="34" y="18" width="132" height="80" rx="6" transform="rotate(-2.5 100 58)"/>
+<rect class="a-sheet" x="24" y="30" width="132" height="82" rx="6"/>
+<rect class="a-fill" x="36" y="42" width="70" height="9" rx="3"/>
+<path class="a-line" d="M36 62h58M36 74h48M36 86h54"/>
+<circle class="a-mark" cx="130" cy="78" r="14"/><path class="a-on" d="M126 71l11 7-11 7z"/>
+{%- elif name == "curriculum_planner" -%}
+<rect class="a-sheet" x="10" y="12" width="180" height="98" rx="6"/>
+<path class="a-grid" d="M46 12v98M82 12v98M118 12v98M154 12v98"/>
+<rect class="a-fill" x="10" y="12" width="180" height="16" rx="6"/><rect class="a-fill" x="10" y="20" width="180" height="8"/>
+<rect class="a-soft" x="15" y="34" width="26" height="22" rx="3"/><rect class="a-soft" x="51" y="34" width="26" height="22" rx="3"/><rect class="a-mark" x="87" y="34" width="26" height="22" rx="3"/><rect class="a-soft" x="123" y="34" width="26" height="22" rx="3"/><rect class="a-soft" x="159" y="34" width="26" height="22" rx="3"/>
+<rect class="a-soft" x="15" y="62" width="26" height="22" rx="3"/><rect class="a-soft" x="51" y="62" width="26" height="22" rx="3"/><rect class="a-soft" x="87" y="62" width="26" height="22" rx="3"/><rect class="a-strong" x="123" y="62" width="26" height="22" rx="3"/>
+<rect class="a-soft" x="15" y="90" width="26" height="14" rx="3"/><rect class="a-soft" x="51" y="90" width="26" height="14" rx="3"/>
+{%- elif name == "class_activities" -%}
+<g transform="rotate(-12 60 70)"><rect class="a-card" x="22" y="22" width="64" height="86" rx="7"/><rect class="a-fill" x="22" y="22" width="64" height="18" rx="7"/><rect class="a-fill" x="22" y="32" width="64" height="8"/><path class="a-line" d="M34 60h40M34 72h30"/></g>
+<g transform="rotate(10 140 70)"><rect class="a-card" x="112" y="22" width="64" height="86" rx="7"/><rect class="a-strong" x="112" y="22" width="64" height="18" rx="7"/><rect class="a-strong" x="112" y="32" width="64" height="8"/><path class="a-line" d="M124 60h40M124 72h26"/></g>
+<rect class="a-card" x="68" y="14" width="64" height="92" rx="7"/><rect class="a-mark" x="68" y="14" width="64" height="20" rx="7"/><rect class="a-mark" x="68" y="26" width="64" height="8"/>
+<circle class="a-soft" cx="100" cy="66" r="17"/><text class="a-q" x="100" y="74" text-anchor="middle">؟</text>
+<path class="a-cut" d="M68 94h64"/>
+{%- else -%}
+<rect class="a-sheet" x="60" y="10" width="80" height="100" rx="6"/><rect class="a-fill" x="72" y="24" width="44" height="8" rx="3"/><path class="a-line" d="M72 46h56M72 58h48M72 70h52M72 82h36"/>
 {%- endif -%}
 </svg>
 {%- endmacro %}

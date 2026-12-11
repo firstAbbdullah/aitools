@@ -1,6 +1,14 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, art %}
 {% block content %}
 {%- set first_name = ((user.full_name or user.username) | replace("أ. ", "") | replace("د. ", "")).split(" ")[0] if user else "" -%}
+{%- set tool_kits = {
+  "trainer_schedule": {"shape": "table", "hue": "accent", "kind": "جدول لكل مدرب", "out": ["Excel", "PDF"]},
+  "lesson_builder": {"shape": "slides", "hue": "second", "kind": "عرض وبنك أسئلة", "out": ["PowerPoint", "PDF", "Kahoot", "Quizizz"]},
+  "curriculum_planner": {"shape": "weeks", "hue": "accent", "kind": "خطة فصلية", "out": ["Excel", "PDF"]},
+  "class_activities": {"shape": "cards", "hue": "third", "kind": "بطاقات أنشطة", "out": ["PDF", "Excel"]},
+  "_default": {"shape": "file", "hue": "accent", "kind": "أداة", "out": []},
+} -%}
 {%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة"} -%}
 <section class="masthead no-print" aria-labelledby="mast-title">
   <div class="mast-main">
@@ -46,15 +54,22 @@
     <span class="section-note">{{ tools | length }} أدوات · اختر واحدة لتبدأ</span>
   </header>
   {% if tools %}
-  <ol class="index-list" id="toolList">
-    {% for t in tools %}
-    <li>
+  <ol class="tool-grid" id="toolList">
+    {% for t in tools %}{% set kit = tool_kits.get(t.id, tool_kits._default) %}
+    <li class="tc tc-{{ kit.shape }}" style="--tc:var(--{{ kit.hue }})">
       <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}">
-        <span class="idx">{{ "%02d" | format(loop.index) }}</span>
-        <span class="tool-ico">{{ icon(t.id, 26) }}</span>
-        <span class="tool-text"><strong>{{ t.name }}</strong><span>{{ t.description }}</span></span>
-        <span class="tool-meta">{% set ns = namespace(seen=[]) %}{% for e in t.accept %}{% set lbl = ext_labels.get(e | lower) %}{% if lbl and lbl not in ns.seen %}{% set ns.seen = ns.seen + [lbl] %}<span class="tag">{{ lbl }}</span>{% endif %}{% endfor %}</span>
-        <span class="tool-go" aria-hidden="true">{{ icon("arrow", 18) }}</span>
+        <span class="tc-head">
+          <span class="tool-ico">{{ icon(t.id, 28) }}</span>
+          <span class="tc-kind">{{ kit.kind }}</span>
+          <span class="idx" aria-hidden="true">{{ "%02d" | format(loop.index) }}</span>
+        </span>
+        <span class="tc-art">{{ art(t.id) }}</span>
+        <span class="tool-text"><strong class="tool-name">{{ t.name }}</strong><span class="tool-desc">{{ t.description }}</span></span>
+        <span class="tc-foot">
+          <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta">{% set ns = namespace(seen=[]) %}{% for e in t.accept %}{% set lbl = ext_labels.get(e | lower) %}{% if lbl and lbl not in ns.seen %}{% set ns.seen = ns.seen + [lbl] %}<span class="tag">{{ lbl }}</span>{% endif %}{% endfor %}</span></span>
+          {% if kit.out %}<span class="tc-io"><span class="io-l">يُخرج</span><span class="tc-out">{% for o in kit.out %}<span class="out out-{{ o | lower }}">{{ o }}</span>{% endfor %}</span></span>{% endif %}
+          <span class="tool-go"><span>افتح الأداة</span>{{ icon("arrow", 18) }}</span>
+        </span>
       </button>
     </li>
     {% endfor %}
@@ -73,7 +88,7 @@
 
 <section class="workspace hidden" id="workspace" aria-label="مساحة العمل">
   <div class="ws-tabs no-print" role="tablist" aria-label="التبديل بين الأدوات">
-    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}">{{ icon(t.id, 18) }}<span>{{ t.name }}</span></button>{% endfor %}
+    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}"><span class="ws-ico" style="--tc:var(--{{ tool_kits.get(t.id, tool_kits._default).hue }})">{{ icon(t.id, 18) }}</span><span>{{ t.name }}</span></button>{% endfor %}
     <button type="button" class="ws-close" id="ws-close" title="العودة إلى قائمة الأدوات">{{ icon("close", 16) }}<span>إغلاق</span></button>
   </div>
   {% for t in tools %}

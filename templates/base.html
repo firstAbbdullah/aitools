@@ -1,11 +1,12 @@
 {% from "_icons.html" import icon %}
 {%- set prefs = (user.prefs if user and user.prefs else {}) -%}
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-accent="{{ prefs.accent or 'green' }}" data-density="{{ prefs.density or 'comfortable' }}" data-size="{{ prefs.size or 'm' }}">
+<html lang="ar" dir="rtl" data-theme="{{ prefs.theme or 'light' }}" data-accent="{{ prefs.accent or 'green' }}" data-density="{{ prefs.density or 'comfortable' }}" data-size="{{ prefs.size or 'm' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="{{ '#161513' if prefs.theme == 'dark' else '#F7F5F0' }}">
 {% block meta %}{% endblock %}
 <title>{% block title %}منصة أدوات الإنتاجية اليومية{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,6 +19,9 @@
   var d = document.documentElement, server = {{ prefs | tojson }}, local = {};
   try { local = JSON.parse(localStorage.getItem('ui-prefs') || '{}') || {}; } catch (e) {}
   var p = Object.keys(server).length ? server : local;
+  /* no saved choice yet: follow the device setting */
+  var theme = p.theme || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  d.dataset.theme = theme;
   if (p.accent) d.dataset.accent = p.accent;
   if (p.density) d.dataset.density = p.density;
   if (p.size) d.dataset.size = p.size;

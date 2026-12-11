@@ -15,6 +15,11 @@
       <button type="button" class="search-trigger" data-open-palette aria-keyshortcuts="Control+K Meta+K">
         {{ icon("search", 17) }}<span class="st-label">بحث وانتقال</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
       </button>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="{{ 'true' if prefs.theme == 'dark' else 'false' }}" title="التبديل بين الوضع النهاري والوضع الليلي">
+        <span class="tt-track" aria-hidden="true"><span class="tt-knob">{{ icon("sun", 15, "tt-sun") }}{{ icon("moon", 15, "tt-moon") }}</span></span>
+        <span class="tt-label"><span class="tt-day">نهاري</span><span class="tt-night">ليلي</span></span>
+        <span class="sr-only">الوضع الليلي</span>
+      </button>
       <button type="button" class="icon-btn" id="prefs-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="prefs-pop" title="مظهر الواجهة">{{ icon("sliders", 19) }}<span class="sr-only">مظهر الواجهة</span></button>
       <nav class="account" aria-label="الحساب">
         {% if user or is_admin %}

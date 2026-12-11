@@ -9,17 +9,19 @@
 
   // ---------- appearance preferences ----------
   const OPTIONS = {
+    theme: {label: 'وضع الألوان', items: [['light', 'نهاري'], ['dark', 'ليلي']]},
     accent: {label: 'لون التمييز', items: [['green', 'أخضر الحبر'], ['teal', 'بترولي'], ['ink', 'أزرق الحبر'], ['clay', 'طيني']]},
     density: {label: 'كثافة العرض', items: [['comfortable', 'مريح'], ['compact', 'مدمج']]},
     size: {label: 'حجم الخط', items: [['s', 'صغير'], ['m', 'متوسط'], ['l', 'كبير']]},
   };
-  const current = () => ({accent: root.dataset.accent, density: root.dataset.density, size: root.dataset.size});
+  const current = () => ({theme: root.dataset.theme, accent: root.dataset.accent, density: root.dataset.density, size: root.dataset.size});
   let saveTimer = null;
   function setPref(key, value) {
     root.dataset[key] = value;
     const prefs = current();
     try { localStorage.setItem('ui-prefs', JSON.stringify(prefs)); } catch (e) { /* private mode */ }
     renderPrefs();
+    syncTheme();
     if (NAV.signed_in) {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -57,6 +59,24 @@
     setPref(next.dataset.pref, next.dataset.value);
     document.querySelector(`[data-pref="${next.dataset.pref}"][data-value="${next.dataset.value}"]`)?.focus();
   });
+  // day / night switch in the top bar
+  const themeBtn = $('theme-toggle');
+  function syncTheme() {
+    const dark = root.dataset.theme === 'dark';
+    if (themeBtn) {
+      themeBtn.setAttribute('aria-pressed', String(dark));
+      themeBtn.title = dark ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي';
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = dark ? '#161513' : '#F7F5F0';
+  }
+  function toggleTheme() {
+    root.classList.add('theme-swap');
+    setPref('theme', root.dataset.theme === 'dark' ? 'light' : 'dark');
+    setTimeout(() => root.classList.remove('theme-swap'), 320);
+  }
+  themeBtn?.addEventListener('click', toggleTheme);
+  syncTheme();
   renderPrefs();
 
   const pop = $('prefs-pop'), popBtn = $('prefs-toggle');
@@ -144,6 +164,7 @@
     if (NAV.admin) cmds.push({group: 'صفحات', kind: 'page', title: 'لوحة التحكم', hint: 'المستخدمون والأدوات والإحصائيات', run: () => go('/admin')});
     cmds.push({group: 'إجراءات', kind: 'action', title: 'تخصيص مظهر الواجهة', hint: 'اللون والكثافة وحجم الخط', run: () => setTimeout(() => togglePrefs(true), 0)});
     if (!NAV.signed_in) cmds.push({group: 'إجراءات', kind: 'action', title: 'تسجيل الدخول أو إنشاء حساب', hint: 'لحفظ ملفاتك وهويتك', run: () => document.querySelector('[data-open-login="user"]')?.click()});
+    cmds.push({group: 'إجراءات', kind: 'action', title: root.dataset.theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي', hint: 'وضع الألوان', run: toggleTheme, keep: true});
     Object.entries(OPTIONS.accent.items).forEach(([, [v, l]]) => cmds.push({group: 'إجراءات', kind: 'action', title: `لون التمييز: ${l}`, hint: '', run: () => setPref('accent', v), keep: true}));
     cmds.push({group: 'إجراءات', kind: 'action', title: root.dataset.density === 'compact' ? 'عرض مريح' : 'عرض مدمج', hint: 'كثافة العرض',
       run: () => setPref('density', root.dataset.density === 'compact' ? 'comfortable' : 'compact')});
