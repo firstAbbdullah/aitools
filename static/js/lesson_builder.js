@@ -19,7 +19,7 @@
     if (!/\.pdf$/i.test(f.name)) return showError('يرجى اختيار ملف بصيغة PDF');
     if (f.size > MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${MAX_MB} ميجابايت`);
     state.file = f;
-    $('lb-file-list').innerHTML = `<li>📘 ${esc(f.name)} <button title="إزالة">✕</button></li>`;
+    $('lb-file-list').innerHTML = `<li>${esc(f.name)} <button title="إزالة">✕</button></li>`;
     $('lb-file-list').querySelector('button').onclick = () => { state.file = null; $('lb-file-list').innerHTML = ''; $('lb-run').disabled = true; };
     $('lb-run').disabled = false;
   }
@@ -75,7 +75,7 @@
     const count = p.mcq.length + p.true_false.length + p.short_answer.length;
     $('lb-summary').innerHTML = `<span class="chip">الأسئلة<b>${count}</b></span><span class="chip">الشرائح<b>${p.slides.length}</b></span>
       <span class="chip">المسابقات<b>${p.quiz.length}</b></span><span class="chip">الاستراتيجيات<b>${p.strategies.length}</b></span>`;
-    $('lb-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">⚠️ ${esc(w)}</div>`).join('');
+    $('lb-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
     $('lb-lessons').innerHTML = p.lessons.length ? '<b>الدروس المستخرجة:</b> ' + p.lessons.map(l => esc(l.title)).join(' • ') : '';
   }
 
@@ -96,7 +96,7 @@
   const select = (label, path, value, items, type) => `<label class="field">${label}<select data-path="${path}" data-type="${type}">${
     items.map(([v, t]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   const item = (title, path, body) => `<div class="edit-item"><div class="edit-head"><b>${title}</b>
-    <button type="button" class="btn secondary sm" data-del="${path}">🗑️ حذف</button></div><div class="edit-grid">${body}</div></div>`;
+    <button type="button" class="btn secondary sm" data-del="${path}">حذف</button></div><div class="edit-grid">${body}</div></div>`;
   const addBtn = (list, label) => `<button type="button" class="btn secondary sm" data-add="${list}">＋ ${label}</button>`;
 
   const VIEWS = {

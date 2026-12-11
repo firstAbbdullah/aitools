@@ -1,8 +1,8 @@
 <div class="card no-print" id="ts-upload">
-  <h2>🗓️ تنظيم وتقسيم جداول المدربين</h2>
+  <h2>تنظيم وتقسيم جداول المدربين</h2>
   <p class="muted">ارفع ملف الجدول العام للتخصصات (Excel أو PDF أو صورة للجدول)، ويمكنك رفع أكثر من ملف معًا.</p>
   <div class="dropzone" id="ts-drop">
-    <div class="big">📂</div>
+    <div class="big"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M12.5 17.5v-6M10 14l2.5-2.5L15 14"/></svg></div>
     <div><b>اسحب الملفات هنا</b> أو اضغط للاختيار</div>
     <div class="muted">الصيغ المدعومة: xlsx، xls، pdf، png، jpg، jpeg، webp — بحد أقصى {{ max_mb }} ميجابايت للملف و{{ max_image_mb }} للصورة</div>
     <input type="file" id="ts-files" accept=".xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp" multiple hidden>
@@ -16,7 +16,7 @@
     </label>
     <div class="field">شعار المؤسسة (اختياري)
       <div class="logo-box">
-        <button type="button" class="btn secondary sm" id="ts-logo-btn">🖼️ إضافة شعار</button>
+        <button type="button" class="btn secondary sm" id="ts-logo-btn">إضافة شعار</button>
         <img id="ts-logo-preview" class="hidden" alt="الشعار">
         <button type="button" class="btn secondary sm hidden" id="ts-logo-clear">إزالة</button>
         <input type="file" id="ts-logo" accept="image/png,image/jpeg,image/webp" hidden>
@@ -36,8 +36,8 @@
       <div class="chips" id="ts-summary"></div>
       <div class="row">
         <label class="row muted" style="gap:6px"><input type="checkbox" id="ts-export-filtered"> تحميل النتائج المعروضة فقط</label>
-        <button class="btn green" data-export="xlsx">⬇️ تحميل Excel</button>
-        <button class="btn red" data-export="pdf">⬇️ تحميل PDF</button>
+        <button class="btn secondary dl" data-export="xlsx">تحميل Excel</button>
+        <button class="btn dl" data-export="pdf">تحميل PDF</button>
       </div>
     </div>
     <div id="ts-warnings"></div>
@@ -48,7 +48,7 @@
       <label class="field">بحث سريع<input type="search" id="f-search" placeholder="مادة، قاعة، شعبة..."></label>
       <label class="row muted" style="gap:6px;flex:0 0 auto"><input type="checkbox" id="f-conflicts"> التعارضات فقط</label>
     </div>
-    <p class="muted" style="margin:10px 0 0">💡 اضغط على أي خلية لتعديل محتواها، أو على ✎ بجانب اسم المدرب لتعديل الاسم.</p>
+    <p class="muted" style="margin:10px 0 0">اضغط على أي خلية لتعديل محتواها، أو على ✎ بجانب اسم المدرب لتعديل الاسم.</p>
   </div>
   <div id="ts-tables"></div>
 </div>

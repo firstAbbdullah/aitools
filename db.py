@@ -123,6 +123,7 @@ USER_COLUMNS = {
     "organization": "TEXT NOT NULL DEFAULT ''",
     "logo_file": "TEXT",
     "is_active": "INTEGER NOT NULL DEFAULT 1",
+    "ui_prefs": "TEXT NOT NULL DEFAULT ''",
 }
 
 
@@ -199,7 +200,7 @@ def _check_username(username: str) -> str:
 
 
 INACTIVE_MSG = "هذا الحساب معطّل، تواصل مع مسؤول المنصة."
-USER_FIELDS = "id, username, full_name, organization, logo_file, is_active, created_at, last_login"
+USER_FIELDS = "id, username, full_name, organization, logo_file, is_active, ui_prefs, created_at, last_login"
 
 
 def create_user(username: str, password: str, full_name: str = "") -> dict:
@@ -245,6 +246,7 @@ def list_users(limit: int = 1000) -> list[dict]:
     for r in rows:
         d = dict(r)
         d["has_logo"] = bool(d.pop("logo_file"))
+        d.pop("ui_prefs", None)
         d["is_active"] = bool(d["is_active"])
         out.append(d)
     return out
@@ -383,3 +385,32 @@ def delete_user_files(uid: int) -> list[str]:
         names = [r[0] for r in conn.execute("SELECT stored_name FROM user_files WHERE user_id=?", (uid,))]
         conn.execute("DELETE FROM user_files WHERE user_id=?", (uid,))
     return names
+
+
+# ---------- interface preferences ----------
+
+UI_PREFS = {"accent": ("green", "teal", "ink", "clay"), "density": ("comfortable", "compact"), "size": ("s", "m", "l")}
+
+
+def clean_prefs(raw) -> dict:
+    """Keep only known keys with allowed values."""
+    raw = raw if isinstance(raw, dict) else {}
+    return {k: raw[k] for k, allowed in UI_PREFS.items() if raw.get(k) in allowed}
+
+
+def get_prefs(user: dict | None) -> dict:
+    if not user or not user.get("ui_prefs"):
+        return {}
+    import json
+    try:
+        return clean_prefs(json.loads(user["ui_prefs"]))
+    except ValueError:
+        return {}
+
+
+def set_prefs(uid: int, prefs: dict) -> dict:
+    import json
+    prefs = clean_prefs(prefs)
+    with connect() as conn:
+        conn.execute("UPDATE users SET ui_prefs=? WHERE id=?", (json.dumps(prefs), uid))
+    return prefs

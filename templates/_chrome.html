@@ -1,0 +1,17 @@
+{# Interface preferences popover and the quick-jump palette (Ctrl+K), shared by every page #}
+<div class="prefs-pop hidden no-print" id="prefs-pop" role="dialog" aria-modal="false" aria-labelledby="prefs-title">
+  <div class="prefs-head"><h3 id="prefs-title">مظهر الواجهة</h3><button type="button" class="icon-btn" id="prefs-close" aria-label="إغلاق">{{ icon("close", 18) }}</button></div>
+  <div data-prefs-panel></div>
+  <p class="prefs-note" id="prefs-note">{% if user %}تُحفظ اختياراتك في حسابك وتظهر على أي جهاز تدخل منه.{% else %}تُحفظ اختياراتك على هذا المتصفح.{% endif %}</p>
+</div>
+
+<dialog id="palette" class="palette no-print" aria-label="الانتقال السريع">
+  <div class="palette-search">
+    {{ icon("search", 20) }}
+    <input type="text" id="palette-input" placeholder="اكتب اسم أداة أو صفحة…" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+    <kbd>Esc</kbd>
+  </div>
+  <ul id="palette-list" class="palette-list" role="listbox" aria-label="النتائج"></ul>
+  <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> للتنقل</span><span><kbd>Enter</kbd> للفتح</span><span><kbd>Ctrl</kbd>+<kbd>K</kbd> للفتح والإغلاق</span></div>
+</dialog>

@@ -1,5 +1,5 @@
 <div class="card no-print" id="ca-setup">
-  <h2>🧩 مُعدّ أنشطة الصف والمجموعات</h2>
+  <h2>مُعدّ أنشطة الصف والمجموعات</h2>
   <p class="muted">أدخل بيانات الدرس، ثم الصق محتواه أو ارفع ملف PDF، واحصل على بطاقات مراجعة للقص، وتحدٍّ للمجموعات بجدول نقاط، ونشاط صح أم خطأ وربط مفاهيم، مع خطوات التنفيذ للمعلم.</p>
   <div class="row ca-fields">
     <label class="field">عنوان الدرس / الموضوع<input type="text" id="ca-title" maxlength="150" placeholder="مثال: الخلية ومكوناتها"></label>
@@ -14,8 +14,8 @@
   </div>
 
   <div class="tabs" role="tablist" style="margin-top:18px">
-    <button class="tab active" data-src="text">✍️ لصق نص الدرس</button>
-    <button class="tab" data-src="pdf">📄 رفع ملف PDF</button>
+    <button class="tab active" data-src="text">لصق نص الدرس</button>
+    <button class="tab" data-src="pdf">رفع ملف PDF</button>
   </div>
   <div class="card tab-body" style="margin-bottom:0">
     <div id="ca-src-text">
@@ -23,11 +23,11 @@
 النواة هي مركز التحكم في الخلية.
 س: ما وظيفة الجذور؟
 ج: امتصاص الماء وتثبيت النبات."></textarea>
-      <div class="muted" style="margin-top:6px">💡 كل تعريف بصيغة «المفهوم هو ...» أو «المفهوم: ...» يتحول إلى بطاقة، والأسئلة المنتهية بـ «؟» يُعدّ السطر التالي لها إجابتها.</div>
+      <div class="muted" style="margin-top:6px">كل تعريف بصيغة «المفهوم هو ...» أو «المفهوم: ...» يتحول إلى بطاقة، والأسئلة المنتهية بـ «؟» يُعدّ السطر التالي لها إجابتها.</div>
     </div>
     <div id="ca-src-pdf" class="hidden">
       <div class="dropzone" id="ca-drop">
-        <div class="big">📘</div>
+        <div class="big"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M12.5 17.5v-6M10 14l2.5-2.5L15 14"/></svg></div>
         <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
         <div class="muted">ملف واحد بحد أقصى {{ max_mb }} ميجابايت — تُقرأ {{ ca_max_pages }} صفحة كحد أقصى</div>
         <input type="file" id="ca-file" accept=".pdf" hidden>
@@ -42,7 +42,7 @@
   <div class="row" style="margin-top:16px">
     <div class="field">شعار الجهة (اختياري)
       <div class="logo-box">
-        <button type="button" class="btn secondary sm" id="ca-logo-btn">🖼️ إضافة شعار</button>
+        <button type="button" class="btn secondary sm" id="ca-logo-btn">إضافة شعار</button>
         <img id="ca-logo-preview" class="hidden" alt="الشعار">
         <button type="button" class="btn secondary sm hidden" id="ca-logo-clear">إزالة</button>
         <input type="file" id="ca-logo" accept="image/png,image/jpeg,image/webp" hidden>
@@ -61,18 +61,18 @@
     <div class="row between">
       <div class="chips" id="ca-summary"></div>
       <div class="row">
-        <button class="btn red" data-ca-export="pdf">⬇️ PDF للطباعة</button>
-        <button class="btn green" data-ca-export="xlsx">⬇️ Excel</button>
+        <button class="btn dl" data-ca-export="pdf">PDF للطباعة</button>
+        <button class="btn secondary dl" data-ca-export="xlsx">Excel</button>
       </div>
     </div>
     <div id="ca-warnings"></div>
-    <p class="muted" style="margin:10px 0 0">💡 جميع النصوص قابلة للتعديل، ويمكنك إضافة البطاقات والأسئلة أو حذفها، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
+    <p class="muted" style="margin:10px 0 0">جميع النصوص قابلة للتعديل، ويمكنك إضافة البطاقات والأسئلة أو حذفها، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
   </div>
   <div class="tabs no-print" role="tablist" id="ca-tabs">
-    <button class="tab active" data-tab="guide">📋 دليل المعلم</button>
-    <button class="tab" data-tab="cards">🃏 بطاقات المراجعة</button>
-    <button class="tab" data-tab="challenge">🏆 تحدي المجموعات</button>
-    <button class="tab" data-tab="quick">✅ صح أم خطأ والربط</button>
+    <button class="tab active" data-tab="guide">دليل المعلم</button>
+    <button class="tab" data-tab="cards">بطاقات المراجعة</button>
+    <button class="tab" data-tab="challenge">تحدي المجموعات</button>
+    <button class="tab" data-tab="quick">صح أم خطأ والربط</button>
   </div>
   <div class="card tab-body" id="ca-tab-body"></div>
 </div>

@@ -1,25 +1,25 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>الملف — منصة أدوات الإنتاجية اليومية</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css">
-</head>
-<body>
-{% include "_topbar.html" %}
-<main class="wrap">
-  <section class="card">
-    <h2>🪪 الهوية والبيانات الأساسية</h2>
+{% extends "base.html" %}
+{% block title %}الملف — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block content %}
+  <header class="page-head">
+    <div>
+      <p class="kicker">@{{ user.username }}</p>
+      <h1>الملف</h1>
+      <nav class="page-nav" aria-label="أقسام الملف">
+        <a href="#identity">الهوية والبيانات</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#appearance">المظهر</a>
+      </nav>
+    </div>
+    <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
+  </header>
+  <section class="card" id="identity">
+    <h2>الهوية والبيانات الأساسية</h2>
     <p class="muted">تُملأ هذه البيانات تلقائيًا في جميع الأدوات (الجداول، الدروس، توزيع المنهج، الأنشطة) ويمكنك تعديلها داخل أي أداة متى شئت.</p>
     <div class="profile-grid">
       <form id="pf-form" class="grid">
         <label class="field">اسم المستخدم<input type="text" value="{{ user.username }}" disabled dir="auto"></label>
         <label class="field">الاسم الكامل (اسم المعلم أو المدرب)<input type="text" name="full_name" maxlength="80" value="{{ user.full_name }}" autocomplete="name"></label>
         <label class="field">اسم الجهة (المدرسة، المعهد، أو الإدارة)<input type="text" name="organization" maxlength="120" value="{{ user.organization }}" autocomplete="organization"></label>
-        <div class="row"><button class="btn" type="submit" id="pf-save">💾 حفظ البيانات</button><a class="btn secondary" href="/">🧰 الذهاب إلى الأدوات</a></div>
+        <div class="row"><button class="btn" type="submit" id="pf-save">حفظ البيانات</button><span class="muted" id="pf-dirty" hidden>تغييرات لم تُحفظ بعد</span></div>
         <div id="pf-msg"></div>
       </form>
       <div class="logo-card">
@@ -29,7 +29,7 @@
           <span class="empty {% if profile.logo_url %}hidden{% endif %}" id="pf-logo-empty">لا يوجد شعار بعد</span>
         </div>
         <div class="row">
-          <button type="button" class="btn secondary sm" id="pf-logo-btn">{{ "🖼️ تغيير الشعار" if profile.logo_url else "🖼️ رفع شعار" }}</button>
+          <button type="button" class="btn secondary sm" id="pf-logo-btn">{{ "تغيير الشعار" if profile.logo_url else "رفع شعار" }}</button>
           <button type="button" class="btn red sm {% if not profile.logo_url %}hidden{% endif %}" id="pf-logo-del">حذف</button>
         </div>
         <input type="file" id="pf-logo-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
@@ -37,31 +37,46 @@
         <div id="pf-logo-msg"></div>
       </div>
     </div>
+    <figure class="letterhead" aria-label="معاينة ترويسة الملفات">
+      <figcaption>معاينة مباشرة: هكذا تظهر هويتك في رأس الملفات التي تصدّرها</figcaption>
+      <div class="lh-sheet">
+        <div class="lh-top">
+          <div class="lh-id"><strong id="lh-org">{{ user.organization or "اسم الجهة" }}</strong><span id="lh-name">{{ ("إعداد: " ~ user.full_name) if user.full_name else "إعداد: اسم المعلم أو المدرب" }}</span></div>
+          <div class="lh-logo"><img id="lh-logo" alt="" {% if profile.logo_url %}src="{{ profile.logo_url }}"{% else %}class="hidden"{% endif %}><span id="lh-logo-empty" class="{% if profile.logo_url %}hidden{% endif %}">الشعار</span></div>
+        </div>
+        <div class="lh-title">عنوان الملف</div>
+        <div class="lh-lines"><i></i><i></i><i class="short"></i></div>
+      </div>
+    </figure>
   </section>
 
   <section class="card" id="my-files">
-    <div class="row between"><h2>📁 ملفاتي وتنزيلاتي</h2><span class="badge" id="mf-count">0</span></div>
+    <div class="row between"><h2>ملفاتي وتنزيلاتي</h2><span class="badge" id="mf-count">0</span></div>
     <p class="muted">كل ملف تُنشئه من أدوات المنصة (PDF، Excel، PowerPoint) يُحفظ هنا تلقائيًا. رتّبها بالسحب والإفلات أو بالأسهم، ثم حدّد ما تريد لتحميله مضغوطًا أو دمجه في ملف واحد بالترتيب نفسه.</p>
     <div class="mf-toolbar">
       <label class="check-row"><input type="checkbox" id="mf-all"> تحديد الكل</label>
       <span class="muted" id="mf-selected">لم يُحدَّد شيء</span>
       <span class="spacer"></span>
-      <button type="button" class="btn sm" id="mf-zip" disabled>🗜️ تحميل المحدد (ZIP)</button>
-      <button type="button" class="btn secondary sm" id="mf-merge" disabled>🧩 دمج المحدد في ملف واحد</button>
-      <button type="button" class="btn red sm" id="mf-del" disabled>🗑️ حذف المحدد</button>
+      <button type="button" class="btn sm" id="mf-zip" disabled>تحميل المحدد (ZIP)</button>
+      <button type="button" class="btn secondary sm" id="mf-merge" disabled>دمج المحدد في ملف واحد</button>
+      <button type="button" class="btn red sm" id="mf-del" disabled>حذف المحدد</button>
     </div>
     <div id="mf-msg"></div>
     <ul class="mf-list" id="mf-list" aria-label="الملفات المحفوظة"></ul>
   </section>
-</main>
-<footer>منصة أدوات الإنتاجية اليومية</footer>
-{% include "_login_dialog.html" %}
-<script src="/static/js/account.js" defer></script>
+
+  <section class="card" id="appearance">
+    <h2>المظهر</h2>
+    <p class="muted">لون التمييز وكثافة العرض وحجم الخط. يُطبَّق التغيير فورًا ويُحفظ في حسابك.</p>
+    <div data-prefs-panel></div>
+  </section>
+{% endblock %}
+{% block scripts %}
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-  const msg = (el, text, err) => $(el).innerHTML = text ? `<div class="alert ${err ? 'error' : ''}">${esc(text)}</div>` : '';
+  const msg = (el, text, err) => $(el).innerHTML = text ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>` : '';
   const call = async (url, opts) => {
     const res = await fetch(url, opts);
     if (res.status === 401) { location.href = '/?login=1'; throw new Error('انتهت الجلسة، سجّل الدخول من جديد.'); }
@@ -69,14 +84,31 @@
     if (!res.ok) throw new Error(body.detail || 'تعذر إتمام الطلب، حاول مرة أخرى.');
     return body;
   };
-  $('pf-form').onsubmit = async e => {
+  // live letterhead preview while typing
+  const form = $('pf-form');
+  const saved = {full_name: form.full_name.value, organization: form.organization.value};
+  const preview = () => {
+    const name = form.full_name.value.trim(), org = form.organization.value.trim();
+    $('lh-org').textContent = org || 'اسم الجهة';
+    $('lh-name').textContent = 'إعداد: ' + (name || 'اسم المعلم أو المدرب');
+    $('lh-org').classList.toggle('placeholder', !org);
+    $('pf-dirty').hidden = name === saved.full_name.trim() && org === saved.organization.trim();
+  };
+  form.addEventListener('input', preview);
+  preview();
+  form.onsubmit = async e => {
     e.preventDefault();
     const f = e.target;
     $('pf-save').disabled = true;
     try {
-      await call('/profile', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      const r = await call('/profile', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({full_name: f.full_name.value.trim(), organization: f.organization.value.trim()})});
-      msg('pf-msg', '✅ تم حفظ البيانات، وستظهر تلقائيًا في الأدوات.');
+      f.full_name.value = saved.full_name = r.user.full_name;
+      f.organization.value = saved.organization = r.user.organization;
+      preview();
+      const top = document.querySelector('.account-name');
+      if (top) top.textContent = r.user.full_name || r.user.username;
+      msg('pf-msg', 'تم حفظ البيانات، وستظهر تلقائيًا في الأدوات.');
     } catch (err) { msg('pf-msg', err.message, true); }
     finally { $('pf-save').disabled = false; }
   };
@@ -84,8 +116,11 @@
     $('pf-logo').classList.toggle('hidden', !url);
     $('pf-logo-empty').classList.toggle('hidden', !!url);
     $('pf-logo-del').classList.toggle('hidden', !url);
-    $('pf-logo-btn').textContent = url ? '🖼️ تغيير الشعار' : '🖼️ رفع شعار';
+    $('pf-logo-btn').textContent = url ? 'تغيير الشعار' : 'رفع شعار';
     if (url) $('pf-logo').src = url; else $('pf-logo').removeAttribute('src');
+    $('lh-logo').classList.toggle('hidden', !url);
+    $('lh-logo-empty').classList.toggle('hidden', !!url);
+    if (url) $('lh-logo').src = url; else $('lh-logo').removeAttribute('src');
   };
   $('pf-logo-btn').onclick = () => $('pf-logo-file').click();
   $('pf-logo-file').onchange = async () => {
@@ -97,11 +132,13 @@
     const fd = new FormData();
     fd.append('file', file);
     msg('pf-logo-msg', 'جارٍ رفع الشعار...');
+    const prev = $('pf-logo').getAttribute('src');
+    showLogo(URL.createObjectURL(file));  // instant preview while uploading
     try {
       const r = await call('/profile/logo', {method: 'POST', body: fd});
       showLogo(r.logo_url);
-      msg('pf-logo-msg', '✅ تم حفظ الشعار.');
-    } catch (err) { msg('pf-logo-msg', err.message, true); }
+      msg('pf-logo-msg', 'تم حفظ الشعار.');
+    } catch (err) { showLogo(prev); msg('pf-logo-msg', err.message, true); }
   };
   $('pf-logo-del').onclick = async () => {
     if (!confirm('حذف شعار الجهة؟')) return;
@@ -110,7 +147,7 @@
   };
 
   // ---------- my files ----------
-  const ICON = {pdf: '📕', xlsx: '📗', pptx: '📙'}, LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint'};
+  const DOC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h7.5l4 4v14h-11.5z"/><path d="M14 3v4h4"/></svg>', LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint'};
   let files = [];
   const selected = new Set();
   const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' م.ب' : Math.max(1, Math.round(n / 1024)) + ' ك.ب';
@@ -143,14 +180,14 @@
         <span class="mf-handle" title="اسحب لتغيير الترتيب" aria-hidden="true">⋮⋮</span>
         <input type="checkbox" class="mf-check" ${selected.has(f.id) ? 'checked' : ''} aria-label="تحديد ${esc(f.name)}">
         <span class="mf-num">${i + 1}</span>
-        <span class="mf-ico">${ICON[f.fmt] || '📄'}</span>
+        <span class="mf-ico ${f.fmt}">${DOC}</span>
         <div class="mf-main"><div class="mf-name" title="${esc(f.name)}"><bdi>${esc(f.name)}</bdi><span class="mf-fmt ${f.fmt}">${LABEL[f.fmt] || f.fmt}</span></div>
           <div class="mf-meta">${esc(f.tool_name)} · ${esc(when(f.created_at))} · ${size(f.size)}</div></div>
         <div class="mf-move"><button type="button" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="تحريك للأعلى">▲</button>
           <button type="button" data-move="1" ${i === files.length - 1 ? 'disabled' : ''} aria-label="تحريك للأسفل">▼</button></div>
         <div class="mf-actions">
-          <button type="button" class="btn secondary sm" data-act="get">⬇️ تحميل</button>
-          <button type="button" class="btn secondary sm" data-act="rename">✏️ إعادة تسمية</button>
+          <button type="button" class="btn secondary sm" data-act="get">تحميل</button>
+          <button type="button" class="btn secondary sm" data-act="rename">إعادة تسمية</button>
           <button type="button" class="btn red sm" data-act="del">حذف</button></div>
       </li>`).join('') || '<li class="mf-empty">لا توجد ملفات محفوظة بعد. أنشئ ملفًا من أي أداة وسيظهر هنا تلقائيًا.</li>';
     syncSelection();
@@ -194,7 +231,7 @@
     } else if (b.dataset.act === 'rename') {
       const name = prompt('الاسم الجديد للملف:', f.name);
       if (name == null || !name.trim() || name.trim() === f.name) return;
-      try { const r = await json(`/profile/files/${id}/rename`, {name}); f.name = r.file.name; renderFiles(); msg('mf-msg', '✅ تمت إعادة التسمية.'); }
+      try { const r = await json(`/profile/files/${id}/rename`, {name}); f.name = r.file.name; renderFiles(); msg('mf-msg', 'تمت إعادة التسمية.'); }
       catch (err) { msg('mf-msg', err.message, true); }
     } else if (b.dataset.act === 'del') {
       if (!confirm(`حذف الملف «${f.name}» نهائيًا؟`)) return;
@@ -234,7 +271,7 @@
     const moving = files.splice(files.findIndex(f => f.id === dragId), 1)[0];
     files.splice(files.findIndex(f => f.id === target) + (after ? 1 : 0), 0, moving);
     await saveOrder();
-    msg('mf-msg', '✅ تم حفظ الترتيب الجديد.');
+    msg('mf-msg', 'تم حفظ الترتيب الجديد.');
   });
   // bulk actions
   const bulk = async (btn, fn) => {
@@ -245,7 +282,7 @@
   $('mf-zip').onclick = () => bulk($('mf-zip'), async () => {
     msg('mf-msg', '');
     await download('/profile/files/zip', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: selectedIds()})}, 'my-files.zip');
-    msg('mf-msg', '✅ تم تجهيز المجلد المضغوط بالترتيب الحالي.');
+    msg('mf-msg', 'تم تجهيز المجلد المضغوط بالترتيب الحالي.');
   });
   $('mf-merge').onclick = () => bulk($('mf-merge'), async () => {
     msg('mf-msg', '');
@@ -253,7 +290,7 @@
     if (kinds.size > 1) throw new Error(`لا يمكن دمج صيغ مختلفة (${[...kinds].map(k => LABEL[k]).join('، ')}) في ملف واحد. استخدم «تحميل المحدد (ZIP)» بدلًا من الدمج، أو حدّد ملفات PDF فقط أو Excel فقط.`);
     if (kinds.has('pptx')) throw new Error('الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات PowerPoint مجلدًا مضغوطًا (ZIP).');
     await download('/profile/files/merge', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: selectedIds()})}, 'merged');
-    msg('mf-msg', '✅ تم دمج الملفات بالترتيب الحالي، وحُفظ الملف المدمج في أعلى القائمة.');
+    msg('mf-msg', 'تم دمج الملفات بالترتيب الحالي، وحُفظ الملف المدمج في أعلى القائمة.');
     await loadFiles();
   });
   $('mf-del').onclick = () => bulk($('mf-del'), async () => {
@@ -267,5 +304,4 @@
   loadFiles();
 })();
 </script>
-</body>
-</html>
+{% endblock %}

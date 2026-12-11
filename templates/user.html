@@ -1,56 +1,94 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>منصة أدوات الإنتاجية اليومية</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css">
-</head>
-<body>
-{% include "_topbar.html" %}
-<main class="wrap">
-  <section class="card no-print">
-    <h2>اختر الأداة</h2>
-    <p class="muted">اختر البرنامج المناسب لمهمتك، ثم ارفع ملفاتك واحصل على النتيجة جاهزة للتحميل.</p>
-    {% if tools %}
-    <div class="grid tools-grid" id="toolList">
-      {% for t in tools %}
-      <button type="button" class="tool-card" data-tool="{{ t.id }}">
-        <div class="icon">{{ t.icon }}</div>
-        <h3>{{ t.name }}</h3>
-        <div class="muted">{{ t.description }}</div>
-      </button>
-      {% endfor %}
+{% extends "base.html" %}
+{% block content %}
+{%- set first_name = ((user.full_name or user.username) | replace("أ. ", "") | replace("د. ", "")).split(" ")[0] if user else "" -%}
+{%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة"} -%}
+<section class="masthead no-print" aria-labelledby="mast-title">
+  <div class="mast-main">
+    <p class="kicker" id="today-line">مكتب العمل اليومي</p>
+    <h1 id="mast-title">{% if user %}أهلًا {{ first_name }}، ماذا ننجز اليوم؟{% else %}من الملف الخام إلى ورقة جاهزة للطباعة.{% endif %}</h1>
+    <p class="lead">جداول المدربين، وبنوك الأسئلة والعروض، وتوزيع المنهج على أسابيع الفصل، وأنشطة الصف — ترفع ملفك، تراجع النتيجة وتعدّلها، ثم تحمّلها PDF أو Excel.</p>
+    <button type="button" class="quick-search" data-open-palette>
+      {{ icon("search", 20) }}<span>ابحث عن أداة أو صفحة وانتقل إليها مباشرة</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+    </button>
+  </div>
+  <aside class="mast-side" aria-label="حالة الحساب">
+    {% if user %}
+    <div class="id-card">
+      <div class="id-card-top">
+        <div class="id-logo">{% if profile.logo_url %}<img src="{{ profile.logo_url }}" alt="شعار الجهة">{% else %}<span>{{ first_name[:1] }}</span>{% endif %}</div>
+        <div class="id-text"><strong>{{ user.full_name or user.username }}</strong><span>{{ user.organization or "لم تُحدَّد الجهة بعد" }}</span></div>
+      </div>
+      <dl class="id-stats">
+        <div><dt>ملفاتي المحفوظة</dt><dd>{{ files_count }}</dd></div>
+        <div><dt>الهوية في الأدوات</dt><dd>{{ "مكتملة" if user.full_name and user.organization and profile.logo_url else "ناقصة" }}</dd></div>
+      </dl>
+      {% if not (user.full_name and user.organization and profile.logo_url) %}<p class="id-hint">أكمل الاسم والجهة والشعار في «الملف» لتظهر تلقائيًا في كل ملف تصدّره.</p>{% endif %}
+      <div class="id-actions"><a class="btn sm" href="/profile">فتح الملف</a><a class="btn secondary sm" href="/profile#my-files">ملفاتي</a></div>
     </div>
     {% else %}
-    <div class="alert">لا توجد أدوات متاحة حاليًا، يرجى المحاولة لاحقًا.</div>
+    <div class="id-card guest">
+      <h2 class="side-title">العمل دون تسجيل متاح بالكامل</h2>
+      <p>إن أنشأت حسابًا فستحصل على:</p>
+      <ul class="ticks">
+        <li>حفظ تلقائي لكل ملف تُصدّره في «ملفاتي»، مع ترتيبه وضغطه ودمجه.</li>
+        <li>اسمك وجهتك وشعارك تُملأ في كل أداة تلقائيًا.</li>
+        <li>تفضيلات المظهر تنتقل معك بين الأجهزة.</li>
+      </ul>
+      <button type="button" class="btn login-btn-inline" data-open-login="user">{{ icon("user", 17) }} تسجيل الدخول أو إنشاء حساب</button>
+    </div>
     {% endif %}
-  </section>
+  </aside>
+</section>
 
+<section class="tool-index no-print" aria-labelledby="tools-title">
+  <header class="section-head">
+    <h2 id="tools-title">الأدوات</h2>
+    <span class="section-note">{{ tools | length }} أدوات · اختر واحدة لتبدأ</span>
+  </header>
+  {% if tools %}
+  <ol class="index-list" id="toolList">
+    {% for t in tools %}
+    <li>
+      <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}">
+        <span class="idx">{{ "%02d" | format(loop.index) }}</span>
+        <span class="tool-ico">{{ icon(t.id, 26) }}</span>
+        <span class="tool-text"><strong>{{ t.name }}</strong><span>{{ t.description }}</span></span>
+        <span class="tool-meta">{% set ns = namespace(seen=[]) %}{% for e in t.accept %}{% set lbl = ext_labels.get(e | lower) %}{% if lbl and lbl not in ns.seen %}{% set ns.seen = ns.seen + [lbl] %}<span class="tag">{{ lbl }}</span>{% endif %}{% endfor %}</span>
+        <span class="tool-go" aria-hidden="true">{{ icon("arrow", 18) }}</span>
+      </button>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="alert">لا توجد أدوات متاحة حاليًا، يرجى المحاولة لاحقًا.</div>
+  {% endif %}
+</section>
+
+{% if user %}
+<section class="recent no-print hidden" id="recent-files" aria-labelledby="recent-title">
+  <header class="section-head"><h2 id="recent-title">آخر ما أنشأته</h2><a class="section-link" href="/profile#my-files">كل الملفات</a></header>
+  <ul class="recent-list" id="recent-list"></ul>
+</section>
+{% endif %}
+
+<section class="workspace hidden" id="workspace" aria-label="مساحة العمل">
+  <div class="ws-tabs no-print" role="tablist" aria-label="التبديل بين الأدوات">
+    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}">{{ icon(t.id, 18) }}<span>{{ t.name }}</span></button>{% endfor %}
+    <button type="button" class="ws-close" id="ws-close" title="العودة إلى قائمة الأدوات">{{ icon("close", 16) }}<span>إغلاق</span></button>
+  </div>
   {% for t in tools %}
-  <section class="tool-panel hidden" id="panel-{{ t.id }}" data-tool="{{ t.id }}">
+  <section class="tool-panel hidden" id="panel-{{ t.id }}" data-tool="{{ t.id }}" role="tabpanel">
     {% include t.template %}
   </section>
   {% endfor %}
-</main>
-<footer>منصة أدوات الإنتاجية اليومية</footer>
+</section>
+{% endblock %}
 
-{% include "_login_dialog.html" %}
-<script src="/static/js/account.js" defer></script>
+{% block scripts %}
 {% if profile %}<script>window.PROFILE = {{ profile | tojson }};</script>
 <script src="/static/js/profile.js" defer></script>{% endif %}
 <script>
 const MAX_MB = {{ max_mb }};
 const MAX_IMAGE_MB = {{ max_image_mb }};
-document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => {
-  document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c === card));
-  document.querySelectorAll('.tool-panel').forEach(p => p.classList.toggle('hidden', p.dataset.tool !== card.dataset.tool));
-  document.getElementById('panel-' + card.dataset.tool).scrollIntoView({behavior: 'smooth'});
-}));
-const only = document.querySelectorAll('.tool-card');
-if (only.length === 1) only[0].click();
 </script>
-</body>
-</html>
+{% endblock %}

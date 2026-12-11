@@ -158,7 +158,8 @@ def current_user(request: Request) -> dict | None:
     if not user or not user["is_active"] or not hmac.compare_digest(str(data.get("fp", "")), _fp(user["password_hash"])):
         return None
     return {"id": user["id"], "username": user["username"], "full_name": user["full_name"],
-            "organization": user["organization"], "has_logo": bool(user["logo_file"]), "logo_file": user["logo_file"]}
+            "organization": user["organization"], "has_logo": bool(user["logo_file"]), "logo_file": user["logo_file"],
+            "prefs": db.get_prefs(user)}
 
 
 def require_user(request: Request) -> dict:

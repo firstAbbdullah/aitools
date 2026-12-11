@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي'];
-  const KINDS = {'مفهوم': '#2e86de', 'سؤال': '#1e9e6a', 'أكمل': '#d68910', 'تطبيق': '#8e44ad'};
+  const KINDS = {'مفهوم': '#0F4C5C', 'سؤال': '#2F6B4A', 'أكمل': '#8E5410', 'تطبيق': '#5B4A7A'};
   const MODES = {groups: 'مجموعات صغيرة', pairs: 'ثنائيات', whole: 'نشاط صفي شامل'};
   const ORD = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'];
   const state = {src: 'text', file: null, logo: null, pack: null, tab: 'guide', scores: {}};
@@ -27,7 +27,7 @@
     if (!/\.pdf$/i.test(f.name)) return showError('يرجى اختيار ملف بصيغة PDF');
     if (f.size > MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${MAX_MB} ميجابايت`);
     state.file = f;
-    $('ca-file-list').innerHTML = `<li>📘 ${esc(f.name)} <button title="إزالة">✕</button></li>`;
+    $('ca-file-list').innerHTML = `<li>${esc(f.name)} <button title="إزالة">✕</button></li>`;
     $('ca-file-list').querySelector('button').onclick = () => { state.file = null; $('ca-file-list').innerHTML = ''; };
   }
 
@@ -115,7 +115,7 @@
     $('ca-summary').innerHTML = `<span class="chip">البطاقات<b>${p.cards.length}</b></span><span class="chip">أسئلة التحدي<b>${qs}</b></span>
       <span class="chip">صح أم خطأ<b>${p.true_false.length}</b></span><span class="chip">الربط<b>${p.matching.length}</b></span>
       <span class="chip">الفرق<b>${p.header.teams.length}</b></span>`;
-    $('ca-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">⚠️ ${esc(w)}</div>`).join('');
+    $('ca-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
   }
 
   document.querySelectorAll('#ca-tabs .tab').forEach(t => t.onclick = () => {
@@ -133,7 +133,7 @@
   };
   const sel = (path, value, items, type, label = '') => `${label ? `<label class="field">${label}` : ''}<select data-path="${path}" data-type="${type}">${
     items.map(([v, t]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${label ? '</label>' : ''}`;
-  const del = path => `<button type="button" class="btn secondary sm" data-del="${path}" title="حذف">🗑️</button>`;
+  const del = path => `<button type="button" class="btn secondary sm" data-del="${path}" title="حذف">حذف</button>`;
   const add = (list, label) => `<button type="button" class="btn secondary sm" data-add="${list}">＋ ${label}</button>`;
   const item = (title, path, body) => `<div class="edit-item"><div class="edit-head"><b>${title}</b>${del(path)}</div><div class="edit-grid">${body}</div></div>`;
 
@@ -146,7 +146,7 @@
         field('خطوات التنفيذ للمعلم (خطوة في كل سطر)', `activities.${i}.steps`, a.steps, {area: true, full: true, rows: 6, type: 'lines'}) +
         '</div></div>').join(''),
     cards: p => `<div class="ca-cards">${p.cards.map((c, i) => `<div class="ca-card">
-        <div class="ca-card-head" style="background:${KINDS[c.kind] || '#1f4e79'}"><span>بطاقة ${i + 1}</span>
+        <div class="ca-card-head" style="background:${KINDS[c.kind] || '#45413B'}"><span>بطاقة ${i + 1}</span>
           ${sel(`cards.${i}.kind`, c.kind, Object.keys(KINDS).map(k => [k, k]), 'str')}${del(`cards.${i}`)}</div>
         <textarea rows="3" data-path="cards.${i}.front" aria-label="الوجه الأمامي" placeholder="السؤال أو المفهوم">${esc(c.front)}</textarea>
         <div class="fold">— اطوِ هنا —</div>

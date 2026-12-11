@@ -1,8 +1,8 @@
 <div class="card no-print" id="lb-upload">
-  <h2>📚 مُعدّ الدروس والعروض والأنشطة التفاعلية</h2>
+  <h2>مُعدّ الدروس والعروض والأنشطة التفاعلية</h2>
   <p class="muted">ارفع ملف PDF للكتاب أو المذكرة، وحدد الصفحات المطلوبة، واحصل على بنك أسئلة بإجاباته، وشرائح عرض، ومسابقات تفاعلية، واستراتيجيات تدريس جاهزة.</p>
   <div class="dropzone" id="lb-drop">
-    <div class="big">📘</div>
+    <div class="big"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M12.5 17.5v-6M10 14l2.5-2.5L15 14"/></svg></div>
     <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
     <div class="muted">ملف واحد بحد أقصى {{ max_mb }} ميجابايت — تتم معالجة {{ lesson_max_pages }} صفحة كحد أقصى في كل مرة</div>
     <input type="file" id="lb-file" accept=".pdf" hidden>
@@ -23,7 +23,7 @@
     <label class="field">عنوان الدرس / العرض (اختياري)<input type="text" id="lb-title" placeholder="يُستخدم في الملفات المحمّلة"></label>
     <div class="field">شعار الجهة (اختياري)
       <div class="logo-box">
-        <button type="button" class="btn secondary sm" id="lb-logo-btn">🖼️ إضافة شعار</button>
+        <button type="button" class="btn secondary sm" id="lb-logo-btn">إضافة شعار</button>
         <img id="lb-logo-preview" class="hidden" alt="الشعار">
         <button type="button" class="btn secondary sm hidden" id="lb-logo-clear">إزالة</button>
         <input type="file" id="lb-logo" accept="image/png,image/jpeg,image/webp" hidden>
@@ -42,22 +42,22 @@
     <div class="row between">
       <div class="chips" id="lb-summary"></div>
       <div class="row">
-        <button class="btn" data-lb-export="pptx">⬇️ PowerPoint</button>
-        <button class="btn red" data-lb-export="pdf">⬇️ PDF الأسئلة والإجابات</button>
-        <button class="btn secondary" data-lb-export="kahoot">⬇️ Kahoot</button>
-        <button class="btn secondary" data-lb-export="quizizz">⬇️ Quizizz</button>
-        <button class="btn secondary" data-lb-export="wordwall">⬇️ Wordwall</button>
+        <button class="btn secondary dl" data-lb-export="pptx">PowerPoint</button>
+        <button class="btn dl" data-lb-export="pdf">PDF الأسئلة والإجابات</button>
+        <button class="btn secondary dl" data-lb-export="kahoot">Kahoot</button>
+        <button class="btn secondary dl" data-lb-export="quizizz">Quizizz</button>
+        <button class="btn secondary dl" data-lb-export="wordwall">Wordwall</button>
       </div>
     </div>
     <div id="lb-warnings"></div>
     <div id="lb-lessons" class="muted" style="margin-top:10px"></div>
-    <p class="muted" style="margin:10px 0 0">💡 جميع الحقول قابلة للتعديل، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
+    <p class="muted" style="margin:10px 0 0">جميع الحقول قابلة للتعديل، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
   </div>
   <div class="tabs no-print" role="tablist">
-    <button class="tab active" data-tab="questions">📝 بنك الأسئلة والإجابات</button>
-    <button class="tab" data-tab="slides">🖥️ شرائح العرض التقديمي</button>
-    <button class="tab" data-tab="quiz">🎮 المسابقات التفاعلية</button>
-    <button class="tab" data-tab="strategies">🎯 استراتيجيات التدريس</button>
+    <button class="tab active" data-tab="questions">بنك الأسئلة والإجابات</button>
+    <button class="tab" data-tab="slides">شرائح العرض التقديمي</button>
+    <button class="tab" data-tab="quiz">المسابقات التفاعلية</button>
+    <button class="tab" data-tab="strategies">استراتيجيات التدريس</button>
   </div>
   <div class="card tab-body" id="lb-tab-body"></div>
 </div>

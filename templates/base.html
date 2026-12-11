@@ -1,0 +1,48 @@
+{% from "_icons.html" import icon %}
+{%- set prefs = (user.prefs if user and user.prefs else {}) -%}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-accent="{{ prefs.accent or 'green' }}" data-density="{{ prefs.density or 'comfortable' }}" data-size="{{ prefs.size or 'm' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+{% block meta %}{% endblock %}
+<title>{% block title %}منصة أدوات الإنتاجية اليومية{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/app.css">
+<script>
+/* apply saved interface preferences before first paint (server values win for signed-in users) */
+(function () {
+  var d = document.documentElement, server = {{ prefs | tojson }}, local = {};
+  try { local = JSON.parse(localStorage.getItem('ui-prefs') || '{}') || {}; } catch (e) {}
+  var p = Object.keys(server).length ? server : local;
+  if (p.accent) d.dataset.accent = p.accent;
+  if (p.density) d.dataset.density = p.density;
+  if (p.size) d.dataset.size = p.size;
+})();
+</script>
+{% block head %}{% endblock %}
+</head>
+<body class="page-{{ page or 'home' }}">
+<a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
+{% include "_topbar.html" %}
+<main id="main" class="wrap">
+{% block content %}{% endblock %}
+</main>
+<footer class="colophon no-print">
+  <div class="wrap">
+    <span class="colophon-mark">منصة أدوات الإنتاجية اليومية</span>
+    <span>أدوات تعمل على خادم المنصة نفسه، وملفاتك تبقى لديك.</span>
+    <span class="colophon-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> للانتقال السريع</span>
+  </div>
+</footer>
+{% include "_login_dialog.html" %}
+{% include "_chrome.html" %}
+<script id="nav-data" type="application/json">{{ {"tools": nav_tools(), "signed_in": (user|default(none)) is not none, "admin": is_admin|default(false), "page": page|default('home')} | tojson }}</script>
+<script src="/static/js/account.js" defer></script>
+<script src="/static/js/ui.js" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

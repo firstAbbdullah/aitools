@@ -22,7 +22,7 @@
     renderFiles();
   }
   function renderFiles() {
-    $('ts-file-list').innerHTML = state.files.map((f, i) => `<li>${/\.(png|jpe?g|webp)$/i.test(f.name) ? '🖼️' : '📄'} ${esc(f.name)} <button data-i="${i}" title="إزالة">✕</button></li>`).join('');
+    $('ts-file-list').innerHTML = state.files.map((f, i) => `<li>${/\.(png|jpe?g|webp)$/i.test(f.name) ? '' : ''} ${esc(f.name)} <button data-i="${i}" title="إزالة">✕</button></li>`).join('');
     $('ts-file-list').querySelectorAll('button').forEach(b => b.onclick = () => { state.files.splice(+b.dataset.i, 1); renderFiles(); });
     $('ts-run').disabled = !state.files.length;
   }
@@ -120,7 +120,7 @@
       <span class="chip ${bad.size ? 'warn' : ''}">تعارضات<b>${bad.size}</b></span>`;
     const warn = [...(d.warnings || [])];
     if (bad.size) warn.unshift(`يوجد ${bad.size} حالة لنفس المدرب بأكثر من شعبة في نفس التوقيت (مظللة باللون الأحمر).`);
-    $('ts-warnings').innerHTML = warn.map(w => `<div class="alert">⚠️ ${esc(w)}</div>`).join('');
+    $('ts-warnings').innerHTML = warn.map(w => `<div class="alert">${esc(w)}</div>`).join('');
     const logo = state.logo ? `<img src="${state.logo}" alt="">` : '';
     const title = $('ts-title').value.trim();
     $('ts-tables').innerHTML = trainers.length ? trainers.map(tr => {
@@ -159,7 +159,7 @@
     return `<div class="entry-edit" data-i="${i}">${inp('subject')}${inp('level')}${inp('room')}${inp('specialty')}${inp('trainer')}
       <label class="field">اليوم<select data-f="day">${options(d.days, e.day)}</select></label>
       <label class="field">الفترة<select data-f="time_slot">${options(d.slots, e.time_slot)}</select></label>
-      <div class="full"><button type="button" class="btn secondary sm" data-del>🗑️ حذف الحصة</button></div></div>`;
+      <div class="full"><button type="button" class="btn secondary sm" data-del>حذف الحصة</button></div></div>`;
   }
   function openCell(trainer, day, slot) {
     state.cell = {trainer, day, slot};

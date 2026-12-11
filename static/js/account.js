@@ -10,7 +10,7 @@
     if (!res.ok) throw new Error(data.detail || 'تعذر إتمام الطلب، حاول مرة أخرى.');
     return data;
   }
-  const show = (el, text, ok) => { $(el).innerHTML = text ? `<div class="alert ${ok ? '' : 'error'}">${esc(text)}</div>` : ''; };
+  const show = (el, text, ok) => { $(el).innerHTML = text ? `<div class="alert ${ok ? 'ok' : 'error'}" role="status">${esc(text)}</div>` : ''; };
 
   function pane(name) {
     dlg.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('active', b.dataset.pane === name));
@@ -113,13 +113,13 @@
       if (saved === 'guest') {
         if (!hinted) {
           hinted = true;
-          toast('💡 سجّل الدخول ليُحفظ كل ملف تُنشئه تلقائيًا في صفحة «الملف». <button type="button" class="link-btn" data-open-login="user">تسجيل الدخول</button>');
+          toast('سجّل الدخول ليُحفظ كل ملف تُنشئه تلقائيًا في صفحة «الملف». <button type="button" class="link-btn" data-open-login="user">تسجيل الدخول</button>');
           document.querySelectorAll('.toast [data-open-login]').forEach(b => b.onclick = () => open('user'));
         }
       } else if (/^\d+$/.test(saved || '')) {
-        toast('✅ حُفظت نسخة من الملف في <a href="/profile#my-files">ملفاتي وتنزيلاتي</a>.', 'ok');
+        toast('حُفظت نسخة من الملف في <a href="/profile#my-files">ملفاتي وتنزيلاتي</a>.', 'ok');
       } else if (saved === 'full') {
-        toast('⚠️ ' + esc(decodeURIComponent(res.headers.get('X-Saved-File-Message') || 'لم تُحفظ نسخة من الملف.')), 'warn');
+        toast('' + esc(decodeURIComponent(res.headers.get('X-Saved-File-Message') || 'لم تُحفظ نسخة من الملف.')), 'warn');
       }
     }
     return res;

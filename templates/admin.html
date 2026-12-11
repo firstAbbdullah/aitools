@@ -1,25 +1,12 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>لوحة التحكم — منصة أدوات الإنتاجية اليومية</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css">
-</head>
-<body>
-<header class="topbar">
-  <div class="wrap">
-    <div class="brand"><div class="mark">🛠️</div><div>لوحة تحكم الأدمن<small>منصة أدوات الإنتاجية اليومية</small></div></div>
-    {% if logged_in %}<div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><button class="btn secondary sm" type="submit">تسجيل الخروج</button></form></div>{% endif %}
-  </div>
-</header>
-
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}لوحة التحكم — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block content %}
 {% if not logged_in %}
-<main class="wrap">
   <div class="card login-box">
-    <h2>🔒 الدخول إلى لوحة التحكم</h2>
+    <p class="kicker">منطقة الإدارة</p>
+    <h1 class="login-title">لوحة تحكم الأدمن</h1>
+    <h2 class="sr-only">الدخول إلى لوحة التحكم</h2>
     <p class="muted">أدخل الرمز السري للأدمن للمتابعة.</p>
     <form method="post" action="/admin/login" class="grid" autocomplete="off">
       <label class="field">الرمز السري
@@ -29,41 +16,21 @@
       {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
     </form>
   </div>
-</main>
 {% else %}
-<main class="wrap">
+  <header class="page-head">
+    <div>
+      <p class="kicker">منطقة الإدارة</p>
+      <h1>لوحة تحكم الأدمن</h1>
+      <nav class="page-nav" aria-label="أقسام لوحة التحكم">
+        <a href="#sec-users">المستخدمون</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-key">الإعدادات</a>
+      </nav>
+    </div>
+    <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
+  </header>
   <div id="pw-warn"></div>
 
-  <section class="card">
-    <h2>🔑 إعداد مفتاح Gemini API</h2>
-    <p class="muted">يُستخدم لتوحيد الحقول وقراءة ملفات PDF المصوّرة وصور الجداول (png/jpg/webp)، وتحسين جودة إعداد الدروس (تعمل أداة الدروس بدونه بمحرك محلي). المفتاح المحفوظ هنا له الأولوية، وإن لم يُحفظ يُقرأ تلقائيًا من متغير البيئة <code>GEMINI_API_KEY</code>.</p>
-    <div class="row" style="margin:8px 0 12px">
-      <span>الحالة: <span id="key-status" class="badge">…</span></span>
-      <span class="muted">النموذج: <code id="key-model"></code></span>
-    </div>
-    <div class="row">
-      <label class="field" style="flex:3">مفتاح جديد<input type="password" id="key-input" placeholder="AIza..." autocomplete="off"></label>
-      <button class="btn" id="key-save">حفظ</button>
-      <button class="btn secondary" id="key-test">اختبار الاتصال</button>
-      <button class="btn secondary" id="key-clear">حذف المفتاح المحفوظ</button>
-    </div>
-    <div id="key-msg"></div>
-  </section>
-
-  <section class="card">
-    <h2>🔑 تغيير رمز الأدمن</h2>
-    <p class="muted">يُحفظ الرمز مشفرًا في قاعدة البيانات ويُطبَّق فورًا دون إعادة نشر، وتنتهي جلسات الأدمن الأخرى المفتوحة.</p>
-    <form id="pass-form" class="row" autocomplete="off">
-      <label class="field">الرمز الحالي<input type="password" name="current" required autocomplete="current-password"></label>
-      <label class="field">الرمز الجديد (8 أحرف على الأقل)<input type="password" name="new" required minlength="8" maxlength="128" autocomplete="new-password"></label>
-      <label class="field">تأكيد الرمز الجديد<input type="password" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password"></label>
-      <button class="btn" type="submit" style="align-self:flex-end">حفظ الرمز</button>
-    </form>
-    <div id="pass-msg"></div>
-  </section>
-
-  <section class="card">
-    <div class="row between"><h2>👥 حسابات المستخدمين</h2><span class="badge" id="users-count">0</span></div>
+  <section class="card" id="sec-users">
+    <div class="row between"><h2>حسابات المستخدمين</h2><span class="badge" id="users-count">0</span></div>
     <p class="muted">الحسابات اختيارية؛ جميع الأدوات متاحة للزوار دون تسجيل. الحساب المعطّل لا يستطيع تسجيل الدخول وتنتهي جلساته فورًا.</p>
     <input type="search" id="users-filter" class="users-filter" placeholder="بحث باسم المستخدم أو الاسم أو الجهة...">
     <div class="table-wrap"><table class="list users-table"><thead><tr><th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>الجهة</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="users-body"></tbody></table></div>
@@ -82,7 +49,7 @@
       </form>
       <hr class="sep">
       <form id="ud-pass" class="grid" autocomplete="off">
-        <h4 style="margin:0">🔑 إعادة تعيين كلمة المرور</h4>
+        <h4 style="margin:0">إعادة تعيين كلمة المرور</h4>
         <label class="field">كلمة المرور الجديدة<input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
         <label class="field">تأكيد كلمة المرور<input type="password" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password"></label>
         <button class="btn secondary" type="submit">تعيين كلمة المرور</button>
@@ -92,24 +59,55 @@
     </div>
   </dialog>
 
-  <section class="card">
-    <h2>🧰 الأدوات المتاحة للمستخدمين</h2>
+  <section class="card" id="sec-tools">
+    <h2>الأدوات المتاحة للمستخدمين</h2>
     <table class="list"><thead><tr><th>الأداة</th><th>الوصف</th><th>الحالة</th></tr></thead><tbody id="tools-body"></tbody></table>
   </section>
 
-  <section class="card">
-    <div class="row between"><h2>📊 إحصائيات الاستخدام</h2><span class="muted" id="stats-updated"></span></div>
+  <section class="card" id="sec-stats">
+    <div class="row between"><h2>إحصائيات الاستخدام</h2><span class="muted" id="stats-updated"></span></div>
     <div class="grid stat-grid" id="stats-grid" style="margin-top:12px"></div>
     <h3 style="margin-top:20px">آخر 14 يومًا</h3>
     <div class="table-wrap"><table class="list"><thead><tr><th>اليوم</th><th>زيارات</th><th>عمليات تنظيم</th><th>ملفات</th><th>Excel</th><th>PDF</th><th>طلبات Gemini</th><th>أخطاء</th></tr></thead><tbody id="daily-body"></tbody></table></div>
   </section>
 
-  <section class="card">
-    <div class="row between"><h2>🧾 سجل الأخطاء</h2>
+  <section class="card" id="sec-errors">
+    <div class="row between"><h2>سجل الأخطاء</h2>
       <div class="row"><button class="btn secondary sm" id="refresh">تحديث</button><button class="btn red sm" id="clear-errors">مسح السجل</button></div></div>
     <div class="table-wrap"><table class="list"><thead><tr><th style="width:170px">الوقت</th><th style="width:200px">المصدر</th><th>الرسالة</th></tr></thead><tbody id="errors-body"></tbody></table></div>
   </section>
-</main>
+  <h2 class="group-title" id="settings-title">الإعدادات والأمان</h2>
+  <section class="card" id="sec-key">
+    <h2>إعداد مفتاح Gemini API</h2>
+    <p class="muted">يُستخدم لتوحيد الحقول وقراءة ملفات PDF المصوّرة وصور الجداول (png/jpg/webp)، وتحسين جودة إعداد الدروس (تعمل أداة الدروس بدونه بمحرك محلي). المفتاح المحفوظ هنا له الأولوية، وإن لم يُحفظ يُقرأ تلقائيًا من متغير البيئة <code>GEMINI_API_KEY</code>.</p>
+    <div class="row" style="margin:8px 0 12px">
+      <span>الحالة: <span id="key-status" class="badge">…</span></span>
+      <span class="muted">النموذج: <code id="key-model"></code></span>
+    </div>
+    <div class="row">
+      <label class="field" style="flex:3">مفتاح جديد<input type="password" id="key-input" placeholder="AIza..." autocomplete="off"></label>
+      <button class="btn" id="key-save">حفظ</button>
+      <button class="btn secondary" id="key-test">اختبار الاتصال</button>
+      <button class="btn secondary" id="key-clear">حذف المفتاح المحفوظ</button>
+    </div>
+    <div id="key-msg"></div>
+  </section>
+
+  <section class="card" id="sec-pass">
+    <h2>تغيير رمز الأدمن</h2>
+    <p class="muted">يُحفظ الرمز مشفرًا في قاعدة البيانات ويُطبَّق فورًا دون إعادة نشر، وتنتهي جلسات الأدمن الأخرى المفتوحة.</p>
+    <form id="pass-form" class="row" autocomplete="off">
+      <label class="field">الرمز الحالي<input type="password" name="current" required autocomplete="current-password"></label>
+      <label class="field">الرمز الجديد (8 أحرف على الأقل)<input type="password" name="new" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <label class="field">تأكيد الرمز الجديد<input type="password" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <button class="btn" type="submit" style="align-self:flex-end">حفظ الرمز</button>
+    </form>
+    <div id="pass-msg"></div>
+  </section>
+
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if logged_in %}
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -120,18 +118,18 @@ const api = async (url, opts = {}) => {
   if (!res.ok) throw new Error(body.detail || 'فشل الطلب');
   return body;
 };
-const msg = (el, text, err) => $(el).innerHTML = `<div class="alert ${err ? 'error' : ''}">${esc(text)}</div>`;
+const msg = (el, text, err) => $(el).innerHTML = `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>`;
 const SRC = {admin: ['محفوظ من لوحة التحكم', 'ok'], env: ['مقروء من متغير البيئة', 'ok'], none: ['غير مُعد', 'no']};
 
 async function load() {
   const d = await api('/admin/api/overview');
-  $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">⚠️ تستخدم رمز الأدمن الافتراضي للتطوير. غيّره الآن من قسم «تغيير رمز الأدمن» أدناه.</div>' : '';
+  $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">تستخدم رمز الأدمن الافتراضي للتطوير. غيّره الآن من قسم «تغيير رمز الأدمن» أدناه.</div>' : '';
   const [label, cls] = SRC[d.api_key.source];
   $('key-status').className = 'badge ' + cls;
   $('key-status').textContent = label + (d.api_key.masked ? ` (${d.api_key.masked})` : '');
   $('key-model').textContent = d.api_key.model;
 
-  $('tools-body').innerHTML = d.tools.map(t => `<tr><td>${t.icon} <b>${esc(t.name)}</b></td><td class="muted">${esc(t.description)}</td>
+  $('tools-body').innerHTML = d.tools.map(t => `<tr><td><b>${esc(t.name)}</b></td><td class="muted">${esc(t.description)}</td>
     <td><label class="toggle"><input type="checkbox" data-tool="${t.id}" ${t.enabled ? 'checked' : ''}><span></span></label></td></tr>`).join('');
   $('tools-body').querySelectorAll('[data-tool]').forEach(cb => cb.onchange = async () => {
     try { await api('/admin/api/tools/' + cb.dataset.tool, {method: 'POST', body: JSON.stringify({enabled: cb.checked})}); }
@@ -155,7 +153,7 @@ async function load() {
   $('errors-body').innerHTML = d.errors.map((e, i) => `<tr><td>${esc(new Date(e.time).toLocaleString('ar'))}</td><td><code>${esc(e.source)}</code></td>
     <td>${esc(e.message)} ${Object.keys(e.context || {}).length ? `<div class="muted">${esc(JSON.stringify(e.context))}</div>` : ''}
     ${e.trace ? `<details><summary class="muted">التفاصيل</summary><pre class="trace">${esc(e.trace)}</pre></details>` : ''}</td></tr>`).join('')
-    || '<tr><td colspan="3" class="muted">لا توجد أخطاء مسجلة 🎉</td></tr>';
+    || '<tr><td colspan="3" class="muted">لا توجد أخطاء مسجلة</td></tr>';
 }
 
 let USERS = [], editing = null;
@@ -205,7 +203,7 @@ $('ud-form').onsubmit = async e => {
   try {
     await api('/admin/api/users/' + editing.id, {method: 'POST', body: JSON.stringify({username: f.username.value.trim(),
       full_name: f.full_name.value.trim(), organization: f.organization.value.trim(), is_active: f.is_active.checked})});
-    msg('ud-msg', '✅ تم حفظ بيانات المستخدم.'); load();
+    msg('ud-msg', 'تم حفظ بيانات المستخدم.'); load();
   } catch (err) { msg('ud-msg', err.message, true); }
 };
 $('ud-pass').onsubmit = async e => {
@@ -214,7 +212,7 @@ $('ud-pass').onsubmit = async e => {
   if (f.password.value !== f.confirm.value) return msg('ud-pass-msg', 'تأكيد كلمة المرور غير مطابق.', true);
   try {
     await api(`/admin/api/users/${editing.id}/password`, {method: 'POST', body: JSON.stringify({password: f.password.value, confirm: f.confirm.value})});
-    f.reset(); msg('ud-pass-msg', '✅ تم تعيين كلمة المرور الجديدة.');
+    f.reset(); msg('ud-pass-msg', 'تم تعيين كلمة المرور الجديدة.');
   } catch (err) { msg('ud-pass-msg', err.message, true); }
 };
 
@@ -230,7 +228,7 @@ $('key-clear').onclick = async () => {
 };
 $('key-test').onclick = async () => {
   msg('key-msg', 'جارٍ الاختبار...');
-  try { const r = await api('/admin/api/key/test', {method: 'POST'}); msg('key-msg', '✅ الاتصال ناجح: ' + r.reply); }
+  try { const r = await api('/admin/api/key/test', {method: 'POST'}); msg('key-msg', 'الاتصال ناجح: ' + r.reply); }
   catch (e) { msg('key-msg', e.message, true); }
   load();
 };
@@ -240,13 +238,11 @@ $('pass-form').onsubmit = async e => {
   if (f.new.value !== f.confirm.value) return msg('pass-msg', 'تأكيد الرمز الجديد غير مطابق.', true);
   try {
     await api('/admin/api/passcode', {method: 'POST', body: JSON.stringify({current: f.current.value, new: f.new.value, confirm: f.confirm.value})});
-    f.reset(); msg('pass-msg', '✅ تم تغيير رمز الأدمن بنجاح.'); load();
+    f.reset(); msg('pass-msg', 'تم تغيير رمز الأدمن بنجاح.'); load();
   } catch (err) { msg('pass-msg', err.message, true); }
 };
 $('clear-errors').onclick = async () => { if (confirm('مسح سجل الأخطاء بالكامل؟')) { await api('/admin/api/errors', {method: 'DELETE'}); load(); } };
 $('refresh').onclick = load;
 load();
 </script>
-{% endif %}
-</body>
-</html>
+{% endif %}{% endblock %}

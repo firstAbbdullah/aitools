@@ -30,6 +30,8 @@ IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
+# every page gets the tool list for the quick-jump palette (Ctrl+K)
+templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description} for t in enabled_tools()]
 auth.admin_passcode_ready()  # creates the database and seeds the admin passcode hash on first run
 
 
@@ -87,8 +89,9 @@ async def user_page(request: Request):
     storage.track("visits")
     tools = enabled_tools()
     user = auth.current_user(request)
-    ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB,
-           "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request)}
+    ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB, "page": "home",
+           "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request),
+           "files_count": (await run_in_threadpool(db.count_files, user["id"]))[0] if user else 0}
     for t in tools:
         ctx.update(t.context())
     return templates.TemplateResponse(request, "user.html", ctx)
@@ -169,7 +172,15 @@ async def profile_page(request: Request):
     if not user:
         return RedirectResponse("/?login=1&next=profile", status_code=303)
     return templates.TemplateResponse(request, "profile.html", {
-        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request)})
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "profile"})
+
+
+@app.post("/profile/prefs")
+async def profile_prefs(request: Request):
+    """Interface preferences (accent, density, text size); visitors keep them in localStorage only."""
+    user = auth.require_user(request)
+    prefs = await run_in_threadpool(db.set_prefs, user["id"], await _json_body(request))
+    return {"ok": True, "prefs": prefs}
 
 
 @app.post("/profile")
@@ -417,7 +428,9 @@ async def tool_action(tool_id: str, name: str, request: Request):
 # ---------- Admin ----------
 
 def _admin_view(request: Request, error: str = "", status: int = 200):
-    return templates.TemplateResponse(request, "admin.html", {"logged_in": auth.is_admin(request), "error": error},
+    return templates.TemplateResponse(request, "admin.html", {"logged_in": auth.is_admin(request), "error": error,
+                                                              "user": auth.current_user(request), "page": "admin",
+                                                              "is_admin": auth.is_admin(request)},
                                       status_code=status)
 
 

@@ -56,7 +56,7 @@
         if (my !== seq) return;
         if (!res.ok) throw new Error(data.detail || 'تعذر حساب تواريخ الأسابيع');
         state.cal = data;
-        $('cp-notes').innerHTML = (data.notes || []).map(n => `<div class="alert">ℹ️ ${esc(n)}</div>`).join('');
+        $('cp-notes').innerHTML = (data.notes || []).map(n => `<div class="alert">${esc(n)}</div>`).join('');
       } catch (err) {
         if (my !== seq) return;
         state.cal = null;
@@ -176,7 +176,7 @@
     if (!/\.pdf$/i.test(f.name)) return showError('يرجى اختيار ملف بصيغة PDF');
     if (f.size > MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${MAX_MB} ميجابايت`);
     state.file = f;
-    $('cp-file-list').innerHTML = `<li>📘 ${esc(f.name)} <button title="إزالة">✕</button></li>`;
+    $('cp-file-list').innerHTML = `<li>${esc(f.name)} <button title="إزالة">✕</button></li>`;
     $('cp-file-list').querySelector('button').onclick = () => { state.file = null; $('cp-file-list').innerHTML = ''; $('cp-run').disabled = true; };
     $('cp-run').disabled = false;
   }
@@ -208,7 +208,7 @@
       state.lessons = body.lessons || [];
       state.grid = (body.grid || []).map(w => DAYS.map((_, i) => String(w?.[i] ?? '')));
       $('cp-weeks').value = state.grid.length || weekCount();
-      $('cp-warnings').innerHTML = (body.warnings || []).map(w => `<div class="alert">⚠️ ${esc(w)}</div>`).join('');
+      $('cp-warnings').innerHTML = (body.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
       renderLessons();
       save();
       refreshDates();
@@ -245,7 +245,7 @@
         cells[i] = [...new Set(seqList.slice(pos, pos + take))].join('\n');
         pos += take;
       }
-      $('cp-warnings').innerHTML = '<div class="alert">⚠️ عدد الدروس أكبر من الأيام المتاحة، فتم وضع أكثر من درس في بعض الأيام.</div>';
+      $('cp-warnings').innerHTML = '<div class="alert">عدد الدروس أكبر من الأيام المتاحة، فتم وضع أكثر من درس في بعض الأيام.</div>';
     }
     setFlat(cells);
     save();
