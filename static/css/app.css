@@ -226,6 +226,9 @@ section[id],div[id$=-setup]{scroll-margin-top:84px}
 .tc-svg .a-line{stroke:color-mix(in srgb,var(--tc) 30%,var(--line-2));stroke-width:5;stroke-linecap:round;fill:none}
 .tc-svg .a-cut{stroke:var(--line-2);stroke-width:1.4;stroke-dasharray:4 4;fill:none}
 .tc-svg .a-on{fill:var(--on-accent)}
+.tc-svg .a-ring{fill:var(--surface);stroke:color-mix(in srgb,var(--tc) 18%,var(--mix));stroke-width:7}
+.tc-svg .a-arc{fill:none;stroke:var(--tc);stroke-width:7;stroke-linecap:round}
+.tc-svg .a-num{font:800 15px var(--font);fill:var(--ink)}
 .tc-svg .a-fill-stroke{stroke:var(--tc);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .tc-svg .a-q{font:700 24px var(--font);fill:var(--tc)}
 /* shapes: wide cards lay the illustration beside the text */
@@ -313,6 +316,115 @@ section[id],div[id$=-setup]{scroll-margin-top:84px}
 .dc-empty{padding:14px;margin:0}
 .dc-header-fields{margin-top:10px;transition:opacity .2s}
 .dc-header-fields.dim{opacity:.45}
+
+/* ---------- grade & GPA calculator ---------- */
+.gc-titlebar{align-items:flex-start;gap:16px}
+.gc-titlebar h2{margin-bottom:4px}
+.gc-mode{grid-template-columns:1fr 1fr;margin:0;min-width:min(440px,100%)}
+.gc-mode .seg-btn{font-weight:700;padding:10px 12px}
+.gc-saved{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line-2)}
+.gc-saved .field{flex:0 1 260px;min-width:180px}
+.gc-saved-sep{width:1px;align-self:stretch;background:var(--line)}
+.gc-guest-note{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+.gc-autosave{margin-inline-start:auto;font-size:.8rem;align-self:center}
+.linkish{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.linkish:disabled{color:var(--faint);cursor:default;text-decoration:none}
+.gc-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--gap);align-items:start}
+.gc-main{margin-bottom:0}
+.gc-pass{flex:0 0 150px;min-width:0}
+.gc-cols,.gc-line{display:grid;align-items:center;gap:8px}
+.gc-cols-grades,#gc-subjects .gc-line{grid-template-columns:26px minmax(0,1fr) 92px 92px 78px 104px 118px}
+.gc-cols-gpa,#gc-courses .gc-line{grid-template-columns:26px minmax(0,1fr) 72px 84px 200px 108px 38px}
+.gc-cols{margin-top:14px;padding:0 0 6px;border-bottom:1px solid var(--rule);font-size:.76rem;font-weight:700;color:var(--muted)}
+.gc-list{list-style:none;margin:0;padding:0}
+.gc-row{border-bottom:1px solid var(--line);padding:8px 0}
+.gc-row.bad{background:color-mix(in srgb,var(--warn-bg) 60%,transparent)}
+.gc-row.fail .gc-pts b{color:var(--warn)}
+.gc-n{font-family:var(--display);font-weight:700;color:var(--faint);text-align:center}
+.gc-line input,.gc-line select{padding:7px 9px;font-size:.92rem;min-width:0}
+.gc-line input[data-f=name]{font-weight:700}
+.gc-line input[inputmode]{text-align:center;font-variant-numeric:tabular-nums;direction:ltr}
+.gc-line input.invalid,.gc-part input.invalid{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+.gc-line select:disabled{opacity:1;background:var(--sunk);color:var(--ink)}
+.gc-out{font-variant-numeric:tabular-nums;text-align:center;font-weight:700}
+.gc-pct{font-size:1.02rem}
+.gc-sum{color:var(--muted);font-weight:600;font-size:.9rem}
+.gc-pts{display:flex;flex-direction:column;line-height:1.25}
+.gc-pts small{font-weight:400;color:var(--muted);font-size:.74rem;direction:ltr}
+.gc-badge{justify-self:center;font-size:.8rem;font-weight:700;border-radius:999px;padding:2px 10px;white-space:nowrap;min-height:1.6em}
+.gc-badge.pass{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-line)}
+.gc-badge.pass.g-Ap,.gc-badge.pass.g-A{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+.gc-badge.fail{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)}
+.gc-acts{display:flex;gap:4px;justify-content:flex-end;align-items:center}
+.icon-x{font:inherit;font-size:1.15rem;line-height:1;width:30px;height:30px;border-radius:var(--radius-sm);border:1px solid transparent;background:none;color:var(--faint);cursor:pointer;flex:none}
+.icon-x:hover:not(:disabled){color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.icon-x:disabled{opacity:.35;cursor:default}
+.gc-parts{margin:8px 34px 2px 0;padding:8px 12px;border-inline-start:3px solid var(--second-line);background:var(--paper-2);border-radius:0 var(--radius-sm) var(--radius-sm) 0;display:flex;flex-direction:column;gap:6px}
+.gc-part{display:grid;grid-template-columns:minmax(0,1fr) 92px auto 92px 30px;gap:8px;align-items:center}
+.gc-part input{padding:6px 9px;font-size:.9rem}
+.gc-part input[inputmode]{text-align:center;direction:ltr}
+.gc-of{color:var(--muted);font-size:.8rem}
+.gc-parts .linkish{align-self:flex-start;font-size:.85rem}
+.gc-err{margin:4px 34px 0 0;color:var(--warn);font-size:.8rem;min-height:0}
+.gc-err:empty{display:none}
+.gc-add{margin-top:14px}
+.gc-gpa-top .seg{margin:0;min-width:200px}
+.gc-prev{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--second-soft)}
+.gc-prev .field{color:var(--ink)}
+.gc-scale-ref{margin-top:16px;border:1px solid var(--line);border-radius:var(--radius);padding:8px 14px}
+.gc-scale-ref summary{cursor:pointer;font-weight:700;padding:4px 0}
+.gc-scale-ref .muted{font-size:.82rem}
+.gc-summary{position:sticky;top:140px;margin-bottom:0;border-top:4px solid var(--accent)}
+.gc-summary .kicker{margin-bottom:0}
+.gc-big{font-family:var(--display);font-weight:700;font-size:3.4rem;line-height:1.1;color:var(--accent);font-variant-numeric:tabular-nums;direction:ltr;text-align:end}
+.gc-big small{font-size:1.3rem;color:var(--muted);margin-inline-start:4px}
+.gc-standing{font-size:1.2rem;font-weight:800;color:var(--muted)}
+.gc-standing.pass{color:var(--ink)}
+.gc-standing.fail{color:var(--warn)}
+.gc-meter{position:relative;height:8px;border-radius:999px;background:var(--sunk);margin:12px 0 14px;overflow:visible}
+.gc-meter span{position:absolute;inset-block:0;inset-inline-start:0;border-radius:999px;background:linear-gradient(to left,var(--accent),color-mix(in srgb,var(--accent) 55%,var(--second)));transition:width .25s}
+.gc-meter i{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--third);border-radius:2px}
+.gc-facts{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0;border-top:1px solid var(--line)}
+.gc-facts div{padding:9px 0;border-bottom:1px solid var(--line);min-width:0}
+.gc-facts div:nth-child(even){padding-inline-start:12px;border-inline-start:1px solid var(--line)}
+.gc-facts dt{font-size:.74rem;color:var(--muted)}
+.gc-facts dd{margin:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gc-problems p{margin:8px 0 0;font-size:.8rem;color:var(--warn)}
+#gc-export{margin-top:var(--gap)}
+@media (max-width:1100px){
+  .gc-layout{grid-template-columns:minmax(0,1fr)}
+  .gc-summary{position:static;order:-1}
+  .gc-facts{grid-template-columns:repeat(3,1fr)}
+  .gc-facts div:nth-child(even){padding-inline-start:0;border-inline-start:0}
+  .gc-facts div:not(:nth-child(3n+1)){padding-inline-start:12px;border-inline-start:1px solid var(--line)}
+}
+@media (max-width:760px){
+  .gc-cols{display:none}
+  #gc-subjects .gc-line{grid-template-columns:26px repeat(2,minmax(0,1fr)) auto;grid-template-areas:"n name name acts" ". e m m" ". pct grade grade"}
+  #gc-subjects .gc-line>:nth-child(1){grid-area:n}
+  #gc-subjects .gc-line>[data-f=name]{grid-area:name}
+  #gc-subjects .gc-line>:nth-child(3){grid-area:e}
+  #gc-subjects .gc-line>:nth-child(4){grid-area:m}
+  #gc-subjects .gc-line>.gc-pct{grid-area:pct;text-align:start}
+  #gc-subjects .gc-line>.gc-badge{grid-area:grade;justify-self:end}
+  #gc-subjects .gc-line>.gc-acts{grid-area:acts}
+  #gc-courses .gc-line{grid-template-columns:26px repeat(2,minmax(0,1fr)) 38px;grid-template-areas:"n name name acts" ". h p p" ". l l l" ". pts pts pts"}
+  #gc-courses .gc-line>:nth-child(1){grid-area:n}
+  #gc-courses .gc-line>[data-f=name]{grid-area:name}
+  #gc-courses .gc-line>[data-f=hours]{grid-area:h}
+  #gc-courses .gc-line>[data-f=percent]{grid-area:p}
+  #gc-courses .gc-line>[data-f=letter]{grid-area:l}
+  #gc-courses .gc-line>.gc-pts{grid-area:pts;flex-direction:row;gap:8px;align-items:baseline}
+  #gc-courses .gc-line>.gc-acts{grid-area:acts}
+  .gc-parts,.gc-err{margin-inline-start:0}
+  .gc-part{grid-template-columns:minmax(0,1fr) 70px auto 70px 30px;gap:6px}
+  .gc-facts{grid-template-columns:1fr 1fr}
+  .gc-facts div:not(:nth-child(3n+1)){padding-inline-start:0;border-inline-start:0}
+  .gc-facts div:nth-child(even){padding-inline-start:12px;border-inline-start:1px solid var(--line)}
+  .gc-saved-sep{display:none}
+  .gc-autosave{margin-inline-start:0;width:100%}
+  .gc-big{font-size:2.8rem}
+}
 
 /* ---------- day / night switch ---------- */
 .theme-toggle{display:flex;align-items:center;gap:8px;font:inherit;font-size:.86rem;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);border-radius:999px;padding:4px 12px 4px 5px;cursor:pointer;white-space:nowrap}

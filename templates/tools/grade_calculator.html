@@ -1,0 +1,141 @@
+{% from "_icons.html" import icon %}
+<div class="card no-print gc-head">
+  <div class="row between gc-titlebar">
+    <div>
+      <h2>حاسبة المعدل والدرجات</h2>
+      <p class="muted" style="margin:0">اكتب الدرجات أو الساعات وستظهر النتائج فورًا. يُحفظ عملك تلقائيًا في هذا المتصفح{% if user %}، ويمكنك حفظه في حسابك أيضًا{% endif %}.</p>
+    </div>
+    <div class="seg gc-mode" role="tablist" aria-label="نوع الحساب">
+      <button type="button" role="tab" class="seg-btn active" data-gc-mode="grades" aria-selected="true">الدرجات والنسبة المئوية</button>
+      <button type="button" role="tab" class="seg-btn" data-gc-mode="gpa" aria-selected="false">المعدل الفصلي والتراكمي</button>
+    </div>
+  </div>
+  <div class="gc-saved" id="gc-saved">
+    {% if user %}
+    <label class="field">حساباتي المحفوظة<select id="gc-saved-list"><option value="">— اختر حسابًا محفوظًا —</option></select></label>
+    <button type="button" class="btn secondary sm" id="gc-open" disabled>فتح</button>
+    <button type="button" class="btn secondary sm red" id="gc-delete" disabled>حذف</button>
+    <span class="gc-saved-sep" aria-hidden="true"></span>
+    <label class="field">اسم الحساب<input type="text" id="gc-save-name" maxlength="80" placeholder="مثال: الفصل الأول 1448"></label>
+    <button type="button" class="btn sm" id="gc-save">حفظ في حسابي</button>
+    {% else %}
+    <p class="muted gc-guest-note">{{ icon("user", 16) }} عملك محفوظ في هذا المتصفح. <button type="button" class="linkish" data-open-login="user">سجّل الدخول</button> لحفظ حساباتك في حسابك والرجوع إليها من أي جهاز.</p>
+    {% endif %}
+    <span class="muted gc-autosave" id="gc-autosave" aria-live="polite"></span>
+  </div>
+</div>
+
+<!-- ===================== grades & percentages ===================== -->
+<section class="gc-pane" id="gc-pane-grades" data-pane="grades">
+  <div class="gc-layout">
+    <div class="card gc-main">
+      <div class="row between">
+        <h3 style="margin:0">المواد والدرجات</h3>
+        <label class="field gc-pass">درجة النجاح (%)<input type="number" id="gc-pass" min="0" max="100" step="any" value="50" inputmode="decimal"></label>
+      </div>
+      <div class="gc-cols gc-cols-grades" aria-hidden="true"><span></span><span>المادة</span><span>المكتسبة</span><span>العظمى</span><span>النسبة</span><span>التقدير</span><span></span></div>
+      <ol class="gc-list" id="gc-subjects"></ol>
+      <div class="row gc-add">
+        <button type="button" class="btn secondary" id="gc-add-subject">+ إضافة مادة</button>
+        <button type="button" class="btn secondary" id="gc-add-split">+ مادة بتوزيع (أعمال السنة + النهائي)</button>
+        <button type="button" class="btn secondary sm red" id="gc-clear-grades">مسح الكل</button>
+      </div>
+    </div>
+    <aside class="card gc-summary" aria-live="polite">
+      <p class="kicker">النتيجة العامة</p>
+      <div class="gc-big"><span id="gc-g-percent">—</span><small>%</small></div>
+      <div class="gc-standing" id="gc-g-grade">أدخل الدرجات</div>
+      <div class="gc-meter" aria-hidden="true"><span id="gc-g-bar"></span><i id="gc-g-passline"></i></div>
+      <dl class="gc-facts">
+        <div><dt>المجموع</dt><dd id="gc-g-total">—</dd></div>
+        <div><dt>المواد المحتسبة</dt><dd id="gc-g-count">0</dd></div>
+        <div><dt>ناجح / راسب</dt><dd id="gc-g-pf">—</dd></div>
+        <div><dt>أعلى مادة</dt><dd id="gc-g-best">—</dd></div>
+      </dl>
+      <div id="gc-g-problems" class="gc-problems"></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ===================== GPA ===================== -->
+<section class="gc-pane hidden" id="gc-pane-gpa" data-pane="gpa">
+  <div class="gc-layout">
+    <div class="card gc-main">
+      <div class="row between gc-gpa-top">
+        <h3 style="margin:0">المقررات والساعات</h3>
+        <div class="seg gc-scale" role="radiogroup" aria-label="نظام المعدل">
+          <button type="button" role="radio" class="seg-btn active" data-gc-scale="5" aria-checked="true">من 5.00</button>
+          <button type="button" role="radio" class="seg-btn" data-gc-scale="4" aria-checked="false">من 4.00</button>
+        </div>
+      </div>
+      <div class="row gc-prev">
+        <label class="field">المعدل التراكمي السابق (اختياري)<input type="text" id="gc-prev-gpa" inputmode="decimal" placeholder="مثال: 4.25"></label>
+        <label class="field">الساعات السابقة المحتسبة (اختياري)<input type="text" id="gc-prev-hours" inputmode="numeric" placeholder="مثال: 64"></label>
+      </div>
+      <div class="gc-cols gc-cols-gpa" aria-hidden="true"><span></span><span>المقرر</span><span>الساعات</span><span>الدرجة %</span><span>التقدير</span><span>النقاط</span><span></span></div>
+      <ol class="gc-list" id="gc-courses"></ol>
+      <div class="row gc-add">
+        <button type="button" class="btn secondary" id="gc-add-course">+ إضافة مقرر</button>
+        <button type="button" class="btn secondary sm red" id="gc-clear-gpa">مسح الكل</button>
+      </div>
+      <details class="gc-scale-ref">
+        <summary>سلّم التقديرات والنقاط</summary>
+        <div class="table-wrap">
+          <table class="list">
+            <thead><tr><th>التقدير</th><th>الدرجة</th><th>الوصف</th><th>من 5</th><th>من 4</th></tr></thead>
+            <tbody>
+              {% for l in gc_letters %}<tr><td><b>{{ l.letter }}</b></td><td>{% if l.letter == "F" %}أقل من 60{% else %}{{ l.min }} فأعلى{% endif %}</td><td>{{ l.name }}</td><td>{{ "%.2f" | format(l.points) }}</td><td>{{ "%.2f" | format(gc_letters4[loop.index0].points) }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">المعدل = مجموع (نقاط التقدير × ساعات المقرر) ÷ مجموع الساعات. الساعات المكتسبة لا تشمل المقررات بتقدير F. سلّم جامعتك قد يختلف قليلًا.</p>
+      </details>
+    </div>
+    <aside class="card gc-summary" aria-live="polite">
+      <p class="kicker">المعدل التراكمي</p>
+      <div class="gc-big"><span id="gc-a-cum">—</span><small id="gc-a-scale">/ 5</small></div>
+      <div class="gc-standing" id="gc-a-cum-standing">أدخل المقررات</div>
+      <div class="gc-meter" aria-hidden="true"><span id="gc-a-bar"></span></div>
+      <dl class="gc-facts">
+        <div><dt>المعدل الفصلي</dt><dd id="gc-a-sem">—</dd></div>
+        <div><dt>ساعات الفصل</dt><dd id="gc-a-hours">0</dd></div>
+        <div><dt>المكتسبة هذا الفصل</dt><dd id="gc-a-earned">0</dd></div>
+        <div><dt>إجمالي الساعات المكتسبة</dt><dd id="gc-a-total-earned">0</dd></div>
+        <div><dt>مجموع النقاط</dt><dd id="gc-a-qp">0</dd></div>
+        <div><dt>إجمالي الساعات المحتسبة</dt><dd id="gc-a-total">0</dd></div>
+      </dl>
+      <div id="gc-a-problems" class="gc-problems"></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ===================== header & export ===================== -->
+<div class="card no-print" id="gc-export">
+  <h3>الكشف والتصدير</h3>
+  <div class="row">
+    <label class="field">اسم الطالب / المتدرب<input type="text" id="gc-student" maxlength="150" placeholder="الاسم كما يظهر في الكشف"></label>
+    <label class="field">الجهة<input type="text" id="gc-organization" maxlength="150" data-profile="organization" placeholder="المدرسة أو الجامعة أو المعهد"></label>
+    <label class="field">الصف / التخصص<input type="text" id="gc-stage" maxlength="150" placeholder="مثال: الصف الثالث المتوسط"></label>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <label class="field">الفصل الدراسي<input type="text" id="gc-term" maxlength="150" placeholder="مثال: الفصل الأول 1448هـ"></label>
+    <label class="field">إعداد<input type="text" id="gc-author" maxlength="150" data-profile="full_name"></label>
+    <label class="field">عنوان الكشف (اختياري)<input type="text" id="gc-title" maxlength="150" placeholder="يُختار تلقائيًا حسب نوع الحساب"></label>
+    <div class="field">الشعار (اختياري)
+      <div class="logo-box">
+        <button type="button" class="btn secondary sm" id="gc-logo-btn">إضافة شعار</button>
+        <img id="gc-logo-preview" class="hidden" alt="الشعار">
+        <button type="button" class="btn secondary sm hidden" id="gc-logo-clear">إزالة</button>
+        <input type="file" id="gc-logo" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+  </div>
+  <div id="gc-error"></div>
+  <div class="row" style="margin-top:14px">
+    <button class="btn dl" data-gc-export="pdf">{{ icon("download", 17) }} كشف PDF</button>
+    <button class="btn secondary dl" data-gc-export="xlsx">{{ icon("download", 17) }} Excel</button>
+    <span class="muted" id="gc-export-note">يُصدَّر الحساب الظاهر حاليًا: الدرجات والنسبة المئوية.</span>
+  </div>
+</div>
+<script src="/static/js/grade_core.js" defer></script>
+<script src="/static/js/grade_calculator.js" defer></script>

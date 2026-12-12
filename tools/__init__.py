@@ -3,11 +3,12 @@ from tools.base import Tool, ToolResult
 from tools.class_activities import ClassActivitiesTool
 from tools.curriculum_planner import CurriculumPlannerTool
 from tools.data_cleaner import DataCleanerTool
+from tools.grade_calculator import GradeCalculatorTool
 from tools.lesson_builder import LessonBuilderTool
 from tools.trainer_schedule import TrainerScheduleTool
 
 REGISTRY: dict[str, Tool] = {t.id: t for t in (TrainerScheduleTool(), LessonBuilderTool(), CurriculumPlannerTool(), ClassActivitiesTool(),
-                                     DataCleanerTool())}
+                                     DataCleanerTool(), GradeCalculatorTool())}
 
 
 def enabled_tools() -> list[Tool]:

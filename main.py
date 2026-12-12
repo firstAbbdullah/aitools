@@ -183,6 +183,30 @@ async def profile_prefs(request: Request):
     return {"ok": True, "prefs": prefs}
 
 
+@app.get("/profile/tool-data/{tool_id}")
+async def tool_data_get(tool_id: str, request: Request):
+    """Work a signed-in user saved inside a tool (e.g. the calculator's saved calculations)."""
+    user = auth.require_user(request)
+    if tool_id not in REGISTRY:
+        raise HTTPException(404, "الأداة غير موجودة")
+    return await run_in_threadpool(db.get_tool_data, user["id"], tool_id) or {"data": None, "updated_at": None}
+
+
+@app.put("/profile/tool-data/{tool_id}")
+async def tool_data_put(tool_id: str, request: Request):
+    user = auth.require_user(request)
+    if tool_id not in REGISTRY:
+        raise HTTPException(404, "الأداة غير موجودة")
+    if int(request.headers.get("content-length") or 0) > db.MAX_TOOL_DATA + 4096:
+        raise HTTPException(413, "حجم البيانات المحفوظة كبير جدًا؛ احذف بعض الحسابات القديمة.")
+    body = await _json_body(request)
+    try:
+        updated = await run_in_threadpool(db.set_tool_data, user["id"], tool_id, body.get("data"))
+    except db.AccountError as exc:
+        raise HTTPException(413, str(exc))
+    return {"ok": True, "updated_at": updated}
+
+
 @app.post("/profile")
 async def profile_save(request: Request):
     user = auth.require_user(request)

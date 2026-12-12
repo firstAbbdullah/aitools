@@ -8,6 +8,7 @@
   "curriculum_planner": {"shape": "weeks", "hue": "accent", "kind": "خطة فصلية", "out": ["Excel", "PDF"]},
   "class_activities": {"shape": "cards", "hue": "third", "kind": "بطاقات أنشطة", "out": ["PDF", "Excel"]},
   "data_cleaner": {"shape": "clean", "hue": "second", "kind": "تنظيف بيانات", "out": ["Excel", "CSV"]},
+  "grade_calculator": {"shape": "calc", "hue": "accent", "kind": "درجات ومعدل", "out": ["Excel", "PDF"]},
   "_default": {"shape": "file", "hue": "accent", "kind": "أداة", "out": []},
 } -%}
 {%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV"} -%}
@@ -67,7 +68,7 @@
         <span class="tc-art">{{ art(t.id) }}</span>
         <span class="tool-text"><strong class="tool-name">{{ t.name }}</strong><span class="tool-desc">{{ t.description }}</span></span>
         <span class="tc-foot">
-          <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta">{% set ns = namespace(seen=[]) %}{% for e in t.accept %}{% set lbl = ext_labels.get(e | lower) %}{% if lbl and lbl not in ns.seen %}{% set ns.seen = ns.seen + [lbl] %}<span class="tag">{{ lbl }}</span>{% endif %}{% endfor %}</span></span>
+          <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta">{% set ns = namespace(seen=[]) %}{% for e in t.accept %}{% set lbl = ext_labels.get(e | lower) %}{% if lbl and lbl not in ns.seen %}{% set ns.seen = ns.seen + [lbl] %}<span class="tag">{{ lbl }}</span>{% endif %}{% endfor %}{% if not t.accept %}<span class="tag">إدخال مباشر</span>{% endif %}</span></span>
           {% if kit.out %}<span class="tc-io"><span class="io-l">يُخرج</span><span class="tc-out">{% for o in kit.out %}<span class="out out-{{ o | lower }}">{{ o }}</span>{% endfor %}</span></span>{% endif %}
           <span class="tool-go"><span>افتح الأداة</span>{{ icon("arrow", 18) }}</span>
         </span>

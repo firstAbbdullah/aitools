@@ -39,6 +39,13 @@ CREATE TABLE IF NOT EXISTS user_files (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS user_files_owner ON user_files(user_id, position);
+CREATE TABLE IF NOT EXISTS user_tool_data (
+    user_id INTEGER NOT NULL,
+    tool_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, tool_id)
+);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -307,7 +314,38 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         if not row:
             return False, None
         conn.execute("DELETE FROM users WHERE id=?", (uid,))
+        conn.execute("DELETE FROM user_tool_data WHERE user_id=?", (uid,))
     return True, row["logo_file"]
+
+
+# ---------- per-tool saved work (e.g. saved calculations) ----------
+
+MAX_TOOL_DATA = 256 * 1024
+
+
+def get_tool_data(uid: int, tool_id: str) -> dict | None:
+    import json
+    with connect() as conn:
+        row = conn.execute("SELECT data, updated_at FROM user_tool_data WHERE user_id=? AND tool_id=?", (uid, tool_id)).fetchone()
+    if not row:
+        return None
+    try:
+        return {"data": json.loads(row["data"]), "updated_at": row["updated_at"]}
+    except ValueError:
+        return None
+
+
+def set_tool_data(uid: int, tool_id: str, data) -> str:
+    import json
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if len(raw.encode()) > MAX_TOOL_DATA:
+        raise AccountError("حجم البيانات المحفوظة كبير جدًا؛ احذف بعض الحسابات القديمة.")
+    now = _now()
+    with connect() as conn:
+        conn.execute("INSERT INTO user_tool_data (user_id, tool_id, data, updated_at) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT(user_id, tool_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+                     (uid, tool_id, raw, now))
+    return now
 
 
 # ---------- saved outputs ("ملفاتي وتنزيلاتي") ----------
