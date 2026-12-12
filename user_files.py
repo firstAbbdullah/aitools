@@ -33,6 +33,7 @@ LABELS = {
     ("curriculum_planner", "xlsx"): "خطة توزيع المنهج", ("curriculum_planner", "pdf"): "خطة توزيع المنهج",
     ("class_activities", "xlsx"): "أنشطة الصف", ("class_activities", "pdf"): "أنشطة الصف",
     ("data_cleaner", "xlsx"): "بيانات منظمة", ("data_cleaner", "csv"): "بيانات منظمة",
+    ("study_timer", "xlsx"): "سجل المذاكرة", ("study_timer", "pdf"): "سجل المذاكرة",
 }
 
 

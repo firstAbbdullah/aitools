@@ -28,7 +28,7 @@ RUN mkdir -p "$DATA_DIR" static/fonts \
          [ -f "static/fonts/$f.ttf" ] || cp "$(fc-list | grep -m1 "$f" | cut -d: -f1)" "static/fonts/$f.ttf"; \
        done \
     && tesseract --list-langs | grep -q ara \
-    && python -c "import main, db, uploads, user_files, lesson_builder, pdf_text, curriculum_planner, class_activities, data_cleaner, grade_calc, hijridate, pymupdf, pytesseract"
+    && python -c "import main, db, uploads, user_files, lesson_builder, pdf_text, curriculum_planner, class_activities, data_cleaner, grade_calc, study_timer, hijridate, pymupdf, pytesseract"
 
 EXPOSE 8000
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]

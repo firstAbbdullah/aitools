@@ -528,7 +528,7 @@ def to_pdf(payload: dict, logo: bytes | None = None) -> bytes:
 
     srows = [[para(v, "Amiri", 11, 2, INK, width * 0.6 - 12), para(k, "Amiri-Bold", 11, 2, ACCENT, width * 0.4 - 12)]
              for k, v in rep["summary"]]
-    head_row = [[para("", "Amiri"), para("الملخص", "Amiri-Bold", 12, 2, "FFFFFF")]]
+    head_row = [[para("الملخص", "Amiri-Bold", 12, 2, "FFFFFF"), ""]]
     st = Table(head_row + srows, colWidths=[width * 0.6, width * 0.4])
     st.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), hx(ACCENT_DARK)),
                             ("GRID", (0, 1), (-1, -1), 0.5, hx(GRID)), ("BACKGROUND", (1, 1), (1, -1), hx(SOFT)),

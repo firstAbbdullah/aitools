@@ -1,0 +1,134 @@
+{% from "_icons.html" import icon %}
+<div class="card no-print st-head">
+  <div class="row between st-titlebar">
+    <div>
+      <h2>مؤقت مذاكرة</h2>
+      <p class="muted" style="margin:0">جلسات تركيز تتخللها استراحات، مع تنبيه عند انتهاء كل جلسة وسجل لما أنجزته. يستمر العدّ بدقة حتى لو انتقلت إلى تبويب آخر{% if user %}، ويُحفظ سجلك في حسابك{% else %}، ويُحفظ سجلك في هذا المتصفح{% endif %}.</p>
+    </div>
+    <label class="field st-topic">الموضوع أو المادة الحالية
+      <input type="text" id="st-topic" maxlength="80" list="st-topics" placeholder="مثال: الرياضيات — الوحدة الثالثة" autocomplete="off">
+      <datalist id="st-topics"></datalist>
+    </label>
+  </div>
+</div>
+
+<div class="st-layout">
+  <section class="card st-timer" id="st-timer" aria-labelledby="st-phase-label" data-signed-in="{{ '1' if user else '' }}">
+    <div class="seg st-phases" role="tablist" aria-label="نوع الجلسة">
+      <button type="button" role="tab" class="seg-btn active" data-st-phase="focus" aria-selected="true">تركيز</button>
+      <button type="button" role="tab" class="seg-btn" data-st-phase="short" aria-selected="false">استراحة قصيرة</button>
+      <button type="button" role="tab" class="seg-btn" data-st-phase="long" aria-selected="false">استراحة طويلة</button>
+    </div>
+
+    <div class="st-alert hidden" id="st-alert" role="alert">
+      <span class="st-alert-dot" aria-hidden="true"></span>
+      <div><b id="st-alert-title">انتهت الجلسة</b><span id="st-alert-text"></span></div>
+      <button type="button" class="btn sm" id="st-alert-go">ابدأ</button>
+      <button type="button" class="icon-x" id="st-alert-close" aria-label="إغلاق التنبيه">×</button>
+    </div>
+
+    <div class="st-dial" id="st-dial" data-phase="focus" data-status="idle">
+      <svg viewBox="0 0 220 220" aria-hidden="true">
+        <circle class="st-track" cx="110" cy="110" r="96"/>
+        <circle class="st-progress" id="st-progress" cx="110" cy="110" r="96" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="0"/>
+      </svg>
+      <div class="st-face">
+        <span class="st-phase-label" id="st-phase-label">تركيز</span>
+        <output class="st-time" id="st-time" aria-live="off">25:00</output>
+        <span class="st-sub" id="st-sub">جاهز للبدء</span>
+      </div>
+    </div>
+    <div class="st-cycle" id="st-cycle" aria-label="الجلسات في الدورة الحالية"></div>
+    <p class="sr-only" id="st-announce" aria-live="polite"></p>
+
+    <div class="st-controls">
+      <button type="button" class="btn st-main" id="st-start">بدء</button>
+      <button type="button" class="btn st-main hidden" id="st-pause">إيقاف مؤقت</button>
+      <button type="button" class="btn st-main hidden" id="st-resume">استئناف</button>
+      <button type="button" class="btn secondary" id="st-reset" title="العودة إلى بداية الجلسة الحالية دون تسجيلها">إعادة ضبط</button>
+      <button type="button" class="btn secondary" id="st-skip" title="إنهاء الجلسة الحالية والانتقال إلى التالية">تخطي الجلسة</button>
+    </div>
+    <p class="muted st-hint">الجلسة التي تُتخطّى بعد دقيقة أو أكثر تُسجَّل «مُختصرة» بمدتها الفعلية. <button type="button" class="linkish" id="st-new-cycle">بدء دورة جديدة</button></p>
+  </section>
+
+  <aside class="card st-settings" aria-labelledby="st-settings-title">
+    <h3 id="st-settings-title">{{ icon("sliders", 18) }} ضبط المدد</h3>
+    {% for key, label in [("focus", "جلسة التركيز"), ("short", "الاستراحة القصيرة"), ("long", "الاستراحة الطويلة")] %}
+    <div class="st-set">
+      <span class="st-set-label">{{ label }}</span>
+      <div class="st-presets" role="group" aria-label="{{ label }}">
+        {% for m in st_presets[key] %}<button type="button" class="chip" data-st-preset="{{ key }}" data-min="{{ m }}">{{ m }} د</button>{% endfor %}
+        <label class="st-custom"><input type="text" inputmode="numeric" data-st-set="{{ key }}" value="{{ st_defaults[key] }}" aria-label="{{ label }} بالدقائق ({{ st_limits[key][0] }}–{{ st_limits[key][1] }})"><span>دقيقة</span></label>
+      </div>
+    </div>
+    {% endfor %}
+    <div class="st-set">
+      <span class="st-set-label">الاستراحة الطويلة بعد</span>
+      <div class="st-presets"><label class="st-custom"><input type="text" inputmode="numeric" data-st-set="every" value="{{ st_defaults.every }}" aria-label="عدد جلسات التركيز قبل الاستراحة الطويلة"><span>جلسات تركيز</span></label></div>
+    </div>
+    <p class="st-set-err" id="st-set-err" aria-live="polite"></p>
+    <label class="check"><input type="checkbox" id="st-auto"> بدء الجلسة التالية تلقائيًا</label>
+    <label class="check"><input type="checkbox" id="st-sound" checked> تنبيه صوتي عند الانتهاء</label>
+    <div class="row st-sound-row">
+      <label class="field st-volume">مستوى الصوت<input type="range" id="st-volume" min="0" max="100" value="70"></label>
+      <button type="button" class="btn secondary sm" id="st-test-sound">تجربة الصوت</button>
+    </div>
+    <p class="muted st-note">تُطبَّق المدد الجديدة فورًا على جلسة لم تبدأ، وإلا فمن الجلسة التالية.</p>
+  </aside>
+</div>
+
+<section class="card st-log" id="st-log" aria-labelledby="st-log-title">
+  <div class="row between">
+    <h3 id="st-log-title">سجل الجلسات</h3>
+    <div class="seg st-scope" role="tablist" aria-label="نطاق السجل">
+      <button type="button" role="tab" class="seg-btn active" data-st-scope="today" aria-selected="true">اليوم</button>
+      <button type="button" role="tab" class="seg-btn" data-st-scope="all" aria-selected="false">كل السجل</button>
+    </div>
+  </div>
+  <div class="st-stats">
+    <div class="st-stat main"><span>دقائق التركيز</span><b id="st-total-min">0</b><small id="st-total-text">—</small></div>
+    <div class="st-stat"><span>جلسات التركيز</span><b id="st-total-focus">0</b><small id="st-total-done"></small></div>
+    <div class="st-stat"><span>الاستراحات</span><b id="st-total-breaks">0</b><small id="st-total-break-time"></small></div>
+    <div class="st-stat"><span>الموضوعات</span><b id="st-total-topics">0</b><small id="st-top-topic"></small></div>
+  </div>
+  <div class="st-topics" id="st-topic-bars"></div>
+  <div class="table-wrap st-table-wrap">
+    <table class="st-table">
+      <thead><tr><th>الوقت</th><th>الموضوع</th><th>النوع</th><th>المدة</th><th>الحالة</th><th><span class="sr-only">حذف</span></th></tr></thead>
+      <tbody id="st-rows"></tbody>
+    </table>
+    <p class="muted st-empty" id="st-empty">لا توجد جلسات مكتملة بعد. ابدأ جلسة تركيز وستظهر هنا عند انتهائها.</p>
+  </div>
+  <div class="row between st-log-foot">
+    <span class="muted" id="st-sync" aria-live="polite"></span>
+    <button type="button" class="btn secondary sm red" id="st-clear">مسح السجل المعروض</button>
+  </div>
+</section>
+
+<div class="card no-print" id="st-export">
+  <h3>تصدير سجل المذاكرة</h3>
+  <div class="row">
+    <label class="field">الاسم<input type="text" id="st-name" maxlength="150" data-profile="full_name" placeholder="اسم الطالب أو المتدرب"></label>
+    <label class="field">الجهة<input type="text" id="st-organization" maxlength="150" data-profile="organization" placeholder="المدرسة أو الجامعة (اختياري)"></label>
+    <label class="field">عنوان التقرير<input type="text" id="st-title" maxlength="150" placeholder="سجل المذاكرة"></label>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <label class="field st-note-field">ملاحظات (اختياري)<input type="text" id="st-note" maxlength="150" placeholder="مثال: مراجعة اختبار نهاية الفصل"></label>
+    <div class="field">الشعار (اختياري)
+      <div class="logo-box">
+        <button type="button" class="btn secondary sm" id="st-logo-btn">إضافة شعار</button>
+        <img id="st-logo-preview" class="hidden" alt="الشعار">
+        <button type="button" class="btn secondary sm hidden" id="st-logo-clear">إزالة</button>
+        <input type="file" id="st-logo" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+  </div>
+  <div id="st-error"></div>
+  <div class="row" style="margin-top:14px">
+    <button class="btn dl" data-st-export="pdf">{{ icon("download", 17) }} تقرير PDF</button>
+    <button class="btn secondary dl" data-st-export="xlsx">{{ icon("download", 17) }} Excel</button>
+    <span class="muted" id="st-export-note">يُصدَّر السجل المعروض: جلسات اليوم.</span>
+  </div>
+</div>
+<script src="/static/js/study_core.js" defer></script>
+<script src="/static/js/study_timer.js" defer></script>
