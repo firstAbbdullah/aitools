@@ -34,6 +34,7 @@ LABELS = {
     ("class_activities", "xlsx"): "أنشطة الصف", ("class_activities", "pdf"): "أنشطة الصف",
     ("data_cleaner", "xlsx"): "بيانات منظمة", ("data_cleaner", "csv"): "بيانات منظمة",
     ("study_timer", "xlsx"): "سجل المذاكرة", ("study_timer", "pdf"): "سجل المذاكرة",
+    ("study_planner", "xlsx"): "جدول الاختبارات والمهام", ("study_planner", "pdf"): "جدول الاختبارات والمهام",
 }
 
 

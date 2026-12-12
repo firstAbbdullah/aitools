@@ -1,0 +1,124 @@
+{% from "_icons.html" import icon %}
+<div class="card no-print sp-head" id="sp-root" data-signed-in="{{ '1' if user else '' }}">
+  <div class="row between sp-titlebar">
+    <div>
+      <h2>مخطط جدول الاختبارات والمهام الدراسية</h2>
+      <p class="muted" style="margin:0">أضف اختباراتك ومهامك؛ تُرتَّب تلقائيًا ويُبرَز القريب منها. يُحفظ عملك في هذا المتصفح{% if user %} وفي حسابك{% endif %} تلقائيًا.</p>
+    </div>
+    <span class="muted sp-sync" id="sp-sync" aria-live="polite"></span>
+  </div>
+  <div class="sp-counters">
+    <div class="sp-next" id="sp-next">
+      <span class="kicker">أقرب اختبار</span>
+      <b id="sp-next-title">لا اختبارات قادمة</b>
+      <span id="sp-next-when" class="muted">أضف اختبارًا ليظهر هنا</span>
+    </div>
+    <div class="sp-count"><b id="sp-c-upcoming">0</b><span>اختبارات قادمة</span></div>
+    <div class="sp-count"><b id="sp-c-week">0</b><span>خلال 7 أيام</span></div>
+    <div class="sp-count accent"><b id="sp-c-open">0</b><span>مهام متبقية</span></div>
+    <div class="sp-count warn"><b id="sp-c-overdue">0</b><span>متأخرة</span></div>
+    <div class="sp-count"><b id="sp-c-done">0</b><span>مكتملة</span></div>
+  </div>
+  <div class="sp-agenda-wrap">
+    <h3 class="sp-agenda-title">الأيام الـ14 القادمة</h3>
+    <ol class="sp-agenda" id="sp-agenda"></ol>
+    <p class="muted sp-agenda-empty" id="sp-agenda-empty">لا اختبارات ولا مهام مستحقة خلال الأسبوعين القادمين.</p>
+  </div>
+</div>
+<datalist id="sp-subjects"></datalist>
+<datalist id="sp-kinds">{% for k in sp_kinds %}<option value="{{ k }}"></option>{% endfor %}</datalist>
+
+<div class="sp-grid">
+  <!-- ===================== exams ===================== -->
+  <section class="card sp-section" id="sp-exams" aria-labelledby="sp-exams-title">
+    <div class="row between">
+      <h3 id="sp-exams-title">جدول الاختبارات <span class="sp-badge" id="sp-exams-count">0</span></h3>
+      <label class="check sp-small"><input type="checkbox" id="sp-show-past"> إظهار المنتهية</label>
+    </div>
+    <form class="sp-form" id="sp-exam-form" novalidate>
+      <label class="field">المادة<input type="text" name="subject" maxlength="80" list="sp-subjects" placeholder="مثال: الرياضيات" autocomplete="off"></label>
+      <label class="field sp-wide">عنوان الاختبار أو محتواه<input type="text" name="title" maxlength="160" placeholder="مثال: الوحدة الثالثة — الدوال"></label>
+      <label class="field">التاريخ<input type="date" name="date" min="2000-01-01" max="2100-12-31"><small class="sp-day" data-day-for="date"></small></label>
+      <label class="field">الوقت<input type="time" name="time"></label>
+      <label class="field">القاعة<input type="text" name="place" maxlength="60" placeholder="اختياري"></label>
+      <label class="field">النوع<input type="text" name="kind" maxlength="30" list="sp-kinds" placeholder="نهائي، فصلي، قصير..."></label>
+      <label class="field">الأولوية<select name="priority">{% for k, v in sp_priority.items() %}<option value="{{ k }}"{% if k == 'medium' %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      <div class="sp-form-actions">
+        <button type="submit" class="btn" data-label-add="إضافة اختبار" data-label-edit="حفظ التعديل">إضافة اختبار</button>
+        <button type="button" class="btn secondary hidden" data-cancel>إلغاء</button>
+      </div>
+      <p class="sp-form-err" data-err aria-live="polite"></p>
+    </form>
+    <ol class="sp-list" id="sp-exam-list" aria-label="الاختبارات مرتبة حسب التاريخ والوقت"></ol>
+    <p class="muted sp-empty" id="sp-exam-empty">لا اختبارات بعد. أضف المادة والتاريخ على الأقل.</p>
+  </section>
+
+  <!-- ===================== tasks ===================== -->
+  <section class="card sp-section" id="sp-tasks" aria-labelledby="sp-tasks-title">
+    <div class="row between">
+      <h3 id="sp-tasks-title">المهام الدراسية <span class="sp-badge" id="sp-tasks-count">0</span></h3>
+      <div class="seg sp-order" role="tablist" aria-label="ترتيب المهام">
+        <button type="button" role="tab" class="seg-btn active" data-sp-order="due" aria-selected="true">حسب الاستحقاق</button>
+        <button type="button" role="tab" class="seg-btn" data-sp-order="priority" aria-selected="false">حسب الأولوية</button>
+      </div>
+    </div>
+    <form class="sp-form" id="sp-task-form" novalidate>
+      <label class="field sp-wide">عنوان المهمة<input type="text" name="title" maxlength="160" placeholder="مثال: حل تمارين الصفحة 45"></label>
+      <label class="field">المادة<input type="text" name="subject" maxlength="80" list="sp-subjects" placeholder="اختياري" autocomplete="off"></label>
+      <label class="field">تاريخ الاستحقاق<input type="date" name="due" min="2000-01-01" max="2100-12-31"><small class="sp-day" data-day-for="due"></small></label>
+      <label class="field">الأولوية<select name="priority">{% for k, v in sp_priority.items() %}<option value="{{ k }}"{% if k == 'normal' %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      <label class="field">الحالة<select name="done"><option value="">قيد التنفيذ</option><option value="1">مكتمل</option></select></label>
+      <div class="sp-form-actions">
+        <button type="submit" class="btn" data-label-add="إضافة مهمة" data-label-edit="حفظ التعديل">إضافة مهمة</button>
+        <button type="button" class="btn secondary hidden" data-cancel>إلغاء</button>
+      </div>
+      <p class="sp-form-err" data-err aria-live="polite"></p>
+    </form>
+    <div class="sp-filters">
+      <div class="seg sp-status" role="tablist" aria-label="تصفية حسب الحالة">
+        <button type="button" role="tab" class="seg-btn active" data-sp-status="all" aria-selected="true">الكل</button>
+        <button type="button" role="tab" class="seg-btn" data-sp-status="open" aria-selected="false">قيد التنفيذ</button>
+        <button type="button" role="tab" class="seg-btn" data-sp-status="done" aria-selected="false">مكتملة</button>
+      </div>
+      <label class="field sp-subject-filter">المادة<select id="sp-filter-subject"><option value="">كل المواد</option></select></label>
+      <span class="muted sp-remaining" id="sp-remaining"></span>
+    </div>
+    <ol class="sp-list" id="sp-task-list" aria-label="المهام الدراسية"></ol>
+    <p class="muted sp-empty" id="sp-task-empty">لا مهام بعد.</p>
+  </section>
+</div>
+<p class="sp-undo hidden" id="sp-undo" role="status"><span id="sp-undo-text"></span> <button type="button" class="linkish" id="sp-undo-btn">تراجع</button></p>
+
+<!-- ===================== export ===================== -->
+<div class="card no-print" id="sp-export">
+  <h3>التصدير والطباعة</h3>
+  <div class="row">
+    <label class="field">الاسم<input type="text" id="sp-name" maxlength="150" data-profile="full_name" placeholder="اسم الطالب"></label>
+    <label class="field">الجهة<input type="text" id="sp-organization" maxlength="150" data-profile="organization" placeholder="المدرسة أو الجامعة"></label>
+    <label class="field">الفصل / الفترة<input type="text" id="sp-term" maxlength="150" placeholder="مثال: الفصل الأول 1448هـ"></label>
+    <label class="field">العنوان<input type="text" id="sp-title" maxlength="150" placeholder="يُختار تلقائيًا"></label>
+  </div>
+  <div class="row" style="margin-top:12px;align-items:flex-end">
+    <label class="field sp-include">المحتوى<select id="sp-include"><option value="both">الاختبارات والمهام</option><option value="exams">جدول الاختبارات فقط</option><option value="tasks">المهام فقط</option></select></label>
+    <div class="sp-export-opts">
+      <label class="check"><input type="checkbox" id="sp-hide-past" checked> دون الاختبارات المنتهية</label>
+      <label class="check"><input type="checkbox" id="sp-hide-done"> دون المهام المكتملة</label>
+    </div>
+    <div class="field">الشعار (اختياري)
+      <div class="logo-box">
+        <button type="button" class="btn secondary sm" id="sp-logo-btn">إضافة شعار</button>
+        <img id="sp-logo-preview" class="hidden" alt="الشعار">
+        <button type="button" class="btn secondary sm hidden" id="sp-logo-clear">إزالة</button>
+        <input type="file" id="sp-logo" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+    </div>
+  </div>
+  <div id="sp-error"></div>
+  <div class="row" style="margin-top:14px">
+    <button class="btn dl" data-sp-export="pdf">{{ icon("download", 17) }} PDF للطباعة</button>
+    <button class="btn secondary dl" data-sp-export="xlsx">{{ icon("download", 17) }} Excel</button>
+    <span class="muted">في Excel ورقة لجدول الاختبارات وأخرى للمهام، وترتيب المهام كما تعرضه الآن.</span>
+  </div>
+</div>
+<script src="/static/js/planner_core.js" defer></script>
+<script src="/static/js/study_planner.js" defer></script>

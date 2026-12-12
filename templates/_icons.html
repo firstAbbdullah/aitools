@@ -6,6 +6,7 @@
 {%- elif name == "curriculum_planner" -%}<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M9 4v16.5M15 4v16.5M3.5 9h17"/><path d="M5.6 12.5h1.6M11.2 15h1.6M16.8 17.5h1.6"/>
 {%- elif name == "class_activities" -%}<rect x="3.5" y="5" width="8" height="10" rx="1.2" transform="rotate(-6 7.5 10)"/><rect x="12.5" y="9" width="8" height="10" rx="1.2" transform="rotate(5 16.5 14)"/><path d="M6 9.2h3M15.2 13.2h3"/>
 {%- elif name == "data_cleaner" -%}<rect x="3.5" y="4" width="13" height="14" rx="1.5"/><path d="M3.5 8.5h13M3.5 13h13M8.5 4v14"/><path d="M15.5 15.5l5 5M18.6 13.4l2 .6-.6-2M14 20.5l.6-2 2 .6"/>
+{%- elif name == "study_planner" -%}<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13.5h3M7.5 17h3M14 14.5l1.5 1.5 2.5-3"/>
 {%- elif name == "study_timer" -%}<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.8h4M12 2.8v3.2M18.2 6.6l1.4-1.4"/>
 {%- elif name == "grade_calculator" -%}<rect x="5" y="3.5" width="14" height="17" rx="2"/><rect x="7.8" y="6.3" width="8.4" height="3.6" rx=".8"/><path d="M8.5 13.2h.01M12 13.2h.01M15.5 13.2h.01M8.5 16.7h.01M12 16.7h.01M15.5 16.7h.01"/>
 {%- elif name == "sun" -%}<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>
@@ -71,6 +72,17 @@
 <rect class="a-soft" x="92" y="32" width="22" height="10" rx="2.5"/><rect class="a-soft" x="92" y="50" width="22" height="10" rx="2.5"/><rect class="a-mark" x="92" y="68" width="22" height="10" rx="2.5"/><rect class="a-soft" x="92" y="86" width="22" height="10" rx="2.5"/>
 <circle class="a-ring" cx="160" cy="60" r="28"/><path class="a-arc" d="M160 32a28 28 0 1 1-26.6 36.7"/>
 <text class="a-num" x="160" y="66" text-anchor="middle">4.75</text>
+{%- elif name == "study_planner" -%}
+<rect class="a-sheet" x="10" y="16" width="104" height="92" rx="6"/>
+<rect class="a-fill" x="10" y="16" width="104" height="20" rx="6"/><rect class="a-fill" x="10" y="28" width="104" height="8"/>
+<path class="a-line" d="M34 10v14M90 10v14"/>
+<path class="a-grid" d="M10 54h104M10 72h104M10 90h104M36 36v72M62 36v72M88 36v72"/>
+<rect class="a-mark" x="40" y="40" width="18" height="10" rx="2.5"/><rect class="a-soft" x="66" y="58" width="18" height="10" rx="2.5"/><rect class="a-soft" x="14" y="76" width="18" height="10" rx="2.5"/><rect class="a-mark" x="92" y="76" width="18" height="10" rx="2.5"/>
+<rect class="a-card" x="126" y="22" width="64" height="80" rx="6"/>
+<rect class="a-soft" x="134" y="32" width="10" height="10" rx="2.5"/><path class="a-line" d="M150 37h32"/>
+<rect class="a-fill" x="134" y="52" width="10" height="10" rx="2.5"/><path class="a-line" d="M150 57h26"/>
+<rect class="a-soft" x="134" y="72" width="10" height="10" rx="2.5"/><path class="a-line" d="M150 77h30"/>
+<rect class="a-mark" x="134" y="88" width="10" height="8" rx="2.5"/><path class="a-line" d="M150 92h20"/>
 {%- elif name == "study_timer" -%}
 <circle class="a-soft" cx="62" cy="62" r="44"/><circle class="a-ring" cx="62" cy="62" r="36"/><path class="a-arc" d="M62 26a36 36 0 1 1-34.2 47.1"/>
 <rect class="a-fill" x="54" y="8" width="16" height="8" rx="2.5"/>
