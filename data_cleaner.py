@@ -142,6 +142,12 @@ def read_source(name: str, data: bytes) -> dict:
         return {"kind": "csv", "encoding": enc, "delimiter": delim, "sheets": ["البيانات"], "grids": {0: grid}}
     if ext not in ("xlsx", "xls"):
         raise AnalysisError("صيغة الملف غير مدعومة؛ ارفع ملف Excel (xlsx أو xls) أو CSV.")
+    if ext == "xlsx":
+        import safety
+        try:
+            safety.check_xlsx(data)
+        except safety.UnsafeFile as exc:
+            raise AnalysisError(str(exc))
     try:
         book = pd.ExcelFile(io.BytesIO(data), engine="openpyxl" if ext == "xlsx" else "xlrd")
     except Exception:

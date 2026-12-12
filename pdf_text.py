@@ -117,10 +117,22 @@ def _embedded(reader, plumber, i: int) -> tuple[str, str]:
     return best, method
 
 
+OCR_MAX_PIXELS = 12_000_000                             # a page bitmap never grows past ~12 MB
+
+
+def _render_dpi(width_pt: float, height_pt: float) -> float:
+    """DPI for one page: OCR_DPI for normal pages, lower for giant ones (a PDF can declare a page
+    of 200 x 200 inches, which at 120 DPI would be a 576-megapixel bitmap)."""
+    w, h = max(float(width_pt), 1.0) / 72, max(float(height_pt), 1.0) / 72   # inches
+    dpi = min(float(OCR_DPI), OCR_MAX_WIDTH * 2 / w, (OCR_MAX_PIXELS / (w * h)) ** 0.5)
+    return max(int(dpi), 1)
+
+
 def _page_image(doc, i: int) -> bytes:
     """Render a page small and grayscale; returns PNG bytes for tesseract."""
     from PIL import Image
-    pix = doc[i].get_pixmap(dpi=OCR_DPI, colorspace="gray", alpha=False)
+    page = doc[i]
+    pix = page.get_pixmap(dpi=_render_dpi(page.rect.width, page.rect.height), colorspace="gray", alpha=False)
     img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
     if img.width > OCR_MAX_WIDTH:
         img = img.resize((OCR_MAX_WIDTH, max(1, round(img.height * OCR_MAX_WIDTH / img.width))), Image.LANCZOS)

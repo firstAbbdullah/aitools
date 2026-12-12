@@ -8,6 +8,7 @@ import zipfile
 from copy import copy
 
 import db
+import safety
 from uploads import STORAGE_DIR
 
 FILES_DIR = STORAGE_DIR / "files"
@@ -243,6 +244,7 @@ def merge_excel(data: list[tuple[dict, bytes]]) -> bytes:
     used: set = set()
     for i, (rec, content) in enumerate(data, 1):
         try:
+            safety.check_xlsx(content)
             wb = load_workbook(io.BytesIO(content))
         except Exception as exc:
             log.warning("merge excel: cannot read file id=%s: %s", rec["id"], exc)

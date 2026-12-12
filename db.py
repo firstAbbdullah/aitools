@@ -104,6 +104,10 @@ def init() -> None:
             return
         conn = sqlite3.connect(DB_PATH, timeout=10)
         try:
+            try:  # accounts and password hashes: owner-only (the -wal/-shm files inherit this mode)
+                os.chmod(DB_PATH, 0o600)
+            except OSError as exc:
+                log.warning("could not restrict database permissions: %s", exc)
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
             _migrate(conn)

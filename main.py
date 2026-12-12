@@ -3,7 +3,7 @@ import io
 import re
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
+import safety  # noqa: F401  (sets the image decompression limits before anything opens an image)
 import auth
 import db
 import llm
@@ -25,6 +26,7 @@ MAX_FILE_MB = 20
 MAX_FILES = 10
 MAX_LOGO_MB = 2
 MAX_IMAGE_MB = 10
+MAX_JSON_MB = 16  # exports carry the page data plus an optional 2 MB logo as base64
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 
 app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None)
@@ -32,17 +34,100 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 # every page gets the tool list for the quick-jump palette (Ctrl+K)
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description} for t in enabled_tools()]
+storage.check_secret_key()
 auth.admin_passcode_ready()  # creates the database and seeds the admin passcode hash on first run
+
+
+class BodyLimit:
+    """Caps request bodies before they are read into memory or spooled to disk: by Content-Length up front,
+    and while streaming for chunked uploads that send no length."""
+
+    def __init__(self, app):
+        self.app = app
+
+    @staticmethod
+    def limit(path: str) -> int:
+        mb = 1024 * 1024
+        parts = path.strip("/").split("/")
+        if len(parts) == 3 and parts[0] == "tools" and parts[2] == "process":
+            tool = REGISTRY.get(parts[1])
+            return max(1, min(MAX_FILES, tool.max_files if tool else 1)) * MAX_FILE_MB * mb + mb
+        if path == "/profile/logo":
+            return MAX_LOGO_MB * mb + 64 * 1024
+        if path.startswith("/profile/tool-data/"):
+            return db.MAX_TOOL_DATA + 4096
+        return MAX_JSON_MB * mb
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] not in UNSAFE_METHODS:
+            return await self.app(scope, receive, send)
+        limit = self.limit(scope["path"])
+        length = dict(scope["headers"]).get(b"content-length")
+        if length is not None:
+            try:
+                too_big = int(length) > limit
+            except ValueError:
+                too_big = True
+            if too_big:
+                response = JSONResponse({"detail": TOO_LARGE}, status_code=413)
+                return await response(scope, receive, send)
+        seen = 0
+
+        async def limited():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    raise HTTPException(413, TOO_LARGE)
+            return message
+
+        await self.app(scope, limited, send)
+
+
+TOO_LARGE = "حجم الطلب أكبر من المسموح."
+app.add_middleware(BodyLimit)  # added before the headers middleware, so its 413 replies get the headers too
+
+
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; "
+       "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+PRIVATE_PREFIXES = ("/admin", "/profile", "/auth")
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _same_origin(request: Request) -> bool:
+    """Defence in depth against CSRF: a browser always sends Origin on cross-site POST/PUT/DELETE, and
+    Sec-Fetch-Site where supported. Requests without them (scripts, older browsers) rely on SameSite cookies."""
+    if request.headers.get("sec-fetch-site", "") == "cross-site":
+        return False
+    origin = request.headers.get("origin")
+    if not origin:
+        return True
+    if origin == "null":
+        return False
+    hosts = {request.headers.get("host", "")} | {h.strip() for h in request.headers.get("x-forwarded-host", "").split(",") if h.strip()}
+    return urlsplit(origin).netloc in hosts
 
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "same-origin"
-    if request.url.path.startswith("/admin"):
-        response.headers["Cache-Control"] = "no-store"
+    if request.method in UNSAFE_METHODS and not _same_origin(request):
+        response = JSONResponse({"detail": "طلب مرفوض من مصدر خارجي."}, status_code=403)
+    else:
+        response = await call_next(request)
+    h = response.headers
+    h["X-Content-Type-Options"] = "nosniff"
+    h["X-Frame-Options"] = "DENY"
+    h["Referrer-Policy"] = "same-origin"
+    h["Content-Security-Policy"] = CSP
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    h["Cross-Origin-Opener-Policy"] = "same-origin"
+    h["Cross-Origin-Resource-Policy"] = "same-origin"
+    if auth.is_https(request):
+        h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if request.url.path.startswith(PRIVATE_PREFIXES) and "cache-control" not in h:
+        h["Cache-Control"] = "no-store"  # account pages and data never end up in shared caches
     return response
 
 
@@ -52,21 +137,42 @@ async def unhandled(request: Request, exc: Exception):
     return JSONResponse({"detail": "حدث خطأ غير متوقع، يرجى المحاولة لاحقًا."}, status_code=500)
 
 
-def _decode_logo(value: str | None) -> bytes | None:
+def _decode_logo(value) -> bytes | None:
     if not value:
         return None
-    m = re.match(r"^data:image/(png|jpe?g|webp|gif);base64,(.+)$", value, re.S)
+    m = re.match(r"^data:image/(png|jpe?g|webp|gif);base64,(.+)$", value, re.S) if isinstance(value, str) else None
     if not m:
         raise HTTPException(400, "صيغة الشعار غير مدعومة (PNG أو JPG أو WEBP)")
-    data = base64.b64decode(m.group(2), validate=False)
+    if len(m.group(2)) > MAX_LOGO_MB * 1024 * 1024 * 4 // 3 + 16:
+        raise HTTPException(400, f"حجم الشعار يتجاوز {MAX_LOGO_MB} ميجابايت")
+    try:
+        data = base64.b64decode(m.group(2), validate=False)
+    except ValueError:
+        raise HTTPException(400, "ملف الشعار غير صالح")
     if len(data) > MAX_LOGO_MB * 1024 * 1024:
         raise HTTPException(400, f"حجم الشعار يتجاوز {MAX_LOGO_MB} ميجابايت")
     from PIL import Image
     try:
-        Image.open(io.BytesIO(data)).verify()
+        with Image.open(io.BytesIO(data)) as img:
+            if img.format not in ("PNG", "JPEG", "WEBP", "GIF"):
+                raise ValueError(img.format)
+            img.verify()
     except Exception:
         raise HTTPException(400, "ملف الشعار غير صالح")
     return data
+
+
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+
+def _safe_detail(exc: Exception, source: str) -> str:
+    """Messages written for users (all in Arabic) are shown as they are; anything else came from a library
+    or a bug, so it is logged for the admin and the user gets a generic sentence instead of Python text."""
+    text = str(exc)
+    if _ARABIC.search(text):
+        return text
+    storage.log_error(source, exc)
+    return "تعذر إتمام الطلب؛ تحقق من البيانات المدخلة ثم أعد المحاولة."
 
 
 async def _close(files) -> None:
@@ -111,6 +217,17 @@ async def _json_body(request: Request) -> dict:
     return body
 
 
+async def _any_json_dict(request: Request) -> dict:
+    """JSON object body for tool endpoints (older clients may omit the content type)."""
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "طلب غير صالح")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "طلب غير صالح")
+    return body
+
+
 def _user_json(user: dict) -> dict:
     return {"id": user["id"], "username": user["username"], "full_name": user["full_name"],
             "organization": user.get("organization", "")}
@@ -119,16 +236,17 @@ def _user_json(user: dict) -> dict:
 @app.post("/auth/register")
 async def user_register(request: Request):
     body = await _json_body(request)
-    auth._guard(request, "register")
+    auth.guard_register(request)
     try:
         user = await run_in_threadpool(db.create_user, str(body.get("username") or "")[:64],
                                        str(body.get("password") or "")[:200], str(body.get("full_name") or "")[:200])
     except db.AccountError as exc:
         auth._record(request, "register", False)
         raise HTTPException(400, str(exc))
+    auth.record_register(request)
     storage.track("user_register")
     response = JSONResponse({"ok": True, "user": _user_json(user)})
-    auth.start_user_session(response, user)
+    auth.start_user_session(response, user, request)
     return response
 
 
@@ -146,7 +264,7 @@ async def user_login(request: Request):
         raise HTTPException(401, "اسم المستخدم أو كلمة المرور غير صحيحة.")
     storage.track("user_login")
     response = JSONResponse({"ok": True, "user": _user_json(user)})
-    auth.start_user_session(response, user)
+    auth.start_user_session(response, user, request)
     return response
 
 
@@ -396,7 +514,7 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
             payload.append((name, data))
         result = await run_in_threadpool(tool.process, payload, options)
     except AnalysisError as exc:
-        raise HTTPException(422, str(exc))
+        raise HTTPException(422, _safe_detail(exc, f"process {tool.id}"))
     finally:
         await _close(files)
     storage.track("process", tool.id)
@@ -409,12 +527,12 @@ async def export(tool_id: str, fmt: str, request: Request):
     tool = get_enabled(tool_id)
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
-    body = await request.json()
+    body = await _any_json_dict(request)
     logo = _decode_logo(body.get("logo"))
     try:
         res = await run_in_threadpool(tool.export, body, fmt, logo)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
+        raise HTTPException(400, _safe_detail(exc, f"export {tool.id}/{fmt}"))
     storage.track(f"export_{fmt}", tool.id)
     headers = {"Content-Disposition": f"attachment; filename=\"{res.filename}\"; filename*=UTF-8''{quote(res.filename)}",
                "X-Saved-File": "guest"}
@@ -437,16 +555,11 @@ async def tool_action(tool_id: str, name: str, request: Request):
     tool = get_enabled(tool_id)
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "طلب غير صالح")
-    if not isinstance(body, dict):
-        raise HTTPException(400, "طلب غير صالح")
+    body = await _any_json_dict(request)
     try:
         return await run_in_threadpool(tool.action, name, body)
-    except (ValueError, AnalysisError) as exc:
-        raise HTTPException(400, str(exc))
+    except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
+        raise HTTPException(400, _safe_detail(exc, f"action {tool.id}/{name}"))
 
 
 # ---------- Admin ----------
@@ -493,7 +606,7 @@ async def admin_login(request: Request):
             return _admin_view(request, message, 401)
         raise HTTPException(401, message)
     response = RedirectResponse("/admin", status_code=303) if is_form else JSONResponse({"ok": True})
-    auth.start_session(response)
+    auth.start_session(response, request)
     return response
 
 
@@ -525,7 +638,7 @@ async def admin_overview():
 
 @app.post("/admin/api/key", dependencies=[Depends(auth.require_admin)])
 async def admin_set_key(request: Request):
-    key = str((await request.json()).get("key", "")).strip()
+    key = str((await _json_body(request)).get("key") or "").strip()
     if key and not re.fullmatch(r"[A-Za-z0-9_\-]{20,200}", key):
         raise HTTPException(400, "صيغة المفتاح غير صحيحة")
     storage.update_settings(gemini_api_key=key)
@@ -546,7 +659,7 @@ async def admin_test_key():
 async def admin_toggle_tool(tool_id: str, request: Request):
     if tool_id not in REGISTRY:
         raise HTTPException(404, "أداة غير معروفة")
-    enabled = bool((await request.json()).get("enabled"))
+    enabled = bool((await _json_body(request)).get("enabled"))
     disabled = set(storage.load_settings()["disabled_tools"])
     (disabled.discard if enabled else disabled.add)(tool_id)
     storage.update_settings(disabled_tools=sorted(disabled))
@@ -559,7 +672,7 @@ async def admin_change_passcode(request: Request):
     await run_in_threadpool(auth.change_passcode, request, str(body.get("current") or "")[:200],
                             str(body.get("new") or "")[:200], str(body.get("confirm") or "")[:200])
     response = JSONResponse({"ok": True})
-    auth.start_session(response)  # keep this admin signed in; other admin sessions end with the old passcode
+    auth.start_session(response, request)  # keep this admin signed in; other admin sessions end with the old passcode
     return response
 
 

@@ -35,7 +35,11 @@ def _read(path: Path, default):
 
 def _write(path: Path, data) -> None:
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    # created owner-only: settings.json holds the session secret and the saved key
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=2))
+    os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
 
@@ -43,19 +47,30 @@ def load_settings() -> dict:
     with _lock:
         s = _read(SETTINGS_FILE, {})
         if "secret_key" not in s:
-            s["secret_key"] = os.getenv("SECRET_KEY") or secrets.token_urlsafe(48)
+            s["secret_key"] = secrets.token_urlsafe(48)  # fallback only; SECRET_KEY from the environment wins
             _write(SETTINGS_FILE, s)
+        env_key = os.getenv("SECRET_KEY", "").strip()
+        if env_key:  # the environment always wins over the generated key stored on disk
+            s["secret_key"] = env_key
         s.setdefault("disabled_tools", [])
         s.setdefault("gemini_api_key", "")
         return s
 
 
 def update_settings(**changes) -> dict:
-    s = load_settings()
+    load_settings()
     with _lock:
+        s = _read(SETTINGS_FILE, {})  # not load_settings(): a SECRET_KEY from the environment is never written to disk
         s.update(changes)
         _write(SETTINGS_FILE, s)
-    return s
+    return load_settings()
+
+
+def check_secret_key() -> None:
+    key = os.getenv("SECRET_KEY", "").strip()
+    if key and len(key) < 32:
+        logger.warning("SECRET_KEY is shorter than 32 characters; use a long random value (e.g. python -c "
+                       "'import secrets; print(secrets.token_urlsafe(48))')")
 
 
 def gemini_key() -> tuple[str, str]:

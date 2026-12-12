@@ -6,6 +6,7 @@ import os
 import secrets
 from pathlib import Path
 
+import safety
 import storage
 
 # Root for user uploads and saved outputs; point STORAGE_DIR at a persistent disk in production.
@@ -38,7 +39,7 @@ def save_logo(uid: int, data: bytes) -> str:
         img.load()
     except UploadError:
         raise
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, *safety.IMAGE_ERRORS):
         raise UploadError("ملف الشعار غير صالح أو تالف.")
     img = img.convert("RGBA") if img.mode in ("P", "LA", "RGBA", "PA") or "transparency" in img.info else img.convert("RGB")
     img.thumbnail((MAX_LOGO_SIDE, MAX_LOGO_SIDE))

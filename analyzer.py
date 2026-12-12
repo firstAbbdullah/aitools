@@ -195,12 +195,21 @@ def _reverse_rtl(text: str) -> str:
     return "\n".join(lines)
 
 
+MAX_PDF_PAGES = 60
+
+
 def read_xlsx(data: bytes) -> list[tuple[str, list[list[str]]]]:
     from openpyxl import load_workbook
+    import safety
+    try:
+        safety.check_xlsx(data)
+    except safety.UnsafeFile as exc:
+        raise AnalysisError(str(exc))
     wb = load_workbook(io.BytesIO(data), data_only=True)
     tables = []
     for ws in wb.worksheets:
-        grid = [[clean(c) for c in row] for row in ws.iter_rows(values_only=True)]
+        rows, cols = safety.sheet_bounds(ws)
+        grid = [[clean(c) for c in row] for row in ws.iter_rows(max_row=rows, max_col=cols, values_only=True)] if rows and cols else []
         for rng in ws.merged_cells.ranges:
             v = clean(ws.cell(rng.min_row, rng.min_col).value)
             for r in range(rng.min_row - 1, min(rng.max_row, len(grid))):
@@ -216,12 +225,13 @@ def read_xls(data: bytes) -> list[tuple[str, list[list[str]]]]:
         book = xlrd.open_workbook(file_contents=data, formatting_info=True)
     except NotImplementedError:
         book = xlrd.open_workbook(file_contents=data)
+    import safety
     tables = []
     for sh in book.sheets():
         grid = []
-        for r in range(sh.nrows):
+        for r in range(min(sh.nrows, safety.MAX_SHEET_ROWS)):
             row = []
-            for c in range(sh.ncols):
+            for c in range(min(sh.ncols, safety.MAX_SHEET_COLS)):
                 cell = sh.cell(r, c)
                 v = cell.value
                 if cell.ctype == xlrd.XL_CELL_DATE:
@@ -230,9 +240,11 @@ def read_xls(data: bytes) -> list[tuple[str, list[list[str]]]]:
                 row.append(clean(v))
             grid.append(row)
         for r0, r1, c0, c1 in getattr(sh, "merged_cells", []):
+            if r0 >= len(grid) or c0 >= len(grid[r0]):
+                continue
             v = grid[r0][c0]
-            for r in range(r0, r1):
-                for c in range(c0, c1):
+            for r in range(r0, min(r1, len(grid))):
+                for c in range(c0, min(c1, len(grid[r]))):
                     grid[r][c] = v
         tables.append((sh.name, grid))
     return tables
@@ -242,7 +254,7 @@ def read_pdf(data: bytes) -> tuple[list[tuple[str, list[list[str]]]], str]:
     import pdfplumber
     tables, text_len = [], 0
     with pdfplumber.open(io.BytesIO(data)) as pdf:
-        for pno, page in enumerate(pdf.pages, 1):
+        for pno, page in enumerate(pdf.pages[:MAX_PDF_PAGES], 1):  # a schedule never needs more; caps CPU per upload
             text = page.extract_text() or ""
             text_len += len(text.strip())
             raw_tables = page.extract_tables()
