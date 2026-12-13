@@ -37,6 +37,7 @@ LABELS = {
     ("study_timer", "xlsx"): "سجل المذاكرة", ("study_timer", "pdf"): "سجل المذاكرة",
     ("study_planner", "xlsx"): "جدول الاختبارات والمهام", ("study_planner", "pdf"): "جدول الاختبارات والمهام",
     ("pdf_ocr", "pdf"): "PDF نصي قابل للبحث",
+    ("pdf_splitter", "pdf"): "صفحات PDF", ("pdf_splitter", "zip"): "صفحات PDF",
 }
 
 

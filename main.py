@@ -91,7 +91,7 @@ app.add_middleware(BodyLimit)  # added before the headers middleware, so its 413
 
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; "
-       "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+       "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 PRIVATE_PREFIXES = ("/admin", "/profile", "/auth")
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -534,12 +534,18 @@ async def export(tool_id: str, fmt: str, request: Request):
     except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
         raise HTTPException(400, _safe_detail(exc, f"export {tool.id}/{fmt}"))
     storage.track(f"export_{fmt}", tool.id)
-    headers = {"Content-Disposition": f"attachment; filename=\"{res.filename}\"; filename*=UTF-8''{quote(res.filename)}",
-               "X-Saved-File": "guest"}
+    headers = {"Content-Disposition": _disposition("attachment", res.filename), "X-Saved-File": "guest"}
     user = auth.current_user(request)
     if user:  # signed-in users also get a copy in "ملفاتي وتنزيلاتي"
         try:
-            rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename, res.content, body)
+            if res.parts:  # a ZIP is kept as the files inside it, each one openable from "ملفاتي"
+                recs = []
+                for name, content in res.parts:
+                    part_body = {**body, "title": user_files.clean_name(name)}
+                    recs.append(await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, name, content, part_body))
+                rec = next((r for r in recs if r), None)
+            else:
+                rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename, res.content, body)
             headers["X-Saved-File"] = str(rec["id"]) if rec else "skipped"
         except user_files.FileError as exc:
             headers["X-Saved-File"] = "full"
@@ -548,6 +554,29 @@ async def export(tool_id: str, fmt: str, request: Request):
             storage.log_error("user_files.save", exc, {"tool": tool.id})
             headers["X-Saved-File"] = "error"
     return Response(res.content, media_type=res.media_type, headers=headers)
+
+
+def _disposition(kind: str, filename: str) -> str:
+    """HTTP headers are Latin-1: an Arabic name goes in filename* only, with a plain fallback beside it."""
+    plain = re.sub(r"[^A-Za-z0-9._-]+", "_", filename).strip("_") or "file"
+    if "." in filename and "." not in plain:
+        plain += "." + filename.rsplit(".", 1)[-1]
+    return f"{kind}; filename=\"{plain}\"; filename*=UTF-8''{quote(filename)}"
+
+
+@app.post("/tools/{tool_id}/preview")
+async def tool_preview(tool_id: str, request: Request):
+    """A prepared file shown inside the page before download: inline, not stored, not counted as an export."""
+    tool = get_enabled(tool_id)
+    if not tool:
+        raise HTTPException(404, "الأداة غير متاحة حاليًا")
+    body = await _any_json_dict(request)
+    try:
+        res = await run_in_threadpool(tool.preview, body)
+    except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
+        raise HTTPException(400, _safe_detail(exc, f"preview {tool.id}"))
+    return Response(res.content, media_type=res.media_type,
+                    headers={"Content-Disposition": _disposition("inline", res.filename), "Cache-Control": "no-store"})
 
 
 @app.post("/tools/{tool_id}/action/{name}")

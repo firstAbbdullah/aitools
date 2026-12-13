@@ -6,6 +6,7 @@ class ToolResult:
     content: bytes
     filename: str
     media_type: str
+    parts: list | None = None  # (filename, bytes) pairs a ZIP holds: signed-in users get each saved on its own
 
 
 @dataclass
@@ -23,6 +24,10 @@ class Tool:
 
     def export(self, payload: dict, fmt: str, logo: bytes | None) -> ToolResult:
         raise NotImplementedError
+
+    def preview(self, payload: dict) -> ToolResult:
+        """A file shown inside the page (never saved to "ملفاتي"); tools without a preview refuse."""
+        raise ValueError("المعاينة غير متاحة لهذه الأداة")
 
     def context(self) -> dict:
         return {}

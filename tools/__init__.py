@@ -6,13 +6,14 @@ from tools.data_cleaner import DataCleanerTool
 from tools.grade_calculator import GradeCalculatorTool
 from tools.lesson_builder import LessonBuilderTool
 from tools.pdf_ocr import PdfOcrTool
+from tools.pdf_splitter import PdfSplitterTool
 from tools.study_planner import StudyPlannerTool
 from tools.study_timer import StudyTimerTool
 from tools.trainer_schedule import TrainerScheduleTool
 
 REGISTRY: dict[str, Tool] = {t.id: t for t in (TrainerScheduleTool(), LessonBuilderTool(), CurriculumPlannerTool(), ClassActivitiesTool(),
                                      DataCleanerTool(), GradeCalculatorTool(), StudyTimerTool(),
-                                     StudyPlannerTool(), PdfOcrTool())}
+                                     StudyPlannerTool(), PdfOcrTool(), PdfSplitterTool())}
 
 
 def enabled_tools() -> list[Tool]:

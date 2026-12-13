@@ -28,7 +28,7 @@ RUN mkdir -p "$DATA_DIR" static/fonts \
          [ -f "static/fonts/$f.ttf" ] || cp "$(fc-list | grep -m1 "$f" | cut -d: -f1)" "static/fonts/$f.ttf"; \
        done \
     && tesseract --list-langs | grep -q ara \
-    && python -c "import main, db, safety, uploads, user_files, lesson_builder, pdf_text, curriculum_planner, class_activities, data_cleaner, grade_calc, study_timer, study_planner, pdf_ocr, pdf_embedded, hijridate, pymupdf, pytesseract, openpyxl, pptx; import exporters; exporters._register_fonts()"
+    && python -c "import main, db, safety, uploads, user_files, lesson_builder, pdf_text, curriculum_planner, class_activities, data_cleaner, grade_calc, study_timer, study_planner, pdf_ocr, pdf_embedded, pdf_splitter, hijridate, pymupdf, pytesseract, openpyxl, pptx; import exporters; exporters._register_fonts()"
 
 EXPOSE 8000
 # FORWARDED_ALLOW_IPS: set it to your proxy's address when known, so clients cannot spoof X-Forwarded-For

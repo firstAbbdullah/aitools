@@ -1,0 +1,89 @@
+<div class="card no-print" id="ps-upload">
+  <h2>مُقسِّم ملفات PDF</h2>
+  <p class="muted">ارفع ملف PDF، واختر صفحاته بالنقر على المصغّرات أو بكتابة أرقامها، ثم ادمجها في ملف واحد بالترتيب الذي تريده أو قسّمها إلى ملفات مستقلة، وعاين الناتج قبل تنزيله.</p>
+  <div class="dropzone" id="ps-drop" tabindex="0" role="button" aria-label="اختيار ملف PDF">
+    <div class="big">{{ icon("pdf_splitter", 34) }}</div>
+    <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">ملف واحد بصيغة PDF بحد أقصى {{ max_mb }} ميجابايت وحتى {{ split_max_pages }} صفحة</div>
+    <input type="file" id="ps-file" accept=".pdf,application/pdf" hidden>
+  </div>
+  <div id="ps-error"></div>
+</div>
+
+<div id="ps-work" class="hidden">
+  <div class="card no-print">
+    <div class="row between ps-head">
+      <div>
+        <h3 class="ps-file-name" id="ps-name"></h3>
+        <p class="muted" id="ps-info"></p>
+      </div>
+      <button class="btn secondary" id="ps-new" type="button">ملف آخر</button>
+    </div>
+
+    <fieldset class="po-group ps-pick">
+      <legend>اختيار الصفحات</legend>
+      <label class="field">اكتب أرقام الصفحات أو انقر على المصغّرات بالأسفل
+        <input type="text" id="ps-range" dir="ltr" placeholder="مثال: 1-3, 5, 8-10" autocomplete="off" spellcheck="false" aria-describedby="ps-range-msg">
+      </label>
+      <p class="hint" id="ps-range-msg" aria-live="polite"></p>
+      <div class="row ps-quick">
+        <button type="button" class="btn secondary sm" data-ps-quick="all">تحديد الكل</button>
+        <button type="button" class="btn secondary sm" data-ps-quick="none">إلغاء التحديد</button>
+        <button type="button" class="btn secondary sm" data-ps-quick="odd">الصفحات الفردية</button>
+        <button type="button" class="btn secondary sm" data-ps-quick="even">الصفحات الزوجية</button>
+        <b class="ps-count" id="ps-count" aria-live="polite"></b>
+      </div>
+    </fieldset>
+
+    <div class="ps-grid" id="ps-grid" role="group" aria-label="صفحات الملف"></div>
+  </div>
+
+  <div class="card no-print">
+    <h3>طريقة الإخراج</h3>
+    <div class="seg ps-mode" role="radiogroup" aria-label="طريقة الإخراج">
+      <button type="button" role="radio" class="seg-btn active" data-ps-mode="merge" aria-checked="true">دمج الصفحات المختارة في ملف واحد</button>
+      <button type="button" role="radio" class="seg-btn" data-ps-mode="split" aria-checked="false">تقسيمها إلى ملفات مستقلة</button>
+    </div>
+
+    <div id="ps-merge-opts">
+      <p class="hint">رتّب الصفحات كما تريدها في الملف الجديد: اسحبها، أو استخدم السهمين.</p>
+      <ol class="ps-order" id="ps-order"></ol>
+      <div class="row">
+        <button type="button" class="btn secondary sm" id="ps-sort">إعادة الترتيب حسب رقم الصفحة</button>
+        <button type="button" class="btn secondary sm" id="ps-reverse">عكس الترتيب</button>
+      </div>
+    </div>
+
+    <div id="ps-split-opts" class="hidden">
+      <label class="check"><input type="radio" name="ps-split" value="page" checked> كل صفحة مختارة في ملف مستقل</label>
+      <label class="check"><input type="radio" name="ps-split" value="range"> كل نطاق متصل في ملف مستقل <span class="muted">(مثل 1-3 في ملف، و5 في ملف، و8-10 في ملف)</span></label>
+      <p class="hint" id="ps-split-count"></p>
+    </div>
+
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="ps-prepare" disabled>تجهيز للمعاينة</button>
+      <span class="muted" id="ps-status" aria-live="polite"></span>
+    </div>
+    <div id="ps-prepare-error"></div>
+  </div>
+
+  <div class="card hidden" id="ps-result">
+    <div class="row between">
+      <h3 style="margin:0">المعاينة قبل التنزيل</h3>
+      <div class="row">
+        <button class="btn dl" id="ps-download" type="button">تنزيل PDF</button>
+        <button class="btn secondary hidden" id="ps-zip" type="button">تنزيل الكل (ZIP)</button>
+      </div>
+    </div>
+    <p class="muted" id="ps-summary"></p>
+    <div id="ps-saved"></div>
+    <div class="ps-outputs" id="ps-outputs" role="list"></div>
+    <div class="ps-viewer">
+      <div class="row between ps-viewer-head"><b id="ps-viewer-title"></b><span class="muted" id="ps-viewer-meta"></span></div>
+      <div class="ps-strip" id="ps-strip" aria-label="صفحات الملف الناتج بالترتيب"></div>
+      <iframe id="ps-frame" title="معاينة ملف PDF الناتج" class="ps-frame"></iframe>
+    </div>
+  </div>
+</div>
+<script>const SPLIT_MAX_OUTPUTS = {{ split_max_outputs }};</script>
+<script src="/static/js/pdf_splitter.js" defer></script>
