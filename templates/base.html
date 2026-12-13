@@ -49,7 +49,7 @@
 </script>
 {% block head %}{% endblock %}
 </head>
-<body class="page-{{ page or 'home' }}">
+<body class="page-{{ page or 'home' }}"{% if user %} data-signed-in="1"{% endif %}>
 <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
 {% include "_topbar.html" %}
 <main id="main" class="wrap">

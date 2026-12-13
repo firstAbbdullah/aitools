@@ -37,7 +37,7 @@
         <div><dt>الهوية في الأدوات</dt><dd>{{ "مكتملة" if user.full_name and user.organization and profile.logo_url else "ناقصة" }}</dd></div>
       </dl>
       {% if not (user.full_name and user.organization and profile.logo_url) %}<p class="id-hint">أكمل الاسم والجهة والشعار في «الملف» لتظهر تلقائيًا في كل ملف تصدّره.</p>{% endif %}
-      <div class="id-actions"><a class="btn sm" href="/profile">فتح الملف</a><a class="btn secondary sm" href="/profile#my-files">ملفاتي</a></div>
+      <div class="id-actions"><a class="btn sm" href="/profile">فتح الملف</a><a class="btn secondary sm" href="/my-files">ملفاتي</a></div>
     </div>
     {% else %}
     <div class="id-card guest">
@@ -49,6 +49,7 @@
         <li>تفضيلات المظهر تنتقل معك بين الأجهزة.</li>
       </ul>
       <button type="button" class="btn login-btn-inline" data-open-login="user">{{ icon("user", 17) }} تسجيل الدخول أو إنشاء حساب</button>
+      <div class="id-actions guest-links"><a class="btn secondary sm" href="/profile" data-login-next="/profile">{{ icon("id", 16) }} الملف الشخصي</a><a class="btn secondary sm" href="/my-files" data-login-next="/my-files">{{ icon("folder", 16) }} ملفاتي</a></div>
     </div>
     {% endif %}
   </aside>
@@ -87,7 +88,7 @@
 
 {% if user %}
 <section class="recent no-print hidden" id="recent-files" aria-labelledby="recent-title">
-  <header class="section-head"><h2 id="recent-title">آخر ما أنشأته</h2><a class="section-link" href="/profile#my-files">كل الملفات</a></header>
+  <header class="section-head"><h2 id="recent-title">آخر ما أنشأته</h2><a class="section-link" href="/my-files">كل الملفات</a></header>
   <ul class="recent-list" id="recent-list"></ul>
 </section>
 {% endif %}

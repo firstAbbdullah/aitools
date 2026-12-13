@@ -1110,3 +1110,4 @@ footer,.colophon{color:var(--muted);font-size:.82rem;border-top:1px solid var(--
 .ps-strip-page figcaption{font-size:.8rem;font-weight:700}
 .ps-frame{width:100%;height:640px;border:1px solid var(--line-2);border-radius:var(--radius-sm);background:#fff}
 @media (max-width:640px){.ps-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.ps-frame{height:460px}.ps-count{margin-inline-start:0;flex-basis:100%}}
+.guest-links{margin-top:10px}

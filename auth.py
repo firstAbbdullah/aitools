@@ -255,8 +255,16 @@ def current_user(request: Request) -> dict | None:
             "prefs": db.get_prefs(user)}
 
 
+class LoginRequired(HTTPException):
+    """No valid user session. Page navigations are redirected to the sign-in page (main.py turns this into a
+    303 with ?next=), requests from scripts get a 401 JSON answer."""
+
+    def __init__(self):
+        super().__init__(401, "يرجى تسجيل الدخول أولًا.")
+
+
 def require_user(request: Request) -> dict:
     user = current_user(request)
     if not user:
-        raise HTTPException(401, "يرجى تسجيل الدخول أولًا.")
+        raise LoginRequired()
     return user

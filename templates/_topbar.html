@@ -7,8 +7,9 @@
     </a>
     <nav class="mainnav" aria-label="التنقل الرئيسي">
       <a href="/" {% if page == 'home' %}aria-current="page"{% endif %}>الأدوات</a>
-      {% if user %}<a href="/profile" {% if page == 'profile' %}aria-current="page"{% endif %}>الملف</a>
-      <a href="/profile#my-files">ملفاتي</a>{% endif %}
+      {# shown to everyone; visitors are taken to sign-in first, then straight to the page they asked for #}
+      <a href="/profile" {% if page == 'profile' %}aria-current="page"{% endif %}{% if not user %} data-login-next="/profile"{% endif %}>الملف الشخصي</a>
+      <a href="/my-files"{% if not user %} data-login-next="/my-files"{% endif %}>ملفاتي</a>
       {% if is_admin %}<a href="/admin" {% if page == 'admin' %}aria-current="page"{% endif %}>لوحة التحكم</a>{% endif %}
     </nav>
     <div class="topbar-tools">
@@ -31,8 +32,8 @@
           </button>
           <div class="account-dropdown hidden" id="account-dropdown" role="menu">
             {% if user %}<div class="who"><strong>{{ user.full_name or user.username }}</strong><span>@{{ user.username }}{% if user.organization %} · {{ user.organization }}{% endif %}</span></div>
-            <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف</a>
-            <a href="/profile#my-files" role="menuitem">{{ icon("folder", 17) }} ملفاتي وتنزيلاتي</a>
+            <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف الشخصي</a>
+            <a href="/my-files" role="menuitem">{{ icon("folder", 17) }} ملفاتي وتنزيلاتي</a>
             <a href="/" role="menuitem">{{ icon("grid", 17) }} الأدوات</a>{% endif %}
             {% if is_admin %}<a href="/admin" role="menuitem">{{ icon("shield", 17) }} لوحة التحكم</a>{% else %}<button type="button" role="menuitem" data-open-login="admin">{{ icon("shield", 17) }} دخول الأدمن</button>{% endif %}
             <button type="button" role="menuitem" id="account-logout">{{ icon("logout", 17) }} تسجيل الخروج</button>

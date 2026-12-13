@@ -79,7 +79,7 @@
   const msg = (el, text, err) => $(el).innerHTML = text ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>` : '';
   const call = async (url, opts) => {
     const res = await fetch(url, opts);
-    if (res.status === 401) { location.href = '/?login=1'; throw new Error('انتهت الجلسة، سجّل الدخول من جديد.'); }
+    if (res.status === 401) { location.href = '/login?next=' + encodeURIComponent('/profile'); throw new Error('انتهت الجلسة، سجّل الدخول من جديد.'); }
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.detail || 'تعذر إتمام الطلب، حاول مرة أخرى.');
     return body;
@@ -155,7 +155,7 @@
   const json = (url, body, method) => call(url, {method: method || 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   async function download(url, opts, fallback) {
     const res = await fetch(url, opts);
-    if (res.status === 401) { location.href = '/?login=1&next=profile'; return; }
+    if (res.status === 401) { location.href = '/login?next=' + encodeURIComponent('/my-files'); return; }
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'تعذر تجهيز الملف');
     const cd = res.headers.get('Content-Disposition') || '';
     const star = cd.match(/filename\*=UTF-8''([^;]+)/);

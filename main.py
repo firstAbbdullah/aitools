@@ -153,6 +153,32 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+# where a visitor may be sent back after signing in: our own account pages only, never another site
+_NEXT_RE = re.compile(r"^/(?:profile(?:/[A-Za-z0-9_\-/]*)?|my-files)$")
+
+
+def safe_next(value) -> str:
+    value = str(value or "").strip()[:200]
+    if value == "profile":  # the older form of the link
+        return "/profile"
+    return value if _NEXT_RE.match(value) and "//" not in value else "/profile"
+
+
+def login_redirect(next_path: str) -> RedirectResponse:
+    return RedirectResponse(f"/login?next={quote(safe_next(next_path), safe='')}", status_code=303)
+
+
+def _wants_page(request: Request) -> bool:
+    return request.method == "GET" and "text/html" in request.headers.get("accept", "")
+
+
+@app.exception_handler(auth.LoginRequired)
+async def login_required(request: Request, exc: auth.LoginRequired):
+    if _wants_page(request):  # a link or the address bar: show the sign-in page, then come back here
+        return login_redirect(request.url.path)
+    return JSONResponse({"detail": exc.detail}, status_code=401, headers={"Cache-Control": "no-store"})
+
+
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):
     storage.log_error(f"http {request.method} {request.url.path}", exc)
@@ -310,9 +336,26 @@ async def whoami(request: Request):
 async def profile_page(request: Request):
     user = auth.current_user(request)
     if not user:
-        return RedirectResponse("/?login=1&next=profile", status_code=303)
+        return login_redirect("/profile")
     return templates.TemplateResponse(request, "profile.html", {
         "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "profile"})
+
+
+@app.get("/my-files")
+async def my_files_page(request: Request):
+    """"ملفاتي": the files section of the profile page, behind sign-in like the profile itself."""
+    if not auth.current_user(request):
+        return login_redirect("/my-files")
+    return RedirectResponse("/profile#my-files", status_code=303)
+
+
+@app.get("/login")
+async def login_page(request: Request, next: str = "/profile"):
+    """The sign-in page: the home page with the sign-in dialog open; after signing in the browser goes to `next`."""
+    target = safe_next(next)
+    if auth.current_user(request):
+        return RedirectResponse(target, status_code=303)
+    return RedirectResponse(f"/?login=1&next={quote(target, safe='')}", status_code=303)
 
 
 @app.post("/profile/prefs")

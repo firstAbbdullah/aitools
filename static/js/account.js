@@ -40,14 +40,27 @@
   dlg.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => pane(b.dataset.pane));
   dlg.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 
-  // /?login=1 (e.g. redirected from /profile) opens the sign-in dialog
+  // where to go after signing in: our own account pages only (the server checks the same rule)
+  const safeNext = v => v === 'profile' ? '/profile'
+    : (/^\/(profile(\/[A-Za-z0-9_\-\/]*)?|my-files)$/.test(v || '') && !String(v).includes('//') ? v : null);
+  const signedIn = document.body.dataset.signedIn === '1';
   let next = null;
+  // /?login=1&next=... (the sign-in page, e.g. after opening /profile or /my-files signed out) opens the dialog
   const qs = new URLSearchParams(location.search);
-  if (qs.get('login') === '1' && document.querySelector('[data-open-login]')) {
-    if (qs.get('next') === 'profile') next = '/profile';
-    history.replaceState(null, '', location.pathname);
-    open('user');
+  if (qs.get('login') === '1') {
+    next = safeNext(qs.get('next'));
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (signedIn) { if (next) location.href = next; }
+    else open('user');
   }
+  // "الملف الشخصي" / "ملفاتي" stay visible to visitors: a click opens sign-in here, then goes where they meant
+  document.querySelectorAll('[data-login-next]').forEach(a => a.addEventListener('click', e => {
+    if (signedIn || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;  // new-tab clicks use the server redirect
+    e.preventDefault();
+    next = safeNext(a.dataset.loginNext);
+    open('user');
+    show('user-msg', 'سجّل الدخول للوصول إلى ' + (a.dataset.loginNext === '/my-files' ? 'ملفاتك.' : 'ملفك الشخصي.'), true);
+  }));
 
   $('user-form').onsubmit = async e => {
     e.preventDefault();
