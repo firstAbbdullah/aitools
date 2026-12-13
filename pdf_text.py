@@ -141,10 +141,10 @@ def _page_image(doc, i: int) -> bytes:
     return buf.getvalue()
 
 
-def _run_tesseract(png: bytes, lang: str, timeout: float) -> str:
+def _run_tesseract(png: bytes, lang: str, timeout: float, args: tuple = ("--psm", "3")) -> str:
     """One tesseract run fed through stdin, in its own process group so a timeout kills everything it started."""
     env = dict(os.environ, OMP_THREAD_LIMIT=os.environ.get("OMP_THREAD_LIMIT", "1"))
-    proc = subprocess.Popen([_tesseract_cmd(), "stdin", "stdout", "-l", lang, "--psm", "3"], stdin=subprocess.PIPE,
+    proc = subprocess.Popen([_tesseract_cmd(), "stdin", "stdout", "-l", lang, *args], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True)
     try:
         out, err = proc.communicate(png, timeout=max(1.0, timeout))

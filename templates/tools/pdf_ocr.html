@@ -1,0 +1,80 @@
+<div class="card no-print" id="po-upload">
+  <h2>مُحوِّل PDF إلى نصي قابل للبحث</h2>
+  <p class="muted">ارفع ملف PDF ممسوحًا ضوئيًا أو مختلطًا، فتُقرأ صفحاته بالتعرف الضوئي صفحةً صفحة، وتحصل على ملف PDF بالشكل نفسه يمكن البحث فيه وتحديد نصه ونسخه، مع الحفاظ على صفوف الجداول والأرقام والرموز.</p>
+  {% if not ocr_ready %}<div class="alert error">التعرف الضوئي غير مثبّت على الخادم حاليًا؛ يعمل التحويل للصفحات النصية فقط.</div>{% endif %}
+  <div class="dropzone" id="po-drop">
+    <div class="big">{{ icon("pdf_ocr", 34) }}</div>
+    <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">ملف واحد بحد أقصى {{ max_mb }} ميجابايت — حتى {{ ocr_max_pages }} صفحة في كل تحويل</div>
+    <input type="file" id="po-file" accept=".pdf,application/pdf" hidden>
+  </div>
+  <ul class="file-list" id="po-file-list"></ul>
+
+  <div class="po-options">
+    <fieldset class="po-group">
+      <legend>الصفحات</legend>
+      <div class="row">
+        <label class="field">من صفحة<input type="number" id="po-start" min="1" placeholder="1" inputmode="numeric"></label>
+        <label class="field">إلى صفحة<input type="number" id="po-end" min="1" placeholder="آخر صفحة" inputmode="numeric"></label>
+      </div>
+      <p class="hint">اتركهما فارغين للملف كله (أول {{ ocr_max_pages }} صفحة). للملفات الأطول حوّلها على دفعات ثم ادمجها من «ملفاتي».</p>
+    </fieldset>
+    <fieldset class="po-group">
+      <legend>التعرف الضوئي</legend>
+      <div class="row">
+        <label class="field">لغة النص
+          <select id="po-lang">{% for k, v in ocr_langs.items() %}<option value="{{ k }}"{% if loop.first %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+        </label>
+        <label class="field">دقة القراءة
+          <select id="po-dpi">{% for d in ocr_dpis %}<option value="{{ d }}"{% if d == ocr_dpi %} selected{% endif %}>{{ d }} نقطة/بوصة{% if d == 150 %} — متوازنة{% elif d == 200 %} — أدق{% else %} — للخطوط الصغيرة جدًا{% endif %}</option>{% endfor %}</select>
+        </label>
+        <label class="field">مهلة كل صفحة
+          <select id="po-timeout">{% for t in ocr_timeouts %}<option value="{{ t }}"{% if t == ocr_timeout %} selected{% endif %}>{{ t }} ثانية</option>{% endfor %}</select>
+        </label>
+      </div>
+    </fieldset>
+    <fieldset class="po-group po-checks">
+      <legend>الدقة والتفاصيل</legend>
+      <label class="check"><input type="checkbox" id="po-tables" checked> الحفاظ على صفوف الجداول والأعمدة <span class="muted">(لا تُدمج الخلايا المتجاورة)</span></label>
+      <label class="check"><input type="checkbox" id="po-symbols" checked> تدقيق الأرقام والرموز داخل النص العربي <span class="muted">(% $ # @ والحروف اللاتينية)</span></label>
+      <label class="check"><input type="checkbox" id="po-contrast" checked> تحسين التباين تلقائيًا للصفحات الباهتة</label>
+      <label class="check"><input type="checkbox" id="po-force"> إعادة قراءة الصفحات التي تحتوي نصًا أصلًا <span class="muted">(تُحفظ صورةً مع طبقة نص جديدة)</span></label>
+    </fieldset>
+  </div>
+
+  <div class="row" style="margin-top:16px">
+    <button class="btn" id="po-run" disabled>بدء التحويل</button>
+    <span class="muted" id="po-hint">تُعالج كل صفحة على حدة بمهلة محددة، فلا تتعطل بقية الصفحات إن تعثرت إحداها.</span>
+  </div>
+  <div id="po-error"></div>
+</div>
+
+<div id="po-result" class="hidden">
+  <div class="card no-print po-progress-card">
+    <div class="row between">
+      <div>
+        <h3 class="po-file-name" id="po-name"></h3>
+        <p class="muted" id="po-range"></p>
+      </div>
+      <div class="row">
+        <button class="btn secondary" id="po-stop" type="button">إيقاف</button>
+        <button class="btn secondary" id="po-new" type="button">ملف آخر</button>
+      </div>
+    </div>
+    <div class="po-meter" role="progressbar" aria-labelledby="po-count" aria-valuemin="0" id="po-meter"><span id="po-bar"></span></div>
+    <div class="row between po-counts">
+      <b id="po-count" aria-live="polite"></b>
+      <div class="chips" id="po-chips"></div>
+    </div>
+    <div id="po-warnings"></div>
+    <div class="row po-actions">
+      <button class="btn dl" id="po-pdf" disabled>تحميل PDF القابل للبحث</button>
+      <button class="btn secondary" id="po-txt" disabled>تحميل النص (TXT)</button>
+      <button class="btn secondary" id="po-copy" disabled>نسخ النص كله</button>
+      <button class="btn secondary hidden" id="po-retry" type="button">إعادة الصفحات المتعثرة بمهلة أطول</button>
+    </div>
+  </div>
+  <div class="po-pages" id="po-pages"></div>
+</div>
+<script>const OCR_MAX_PAGES = {{ ocr_max_pages }};</script>
+<script src="/static/js/pdf_ocr.js" defer></script>
