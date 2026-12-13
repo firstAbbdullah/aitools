@@ -8,6 +8,7 @@ from pathlib import Path
 
 import safety
 import storage
+import tempfiles
 
 # Root for user uploads and saved outputs; point STORAGE_DIR at a persistent disk in production.
 STORAGE_DIR = Path(os.getenv("STORAGE_DIR") or storage.DATA_DIR / "uploads")
@@ -41,11 +42,18 @@ def save_logo(uid: int, data: bytes) -> str:
         raise
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError, *safety.IMAGE_ERRORS):
         raise UploadError("ملف الشعار غير صالح أو تالف.")
-    img = img.convert("RGBA") if img.mode in ("P", "LA", "RGBA", "PA") or "transparency" in img.info else img.convert("RGB")
-    img.thumbnail((MAX_LOGO_SIDE, MAX_LOGO_SIDE))
-    LOGO_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        out = img.convert("RGBA") if img.mode in ("P", "LA", "RGBA", "PA") or "transparency" in img.info else img.convert("RGB")
+    finally:
+        img.close()
+    buf = io.BytesIO()
+    try:
+        out.thumbnail((MAX_LOGO_SIDE, MAX_LOGO_SIDE))
+        out.save(buf, "PNG", optimize=True)
+    finally:
+        out.close()
     name = f"u{int(uid)}-{secrets.token_hex(8)}.png"
-    img.save(LOGO_DIR / name, "PNG", optimize=True)
+    tempfiles.write_atomic(LOGO_DIR / name, buf.getvalue())
     return name
 
 

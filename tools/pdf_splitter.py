@@ -35,8 +35,8 @@ class PdfSplitterTool(Tool):
     def export(self, payload, fmt, logo):
         if fmt == "pdf":
             data, name = pdf_splitter.output(payload)
-            return ToolResult(data, name, "application/pdf")
+            return ToolResult(data, name, "application/pdf", summary=pdf_splitter.summary(payload))
         if fmt == "zip":
             data, name, files = pdf_splitter.zip_all(payload)
-            return ToolResult(data, name, "application/zip", parts=files)
+            return ToolResult(data, name, "application/zip", parts=files, summary=pdf_splitter.summary(payload, True))
         raise ValueError("صيغة غير مدعومة؛ التنزيل بصيغة PDF أو حزمة ZIP لعدة ملفات.")

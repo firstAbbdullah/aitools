@@ -7,6 +7,7 @@ class ToolResult:
     filename: str
     media_type: str
     parts: list | None = None  # (filename, bytes) pairs a ZIP holds: signed-in users get each saved on its own
+    summary: dict | None = None  # {"facts": [(label, value)], "warnings": [text]} shown after the download
 
 
 @dataclass

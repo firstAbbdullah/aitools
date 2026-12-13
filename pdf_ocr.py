@@ -25,8 +25,10 @@ import secrets
 import time
 from pathlib import Path
 
+import branding
 import safety
 import storage
+import tempfiles
 from analyzer import AnalysisError, _is_reversed, _reverse_rtl
 import pdf_embedded
 import pdf_text
@@ -57,25 +59,16 @@ _SYMBOLS = set("%$#@&€£¥+=*")
 
 # ---------------------------------------------------------------- cache (one uploaded file per token)
 
+def _cache() -> tempfiles.Cache:
+    """This tool's cache, registered with the shared sweeper (re-read so the limits can be changed at runtime)."""
+    return tempfiles.register("pdf_ocr", CACHE_DIR, CACHE_TTL, CACHE_MAX_BYTES, ('pdf', 'json'))
+
+
 def _clean_cache() -> None:
-    if not CACHE_DIR.exists():
-        return
-    now, files = time.time(), []
-    for p in CACHE_DIR.iterdir():
-        try:
-            st = p.stat()
-        except OSError:
-            continue
-        if now - st.st_mtime > CACHE_TTL:
-            p.unlink(missing_ok=True)
-        else:
-            files.append((st.st_mtime, st.st_size, p))
-    total = sum(f[1] for f in files)
-    for _, size, p in sorted(files):
-        if total <= CACHE_MAX_BYTES:
-            break
-        p.unlink(missing_ok=True)
-        total -= size
+    tempfiles.sweep(_cache())
+
+
+_cache()  # known to the background sweeper from the start
 
 
 def _path(token, suffix: str) -> Path:
@@ -165,9 +158,9 @@ def start(files: list[tuple[str, bytes]], opts: dict) -> dict:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     _clean_cache()
     token = secrets.token_urlsafe(24)
-    _path(token, "pdf").write_bytes(data)
+    tempfiles.write_atomic(_path(token, "pdf"), data)
     meta = {"name": Path(name).name[:200], "total": total, "start": s, "end": e, "pages": pages}
-    _path(token, "json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    tempfiles.write_atomic(_path(token, "json"), json.dumps(meta, ensure_ascii=False))
     scans = sum(p["kind"] == "scan" for p in pages)
     log.info("pdf_ocr upload name=%s pages=%d range=%d-%d scans=%d", meta["name"], total, s, e, scans)
     return {"token": token, **meta, "scans": scans, "warnings": warnings, "max_pages": MAX_PAGES}
@@ -701,7 +694,7 @@ def run_page(payload: dict) -> dict:
     finally:
         doc.close()
     result.update(n=n, kind=info["kind"])
-    _page_file(token, n).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    tempfiles.write_atomic(_page_file(token, n), json.dumps(result, ensure_ascii=False))
     log.info("pdf_ocr page %d status=%s words=%s fixed=%s ms=%s", n, result["status"], result["words"], result["fixed"], result["ms"])
     return {k: result[k] for k in ("n", "kind", "status", "text", "words", "conf", "fixed", "message", "ms")}
 
@@ -820,15 +813,16 @@ def build_pdf(payload: dict) -> tuple[bytes, dict]:
     payload = payload if isinstance(payload, dict) else {}
     token = payload.get("token")
     meta = _meta(token)
-    src = _open(_source(token))
-    out = pymupdf.open()
     from reportlab.pdfgen import canvas
     fonts = _register_fonts()
     layer_buf = io.BytesIO()
     layer = canvas.Canvas(layer_buf, pageCompression=1)
     layers = []  # (output page index, words) in the order the overlay pages are drawn
     stats = {"pages": 0, "ocr": 0, "text": 0, "rebuilt": 0, "missing": 0, "problems": 0, "words": 0}
+    src = _open(_source(token))
+    out = overlay = None
     try:
+        out = pymupdf.open()
         for info in meta["pages"]:
             n = info["n"]
             try:
@@ -864,16 +858,36 @@ def build_pdf(payload: dict) -> tuple[bytes, dict]:
             overlay = pymupdf.open(stream=layer_buf.getvalue(), filetype="pdf")
             for k, index in enumerate(layers):
                 out[index].show_pdf_page(out[index].rect, overlay, k, overlay=True)
-            overlay.close()
         title = str(payload.get("title") or Path(meta["name"]).stem)[:150]
-        out.set_metadata({"title": title, "producer": "منصة أدوات الإنتاجية اليومية", "creator": "مُحوِّل PDF إلى نصي قابل للبحث"})
+        prof = payload.get("profile") if isinstance(payload.get("profile"), dict) else {}
+        branding.mupdf_metadata(out, title, prof.get("full_name", ""), prof.get("organization", ""),
+                                "مُحوِّل PDF إلى نصي قابل للبحث")
         data = out.tobytes(garbage=3, deflate=True, clean=False)
     finally:
-        out.close()
-        src.close()
+        for d in (overlay, out, src):
+            if d is not None:
+                d.close()
+        layer_buf.close()
         _release()
         gc.collect()
     return data, stats
+
+
+def summary(stats: dict) -> dict:
+    """The export summary: how each page went into the searchable file."""
+    facts = [("الصفحات", branding.pages_text(stats["pages"]))]
+    if stats["ocr"]:
+        facts.append(("مقروءة ضوئيًا", str(stats["ocr"])))
+    if stats["text"]:
+        facts.append(("بنص أصلي", str(stats["text"])))
+    if stats["words"]:
+        facts.append(("الكلمات", f"{stats['words']:,}".replace(",", "٬")))
+    warnings = []
+    if stats["missing"]:
+        warnings.append(f"{stats['missing']} من الصفحات لم تُعالج بعد، فأُضيفت كما هي دون طبقة نص.")
+    if stats["problems"]:
+        warnings.append(f"تعذّرت قراءة {stats['problems']} من الصفحات، فأُضيفت كما هي دون طبقة نص.")
+    return {"facts": facts, "warnings": warnings}
 
 
 def full_text(payload: dict) -> dict:

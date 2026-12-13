@@ -12,14 +12,15 @@ import json
 import math
 import re
 import secrets
-import time
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
 
+import safety
 import storage
+import tempfiles
 from analyzer import AnalysisError
 
 MAX_ROWS = 100_000
@@ -171,31 +172,31 @@ def _sheet_grid(meta: dict, data: bytes, index: int) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- cache
 
+def _cache() -> tempfiles.Cache:
+    """This tool's cache, registered with the shared sweeper (re-read so the limits can be changed at runtime)."""
+    return tempfiles.register("data_cleaner", CACHE_DIR, CACHE_TTL, CACHE_MAX_BYTES, ('json',))
+
+
 def _clean_cache() -> None:
-    if not CACHE_DIR.exists():
-        return
-    now, files = time.time(), []
-    for p in CACHE_DIR.iterdir():
-        try:
-            st = p.stat()
-        except OSError:
-            continue
-        if now - st.st_mtime > CACHE_TTL:
-            p.unlink(missing_ok=True)
-        else:
-            files.append((st.st_mtime, st.st_size, p))
-    total = sum(f[1] for f in files)
-    for _, size, p in sorted(files):
-        if total <= CACHE_MAX_BYTES:
-            break
-        p.unlink(missing_ok=True)
-        total -= size
+    tempfiles.sweep(_cache())
+
+
+_cache()  # known to the background sweeper from the start
 
 
 def _cache_path(token: str, suffix: str) -> Path:
     if not isinstance(token, str) or not _TOKEN_RE.match(token):
         raise ValueError(EXPIRED_MSG)
-    return CACHE_DIR / f"{token}.{suffix}"
+    path = safety.contained(CACHE_DIR, CACHE_DIR / f"{token}.{suffix}")
+    if path is None:
+        raise ValueError(EXPIRED_MSG)
+    return path
+
+
+def _write_pickle(path: Path, grid: pd.DataFrame) -> None:
+    buf = io.BytesIO()
+    grid.to_pickle(buf, compression=None)
+    tempfiles.write_atomic(path, buf.getvalue())
 
 
 def _store(name: str, data: bytes, src: dict) -> str:
@@ -204,10 +205,10 @@ def _store(name: str, data: bytes, src: dict) -> str:
     token = secrets.token_urlsafe(24)
     meta = {k: src[k] for k in ("kind", "encoding", "delimiter", "sheets")} | {"name": name}
     if "book" in src:
-        _cache_path(token, "src").write_bytes(data)
+        tempfiles.write_atomic(_cache_path(token, "src"), data)
     for idx, grid in src.get("grids", {}).items():
-        grid.to_pickle(_cache_path(token, f"{idx}.pkl"))
-    _cache_path(token, "json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+        _write_pickle(_cache_path(token, f"{idx}.pkl"), grid)
+    tempfiles.write_atomic(_cache_path(token, "json"), json.dumps(meta, ensure_ascii=False))
     return token
 
 
@@ -235,7 +236,7 @@ def _grid(token: str, meta: dict, sheet: int) -> pd.DataFrame:
         grid = _sheet_grid(meta, src.read_bytes(), sheet)
     except AnalysisError as exc:
         raise ValueError(str(exc))
-    grid.to_pickle(pkl)
+    _write_pickle(pkl, grid)
     return grid
 
 
@@ -632,9 +633,12 @@ def to_excel(df: pd.DataFrame, header: dict, logo: bytes | None, date_cols: set[
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.worksheet.views import Pane, Selection
 
-    from exporters import _logo_image
+    import branding
+    from branding import logo_image as _logo_image
 
     wb = Workbook(write_only=True)
+    ident = branding.Identity(header.get("title") or "بيانات منظمة", header.get("organization") or "", header.get("author") or "")
+    branding.xl_properties(wb, ident, "بيانات منظمة")
     ws = wb.create_sheet(re.sub(r"[\[\]:*?/\\']", " ", header.get("sheet") or "البيانات").strip()[:31] or "البيانات")
     ws.sheet_view.rightToLeft = True
     ws.sheet_view.zoomScale = 110
@@ -648,6 +652,10 @@ def to_excel(df: pd.DataFrame, header: dict, logo: bytes | None, date_cols: set[
     ps.fitToWidth, ps.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.oddFooter.center.text = "صفحة &P من &N"
+    if header.get("show"):
+        ws.oddFooter.right.text = branding.clip(ident.title, 60).replace("&", "&&")
+        if ident.organization:
+            ws.oddFooter.left.text = branding.clip(ident.organization, 60).replace("&", "&&")
 
     right = Alignment(horizontal="right", vertical="center", readingOrder=2)
     row = 0
@@ -749,16 +757,43 @@ def to_csv(df: pd.DataFrame) -> bytes:
 
 
 def export(payload: dict, fmt: str, logo: bytes | None) -> tuple[bytes, str]:
-    meta, sheet, _, out, _, _ = run(payload)
+    content, ext, _ = export_with_summary(payload, fmt, logo)
+    return content, ext
+
+
+def summary(df: pd.DataFrame, out: pd.DataFrame, rep: dict) -> dict:
+    """What the exported table holds and what was changed or could not be read."""
+    import branding
+    facts = [("الصفوف", f"{len(out):,} من {len(df):,}".replace(",", "٬")), ("الأعمدة", str(len(out.columns)))]
+    removed = rep["empty_rows"] + rep["duplicates"]
+    if removed:
+        facts.append(("المحذوف", branding.rows_text(removed)))
+    warnings = []
+    if rep["phones_bad"]:
+        warnings.append(f"{rep['phones_bad']} من أرقام الجوال لم يُتعرَّف عليها فبقيت كما هي.")
+    if rep["dates_bad"]:
+        warnings.append(f"{rep['dates_bad']} من التواريخ لم يُتعرَّف عليها فبقيت كما هي.")
+    if not len(out):
+        warnings.append("لا توجد صفوف بيانات بعد التنظيف؛ يحتوي الملف على العناوين فقط.")
+    return {"facts": facts, "warnings": warnings}
+
+
+def export_with_summary(payload: dict, fmt: str, logo: bytes | None) -> tuple[bytes, str, dict]:
+    meta, sheet, src, out, rep, _ = run(payload)
+    info = summary(src, out, rep)
     if not len(out.columns):
         raise ValueError("لا توجد أعمدة للتصدير.")
     o = normalize_options(payload.get("options"))
     if fmt == "csv":
-        return to_csv(out), "csv"
+        return to_csv(out), "csv", info
     h = payload.get("header") if isinstance(payload.get("header"), dict) else {}
     header = {k: str(h.get(k) or "").strip()[:150] for k in ("title", "organization", "author")}
+    prof = payload.get("profile") if isinstance(payload.get("profile"), dict) else {}
+    for key, source in (("organization", "organization"), ("author", "full_name")):
+        if key not in h:  # left out by the request (not cleared by the user): the signed-in user's profile
+            header[key] = str(prof.get(source) or "").strip()[:150]
     header["show"] = bool(h.get("show"))
     header["sheet"] = meta["sheets"][sheet] if meta["kind"] != "csv" else "البيانات"
     renamed = {c["name"]: (c["rename"].strip() or c["name"]) for c in o["columns"]}
     dates = {renamed.get(c, c) for c in o["date_cols"]} if o["date_format"] == "iso" and o["digits"] != "arabic" else set()
-    return to_excel(out, header, logo, dates), "xlsx"
+    return to_excel(out, header, logo, dates), "xlsx", info

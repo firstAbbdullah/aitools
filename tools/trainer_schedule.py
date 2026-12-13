@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import analyzer
+import branding
 import exporters
 from tools.base import Tool, ToolResult
 
@@ -29,8 +30,8 @@ class TrainerScheduleTool(Tool):
         if not entries:
             raise ValueError("لا توجد بيانات للتصدير")
         title = str(payload.get("title") or exporters.TITLE)[:120]
-        org = str(payload.get("organization") or "").strip()[:120]
-        author = str(payload.get("author") or "").strip()[:80]
+        ident = branding.Identity.from_payload(payload, title)  # a field left out of the request: the profile's
+        org, author = ident.organization[:120], ident.author[:80]
         stamp = datetime.now().strftime("%Y%m%d-%H%M")
         if fmt == "xlsx":
             data = exporters.to_excel(entries, logo, title, org, author)
@@ -38,4 +39,8 @@ class TrainerScheduleTool(Tool):
             data = exporters.to_pdf(entries, logo, title, org, author)
         else:
             raise ValueError("صيغة غير مدعومة")
-        return ToolResult(data, f"trainer-schedules-{stamp}.{fmt}", MEDIA[fmt])
+        found = analyzer.conflicts(entries)
+        trainers = len({e["trainer"] for e in entries})
+        summary = {"facts": [("الحصص", str(len(entries))), ("المدربون", str(trainers))],
+                   "warnings": [f"يوجد {len(found)} تعارض في أوقات المدربين، وهي مظللة في الملف."] if found else []}
+        return ToolResult(data, f"trainer-schedules-{stamp}.{fmt}", MEDIA[fmt], summary=summary)

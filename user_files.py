@@ -9,6 +9,7 @@ from copy import copy
 
 import db
 import safety
+import tempfiles
 from uploads import STORAGE_DIR
 
 FILES_DIR = STORAGE_DIR / "files"
@@ -99,7 +100,7 @@ def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: st
     if not safety.contained(FILES_DIR, path):
         raise FileError("تعذر حفظ نسخة من الملف.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content)
+    tempfiles.write_atomic(path, content)
     try:
         return db.add_file(user["id"], display_name(tool_id, tool_name, export_fmt, payload), tool_id, tool_name, ext,
                            stored, len(content))

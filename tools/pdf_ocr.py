@@ -36,5 +36,6 @@ class PdfOcrTool(Tool):
     def export(self, payload, fmt, logo):
         if fmt != "pdf":
             raise ValueError("صيغة غير مدعومة")
-        data, _ = pdf_ocr.build_pdf(payload)
-        return ToolResult(data, f"searchable-{datetime.now().strftime('%Y%m%d-%H%M')}.pdf", "application/pdf")
+        data, stats = pdf_ocr.build_pdf(payload)
+        return ToolResult(data, f"searchable-{datetime.now().strftime('%Y%m%d-%H%M')}.pdf", "application/pdf",
+                          summary=pdf_ocr.summary(stats))

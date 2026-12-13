@@ -13,6 +13,6 @@
   fetch(P.logo_url, {credentials: 'same-origin'})
     .then(r => (r.ok ? r.blob() : Promise.reject()))
     .then(blob => new Promise(resolve => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.readAsDataURL(blob); }))
-    .then(dataUrl => document.dispatchEvent(new CustomEvent('profile:logo', {detail: dataUrl})))
+    .then(dataUrl => { window.PROFILE_LOGO_DATA = dataUrl; document.dispatchEvent(new CustomEvent('profile:logo', {detail: dataUrl})); })
     .catch(() => {});
 })();

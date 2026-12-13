@@ -1153,3 +1153,6 @@ footer,.colophon{color:var(--muted);font-size:.82rem;border-top:1px solid var(--
 body:has(.export-bar.show) .toast-box{bottom:96px}
 @media (max-width:640px){body:has(.export-bar.show) .toast-box{bottom:150px}}
 .mf-toolbar[hidden],.mf-list[hidden],.mf-empty-state[hidden]{display:none}
+.es-fact{white-space:nowrap}
+.es-warn{margin:4px 0 0;padding-inline-start:18px;color:var(--warn-ink);font-size:.82rem;line-height:1.6}
+.export-bar[data-state=ok-warn]{border-inline-start-color:var(--second)}

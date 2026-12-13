@@ -10,12 +10,13 @@ import json
 import logging
 import re
 import secrets
-import time
 import zipfile
 from pathlib import Path
 
+import branding
 import safety
 import storage
+import tempfiles
 from analyzer import AnalysisError
 
 log = logging.getLogger("platform.pdf_splitter")
@@ -36,25 +37,16 @@ _RANGE_RE = re.compile(r"^(\d+)\s*(?:[-–—]\s*(\d+))?$")
 
 # ---------------------------------------------------------------- cache
 
+def _cache() -> tempfiles.Cache:
+    """This tool's cache, registered with the shared sweeper (re-read so the limits can be changed at runtime)."""
+    return tempfiles.register("pdf_splitter", CACHE_DIR, CACHE_TTL, CACHE_MAX_BYTES, ('pdf', 'json'))
+
+
 def _clean_cache() -> None:
-    if not CACHE_DIR.exists():
-        return
-    now, files = time.time(), []
-    for p in CACHE_DIR.iterdir():
-        try:
-            st = p.stat()
-        except OSError:
-            continue
-        if now - st.st_mtime > CACHE_TTL:
-            p.unlink(missing_ok=True)
-        else:
-            files.append((st.st_mtime, st.st_size, p))
-    total = sum(f[1] for f in files)
-    for _, size, p in sorted(files):
-        if total <= CACHE_MAX_BYTES:
-            break
-        p.unlink(missing_ok=True)
-        total -= size
+    tempfiles.sweep(_cache())
+
+
+_cache()  # known to the background sweeper from the start
 
 
 def _path(token, suffix: str) -> Path:
@@ -79,7 +71,7 @@ def _meta(token) -> dict:
 
 
 def _save_meta(token: str, meta: dict) -> None:
-    _path(token, "json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    tempfiles.write_atomic(_path(token, "json"), json.dumps(meta, ensure_ascii=False))
 
 
 def _source(token) -> bytes:
@@ -196,7 +188,7 @@ def start(files: list[tuple[str, bytes]], options: dict) -> dict:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     _clean_cache()
     token = secrets.token_urlsafe(24)
-    _path(token, "pdf").write_bytes(data)
+    tempfiles.write_atomic(_path(token, "pdf"), data)
     meta = {"name": Path(name).name[:200], "stem": stem(name), "pages": total, "size": len(data), "outputs": []}
     _save_meta(token, meta)
     log.info("upload pages=%d bytes=%d", total, len(data))
@@ -237,6 +229,7 @@ def thumbs(payload: dict) -> dict:
                 out.append({"n": n, "src": "", "w": 0, "h": 0, "error": "تعذّر عرض هذه الصفحة"})
     finally:
         doc.close()
+        tempfiles.release_mupdf()
     return {"thumbs": out, "next": last + 1 if last < total else None}
 
 
@@ -261,7 +254,7 @@ def _groups(payload: dict, total: int) -> tuple[str, list[list[int]]]:
     return mode, groups
 
 
-def _build(src, pages: list[int]) -> bytes:
+def _build(src, pages: list[int], title: str = "") -> bytes:
     import pymupdf
     out = pymupdf.open()
     try:
@@ -272,6 +265,7 @@ def _build(src, pages: list[int]) -> bytes:
                 j += 1
             out.insert_pdf(src, from_page=pages[i] - 1, to_page=pages[j] - 1)
             i = j + 1
+        branding.mupdf_metadata(out, title, creator="مُقسِّم ملفات PDF")
         return out.tobytes(garbage=3, deflate=True)
     finally:
         out.close()
@@ -284,15 +278,19 @@ def prepare(payload: dict) -> dict:
     for i in range(len(meta.get("outputs") or [])):  # files of an earlier preview
         _path(token, f"out{i}.pdf").unlink(missing_ok=True)
     outputs = []
+    meta["outputs"] = []  # the old files are gone: until this run finishes, nothing is downloadable
+    _save_meta(token, meta)
     src = _open(_source(token))
+    done = False
     try:
         for i, pages in enumerate(groups):
-            data = _build(src, pages)
-            _out_path(token, i).write_bytes(data)
             name = (f"{meta['stem']} - مختارة" if mode == "merge" and len(groups) == 1
                     else f"{meta['stem']} - صفحات {_file_label(pages)}") + ".pdf"
+            data = _build(src, pages, name[:-4])
+            tempfiles.write_atomic(_out_path(token, i), data)
             outputs.append({"index": i, "name": name, "pages": pages, "count": len(pages), "size": len(data),
                             "label": label(pages)})
+        done = True
     except AnalysisError:
         raise
     except Exception as exc:
@@ -300,6 +298,10 @@ def prepare(payload: dict) -> dict:
         raise ValueError("تعذّر تجهيز الملفات من هذا الملف؛ قد تكون بعض صفحاته تالفة.")
     finally:
         src.close()
+        tempfiles.release_mupdf()
+        if not done:  # a failed run leaves no half set of files behind
+            for i in range(len(groups)):
+                _out_path(token, i).unlink(missing_ok=True)
     meta["outputs"] = outputs
     meta["mode"] = mode
     _save_meta(token, meta)
@@ -339,6 +341,18 @@ def parts(payload: dict) -> list[tuple[str, bytes]]:
         except OSError:
             raise ValueError(EXPIRED_MSG)
     return out
+
+
+def summary(payload: dict, every: bool = False) -> dict:
+    meta, outputs = _prepared(payload)
+    if not every:
+        index = payload.get("index", 0)
+        outputs = [o for o in outputs if o["index"] == index][:1]
+    pages = sum(o["count"] for o in outputs)
+    facts = [("الصفحات", branding.pages_text(pages)), ("من أصل", branding.pages_text(meta["pages"]))]
+    if every:
+        facts.insert(0, ("الملفات", str(len(outputs))))
+    return {"facts": facts, "warnings": []}
 
 
 def zip_all(payload: dict) -> tuple[bytes, str, list[tuple[str, bytes]]]:

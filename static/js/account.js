@@ -196,10 +196,16 @@
       bar.addEventListener('focusin', () => clearTimeout(barTimer));
       bar.addEventListener('mouseleave', () => armBar());
     }
+    let extra = {facts: [], warnings: []};
+    try { extra = JSON.parse(decodeURIComponent(res.headers.get('X-Export-Summary') || '')) || extra; } catch (_) { /* no summary */ }
+    const facts = (extra.facts || []).map(([k, v]) => ` · <span class="es-fact">${esc(k)}: <bdi>${esc(v)}</bdi></span>`).join('');
+    const warns = (extra.warnings || []).map(w => `<li>${esc(w)}</li>`).join('');
+    if (warns && state === 'ok') state = 'ok-warn';
     bar.dataset.state = state;
     bar.innerHTML = `<span class="es-ico" aria-hidden="true">${esc((KIND[ext] || ext.toUpperCase() || 'ملف').slice(0, 5))}</span>
       <div class="es-main"><b class="es-name" dir="auto" title="${esc(name)}">${esc(name)}</b>
-        <span class="es-meta"><span class="es-kind">النوع: <bdi>${esc(KIND[ext] || ext.toUpperCase() || 'ملف')}</bdi></span>${size ? ` · <span class="es-size">الحجم: <bdi dir="rtl">${sizeText(size)}</bdi></span>` : ''}</span></div>
+        <span class="es-meta"><span class="es-kind">النوع: <bdi>${esc(KIND[ext] || ext.toUpperCase() || 'ملف')}</bdi></span>${size ? ` · <span class="es-size">الحجم: <bdi dir="rtl">${sizeText(size)}</bdi></span>` : ''}${facts}</span>
+        ${warns ? `<ul class="es-warn" aria-label="تنبيهات">${warns}</ul>` : ''}</div>
       <div class="es-status">${status}</div>
       <button type="button" class="es-x" aria-label="إغلاق الملخص">✕</button>`;
     bar.querySelector('.es-x').onclick = () => bar.classList.remove('show');
@@ -215,8 +221,14 @@
 
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
-    const res = await nativeFetch(...args);
     const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+    // the profile logo is already on the server: send the word "profile" instead of the image itself
+    const saved = window.PROFILE_LOGO_DATA;
+    if (saved && /\/tools\/[^/]+\/export\//.test(url) && typeof args[1]?.body === 'string') {
+      const quoted = JSON.stringify(saved);
+      if (args[1].body.includes(quoted)) args[1] = {...args[1], body: args[1].body.split(quoted).join('"profile"')};
+    }
+    const res = await nativeFetch(...args);
     if (res.ok && /\/tools\/[^/]+\/export\//.test(url)) {
       const length = +res.headers.get('Content-Length') || 0;
       if (length) exportSummary(res, length);

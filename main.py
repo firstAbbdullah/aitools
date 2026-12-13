@@ -1,6 +1,8 @@
 import base64
 import io
+import json
 import re
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -13,9 +15,11 @@ from starlette.concurrency import run_in_threadpool
 
 import safety  # noqa: F401  (sets the image decompression limits before anything opens an image)
 import auth
+import branding
 import db
 import llm
 import storage
+import tempfiles
 import uploads
 import user_files
 from analyzer import AnalysisError
@@ -29,7 +33,14 @@ MAX_IMAGE_MB = 10
 MAX_JSON_MB = 16  # exports carry the page data plus an optional 2 MB logo as base64
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 
-app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app):
+    # working files of the tools: swept at start-up (leftovers of the previous run) and every 15 minutes after
+    tempfiles.start_background()
+    yield
+
+
+app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 # every page gets the tool list for the quick-jump palette (Ctrl+K)
@@ -183,6 +194,24 @@ async def login_required(request: Request, exc: auth.LoginRequired):
 async def unhandled(request: Request, exc: Exception):
     storage.log_error(f"http {request.method} {request.url.path}", exc)
     return JSONResponse({"detail": "حدث خطأ غير متوقع، يرجى المحاولة لاحقًا."}, status_code=500)
+
+
+def _profile_logo(user: dict | None) -> bytes | None:
+    """The logo saved in the signed-in user's profile, read from disk (never from the request)."""
+    path = uploads.logo_path(user.get("logo_file")) if user and user.get("has_logo") else None
+    try:
+        return path.read_bytes() if path else None
+    except OSError:
+        return None
+
+
+def _with_profile(body: dict, user: dict | None) -> dict:
+    """Exports fall back to the profile's identity for fields a request leaves out. The value is set here
+    from the session only: whatever a client sends under "profile" is dropped."""
+    body.pop("profile", None)
+    if user:
+        body["profile"] = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""}
+    return body
 
 
 def _decode_logo(value) -> bytes | None:
@@ -595,14 +624,18 @@ async def export(tool_id: str, fmt: str, request: Request):
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
     body = await _any_json_dict(request)
-    logo = _decode_logo(body.get("logo"))
+    user = auth.current_user(request)
+    _with_profile(body, user)
+    # "profile" = the logo saved in the profile: the page sends this word instead of re-uploading the image
+    logo = await run_in_threadpool(_profile_logo, user) if body.get("logo") == "profile" else _decode_logo(body.get("logo"))
     try:
         res = await run_in_threadpool(tool.export, body, fmt, logo)
     except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
         raise HTTPException(400, _safe_detail(exc, f"export {tool.id}/{fmt}"))
     storage.track(f"export_{fmt}", tool.id)
     headers = {"Content-Disposition": _disposition("attachment", res.filename), "X-Saved-File": "guest"}
-    user = auth.current_user(request)
+    facts = await run_in_threadpool(branding.describe, res.content, res.filename.rsplit(".", 1)[-1].lower(), res.summary)
+    headers["X-Export-Summary"] = quote(json.dumps(facts, ensure_ascii=False))
     if user:  # signed-in users also get a copy in "ملفاتي وتنزيلاتي"
         try:
             if res.parts:  # a ZIP is kept as the files inside it, each one openable from "ملفاتي"

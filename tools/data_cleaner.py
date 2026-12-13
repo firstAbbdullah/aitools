@@ -36,5 +36,5 @@ class DataCleanerTool(Tool):
     def export(self, payload, fmt, logo):
         if fmt not in MEDIA:
             raise ValueError("صيغة غير مدعومة")
-        content, ext = data_cleaner.export(payload, fmt, logo)
-        return ToolResult(content, f"cleaned-data-{datetime.now().strftime('%Y%m%d-%H%M')}.{ext}", MEDIA[ext])
+        content, ext, summary = data_cleaner.export_with_summary(payload, fmt, logo)
+        return ToolResult(content, f"cleaned-data-{datetime.now().strftime('%Y%m%d-%H%M')}.{ext}", MEDIA[ext], summary=summary)
