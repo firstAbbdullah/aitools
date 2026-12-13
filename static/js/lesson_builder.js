@@ -45,8 +45,22 @@
     else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
   }
 
+  // A readable sentence for every way a request can fail: our own Arabic detail first, then the HTTP status
+  // (a proxy timeout or an oversized upload returns HTML, not JSON), then the network itself.
+  function failMessage(res, body, step) {
+    if (body && typeof body.detail === 'string' && body.detail) return body.detail;
+    if (res.status === 413) return 'حجم الملف أكبر من المسموح؛ جرّب ملفًا أصغر أو نطاق صفحات أقل.';
+    if (res.status === 429) return 'طلبات كثيرة خلال وقت قصير؛ انتظر قليلًا ثم أعد المحاولة.';
+    if (res.status === 422) return 'بعض البيانات المطلوبة ناقصة أو غير صحيحة؛ تحقق من الحقول ثم أعد المحاولة.';
+    if (res.status === 502 || res.status === 503 || res.status === 504)
+      return `انتهت مهلة الخادم أثناء ${step}؛ جرّب نطاق صفحات أقل (مثل 10 صفحات) ثم أعد المحاولة.`;
+    return `تعذّر ${step} (رمز ${res.status})؛ يرجى المحاولة مرة أخرى.`;
+  }
+  const NETWORK = 'تعذّر الاتصال بالخادم؛ تحقق من اتصال الإنترنت ثم أعد المحاولة.';
+
   $('lb-run').onclick = async () => {
     showError('');
+    if (!state.file) return showError('اختر ملف PDF للكتاب أو المذكرة أولًا.');
     const s = +$('lb-start').value || 0, e = +$('lb-end').value || 0;
     if (s && e && e < s) return showError('صفحة النهاية يجب أن تكون بعد صفحة البداية');
     if (s && e && e - s + 1 > LESSON_MAX_PAGES) return showError(`الحد الأقصى ${LESSON_MAX_PAGES} صفحة في المرة الواحدة`);
@@ -57,9 +71,10 @@
     busy($('lb-run'), true, 'جارٍ إعداد المحتوى...');
     $('lb-status').textContent = 'قد تستغرق المعالجة دقيقة أو أكثر حسب عدد الصفحات.';
     try {
-      const res = await fetch(`/tools/${TOOL}/process`, {method: 'POST', body: fd});
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.detail || 'تعذر إعداد المحتوى');
+      const res = await fetch(`/tools/${TOOL}/process`, {method: 'POST', body: fd}).catch(() => { throw new Error(NETWORK); });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(failMessage(res, body, 'إعداد المحتوى'));
+      if (!body || !(body.mcq || body.slides)) throw new Error('وصلت استجابة غير مكتملة من الخادم؛ يرجى المحاولة مرة أخرى.');
       state.pack = body;
       if (!$('lb-title').value && body.lessons?.[0]?.title) $('lb-title').value = body.lessons[0].title;
       renderHeader();
@@ -78,6 +93,18 @@
     $('lb-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
     $('lb-lessons').innerHTML = p.lessons.length ? '<b>الدروس المستخرجة:</b> ' + p.lessons.map(l => esc(l.title)).join(' • ') : '';
   }
+
+  // manual entry: an empty lesson the teacher fills by hand, exported exactly like a generated one
+  $('lb-manual').onclick = () => {
+    showError('');
+    if (state.pack && !confirm('سيُستبدل المحتوى الحالي بدرس فارغ، هل تريد المتابعة؟')) return;
+    state.pack = {lessons: [], mcq: [BLANK.mcq()], true_false: [], short_answer: [], slides: [BLANK.slides()],
+                  quiz: [BLANK.quiz()], strategies: [], warnings: ['أدخل الأسئلة والشرائح يدويًا ثم اختر صيغة التصدير.'], meta: {}};
+    renderHeader();
+    render();
+    $('lb-result').classList.remove('hidden');
+    $('lb-result').scrollIntoView({behavior: 'smooth'});
+  };
 
   document.querySelectorAll('#lb-result .tab').forEach(t => t.onclick = () => {
     state.tab = t.dataset.tab;
@@ -172,12 +199,15 @@
 
   document.querySelectorAll('[data-lb-export]').forEach(btn => btn.onclick = async () => {
     const fmt = btn.dataset.lbExport;
+    if (!state.pack) return alert('أعدّ المحتوى أولًا ثم اختر صيغة التصدير.');
     busy(btn, true, 'جارٍ التجهيز...');
     try {
+      // the logo only appears in the presentation and the PDF; the quiz files never need it
+      const logo = (fmt === 'pptx' || fmt === 'pdf') ? state.logo : null;
       const res = await fetch(`/tools/${TOOL}/export/${fmt}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({pack: state.pack, logo: state.logo, title: $('lb-title').value.trim(),
-          organization: $('lb-org').value.trim(), author: $('lb-author').value.trim()})});
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'تعذر تجهيز الملف');
+        body: JSON.stringify({pack: state.pack, logo, title: $('lb-title').value.trim(),
+          organization: $('lb-org').value.trim(), author: $('lb-author').value.trim()})}).catch(() => { throw new Error(NETWORK); });
+      if (!res.ok) throw new Error(failMessage(res, await res.json().catch(() => null), 'تجهيز الملف'));
       const blob = await res.blob();
       const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || `lesson.${fmt}`;
       const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: name});

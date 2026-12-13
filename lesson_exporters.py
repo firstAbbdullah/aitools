@@ -306,7 +306,7 @@ def to_pdf(pack: dict, logo: bytes | None = None, title: str = "") -> bytes:
 
     def P(text, key="p", indent=0):
         st = S[key]
-        lines = _wrap(str(text or ""), st.fontName, st.fontSize, width - indent - 4).split("\n")
+        lines = _wrap(str(text or ""), st.fontName, st.fontSize, width - indent - 16).split("\n")  # frame padding is 6pt a side
         if indent:
             st = ParagraphStyle(f"{key}-i{indent}", parent=st, rightIndent=indent)
         return Paragraph("<br/>".join(escape(l) for l in lines), st)

@@ -143,6 +143,24 @@ def _options(correct: str, pool: list[str], rng: random.Random, k: int = 4) -> t
     return opts, opts.index(correct)
 
 
+def _distinct(items: list[str]) -> list[str]:
+    seen, out = set(), []
+    for x in items:
+        if norm(x) not in seen:
+            seen.add(norm(x))
+            out.append(x)
+    return out
+
+
+def _unique(items: list[dict], key: str) -> list[dict]:
+    seen, out = set(), []
+    for q in items:
+        if norm(q[key]) not in seen:
+            seen.add(norm(q[key]))
+            out.append(q)
+    return out
+
+
 def _round_robin(groups: list[list]) -> list:
     out, i = [], 0
     while any(groups):
@@ -157,7 +175,8 @@ def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
     all_terms = [t for l in lessons for t in l["terms"]]
     all_defs = [d[1] for l in lessons for d in l["defs"]]
     defined = [d[0] for l in lessons for d in l["defs"]]
-    pool_all = defined if len(defined) >= 4 else all_terms
+    # distinct by normalized form: a book that repeats one definition in every lesson must not look like a big pool
+    pool_all = _distinct(defined) if len(_distinct(defined)) >= 4 else _distinct(defined + all_terms)
     mcq_g, tf_g, short_g, quiz_g = [], [], [], []
     for l in lessons:
         own = [d[0] for d in l["defs"]]
@@ -212,7 +231,9 @@ def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
         tf.sort(key=lambda q: q["answer"])
         tf = _round_robin([[q for q in tf if q["answer"]], [q for q in tf if not q["answer"]]])
         mcq_g.append(mcq), tf_g.append(tf), short_g.append(short), quiz_g.append(quiz)
-    return (_round_robin(mcq_g)[:n_mcq], _round_robin(tf_g)[:n_tf], _round_robin(short_g)[:n_short], _round_robin(quiz_g))
+    # repeated passages (a unit summary, a reprinted lesson) must not yield the same question twice
+    return (_unique(_round_robin(mcq_g), "question")[:n_mcq], _unique(_round_robin(tf_g), "statement")[:n_tf],
+            _unique(_round_robin(short_g), "question")[:n_short], _unique(_round_robin(quiz_g), "question"))
 
 
 def _slides(lessons, n_slides):
@@ -366,6 +387,53 @@ def _strategies(lessons, level, mcq, short):
     return plans
 
 
+QUIZ_Q, QUIZ_OPT = 120, 75   # Kahoot / Quizizz / Wordwall limits
+
+
+def _clip(text: str, limit: int) -> str:
+    """Cut at a word boundary with an ellipsis."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rsplit(" ", 1)[0]
+    return (cut if len(cut) >= limit // 2 else text[:limit - 1]).rstrip(" ،,.") + "…"
+
+
+def _window(question: str, limit: int) -> str:
+    """A long fill-in-the-blank question cut down around its blank, so it still makes sense when shortened."""
+    question = re.sub(r"\s+", " ", question).strip()
+    if len(question) <= limit:
+        return question
+    i = question.find("..........")
+    if i < 0:
+        return _clip(question, limit)
+    prefix = "أكمل: "
+    body = question.split(":", 1)[1].strip() if question.startswith("أكمل") and ":" in question else question
+    i = body.find("..........")
+    room = limit - len(prefix) - 2
+    start = max(0, i - room // 2)
+    end = min(len(body), start + room)
+    start = max(0, end - room)
+    part = body[start:end]
+    if start > 0:
+        part = "…" + part.split(" ", 1)[-1] if " " in part[:20] else "…" + part
+    if end < len(body):
+        part = part.rsplit(" ", 1)[0] + "…" if " " in part[-20:] else part + "…"
+    return (prefix + part)[:limit]
+
+
+def _quiz_from_mcq(q: dict, level: str) -> dict | None:
+    """A multiple-choice question in quiz form (question ≤ 120 and options ≤ 75 characters, still distinct)."""
+    question = _window(q["question"].replace("أكمل الفراغ:", "أكمل:", 1), QUIZ_Q)
+    if "أكمل" in q["question"] and ".........." not in question:  # the blank must survive the cut
+        return None
+    opts = [_clip(o, QUIZ_OPT) for o in q["options"]]
+    if len({norm(o) for o in opts}) != len(opts) or len(opts) < 2:
+        return None
+    return {"question": question, "options": opts, "correct": q["answer_index"] + 1,
+            "time": 30 if level == "beginner" or len(question) > 70 else 20}
+
+
 def generate(text: str, level: str, n_questions: int, n_slides: int, seed: int = 7) -> dict:
     rng = random.Random(seed)
     lessons = analyze_lessons(text)
@@ -373,6 +441,26 @@ def generate(text: str, level: str, n_questions: int, n_slides: int, seed: int =
         return {}
     n_mcq, n_tf = max(2, round(n_questions * 0.5)), max(1, round(n_questions * 0.25))
     mcq, tf, short, quiz = _questions(lessons, level, n_mcq, n_tf, max(1, n_questions - n_mcq - n_tf), rng)
+    want = min(n_questions, 30)
+    if len(quiz) < want:  # long textbook sentences make few short quiz items: fit the MCQ questions to quiz limits
+        have = {norm(q["question"]) for q in quiz}
+        for q in mcq:
+            if len(quiz) >= want:
+                break
+            item = _quiz_from_mcq(q, level)
+            if item and norm(item["question"]) not in have:
+                have.add(norm(item["question"]))
+                quiz.append(item)
+    if len(quiz) < want:  # still short (few distinct terms): true/false items are valid two-choice quiz questions
+        have = {norm(q["question"]) for q in quiz}
+        for q in tf:
+            question = f"صح أم خطأ: {q['statement']}"
+            if len(quiz) >= want:
+                break
+            if len(question) <= QUIZ_Q and norm(question) not in have:  # never cut a statement: that could flip its truth
+                have.add(norm(question))
+                quiz.append({"question": question, "options": ["صح", "خطأ"], "correct": 1 if q["answer"] else 2,
+                             "time": 20 if len(question) <= 70 else 30})
     return {
         "lessons": [{"title": l["title"], "summary": l["summary"], "key_terms": l["key_terms"]} for l in lessons],
         "mcq": mcq, "true_false": tf, "short_answer": short,

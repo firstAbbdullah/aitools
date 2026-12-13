@@ -104,7 +104,13 @@ def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
     name, data = files[0]
     log.info("start file=%s level=%s questions=%d slides=%d range=%s-%s",
              name, opts["level"], opts["questions"], opts["slides"], opts["start"] or "", opts["end"] or "")
-    ext = pdf_text.extract(data, opts["start"], opts["end"], max_pages=MAX_PAGES)
+    try:
+        ext = pdf_text.extract(data, opts["start"], opts["end"], max_pages=MAX_PAGES)
+    except AnalysisError:
+        raise
+    except Exception as exc:  # damaged/encrypted PDF or a reader failure: log the real cause, tell the user plainly
+        storage.log_error("lesson_builder.extract", exc, {"file": name, "range": f"{opts['start']}-{opts['end']}"})
+        raise AnalysisError("تعذّر قراءة ملف PDF؛ قد يكون تالفًا أو محميًا بكلمة مرور. جرّب حفظه من جديد أو رفع نسخة أخرى.")
     text, s, e, warnings = ext["text"][:MAX_CHARS], ext["start"], ext["end"], ext["warnings"]
     if pdf_text.letters(text) < MIN_TEXT:
         log.warning("no usable text file=%s pages=%s-%s letters=%d ocr_available=%s",
