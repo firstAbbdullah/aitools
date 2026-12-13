@@ -1,5 +1,11 @@
 """مُحوِّل PDF إلى نصي قابل للبحث.
 
+Every page is checked first: when its own text layer reads as clear Arabic/English it is used as it is (words
+rebuilt from the glyph positions by pdf_embedded, no OCR); OCR runs only on pages without text, scans with a
+little text on them, and pages whose text layer is garbled. A text layer that copies badly (presentation forms,
+reversed lam-alef, spaced letters, broken characters) is replaced in the output by a correct invisible one over
+the same page drawn with its text as vector outlines.
+
 Scanned (image-only) or mixed PDFs are read page by page with tesseract: the page is rendered grayscale at a
 balanced resolution, the contrast is stretched when the scan is faint, and tesseract returns every word with its
 box (TSV). From those boxes we rebuild the text: rows of a table stay rows, neighbouring cells are kept apart
@@ -21,6 +27,7 @@ from pathlib import Path
 
 import storage
 from analyzer import AnalysisError, _is_reversed, _reverse_rtl
+import pdf_embedded
 import pdf_text
 
 log = logging.getLogger("platform.pdf_ocr")
@@ -32,7 +39,6 @@ DEFAULT_DPI = 150                    # balanced: overall accuracy matches 200 in
 TIMEOUT_CHOICES = (15, 30, 60)
 DEFAULT_TIMEOUT = 30
 LANGS = {"ara+eng": "عربي + إنجليزي", "ara": "عربي فقط", "eng": "إنجليزي فقط"}
-MIN_TEXT_LETTERS = 25                # a page with fewer real letters is treated as a scan
 CELL_GAP = 1.8                       # a gap wider than 1.8 x the line height separates two table cells
 CACHE_TTL = 2 * 3600
 CACHE_MAX_BYTES = 800 * 1024 * 1024
@@ -149,13 +155,7 @@ def start(files: list[tuple[str, bytes]], opts: dict) -> dict:
         if total == 0:
             raise AnalysisError("ملف PDF لا يحتوي على صفحات.")
         s, e, warnings = pdf_text.page_range(total, opts.get("start"), opts.get("end"), MAX_PAGES)
-        pages = []
-        for i in range(s - 1, e):
-            try:
-                letters = pdf_text.letters(doc[i].get_text("text"))
-            except Exception:
-                letters = 0
-            pages.append({"n": i + 1, "kind": "text" if letters >= MIN_TEXT_LETTERS else "scan"})
+        pages = [_classify(doc[i], i + 1) for i in range(s - 1, e)]
     finally:
         doc.close()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -170,6 +170,30 @@ def start(files: list[tuple[str, bytes]], opts: dict) -> dict:
 
 
 # ---------------------------------------------------------------- step 2: one page
+
+def _image_cover(page) -> float:
+    """Share of the page covered by pictures (a scan with a small text footer is still a scan)."""
+    try:
+        area = abs(page.rect)
+        boxes = [page.rect & r["bbox"] for r in page.get_image_info()]
+        return min(1.0, sum(abs(b) for b in boxes if not b.is_empty) / area) if area else 0.0
+    except Exception:
+        return 0.0
+
+
+def _classify(page, n: int) -> dict:
+    """text: the page's own text is readable, use it as it is (no OCR). scan: OCR it; layer says what text the
+    page already has: none, broken (unreadable characters: replaced in the output) or partial (a picture of text
+    with a little real text on it, such as a scanner footer: kept)."""
+    try:
+        q = pdf_embedded.quality(page.get_text("text"))
+    except Exception:
+        q = {"ok": False, "letters": 0}
+    if q["ok"] and not (q["letters"] < 200 and _image_cover(page) > 0.6):
+        return {"n": n, "kind": "text"}
+    layer = "none" if q["letters"] < 5 else "partial" if q["ok"] else "broken"
+    return {"n": n, "kind": "scan", "layer": layer}
+
 
 def _render(page, dpi: int):
     """Grayscale bitmap of the page as shown (rotation applied), never above MAX_PIXELS."""
@@ -372,8 +396,47 @@ def _median(values: list[float], default: float = 1.0) -> float:
     return values[len(values) // 2] if values else default
 
 
-def _layout(words: list[dict], page_width: float, tables: bool, arabic: bool) -> tuple[list[dict], str]:
-    """Rows -> cells -> words in reading order, plus the page text (cells separated by a tab)."""
+def _ruled(rules, x0: float, x1: float, y0: float, y1: float) -> bool:
+    """Is there a drawn vertical border between x0 and x1 at this height?"""
+    mid = (y0 + y1) / 2
+    return any(x0 < x < x1 and ry0 <= mid <= ry1 for x, ry0, ry1 in rules or ())
+
+
+def _column(rules, x0: float, x1: float, y: float):
+    """The two vertical borders around x0..x1 at height y, or None."""
+    left = [x for x, ry0, ry1 in rules if x <= x0 + 0.5 and ry0 <= y <= ry1]
+    right = [x for x, ry0, ry1 in rules if x >= x1 - 0.5 and ry0 <= y <= ry1]
+    return (max(left), min(right)) if left and right else None
+
+
+def _continues(prev: dict, row: dict, cells: list, h: float, rules, hrules) -> bool:
+    """A table cell whose text wraps onto a second line: the line sits right under the previous row, every piece
+    of it inside a bordered column that the previous row also uses, with no horizontal border between. Its
+    words join those cells (as their next line) instead of making a row of their own."""
+    last = prev.get("last", prev["row"])
+    if not rules or not (-0.2 * h <= row["y0"] - last["y1"] < 0.9 * h):
+        return False
+    y, py = (row["y0"] + row["y1"]) / 2, (last["y0"] + last["y1"]) / 2
+    targets = []
+    for c in cells:
+        col = _column(rules, min(w["x0"] for w in c), max(w["x1"] for w in c), y)
+        if not col:
+            return False
+        match = next((pc for pc in prev["cells"] if (pcol := _column(rules, min(w["x0"] for w in pc[0]), max(w["x1"] for w in pc[0]), py))
+                      and abs(pcol[0] - col[0]) < 1 and abs(pcol[1] - col[1]) < 1), None)
+        if match is None or any(last["y1"] - 1 <= hy <= row["y0"] + 1 and hx0 < col[1] and col[0] < hx1 for hy, hx0, hx1 in hrules):
+            return False
+        targets.append((match, c))
+    for match, c in targets:
+        match.append(c)
+    prev["last"] = row
+    return True
+
+
+def _layout(words: list[dict], page_width: float, tables: bool, arabic: bool,
+            rules: list | None = None, hrules: list | None = None) -> tuple[list[dict], str]:
+    """Rows -> cells -> words in reading order, plus the page text (cells separated by a tab). rules are the
+    vertical borders drawn on the page (text pages only): a border always separates two cells."""
     lines: dict[tuple, list[dict]] = {}
     for w in words:
         lines.setdefault(w["line"], []).append(w)
@@ -383,7 +446,7 @@ def _layout(words: list[dict], page_width: float, tables: bool, arabic: bool) ->
         ws = sorted(ws, key=lambda w: w["x0"])
         cells = [[ws[0]]]
         for prev, w in zip(ws, ws[1:]):
-            if tables and w["x0"] - prev["x1"] > CELL_GAP * h:
+            if tables and (w["x0"] - prev["x1"] > CELL_GAP * h or _ruled(rules, prev["x1"] - 0.5, w["x0"] + 0.5, w["y0"], w["y1"])):
                 cells.append([w])
             else:
                 cells[-1].append(w)
@@ -398,47 +461,68 @@ def _layout(words: list[dict], page_width: float, tables: bool, arabic: bool) ->
             tiny = seg["x1"] - seg["x0"] < 0.15 * page_width  # a label or number beside a line ("Item 12:")
             for row in rows:
                 overlap = min(row["y1"], seg["y1"]) - max(row["y0"], seg["y0"])
+                # pieces of a table row in different blocks join; two text columns side by side (both wide,
+                # no border between) stay apart so each column reads on its own
+                between = (min(seg["x1"], row["x1"]), max(seg["x0"], row["x0"]))
+                ruled = _ruled(rules, *between, max(seg["y0"], row["y0"]), min(seg["y1"], row["y1"]))
+                # on a text page (rules known) a wide gutter with no border between is a gap between columns
+                gutter = rules is not None and between[1] - between[0] > 3 * max(seg["h"], 1)
+                cells = narrow and row["narrow"] and (ruled or (min(seg["x1"] - seg["x0"], row["width"]) < 0.25 * page_width
+                                                                and not gutter))
                 if overlap > 0.5 * min(row["y1"] - row["y0"], seg["y1"] - seg["y0"]) and \
-                        (row["block"] == seg["key"][0] or (narrow and row["narrow"]) or tiny) and \
+                        (row["block"] == seg["key"][0] or cells or tiny or row["tiny"]) and \
                         not any(c["x0"] < seg["x1"] and seg["x0"] < c["x1"] for c in row["segs"]):
                     target = row
                     break
         if target:
             target["segs"].append(seg)
             target["y0"], target["y1"] = min(target["y0"], seg["y0"]), max(target["y1"], seg["y1"])
+            target["x0"], target["x1"] = min(target["x0"], seg["x0"]), max(target["x1"], seg["x1"])
+            target["width"] = min(target["width"], seg["x1"] - seg["x0"])
             target["narrow"] = target["narrow"] and seg["x1"] - seg["x0"] < 0.4 * page_width
+            target["tiny"] = target["tiny"] and seg["x1"] - seg["x0"] < 0.15 * page_width
             merged = merged or target["block"] != seg["key"][0]
         else:
-            rows.append({"segs": [seg], "y0": seg["y0"], "y1": seg["y1"], "block": seg["key"][0], "order": seg["order"],
-                         "narrow": seg["x1"] - seg["x0"] < 0.4 * page_width})
+            rows.append({"segs": [seg], "y0": seg["y0"], "y1": seg["y1"], "x0": seg["x0"], "x1": seg["x1"],
+                         "width": seg["x1"] - seg["x0"], "block": seg["key"][0], "order": seg["order"],
+                         "narrow": seg["x1"] - seg["x0"] < 0.4 * page_width,
+                         "tiny": seg["x1"] - seg["x0"] < 0.15 * page_width})
     if merged:  # a table spread over tesseract blocks: read rows top to bottom
         rows.sort(key=lambda r: (r["y0"] + r["y1"]) / 2)
-    out_rows, text_lines, prev = [], [], None
+    built = []
     for row in rows:
         h = _median([s["h"] for s in row["segs"]], 10)
         cells = []
         for c in sorted((c for s in row["segs"] for c in s["cells"]), key=lambda c: c[0]["x0"]):
             # pieces of one line that tesseract put in separate blocks join again unless a cell gap divides them
-            if cells and c[0]["x0"] - max(w["x1"] for w in cells[-1]) <= CELL_GAP * h:
+            last = max(w["x1"] for w in cells[-1]) if cells else 0
+            if cells and c[0]["x0"] - last <= CELL_GAP * h and not (tables and _ruled(rules, last - 0.5, c[0]["x0"] + 0.5, c[0]["y0"], c[0]["y1"])):
                 cells[-1] = cells[-1] + c
             else:
                 cells.append(list(c))
-        joined = " ".join(w["t"] for c in cells for w in c)
+        prev = built[-1] if built else None
+        if tables and hrules is not None and prev and _continues(prev, row, cells, h, rules, hrules):
+            continue
+        built.append({"row": row, "h": h, "cells": [[c] for c in cells]})  # a cell = its lines (wrapped cells)
+    out_rows, text_lines, prev = [], [], None
+    for b in built:
+        row, h, cells = b["row"], b["h"], b["cells"]
+        joined = " ".join(w["t"] for c in cells for line in c for w in line)
         rtl = arabic and bool(_ARABIC.search(joined))
-        cells.sort(key=lambda c: c[0]["x0"], reverse=rtl)
+        cells.sort(key=lambda c: c[0][0]["x0"], reverse=rtl)
         cell_out, cell_text = [], []
         for c in cells:
-            c_rtl = rtl and (bool(_ARABIC.search(" ".join(w["t"] for w in c))) or len(cells) == 1)
-            ordered = _logical_order(c, c_rtl)
+            c_rtl = rtl and (bool(_ARABIC.search(" ".join(w["t"] for line in c for w in line))) or len(cells) == 1)
+            ordered = [w for line in c for w in _logical_order(line, c_rtl)]
             for w in ordered:
-                w["l"] = _token_logical(w["t"], c_rtl)
+                w["l"] = (pdf_embedded.rtl_token(w["t"]) if c_rtl else w["t"]) if w.get("pdf") else _token_logical(w["t"], c_rtl)
             cell_out.append(ordered)
             cell_text.append(_fix_parens(" ".join(w["l"] for w in ordered)))
         if prev is not None and (row["y0"] - prev["y1"] > 1.2 * h or (not merged and row["block"] != prev["block"])):
             text_lines.append("")
         text_lines.append("\t".join(cell_text))
         out_rows.append({"cells": cell_out, "rtl": rtl})
-        prev = row
+        prev = b.get("last", row)
     return out_rows, "\n".join(text_lines).strip()
 
 
@@ -527,6 +611,49 @@ def ocr_page(page, opts: dict) -> dict:
     return result
 
 
+def _text_page(page, opts: dict, lines: list | None = None, rebuild: bool = False) -> dict | None:
+    """A page whose own text is readable: its words come from the glyphs (no OCR), in reading order. When the
+    text needed repairs (letters spaced apart, lam-alef reversed, characters only pdfplumber could read) the
+    output page gets a corrected invisible text layer in place of the original one."""
+    t0 = time.monotonic()
+    raw = page.get_text("text")
+    raw_letters = pdf_text.letters(raw)
+    defects = pdf_embedded.layer_defects(raw)
+    turned = page.rotation % 360 != 0  # read along the text; its layer is kept (positions are not redrawn)
+    if lines is None:
+        lines = pdf_embedded.lines_mupdf(page, displayed=not turned)
+    words, info = pdf_embedded.words_from_lines(lines)
+    rules, hrules = pdf_embedded.rules(page) if opts["tables"] and not turned else ([], [])
+    rows, text = _layout(words, page.cropbox.width if turned else page.rect.width, opts["tables"], True, rules, hrules)
+    if not pdf_embedded.quality(text)["ok"]:
+        if rebuild:
+            return None
+        rows, text, info = [], _embedded_text(page), {"spaced": 0, "lamalef": 0}
+    elif not rebuild and pdf_text.letters(text) < 0.6 * raw_letters:  # mostly vertical/rotated text: MuPDF's reading
+        rows, text, info = [], _embedded_text(page), {"spaced": 0, "lamalef": 0}
+    # a text layer that copies as presentation forms, reversed lam-alef or spaced letters is replaced in the
+    # output by a correct one (the page itself still looks exactly the same)
+    complete = pdf_text.letters(text) >= 0.85 * raw_letters  # nothing (vertical text...) would be lost by redrawing
+    repaired = bool(rows) and not turned and (rebuild or (complete and (info["spaced"] > 0 or info["lamalef"] > 0
+                                                         or defects["lamalef"] > 0 or defects["forms"] > 0.2)))
+    if repaired:
+        message = "استُخدم النص الأصلي للصفحة بعد إصلاح حروفه (تباعد أو ترتيب أو ترميز)، وأُعيد بناء طبقة النص في الملف الناتج."
+    else:
+        message = "استُخدم النص الأصلي للصفحة مباشرة دون تعرف ضوئي، وبقيت الصفحة كما هي."
+    fixed = info["spaced"] + info["lamalef"] + defects["lamalef"]
+    return {"status": "text", "text": text, "words": len(words), "conf": None, "fixed": fixed,
+            "rebuild": repaired, "message": message, "ms": round((time.monotonic() - t0) * 1000),
+            "rows": [{"rtl": r["rtl"], "cells": [[{"t": w["l"], "v": _glyphs(w["l"]),
+                                                   "b": [round(w["x0"], 2), round(w["y0"], 2), round(w["x1"], 2), round(w["y1"], 2)]}
+                                                  for w in cell] for cell in r["cells"]]} for r in rows] if repaired else []}
+
+
+def page_text(page) -> str:
+    """The page's own text in reading order (Arabic repaired, table cells tab-separated), for other tools."""
+    result = _text_page(page, options({}))
+    return result["text"] if result else ""
+
+
 def _embedded_text(page) -> str:
     text = page.get_text("text", sort=True) or ""
     if text.strip() and _is_reversed(text):
@@ -549,15 +676,27 @@ def run_page(payload: dict) -> dict:
     doc = _open(_source(token))
     try:
         page = doc[n - 1]
-        if info["kind"] == "text" and not opts["force"]:
-            t0 = time.monotonic()
-            result = {"status": "text", "text": _embedded_text(page), "rows": [], "words": 0, "conf": None, "fixed": 0,
-                      "message": "الصفحة تحتوي على نص قابل للبحث أصلًا، فبقيت كما هي.", "ms": round((time.monotonic() - t0) * 1000)}
-        else:
+        result = None
+        if not opts["force"]:
+            if info["kind"] == "text":
+                result = _text_page(page, opts)
+            elif info.get("layer") == "broken":  # another parser may read the characters MuPDF could not
+                try:
+                    lines = pdf_embedded.lines_plumber(_source(token), n - 1, page.rotation)
+                except Exception as exc:
+                    log.info("pdfplumber could not read page %d: %s", n, type(exc).__name__)
+                    lines = []
+                if pdf_embedded.quality(pdf_embedded.text_of(lines))["ok"]:
+                    result = _text_page(page, opts, lines, rebuild=True)
+        if result is None:
             result = ocr_page(page, opts)
+            # the page's own text layer is unreadable (or replaced on request): the output drops it
+            result["rebuild"] = bool(opts["force"] and info["kind"] == "text") or info.get("layer") == "broken"
+            if info.get("layer") == "broken" and result["status"] == "ok":
+                result["message"] = "نص الصفحة الأصلي تالف الترميز فلا يُقرأ، فقُرئت الصفحة ضوئيًا واستُبدلت طبقة نصها في الملف الناتج."
     finally:
         doc.close()
-    result.update(n=n, kind=info["kind"], forced=bool(opts["force"] and info["kind"] == "text"))
+    result.update(n=n, kind=info["kind"])
     _page_file(token, n).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     log.info("pdf_ocr page %d status=%s words=%s fixed=%s ms=%s", n, result["status"], result["words"], result["fixed"], result["ms"])
     return {k: result[k] for k in ("n", "kind", "status", "text", "words", "conf", "fixed", "message", "ms")}
@@ -617,29 +756,59 @@ def _overlay_page(c, width: float, height: float, rows: list[dict], fonts: tuple
         size = max(1.0, heights[len(heights) // 2] / max(asc - desc, 0.5))
         baseline = height - (centers[len(centers) // 2] + size * (asc + desc) / 2)
         space = pdfmetrics.stringWidth(" ", main, size) or size / 4
+        row_center = centers[len(centers) // 2]
+
+        def base(w):  # the row's common baseline, or the word's own when it is on another line (a wrapped cell)
+            c = (w["b"][1] + w["b"][3]) / 2
+            return baseline if abs(c - row_center) < 0.6 * size else height - (c + size * (asc + desc) / 2)
         for i, w in enumerate(words):
             x0, _, x1, _ = w["b"]
+            y = base(w)
             runs = _runs(w["v"], main, fallback)
             natural = sum(pdfmetrics.stringWidth(t, f, size) for f, t in runs)
             if natural <= 0 or x1 <= x0:
                 continue
             text.setHorizScale(max(5.0, min(1000.0, 100.0 * (x1 - x0) / natural)))
-            text.setTextOrigin(x0, baseline)
+            text.setTextOrigin(x0, y)
             for f, t in runs:
                 text.setFont(f, size)
                 text.textOut(t)
             count += 1
-            if i + 1 < len(words):  # a real space in the gap to the next word: no reader glues two words together
+            if i + 1 < len(words) and abs(base(words[i + 1]) - y) < 0.5:  # a real space in the gap to the next word
                 nx0, _, nx1, _ = words[i + 1]["b"]
                 left, right = (nx1, x0) if nx1 <= x0 else (x1, nx0)
                 if right - left > 0.5:
                     text.setFont(main, size)
                     text.setHorizScale(max(5.0, min(1000.0, 100.0 * (right - left) / space)))
-                    text.setTextOrigin(left, baseline)
+                    text.setTextOrigin(left, y)
                     text.textOut(" ")
     c.drawText(text)
     c.showPage()
     return count
+
+
+MAX_SVG_BYTES = 60 * 1024 * 1024
+
+
+def _textless(page, page_src, dpi: int) -> None:
+    """Draw page_src on page with its text turned into outlines: it looks exactly the same and stays vector, but
+    has no text of its own (the corrected invisible layer goes on top). A page too complex for that becomes a
+    picture instead."""
+    import pymupdf
+    try:
+        svg = page_src.get_svg_image(text_as_path=True)
+        if len(svg) > MAX_SVG_BYTES:
+            raise ValueError("page too large for outlines")
+        with pymupdf.open(stream=svg.encode("utf-8"), filetype="svg") as pic:
+            pdf_bytes = pic.convert_to_pdf()
+        with pymupdf.open("pdf", pdf_bytes) as vec:
+            page.show_pdf_page(page.rect, vec, 0)
+        return
+    except Exception as exc:
+        log.info("page drawn as a picture (%s)", type(exc).__name__)
+    pix = page_src.get_pixmap(dpi=max(150, min(dpi, 300)), alpha=False)
+    page.insert_image(page.rect, stream=pix.tobytes("jpeg", jpg_quality=85))
+    del pix
 
 
 def build_pdf(payload: dict) -> tuple[bytes, dict]:
@@ -654,7 +823,7 @@ def build_pdf(payload: dict) -> tuple[bytes, dict]:
     layer_buf = io.BytesIO()
     layer = canvas.Canvas(layer_buf, pageCompression=1)
     layers = []  # (output page index, words) in the order the overlay pages are drawn
-    stats = {"pages": 0, "ocr": 0, "text": 0, "missing": 0, "problems": 0, "words": 0}
+    stats = {"pages": 0, "ocr": 0, "text": 0, "rebuilt": 0, "missing": 0, "problems": 0, "words": 0}
     try:
         for info in meta["pages"]:
             n = info["n"]
@@ -663,24 +832,25 @@ def build_pdf(payload: dict) -> tuple[bytes, dict]:
             except (OSError, ValueError):
                 res = None
             stats["pages"] += 1
-            if res is None or res["status"] == "text":
+            if res is None or (res["status"] == "text" and not res.get("rebuild")):
                 out.insert_pdf(src, from_page=n - 1, to_page=n - 1)
                 stats["text" if res else "missing"] += 1
                 continue
             page_src = src[n - 1]
             rect = page_src.rect
             page = out.new_page(width=rect.width, height=rect.height)
-            if res.get("forced"):  # its old text layer would double every word: keep a picture of the page instead
-                pix = page_src.get_pixmap(dpi=res.get("dpi") or DEFAULT_DPI, alpha=False)
-                page.insert_image(page.rect, stream=pix.tobytes("jpeg", jpg_quality=80))
-                del pix
+            if res.get("rebuild"):  # the old text layer is wrong or would double every word: draw the page without it
+                _textless(page, page_src, res.get("dpi") or 200)
             else:
                 page.show_pdf_page(page.rect, src, n - 1)  # the original page, untouched and still vector
-            if res["status"] == "ok":
-                count = _overlay_page(layer, rect.width, rect.height, res.get("rows") or [], fonts)
+            if res["status"] in ("ok", "text") and res.get("rows"):
+                count = _overlay_page(layer, rect.width, rect.height, res["rows"], fonts)
                 layers.append(out.page_count - 1)
                 stats["words"] += count
-                stats["ocr"] += 1
+                stats["ocr" if res["status"] == "ok" else "text"] += 1
+                stats["rebuilt"] += res["status"] == "text"
+            elif res["status"] == "text":
+                stats["text"] += 1
             else:
                 stats["problems"] += 1
         if not out.page_count:

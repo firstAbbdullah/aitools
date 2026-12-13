@@ -99,7 +99,7 @@
     if (r.ms != null && r.status !== 'pending' && r.status !== 'running') meta.push(`${(r.ms / 1000).toFixed(1)} ث`);
     if (r.words) meta.push(`${r.words} كلمة`);
     if (r.conf) meta.push(`ثقة القراءة ${r.conf}%`);
-    if (r.fixed) meta.push(`تدقيق ${r.fixed} رقم/رمز`);
+    if (r.fixed) meta.push(r.status === 'text' ? `إصلاح ${r.fixed} موضع في النص الأصلي` : `تدقيق ${r.fixed} رقم/رمز`);
     el.querySelector('[data-meta]').textContent = meta.join(' · ');
     el.querySelector('[data-msg]').innerHTML = r.message ? `<div class="alert${PROBLEM.has(r.status) || r.status === 'empty' ? '' : ' ok'}">${esc(r.message)}</div>` : '';
     el.querySelector('[data-text]').innerHTML = r.text ? r.text.split('\n').map(line => line.trim()

@@ -100,8 +100,24 @@ def page_range(total: int, start, end, max_pages: int) -> tuple[int, int, list[s
     return s, e, warnings
 
 
-def _embedded(reader, plumber, i: int) -> tuple[str, str]:
-    best, method = "", "none"
+def _garbled(text: str) -> bool:
+    """Text whose characters are broken (wrong font maps): better to OCR the page than to pass it on."""
+    import pdf_embedded
+    q = pdf_embedded.quality(text)
+    return not q["ok"] and q["reason"] != "few"
+
+
+def _embedded(reader, plumber, i: int, doc=None) -> tuple[str, str]:
+    """The page's own text. First choice: words rebuilt from the glyph positions (Arabic in reading order,
+    presentation forms and reversed lam-alef repaired); pdfplumber and pypdf when that reads clearly less.
+    Garbled text counts as none, so the page goes to OCR."""
+    cands = []
+    if doc is not None:
+        try:
+            import pdf_ocr
+            cands.append(("glyphs", clean(pdf_ocr.page_text(doc[i]))))
+        except Exception as exc:
+            log.warning("page %d: glyph reading failed: %s: %s", i + 1, type(exc).__name__, exc)
     for name, fn in (("pdfplumber", lambda: plumber.pages[i].extract_text() if plumber else ""),
                      ("pypdf", lambda: reader.pages[i].extract_text())):
         try:
@@ -111,10 +127,13 @@ def _embedded(reader, plumber, i: int) -> tuple[str, str]:
             continue
         if txt.strip() and _is_reversed(txt):
             txt = _reverse_rtl(txt)
-        txt = clean(txt)
-        if letters(txt) > letters(best):
-            best, method = txt, name
-    return best, method
+        cands.append((name, clean(txt)))
+    good = [(name, txt) for name, txt in cands if txt and not _garbled(txt)]
+    if not good:
+        return "", "garbled" if any(txt for _, txt in cands) else "none"
+    most = max(letters(txt) for _, txt in good)
+    name, txt = next((n, t) for n, t in good if letters(t) >= 0.9 * most)
+    return txt, name
 
 
 OCR_MAX_PIXELS = 12_000_000                             # a page bitmap never grows past ~12 MB
@@ -219,12 +238,20 @@ def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: i
     except Exception as exc:
         log.warning("pdfplumber cannot open file: %s", exc)
         plumber = None
-    doc, ocr_ok, ocr_checked = None, False, False
+    try:
+        import pymupdf
+        doc = pymupdf.open(stream=data, filetype="pdf")
+        if doc.needs_pass:
+            doc.authenticate("")
+    except Exception as exc:
+        log.warning("PyMuPDF cannot open file: %s", exc)
+        doc = None
+    ocr_ok, ocr_checked = False, False
     pages, report = [], []
     ocr_spent, timeouts_in_row, ocr_stopped_at = 0.0, 0, None
     try:
         for i in range(s - 1, e):
-            text, method = _embedded(reader, plumber, i)
+            text, method = _embedded(reader, plumber, i, doc)
             if letters(text) < min_chars:
                 if not ocr_checked:
                     ocr_ok, ocr_checked = ocr_available(), True
