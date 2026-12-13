@@ -14,6 +14,7 @@ import time
 import zipfile
 from pathlib import Path
 
+import safety
 import storage
 from analyzer import AnalysisError
 
@@ -61,7 +62,10 @@ def _path(token, suffix: str) -> Path:
     never name a file outside the cache folder."""
     if not isinstance(token, str) or not _TOKEN_RE.match(token):
         raise ValueError(EXPIRED_MSG)
-    return CACHE_DIR / f"{token}.{suffix}"
+    path = safety.contained(CACHE_DIR, CACHE_DIR / f"{token}.{suffix}")
+    if path is None:
+        raise ValueError(EXPIRED_MSG)
+    return path
 
 
 def _meta(token) -> dict:

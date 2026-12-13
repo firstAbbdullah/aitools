@@ -2,6 +2,8 @@ import hashlib
 import hmac
 import logging
 import os
+import re
+import secrets
 import time
 from collections import defaultdict
 
@@ -51,6 +53,37 @@ def _fp(stored_hash: str) -> str:
 
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+# ---------- CSRF (synchroniser token: HttpOnly cookie + the same value echoed by the page) ----------
+
+CSRF_COOKIE = "csrf_token"
+CSRF_HEADER = "x-csrf-token"
+CSRF_FIELD = "csrf_token"
+CSRF_MAX_AGE = 30 * 24 * 3600
+CSRF_MESSAGE = "انتهت صلاحية الصفحة أو أن الطلب غير موثوق؛ أعد تحميل الصفحة ثم حاول مرة أخرى."
+_CSRF_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+
+def csrf_cookie(request: Request) -> str | None:
+    """The browser's token, only if it has the exact shape we issue."""
+    token = request.cookies.get(CSRF_COOKIE, "")
+    return token if _CSRF_RE.match(token) else None
+
+
+def new_csrf() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def csrf_matches(request: Request, sent: str | None) -> bool:
+    cookie = csrf_cookie(request)
+    return bool(cookie and sent) and hmac.compare_digest(cookie, str(sent))
+
+
+def set_csrf_cookie(response: Response, token: str, request: Request | None = None) -> None:
+    # HttpOnly: page scripts read the token from the page itself, never from the cookie
+    response.set_cookie(CSRF_COOKIE, token, max_age=CSRF_MAX_AGE, httponly=True, samesite="strict",
+                        secure=_secure(request), path="/")
 
 
 # ---------- brute-force protection (per IP, per scope) ----------

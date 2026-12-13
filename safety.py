@@ -24,6 +24,57 @@ class UnsafeFile(ValueError):
     pass
 
 
+# ---------- file structure (magic bytes) and stored paths ----------
+
+_KINDS = {"pdf": "PDF", "xlsx": "Excel", "xls": "Excel", "csv": "CSV", "png": "PNG", "jpg": "JPG", "jpeg": "JPG", "webp": "WEBP"}
+
+
+def signature_ok(name: str, data: bytes) -> bool:
+    """Does the content match its extension? A renamed executable, an HTML page saved as .xls or a text file
+    called .pdf is refused before any parser sees it."""
+    ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
+    head = data[:1024]
+    checks = {
+        "pdf": lambda: b"%PDF-" in head,
+        "xlsx": lambda: head.startswith(b"PK\x03\x04"),
+        "xls": lambda: head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+        "png": lambda: head.startswith(b"\x89PNG\r\n\x1a\n"),
+        "jpg": lambda: head.startswith(b"\xff\xd8\xff"),
+        "jpeg": lambda: head.startswith(b"\xff\xd8\xff"),
+        "webp": lambda: head[:4] == b"RIFF" and head[8:12] == b"WEBP",
+        "csv": lambda: _text_like(data[:65536]),
+    }
+    check = checks.get(ext)
+    return bool(check and check())
+
+
+def _text_like(sample: bytes) -> bool:
+    """CSV is text: UTF-8/Windows-1256 have no NUL bytes; UTF-16 (with or without a BOM) has them in every
+    other byte. Anything else with NULs is a binary file renamed .csv."""
+    if b"\x00" not in sample or sample[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return True
+    even, odd = sample[0::2], sample[1::2]
+    return max(even.count(0) / max(len(even), 1), odd.count(0) / max(len(odd), 1)) > 0.3 and \
+        min(even.count(0), odd.count(0)) <= len(sample) // 50
+
+
+def signature_message(name: str) -> str:
+    ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
+    return f"الملف «{name}» ليس ملف {_KINDS.get(ext, ext.upper())} صالحًا؛ قد يكون تالفًا أو امتداده لا يطابق محتواه."
+
+
+def contained(base, path):
+    """`path` resolved (symlinks followed) if it stays inside `base`, else None: the last check before any
+    read, delete, merge or ZIP of a stored file."""
+    from pathlib import Path
+    try:
+        root = Path(base).resolve()
+        full = Path(path).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return full if full != root and full.is_relative_to(root) else None
+
+
 def check_xlsx(data: bytes) -> None:
     """Reject an .xlsx whose zip would inflate to an unreasonable size before any parser touches it.
     Corrupt archives are left to the parser, which reports them as unreadable."""

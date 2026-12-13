@@ -52,8 +52,8 @@ def save_logo(uid: int, data: bytes) -> str:
 def logo_path(name: str | None):
     if not name or not _NAME_RE.match(name):
         return None
-    path = LOGO_DIR / name
-    return path if path.is_file() else None
+    path = safety.contained(LOGO_DIR, LOGO_DIR / name)
+    return path if path and path.is_file() else None
 
 
 def delete_logo(name: str | None) -> None:

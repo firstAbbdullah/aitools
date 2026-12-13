@@ -382,7 +382,7 @@ def count_files(uid: int) -> tuple[int, int]:
 
 def get_file(uid: int, fid: int, with_path: bool = False) -> dict | None:
     """Always scoped to the owner: another user's id reads as missing."""
-    cols = FILE_FIELDS + (", stored_name" if with_path else "")
+    cols = FILE_FIELDS + (", stored_name, user_id" if with_path else "")
     with connect() as conn:
         row = conn.execute(f"SELECT {cols} FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
     return dict(row) if row else None

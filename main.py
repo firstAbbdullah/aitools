@@ -33,6 +33,7 @@ app = FastAPI(title="منصة أدوات الإنتاجية اليومية", doc
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 # every page gets the tool list for the quick-jump palette (Ctrl+K)
+templates.env.globals["csrf_token"] = lambda request: getattr(getattr(request, "state", None), "csrf", "")
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description} for t in enabled_tools()]
 storage.check_secret_key()
 auth.admin_passcode_ready()  # creates the database and seeds the admin passcode hash on first run
@@ -91,8 +92,10 @@ app.add_middleware(BodyLimit)  # added before the headers middleware, so its 413
 
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; "
-       "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+       "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 PRIVATE_PREFIXES = ("/admin", "/profile", "/auth")
+CSRF_PREFIXES = PRIVATE_PREFIXES      # sign-in, account, files and every admin action
+NATIVE_FORMS = {"/admin/login", "/admin/logout"}  # plain HTML forms: their hidden field is checked by the handler
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -110,16 +113,35 @@ def _same_origin(request: Request) -> bool:
     return urlsplit(origin).netloc in hosts
 
 
+def _csrf_rejected(request: Request) -> bool:
+    if request.method not in UNSAFE_METHODS or not request.url.path.startswith(CSRF_PREFIXES):
+        return False
+    sent = request.headers.get(auth.CSRF_HEADER)
+    if sent is None and request.url.path in NATIVE_FORMS and \
+            request.headers.get("content-type", "").startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
+        return False  # the handler reads the form and checks its csrf_token field
+    return not auth.csrf_matches(request, sent)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    cookie_token = auth.csrf_cookie(request)
+    request.state.csrf = cookie_token or auth.new_csrf()
     if request.method in UNSAFE_METHODS and not _same_origin(request):
         response = JSONResponse({"detail": "طلب مرفوض من مصدر خارجي."}, status_code=403)
+    elif _csrf_rejected(request):
+        # server log only: a flood of forged requests must not push real errors out of the admin's error list
+        storage.logger.warning("csrf: rejected %s %s ip=%s", request.method, request.url.path,
+                               request.client.host if request.client else "")
+        response = JSONResponse({"detail": auth.CSRF_MESSAGE}, status_code=403)
     else:
         response = await call_next(request)
+    if not cookie_token:  # first visit (or a malformed cookie): issue the token the page was rendered with
+        auth.set_csrf_cookie(response, request.state.csrf, request)
     h = response.headers
     h["X-Content-Type-Options"] = "nosniff"
-    h["X-Frame-Options"] = "DENY"
-    h["Referrer-Policy"] = "same-origin"
+    h["X-Frame-Options"] = "SAMEORIGIN"
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin"
     h["Content-Security-Policy"] = CSP
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
     h["Cross-Origin-Opener-Policy"] = "same-origin"
@@ -410,7 +432,7 @@ async def my_files(request: Request):
 async def my_file_download(file_id: int, request: Request):
     user = auth.require_user(request)
     rec = await run_in_threadpool(db.get_file, user["id"], file_id, True)
-    path = user_files.file_path(rec["stored_name"]) if rec else None
+    path = user_files.file_path(rec["stored_name"], user["id"]) if rec else None
     if not path:
         raise HTTPException(404, "الملف غير موجود")
     return _attachment(path.read_bytes(), user_files.download_name(rec), user_files.MEDIA[rec["fmt"]])
@@ -479,7 +501,7 @@ async def my_file_delete(file_id: int, request: Request):
     stored = await run_in_threadpool(db.delete_file, user["id"], file_id)
     if not stored:
         raise HTTPException(404, "الملف غير موجود")
-    user_files.remove(stored)
+    user_files.remove(stored, user["id"])
     return {"ok": True}
 
 
@@ -511,6 +533,8 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
                 raise HTTPException(400, f"حجم الملف «{name}» يتجاوز {limit} ميجابايت")
             if not data:
                 raise HTTPException(400, f"الملف «{name}» فارغ")
+            if tool.accept and not safety.signature_ok(name, data):
+                raise HTTPException(400, safety.signature_message(name))
             payload.append((name, data))
         result = await run_in_threadpool(tool.process, payload, options)
     except AnalysisError as exc:
@@ -605,11 +629,18 @@ async def admin_page(request: Request):
     return _admin_view(request)
 
 
+def _form_csrf_ok(request: Request, form) -> bool:
+    """A plain HTML form proves itself with its hidden field; a script posting a form sends the header instead."""
+    return auth.csrf_matches(request, form.get(auth.CSRF_FIELD)) or auth.csrf_matches(request, request.headers.get(auth.CSRF_HEADER))
+
+
 async def _read_passcode(request: Request) -> tuple[str, bool]:
     """Returns (passcode, is_html_form). Accepts the HTML form or a JSON body."""
     ctype = request.headers.get("content-type", "")
     if ctype.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
         form = await request.form()
+        if not _form_csrf_ok(request, form):
+            raise HTTPException(403, auth.CSRF_MESSAGE)
         return str(form.get("passcode") or form.get("password") or "")[:200], True
     try:
         body = await request.json()
@@ -621,7 +652,10 @@ async def _read_passcode(request: Request) -> tuple[str, bool]:
 
 @app.post("/admin/login")
 async def admin_login(request: Request):
-    passcode, is_form = await _read_passcode(request)
+    try:
+        passcode, is_form = await _read_passcode(request)
+    except HTTPException as exc:
+        return _admin_view(request, exc.detail, exc.status_code)
     try:
         ok = bool(passcode) and await run_in_threadpool(auth.check_passcode, request, passcode)
     except HTTPException as exc:  # lockout
@@ -642,6 +676,10 @@ async def admin_login(request: Request):
 @app.post("/admin/logout")
 async def admin_logout(request: Request):
     is_json = request.headers.get("content-type", "").startswith("application/json")
+    if not is_json and request.headers.get(auth.CSRF_HEADER) is None:  # the plain HTML form
+        form = await request.form()
+        if not _form_csrf_ok(request, form):
+            return _admin_view(request, auth.CSRF_MESSAGE, 403)
     response = JSONResponse({"ok": True}) if is_json else RedirectResponse("/admin", status_code=303)
     auth.logout(response)
     return response

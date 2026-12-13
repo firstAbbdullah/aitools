@@ -75,10 +75,15 @@ def display_name(tool_id: str, tool_name: str, fmt: str, payload: dict) -> str:
     return clean_name(" - ".join(x for x in (label, subject) if x))
 
 
-def _path(stored: str):
-    if not stored or not _STORED_RE.match(stored):
+def _path(stored: str, uid: int | None = None):
+    """Stored names are ours ("u<id>/<hex>.<ext>"): the pattern, the owner's folder and the resolved
+    location inside FILES_DIR are all checked before the path is used."""
+    if not stored or not isinstance(stored, str):
         return None
-    return FILES_DIR / stored
+    m = _STORED_RE.match(stored)
+    if not m or (uid is not None and int(m.group(1)) != int(uid)):
+        return None
+    return safety.contained(FILES_DIR, FILES_DIR / stored)
 
 
 def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: str, content: bytes, payload: dict) -> dict | None:
@@ -91,6 +96,8 @@ def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: st
         raise FileError("امتلأت مساحة «ملفاتي»؛ احذف بعض الملفات القديمة ليُحفظ الجديد.")
     stored = f"u{int(user['id'])}/{secrets.token_hex(10)}.{ext}"
     path = FILES_DIR / stored
+    if not safety.contained(FILES_DIR, path):
+        raise FileError("تعذر حفظ نسخة من الملف.")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
     try:
@@ -101,19 +108,21 @@ def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: st
         raise
 
 
-def file_path(stored: str):
-    path = _path(stored)
+def file_path(stored: str, uid: int | None = None):
+    path = _path(stored, uid)
     return path if path and path.is_file() else None
 
 
-def remove(stored: str | None) -> None:
-    path = _path(stored)
+def remove(stored: str | None, uid: int | None = None) -> None:
+    path = _path(stored, uid)
     if path:
         path.unlink(missing_ok=True)
 
 
 def remove_user_dir(uid: int) -> None:
-    shutil.rmtree(FILES_DIR / f"u{int(uid)}", ignore_errors=True)
+    path = safety.contained(FILES_DIR, FILES_DIR / f"u{int(uid)}")
+    if path and not (FILES_DIR / f"u{int(uid)}").is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def download_name(rec: dict) -> str:
@@ -127,7 +136,7 @@ def _read_all(files: list[dict]) -> list[tuple[dict, bytes]]:
         raise FileError(f"يمكن تحديد {MAX_BULK} ملفًا كحد أقصى في العملية الواحدة.")
     out = []
     for f in files:
-        path = file_path(f["stored_name"])
+        path = file_path(f["stored_name"], f.get("user_id"))
         if not path:
             raise FileError(f"تعذر العثور على الملف «{f['name']}» في التخزين.")
         out.append((f, path.read_bytes()))

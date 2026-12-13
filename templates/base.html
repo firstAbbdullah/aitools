@@ -7,8 +7,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="{{ '#161513' if prefs.theme == 'dark' else '#F7F5F0' }}">
+<meta name="csrf-token" content="{{ csrf_token(request) }}">
 {% block meta %}{% endblock %}
 <title>{% block title %}منصة أدوات الإنتاجية اليومية{% endblock %}</title>
+<script>
+/* every same-origin request that changes something carries the page's CSRF token */
+(function () {
+  var meta = document.querySelector('meta[name="csrf-token"]'), token = meta && meta.content, nativeFetch = window.fetch;
+  if (!token || !nativeFetch) return;
+  window.fetch = function (input, init) {
+    init = init || {};
+    var req = input instanceof Request ? input : null;
+    var method = String(init.method || (req && req.method) || 'GET').toUpperCase();
+    var url = new URL(req ? req.url : String(input), location.href);
+    if (method !== 'GET' && method !== 'HEAD' && url.origin === location.origin) {
+      var headers = new Headers(init.headers || (req ? req.headers : undefined));
+      headers.set('X-CSRF-Token', token);
+      init = Object.assign({}, init, {headers: headers});
+    }
+    return nativeFetch.call(window, input, init);
+  };
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
