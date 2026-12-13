@@ -63,6 +63,14 @@
     </div>
     <div id="mf-msg"></div>
     <ul class="mf-list" id="mf-list" aria-label="الملفات المحفوظة"></ul>
+    <div class="mf-empty-state" id="mf-empty" hidden>
+      <div class="es-art" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z"/><path d="M12 11v5M9.5 13.5h5"/></svg></div>
+      <h3>لا توجد ملفات بعد</h3>
+      <p>كل ملف PDF أو Excel أو CSV تنشئه من الأدوات يُحفظ هنا تلقائيًا، فتستطيع تنزيله لاحقًا أو ترتيبه أو دمجه أو تنزيل مجموعة منه في مجلد مضغوط. اختر أداة لإنشاء أول ملف:</p>
+      <nav class="mf-tools" aria-label="أدوات لإنشاء ملف">
+        {% for t in nav_tools() %}<a href="/#{{ t.id }}"><b>{{ t.name }}</b><span>{{ t.description }}</span></a>{% endfor %}
+      </nav>
+    </div>
   </section>
 
   <section class="card" id="appearance">
@@ -76,6 +84,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const toast = (text, kind) => window.platformToast ? window.platformToast(esc(text), kind || 'ok') : alert(text);
+  const ask = (text, opts) => window.platformConfirm ? window.platformConfirm(text, opts) : Promise.resolve(confirm(text));
   const msg = (el, text, err) => $(el).innerHTML = text ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>` : '';
   const call = async (url, opts) => {
     const res = await fetch(url, opts);
@@ -99,16 +109,25 @@
   form.onsubmit = async e => {
     e.preventDefault();
     const f = e.target;
+    const next = {full_name: f.full_name.value.trim(), organization: f.organization.value.trim()};
+    const changed = ['full_name', 'organization'].filter(k => saved[k].trim() && saved[k].trim() !== next[k]);
+    if (changed.length) {
+      const LBL = {full_name: 'الاسم', organization: 'الجهة'};
+      const detail = changed.map(k => `${LBL[k]}: «${esc(saved[k].trim())}» ← «${esc(next[k] || 'فارغ')}»`).join('<br>');
+      if (!await ask('ستستبدل البيانات المحفوظة سابقًا، وستظهر القيم الجديدة في الأدوات والملفات القادمة.',
+        {title: 'استبدال البيانات المحفوظة؟', ok: 'حفظ واستبدال', detail})) return;
+    }
+    msg('pf-msg', '');
     $('pf-save').disabled = true;
     try {
       const r = await call('/profile', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({full_name: f.full_name.value.trim(), organization: f.organization.value.trim()})});
+        body: JSON.stringify(next)});
       f.full_name.value = saved.full_name = r.user.full_name;
       f.organization.value = saved.organization = r.user.organization;
       preview();
       const top = document.querySelector('.account-name');
       if (top) top.textContent = r.user.full_name || r.user.username;
-      msg('pf-msg', 'تم حفظ البيانات، وستظهر تلقائيًا في الأدوات.');
+      toast('تم حفظ البيانات، وستظهر تلقائيًا في الأدوات.');
     } catch (err) { msg('pf-msg', err.message, true); }
     finally { $('pf-save').disabled = false; }
   };
@@ -129,6 +148,8 @@
     if (!file) return;
     if (!/\.(png|jpe?g)$/i.test(file.name)) return msg('pf-logo-msg', 'صيغة الشعار غير مدعومة، استخدم PNG أو JPG.', true);
     if (file.size > 2 * 1024 * 1024) return msg('pf-logo-msg', 'حجم الشعار يتجاوز 2 ميجابايت.', true);
+    if ($('pf-logo').getAttribute('src') && !await ask(`سيُستبدل الشعار الحالي بالملف «${file.name}».`,
+      {title: 'استبدال الشعار؟', ok: 'استبدال الشعار'})) return;
     const fd = new FormData();
     fd.append('file', file);
     msg('pf-logo-msg', 'جارٍ رفع الشعار...');
@@ -137,12 +158,14 @@
     try {
       const r = await call('/profile/logo', {method: 'POST', body: fd});
       showLogo(r.logo_url);
-      msg('pf-logo-msg', 'تم حفظ الشعار.');
+      msg('pf-logo-msg', '');
+      toast('تم حفظ الشعار، وسيظهر في ترويسة ملفاتك.');
     } catch (err) { showLogo(prev); msg('pf-logo-msg', err.message, true); }
   };
   $('pf-logo-del').onclick = async () => {
-    if (!confirm('حذف شعار الجهة؟')) return;
-    try { await call('/profile/logo', {method: 'DELETE'}); showLogo(null); msg('pf-logo-msg', 'تم حذف الشعار.'); }
+    if (!await ask('سيُحذف شعار الجهة ولن يظهر في الملفات التي تنشئها بعد الآن.', {title: 'حذف الشعار؟', ok: 'حذف الشعار', danger: true})) return;
+    msg('pf-logo-msg', '');
+    try { await call('/profile/logo', {method: 'DELETE'}); showLogo(null); toast('تم حذف الشعار.'); }
     catch (err) { msg('pf-logo-msg', err.message, true); }
   };
 
@@ -189,7 +212,11 @@
           <button type="button" class="btn secondary sm" data-act="get">تحميل</button>
           <button type="button" class="btn secondary sm" data-act="rename">إعادة تسمية</button>
           <button type="button" class="btn red sm" data-act="del">حذف</button></div>
-      </li>`).join('') || '<li class="mf-empty">لا توجد ملفات محفوظة بعد. أنشئ ملفًا من أي أداة وسيظهر هنا تلقائيًا.</li>';
+      </li>`).join('');
+    const empty = !files.length;
+    $('mf-empty').hidden = !empty;
+    $('mf-list').hidden = empty;
+    document.querySelector('.mf-toolbar').hidden = empty;
     syncSelection();
   }
   function syncSelection() {
@@ -204,8 +231,8 @@
   const selectedIds = () => files.filter(f => selected.has(f.id)).map(f => f.id);
   async function saveOrder() {
     renderFiles();
-    try { await json('/profile/files/order', {ids: files.map(f => f.id)}); }
-    catch (err) { msg('mf-msg', err.message, true); loadFiles(); }
+    try { await json('/profile/files/order', {ids: files.map(f => f.id)}); return true; }
+    catch (err) { msg('mf-msg', err.message, true); loadFiles(); return false; }
   }
   $('mf-all').onchange = e => { files.forEach(f => e.target.checked ? selected.add(f.id) : selected.delete(f.id)); renderFiles(); };
   $('mf-list').addEventListener('change', e => {
@@ -231,11 +258,17 @@
     } else if (b.dataset.act === 'rename') {
       const name = prompt('الاسم الجديد للملف:', f.name);
       if (name == null || !name.trim() || name.trim() === f.name) return;
-      try { const r = await json(`/profile/files/${id}/rename`, {name}); f.name = r.file.name; renderFiles(); msg('mf-msg', 'تمت إعادة التسمية.'); }
+      try { const r = await json(`/profile/files/${id}/rename`, {name}); f.name = r.file.name; renderFiles(); toast('تمت إعادة التسمية.'); }
       catch (err) { msg('mf-msg', err.message, true); }
     } else if (b.dataset.act === 'del') {
-      if (!confirm(`حذف الملف «${f.name}» نهائيًا؟`)) return;
-      try { await call('/profile/files/' + id, {method: 'DELETE'}); selected.delete(id); files.splice(i, 1); renderFiles(); msg('mf-msg', 'تم حذف الملف.'); }
+      if (!await ask('سيُحذف هذا الملف من «ملفاتي» نهائيًا ولا يمكن استرجاعه.',
+        {title: 'حذف الملف؟', ok: 'حذف نهائيًا', danger: true, detail: `<bdi>${esc(f.name)}</bdi> · <bdi>${LABEL[f.fmt] || f.fmt}</bdi> · <bdi dir="rtl">${size(f.size)}</bdi>`})) return;
+      try {
+        await call('/profile/files/' + id, {method: 'DELETE'});
+        selected.delete(id); files.splice(files.findIndex(x => x.id === id), 1); renderFiles();
+        toast(`تم حذف الملف «${f.name}».`);
+        $('mf-list').querySelector('.mf-check')?.focus();
+      }
       catch (err) { msg('mf-msg', err.message, true); }
     }
   });
@@ -270,8 +303,7 @@
     if (target === dragId) return;
     const moving = files.splice(files.findIndex(f => f.id === dragId), 1)[0];
     files.splice(files.findIndex(f => f.id === target) + (after ? 1 : 0), 0, moving);
-    await saveOrder();
-    msg('mf-msg', 'تم حفظ الترتيب الجديد.');
+    if (await saveOrder()) toast('تم حفظ الترتيب الجديد.');
   });
   // bulk actions
   const bulk = async (btn, fn) => {
@@ -282,7 +314,7 @@
   $('mf-zip').onclick = () => bulk($('mf-zip'), async () => {
     msg('mf-msg', '');
     await download('/profile/files/zip', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: selectedIds()})}, 'my-files.zip');
-    msg('mf-msg', 'تم تجهيز المجلد المضغوط بالترتيب الحالي.');
+    toast('تم تجهيز المجلد المضغوط بالترتيب الحالي.');
   });
   $('mf-merge').onclick = () => bulk($('mf-merge'), async () => {
     msg('mf-msg', '');
@@ -290,17 +322,25 @@
     if (kinds.size > 1) throw new Error(`لا يمكن دمج صيغ مختلفة (${[...kinds].map(k => LABEL[k]).join('، ')}) في ملف واحد. استخدم «تحميل المحدد (ZIP)» بدلًا من الدمج، أو حدّد ملفات PDF فقط أو Excel فقط.`);
     for (const k of ['pptx', 'csv']) if (kinds.has(k)) throw new Error(`الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات ${LABEL[k]} مجلدًا مضغوطًا (ZIP).`);
     await download('/profile/files/merge', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: selectedIds()})}, 'merged');
-    msg('mf-msg', 'تم دمج الملفات بالترتيب الحالي، وحُفظ الملف المدمج في أعلى القائمة.');
+    toast('تم دمج الملفات بالترتيب الحالي، وحُفظ الملف المدمج في أعلى القائمة.');
     await loadFiles();
   });
-  $('mf-del').onclick = () => bulk($('mf-del'), async () => {
+  $('mf-del').onclick = async () => {
     const ids = selectedIds();
-    if (!confirm(`حذف ${ids.length} من الملفات المحددة نهائيًا؟`)) return;
-    for (const id of ids) await call('/profile/files/' + id, {method: 'DELETE'});
-    selected.clear();
-    await loadFiles();
-    msg('mf-msg', `تم حذف ${ids.length} من الملفات.`);
-  });
+    if (!ids.length) return;
+    const count = ids.length === 1 ? 'ملف واحد' : ids.length + ' من الملفات';
+    const names = files.filter(f => selected.has(f.id)).map(f => `<li><bdi>${esc(f.name)}</bdi></li>`);
+    if (!await ask(`سيُحذف ${count} من «ملفاتي» نهائيًا ولا يمكن استرجاعه.`,
+      {title: 'حذف الملفات المحددة؟', ok: `حذف (${ids.length})`, danger: true,
+       detail: `<ul class="confirm-list">${names.slice(0, 6).join('')}${names.length > 6 ? `<li>و${names.length - 6} غيرها…</li>` : ''}</ul>`})) return;
+    msg('mf-msg', '');
+    await bulk($('mf-del'), async () => {
+      for (const id of ids) await call('/profile/files/' + id, {method: 'DELETE'});
+      selected.clear();
+      await loadFiles();
+      toast(`تم حذف ${count}.`);
+    });
+  };
   loadFiles();
 })();
 </script>

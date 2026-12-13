@@ -116,24 +116,111 @@
     setTimeout(() => t.remove(), 7000);
   }
   window.platformToast = toast;
-  let hinted = false;
+
+  // ----- confirmation dialog (instead of the browser's plain confirm) -----
+  // platformConfirm('message', {title, ok, cancel, danger, detail}) -> Promise<boolean>
+  function platformConfirm(message, opts = {}) {
+    let d = document.getElementById('confirm-dialog');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'confirm-dialog';
+      d.setAttribute('aria-labelledby', 'confirm-title');
+      d.setAttribute('aria-describedby', 'confirm-text');
+      d.innerHTML = `<div class="dialog-head"><h3 id="confirm-title"></h3></div>
+        <div class="dialog-body"><p id="confirm-text"></p><div id="confirm-detail" class="confirm-detail"></div>
+        <div class="row confirm-actions"><button type="button" class="btn" data-confirm="ok"></button>
+        <button type="button" class="btn secondary" data-confirm="cancel"></button></div></div>`;
+      document.body.appendChild(d);
+    }
+    d.querySelector('#confirm-title').textContent = opts.title || 'تأكيد';
+    d.querySelector('#confirm-text').textContent = message;
+    const detail = d.querySelector('#confirm-detail');
+    detail.innerHTML = opts.detail || '';
+    detail.hidden = !opts.detail;
+    const ok = d.querySelector('[data-confirm=ok]'), cancel = d.querySelector('[data-confirm=cancel]');
+    ok.textContent = opts.ok || 'تأكيد';
+    cancel.textContent = opts.cancel || 'إلغاء';
+    ok.className = 'btn' + (opts.danger ? ' danger' : '');
+    return new Promise(resolve => {
+      const done = v => { d.close(); resolve(v); };
+      ok.onclick = () => done(true);
+      cancel.onclick = () => done(false);
+      d.oncancel = e => { e.preventDefault(); done(false); };   // Esc = cancel
+      d.onclick = e => { if (e.target === d) done(false); };    // click outside = cancel
+      d.showModal();
+      (opts.danger ? cancel : ok).focus();                       // a destructive action is never the default
+    });
+  }
+  window.platformConfirm = platformConfirm;
+
+  // ----- summary bar after every export: name, type, size, and whether a copy went to "ملفاتي" -----
+  const KIND = {pdf: 'PDF', xlsx: 'Excel', xls: 'Excel', csv: 'CSV', pptx: 'PowerPoint', zip: 'ZIP', txt: 'نص TXT', docx: 'Word'};
+  const sizeText = b => !b ? '' : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} ك.ب` : `${(b / 1048576).toFixed(1)} م.ب`;
+  function fileNameOf(res) {
+    const cd = res.headers.get('Content-Disposition') || '';
+    const star = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    if (star) { try { return decodeURIComponent(star[1]); } catch (_) { /* fall through */ } }
+    return cd.match(/filename="([^"]+)"/)?.[1] || 'الملف';
+  }
+  let barTimer = null;
+  function exportSummary(res, size) {
+    const name = fileNameOf(res), ext = (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
+    const saved = res.headers.get('X-Saved-File') || '';
+    const signed = document.body.dataset.signedIn === '1';
+    let state, status;
+    if (/^\d+$/.test(saved)) {
+      state = 'ok';
+      status = '<span class="es-pill ok">✓ حُفظ تلقائيًا في «ملفاتي»</span><a class="btn secondary sm" href="/my-files">فتح ملفاتي</a>';
+    } else if (saved === 'guest' || !signed) {
+      state = 'guest';
+      status = '<span class="es-pill">تم التنزيل المباشر على جهازك</span><button type="button" class="btn secondary sm" data-open-login="user">سجّل الدخول للحفظ التلقائي</button>';
+    } else if (saved === 'full') {
+      state = 'warn';
+      status = `<span class="es-pill warn">${esc(decodeURIComponent(res.headers.get('X-Saved-File-Message') || 'لم تُحفظ نسخة من الملف.'))}</span><a class="btn secondary sm" href="/my-files">إدارة ملفاتي</a>`;
+    } else if (saved === 'error') {
+      state = 'warn';
+      status = '<span class="es-pill warn">تم التنزيل، وتعذّر حفظ نسخة في «ملفاتي»</span>';
+    } else {
+      state = 'info';
+      status = '<span class="es-pill">تم التنزيل المباشر؛ هذه الصيغة لا تُحفظ في «ملفاتي»</span>';
+    }
+    let bar = document.getElementById('export-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'export-bar';
+      bar.className = 'export-bar no-print';
+      bar.setAttribute('role', 'status');
+      bar.setAttribute('aria-live', 'polite');
+      document.body.appendChild(bar);
+      bar.addEventListener('mouseenter', () => clearTimeout(barTimer));
+      bar.addEventListener('focusin', () => clearTimeout(barTimer));
+      bar.addEventListener('mouseleave', () => armBar());
+    }
+    bar.dataset.state = state;
+    bar.innerHTML = `<span class="es-ico" aria-hidden="true">${esc((KIND[ext] || ext.toUpperCase() || 'ملف').slice(0, 5))}</span>
+      <div class="es-main"><b class="es-name" dir="auto" title="${esc(name)}">${esc(name)}</b>
+        <span class="es-meta"><span class="es-kind">النوع: <bdi>${esc(KIND[ext] || ext.toUpperCase() || 'ملف')}</bdi></span>${size ? ` · <span class="es-size">الحجم: <bdi dir="rtl">${sizeText(size)}</bdi></span>` : ''}</span></div>
+      <div class="es-status">${status}</div>
+      <button type="button" class="es-x" aria-label="إغلاق الملخص">✕</button>`;
+    bar.querySelector('.es-x').onclick = () => bar.classList.remove('show');
+    bar.querySelectorAll('[data-open-login]').forEach(b => b.onclick = () => { bar.classList.remove('show'); open('user'); });
+    requestAnimationFrame(() => bar.classList.add('show'));
+    armBar();
+  }
+  function armBar() {
+    clearTimeout(barTimer);
+    barTimer = setTimeout(() => document.getElementById('export-bar')?.classList.remove('show'), 15000);
+  }
+  window.platformExportSummary = exportSummary;
+
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
     const res = await nativeFetch(...args);
     const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
     if (res.ok && /\/tools\/[^/]+\/export\//.test(url)) {
-      const saved = res.headers.get('X-Saved-File');
-      if (saved === 'guest') {
-        if (!hinted) {
-          hinted = true;
-          toast('سجّل الدخول ليُحفظ كل ملف تُنشئه تلقائيًا في صفحة «الملف». <button type="button" class="link-btn" data-open-login="user">تسجيل الدخول</button>');
-          document.querySelectorAll('.toast [data-open-login]').forEach(b => b.onclick = () => open('user'));
-        }
-      } else if (/^\d+$/.test(saved || '')) {
-        toast('حُفظت نسخة من الملف في <a href="/profile#my-files">ملفاتي وتنزيلاتي</a>.', 'ok');
-      } else if (saved === 'full') {
-        toast('' + esc(decodeURIComponent(res.headers.get('X-Saved-File-Message') || 'لم تُحفظ نسخة من الملف.')), 'warn');
-      }
+      const length = +res.headers.get('Content-Length') || 0;
+      if (length) exportSummary(res, length);
+      else res.clone().blob().then(b => exportSummary(res, b.size)).catch(() => exportSummary(res, 0));
     }
     return res;
   };

@@ -310,13 +310,14 @@
     $('gc-autosave').textContent = msg;
   }
   if (SIGNED_IN) {
+    const ask = (text, opts) => window.platformConfirm ? window.platformConfirm(text, opts) : Promise.resolve(confirm(text));
     $('gc-saved-list').onchange = syncSavedButtons;
     $('gc-save').onclick = async () => {
       persist(); flush();
       const name = $('gc-save-name').value.trim() || $('gc-student').value.trim() ||
         `${state.mode === 'gpa' ? 'حساب المعدل' : 'حساب الدرجات'} ${new Date().toLocaleDateString('en-CA')}`;
       const existing = saved.find(x => x.name === name);
-      if (existing && !confirm(`يوجد حساب محفوظ بالاسم «${name}». هل تريد استبداله؟`)) return;
+      if (existing && !await ask(`يوجد حساب محفوظ بالاسم «${name}»، وسيُستبدل بالحساب الحالي.`, {title: 'استبدال الحساب المحفوظ؟', ok: 'استبدال'})) return;
       const item = {id: existing?.id || Date.now().toString(36), name, mode: state.mode, saved_at: new Date().toISOString(), state: JSON.parse(JSON.stringify(state))};
       const before = saved;
       saved = [item, ...saved.filter(x => x !== existing)].slice(0, 30);
@@ -332,7 +333,7 @@
     };
     $('gc-delete').onclick = async () => {
       const item = saved.find(x => x.id === $('gc-saved-list').value);
-      if (!item || !confirm(`حذف «${item.name}» من حسابك؟`)) return;
+      if (!item || !await ask(`سيُحذف «${item.name}» من حسابك نهائيًا.`, {title: 'حذف الحساب المحفوظ؟', ok: 'حذف', danger: true})) return;
       const before = saved;
       saved = saved.filter(x => x !== item);
       try { await putSaved(`حُذف «${item.name}»`); renderSaved(); } catch (err) { saved = before; alert(err.message); }
