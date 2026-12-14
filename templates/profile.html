@@ -6,7 +6,7 @@
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
       <nav class="page-nav" aria-label="أقسام الملف">
-        <a href="#identity">الهوية والبيانات</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#appearance">المظهر</a>
+        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#appearance">المظهر</a>
       </nav>
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
@@ -48,6 +48,21 @@
         <div class="lh-lines"><i></i><i></i><i class="short"></i></div>
       </div>
     </figure>
+  </section>
+
+  <section class="card" id="security">
+    <h2>تغيير كلمة المرور</h2>
+    <p class="muted">بعد التغيير تبقى مسجّل الدخول على هذا الجهاز، وتنتهي جلساتك المفتوحة على الأجهزة الأخرى.</p>
+    <form id="pw-form" class="grid pw-form" autocomplete="on">
+      <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+      <label class="field">كلمة المرور الحالية<input type="password" name="current" id="pw-current" required maxlength="128" autocomplete="current-password"></label>
+      <label class="field">كلمة المرور الجديدة<input type="password" name="new" id="pw-new" required maxlength="128" autocomplete="new-password"></label>
+      <div id="pw-new-rules"></div>
+      <label class="field">تأكيد كلمة المرور الجديدة<input type="password" name="confirm" id="pw-confirm" required maxlength="128" autocomplete="new-password"></label>
+      <p class="pw-match muted" id="pw-match" aria-live="polite"></p>
+      <div class="row"><button class="btn" type="submit" id="pw-save">تغيير كلمة المرور</button></div>
+      <div id="pw-msg"></div>
+    </form>
   </section>
 
   <section class="card" id="my-files">
@@ -167,6 +182,35 @@
     msg('pf-logo-msg', '');
     try { await call('/profile/logo', {method: 'DELETE'}); showLogo(null); toast('تم حذف الشعار.'); }
     catch (err) { msg('pf-logo-msg', err.message, true); }
+  };
+
+  // ---------- password ----------
+  const pwForm = $('pw-form');
+  let pwRules = null;  // password_policy.js is deferred: attach once it has run
+  document.addEventListener('DOMContentLoaded', () => { pwRules = window.PasswordPolicy?.attach($('pw-new'), $('pw-new-rules'), () => pwForm.username.value); });
+  const matchNote = () => {
+    const a = $('pw-new').value, b = $('pw-confirm').value;
+    $('pw-match').textContent = !b ? '' : a === b ? '✓ التأكيد مطابق' : 'التأكيد غير مطابق بعد';
+    $('pw-match').className = 'pw-match ' + (!b ? 'muted' : a === b ? 'ok' : 'bad');
+  };
+  $('pw-new').addEventListener('input', matchNote);
+  $('pw-confirm').addEventListener('input', matchNote);
+  pwForm.onsubmit = async e => {
+    e.preventDefault();
+    msg('pw-msg', '');
+    const current = $('pw-current').value, next = $('pw-new').value, confirm2 = $('pw-confirm').value;
+    if (!current) return msg('pw-msg', 'أدخل كلمة المرور الحالية.', true);
+    const weak = window.PasswordPolicy?.problem(next, pwForm.username.value);
+    if (weak) { $('pw-new').focus(); return msg('pw-msg', weak, true); }
+    if (next === current) return msg('pw-msg', 'كلمة المرور الجديدة مطابقة للحالية؛ اختر كلمة مرور مختلفة.', true);
+    if (next !== confirm2) { $('pw-confirm').focus(); return msg('pw-msg', 'تأكيد كلمة المرور الجديدة غير مطابق.', true); }
+    $('pw-save').disabled = true;
+    try {
+      await json('/profile/password', {current, new: next, confirm: confirm2});
+      pwForm.reset(); pwRules?.update(); matchNote();
+      toast('تم تغيير كلمة المرور بنجاح.');
+    } catch (err) { msg('pw-msg', err.message, true); }
+    finally { $('pw-save').disabled = false; }
   };
 
   // ---------- my files ----------

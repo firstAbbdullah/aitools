@@ -51,8 +51,9 @@
       <hr class="sep">
       <form id="ud-pass" class="grid" autocomplete="off">
         <h4 style="margin:0">إعادة تعيين كلمة المرور</h4>
-        <label class="field">كلمة المرور الجديدة<input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
-        <label class="field">تأكيد كلمة المرور<input type="password" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+        <label class="field">كلمة المرور الجديدة<input type="password" name="password" id="ud-pass-new" required maxlength="128" autocomplete="new-password"></label>
+        <div id="ud-pass-rules"></div>
+        <label class="field">تأكيد كلمة المرور<input type="password" name="confirm" required maxlength="128" autocomplete="new-password"></label>
         <button class="btn secondary" type="submit">تعيين كلمة المرور</button>
         <div class="muted">ستنتهي جلسات المستخدم الحالية ويلزمه الدخول بكلمة المرور الجديدة.</div>
         <div id="ud-pass-msg"></div>
@@ -99,10 +100,11 @@
     <p class="muted">يُحفظ الرمز مشفرًا في قاعدة البيانات ويُطبَّق فورًا دون إعادة نشر، وتنتهي جلسات الأدمن الأخرى المفتوحة.</p>
     <form id="pass-form" class="row" autocomplete="off">
       <label class="field">الرمز الحالي<input type="password" name="current" required autocomplete="current-password"></label>
-      <label class="field">الرمز الجديد (8 أحرف على الأقل)<input type="password" name="new" required minlength="8" maxlength="128" autocomplete="new-password"></label>
-      <label class="field">تأكيد الرمز الجديد<input type="password" name="confirm" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <label class="field">الرمز الجديد<input type="password" name="new" id="pass-new" required maxlength="128" autocomplete="new-password"></label>
+      <label class="field">تأكيد الرمز الجديد<input type="password" name="confirm" required maxlength="128" autocomplete="new-password"></label>
       <button class="btn" type="submit" style="align-self:flex-end">حفظ الرمز</button>
     </form>
+    <div id="pass-rules"></div>
     <div id="pass-msg"></div>
   </section>
 
@@ -193,7 +195,7 @@ function openUser(u) {
   const f = $('ud-form');
   f.username.value = u.username; f.full_name.value = u.full_name || ''; f.organization.value = u.organization || '';
   f.is_active.checked = u.is_active;
-  $('ud-pass').reset(); $('ud-msg').innerHTML = ''; $('ud-pass-msg').innerHTML = '';
+  $('ud-pass').reset(); udRules?.update(); $('ud-msg').innerHTML = ''; $('ud-pass-msg').innerHTML = '';
   $('ud-title').textContent = `تعديل المستخدم #${u.id}`;
   $('user-dialog').showModal();
 }
@@ -207,13 +209,20 @@ $('ud-form').onsubmit = async e => {
     msg('ud-msg', 'تم حفظ بيانات المستخدم.'); load();
   } catch (err) { msg('ud-msg', err.message, true); }
 };
+let udRules = null, passRules = null;  // password_policy.js is deferred: attach once it has run
+document.addEventListener('DOMContentLoaded', () => {
+  udRules = window.PasswordPolicy?.attach($('ud-pass-new'), $('ud-pass-rules'), () => editing?.username || '');
+  passRules = window.PasswordPolicy?.attach($('pass-new'), $('pass-rules'));
+});
 $('ud-pass').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
+  const weak = window.PasswordPolicy?.problem(f.password.value, editing?.username || '');
+  if (weak) return msg('ud-pass-msg', weak, true);
   if (f.password.value !== f.confirm.value) return msg('ud-pass-msg', 'تأكيد كلمة المرور غير مطابق.', true);
   try {
     await api(`/admin/api/users/${editing.id}/password`, {method: 'POST', body: JSON.stringify({password: f.password.value, confirm: f.confirm.value})});
-    f.reset(); msg('ud-pass-msg', 'تم تعيين كلمة المرور الجديدة.');
+    f.reset(); udRules?.update(); msg('ud-pass-msg', 'تم تعيين كلمة المرور الجديدة.');
   } catch (err) { msg('ud-pass-msg', err.message, true); }
 };
 
@@ -236,10 +245,12 @@ $('key-test').onclick = async () => {
 $('pass-form').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
+  const weak = window.PasswordPolicy?.problem(f.new.value.trim(), '', 'الرمز الجديد');
+  if (weak) return msg('pass-msg', weak, true);
   if (f.new.value !== f.confirm.value) return msg('pass-msg', 'تأكيد الرمز الجديد غير مطابق.', true);
   try {
     await api('/admin/api/passcode', {method: 'POST', body: JSON.stringify({current: f.current.value, new: f.new.value, confirm: f.confirm.value})});
-    f.reset(); msg('pass-msg', 'تم تغيير رمز الأدمن بنجاح.'); load();
+    f.reset(); passRules?.update(); msg('pass-msg', 'تم تغيير رمز الأدمن بنجاح.'); load();
   } catch (err) { msg('pass-msg', err.message, true); }
 };
 $('clear-errors').onclick = async () => { if (confirm('مسح سجل الأخطاء بالكامل؟')) { await api('/admin/api/errors', {method: 'DELETE'}); load(); } };

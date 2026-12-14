@@ -28,7 +28,11 @@
     f.password.autocomplete = m === 'register' ? 'new-password' : 'current-password';
     $('user-submit').textContent = m === 'register' ? 'إنشاء الحساب' : 'دخول';
     show('user-msg', '');
+    if (m === 'register') regRules?.update();
   }
+  // live password rules while creating an account (signing in accepts any existing password)
+  const regRules = window.PasswordPolicy?.attach($('user-password'), $('reg-pw-rules'), () => $('user-form').username.value);
+  $('user-form').username.addEventListener('input', () => { if (mode === 'register') regRules?.update(); });
   function open(name) {
     if (!dlg.open) dlg.showModal();
     pane(name || 'user');
@@ -67,12 +71,15 @@
     const f = e.target, btn = $('user-submit');
     const body = {username: f.username.value.trim(), password: f.password.value};
     if (mode === 'register') {
+      const weak = window.PasswordPolicy?.problem(f.password.value, body.username);
+      if (weak) { f.password.focus(); return show('user-msg', weak); }
       if (f.password.value !== f.confirm.value) return show('user-msg', 'تأكيد كلمة المرور غير مطابق.');
       body.full_name = f.full_name.value.trim();
     }
     btn.disabled = true;
     try {
-      await post(mode === 'register' ? '/auth/register' : '/auth/login', body);
+      const r = await post(mode === 'register' ? '/auth/register' : '/auth/login', body);
+      if (r.weak_password) sessionStorage.setItem('pw-weak', '1');  // shown once the page has reloaded
       show('user-msg', mode === 'register' ? 'تم إنشاء الحساب بنجاح.' : 'تم تسجيل الدخول.', true);
       if (next) location.href = next; else location.reload();
     } catch (err) { show('user-msg', err.message); btn.disabled = false; }
@@ -116,6 +123,11 @@
     setTimeout(() => t.remove(), 7000);
   }
   window.platformToast = toast;
+  // signed in with a password older than the policy: suggest a stronger one (once per sign-in)
+  if (sessionStorage.getItem('pw-weak') && document.body.dataset.signedIn === '1') {
+    sessionStorage.removeItem('pw-weak');
+    toast('كلمة مرورك الحالية لا تستوفي شروط الأمان الجديدة. <a href="/profile#security">غيّرها الآن</a> إلى كلمة مرور قوية.', 'warn');
+  }
 
   // ----- confirmation dialog (instead of the browser's plain confirm) -----
   // platformConfirm('message', {title, ok, cancel, danger, detail}) -> Promise<boolean>

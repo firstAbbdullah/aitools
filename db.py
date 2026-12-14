@@ -10,6 +10,7 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
+import passwords
 import storage
 
 DB_PATH = storage.DATA_DIR / "platform.db"
@@ -192,11 +193,11 @@ class AccountError(ValueError):
     pass
 
 
-def validate_password(pw: str, label: str = "كلمة المرور") -> None:
-    if len(pw) < 8:
-        raise AccountError(f"يجب ألا يقل طول {label} عن 8 أحرف.")
-    if len(pw) > 128:
-        raise AccountError(f"طول {label} أكبر من المسموح.")
+def validate_password(pw: str, label: str = "كلمة المرور", username: str = "") -> None:
+    """The strong-password policy (passwords.py); the message names the missing rule, never the password."""
+    msg = passwords.problem(pw or "", username, label)
+    if msg:
+        raise AccountError(msg)
 
 
 def _clean_name(value: str, limit: int = 80) -> str:
@@ -217,7 +218,7 @@ USER_FIELDS = "id, username, full_name, organization, logo_file, is_active, ui_p
 def create_user(username: str, password: str, full_name: str = "") -> dict:
     username = _check_username(username)
     full_name = _clean_name(full_name)
-    validate_password(password)
+    validate_password(password, username=username)
     try:
         with connect() as conn:
             cur = conn.execute("INSERT INTO users(username, full_name, password_hash, created_at, last_login) VALUES(?,?,?,?,?)",
@@ -294,7 +295,10 @@ def update_user(uid: int, *, username: str | None = None, full_name: str | None 
 
 def set_password(uid: int, password: str) -> None:
     """Reset a password; the new hash also invalidates the user's existing sessions."""
-    validate_password(password)
+    user = get_user(uid)
+    if not user:
+        raise LookupError("user not found")
+    validate_password(password, username=user["username"])
     with connect() as conn:
         if conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_secret(password), uid)).rowcount == 0:
             raise LookupError("user not found")

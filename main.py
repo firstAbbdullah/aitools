@@ -18,6 +18,7 @@ import auth
 import branding
 import db
 import llm
+import passwords
 import storage
 import tempfiles
 import uploads
@@ -45,6 +46,7 @@ app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 # every page gets the tool list for the quick-jump palette (Ctrl+K)
 templates.env.globals["csrf_token"] = lambda request: getattr(getattr(request, "state", None), "csrf", "")
+templates.env.globals["password_policy"] = passwords.policy
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description} for t in enabled_tools()]
 storage.check_secret_key()
 auth.admin_passcode_ready()  # creates the database and seeds the admin passcode hash on first run
@@ -314,6 +316,10 @@ def _user_json(user: dict) -> dict:
 async def user_register(request: Request):
     body = await _json_body(request)
     auth.guard_register(request)
+    # a password the policy refuses is a typing matter: answered at once, not counted as a failed sign-up
+    weak = passwords.problem(str(body.get("password") or "")[:200], str(body.get("username") or "")[:64])
+    if weak:
+        raise HTTPException(400, weak)
     try:
         user = await run_in_threadpool(db.create_user, str(body.get("username") or "")[:64],
                                        str(body.get("password") or "")[:200], str(body.get("full_name") or "")[:200])
@@ -340,7 +346,8 @@ async def user_login(request: Request):
     if not user:
         raise HTTPException(401, "اسم المستخدم أو كلمة المرور غير صحيحة.")
     storage.track("user_login")
-    response = JSONResponse({"ok": True, "user": _user_json(user)})
+    # an account made before the policy: signing in still works, the page suggests a stronger password
+    response = JSONResponse({"ok": True, "user": _user_json(user), "weak_password": not passwords.check(password, username)["ok"]})
     auth.start_user_session(response, user, request)
     return response
 
@@ -430,6 +437,20 @@ async def profile_save(request: Request):
     except db.AccountError as exc:
         raise HTTPException(400, str(exc))
     return {"ok": True, "user": _user_json(updated)}
+
+
+@app.post("/profile/password")
+async def profile_password(request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    current, new, confirm = (str(body.get(k) or "")[:200] for k in ("current", "new", "confirm"))
+    if not current or not new:
+        raise HTTPException(400, "يرجى إدخال كلمة المرور الحالية والجديدة.")
+    await run_in_threadpool(auth.change_user_password, request, user, current, new, confirm)
+    fresh = await run_in_threadpool(db.get_user, user["id"])
+    response = JSONResponse({"ok": True})
+    auth.start_user_session(response, fresh, request)  # this device stays signed in; other sessions end
+    return response
 
 
 @app.post("/profile/logo")

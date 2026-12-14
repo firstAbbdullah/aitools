@@ -65,6 +65,8 @@
 {% include "_login_dialog.html" %}
 {% include "_chrome.html" %}
 <script id="nav-data" type="application/json">{{ {"tools": nav_tools(), "signed_in": (user|default(none)) is not none, "admin": is_admin|default(false), "page": page|default('home')} | tojson }}</script>
+<script id="pw-policy" type="application/json">{{ password_policy() | tojson }}</script>
+<script src="/static/js/password_policy.js" defer></script>
 <script src="/static/js/account.js" defer></script>
 <script src="/static/js/ui.js" defer></script>
 {% block scripts %}{% endblock %}

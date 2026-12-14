@@ -11,6 +11,7 @@ from fastapi import HTTPException, Request, Response
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import db
+import passwords
 import storage
 
 COOKIE = "admin_session"
@@ -228,6 +229,29 @@ def user_login(request: Request, username: str, password: str) -> dict | None:
         raise
     _record(request, "user", user is not None, username)
     return user
+
+
+def change_user_password(request: Request, user: dict, current: str, new: str, confirm: str) -> None:
+    """A signed-in user changes their own password: the current one is checked (and wrong guesses count like
+    failed logins), then the new one must meet the password policy. Neither is ever logged."""
+    _guard(request, "user", user["username"])
+    row = db.get_user(user["id"])
+    if not row or not db.verify_secret(current or "", row["password_hash"]):
+        _record(request, "user", False, user["username"])
+        raise HTTPException(400, "كلمة المرور الحالية غير صحيحة.")
+    _record(request, "user", True, user["username"])
+    if new == current:
+        raise HTTPException(400, "كلمة المرور الجديدة مطابقة للحالية؛ اختر كلمة مرور مختلفة.")
+    msg = passwords.problem(new, user["username"])
+    if msg:
+        raise HTTPException(400, msg)
+    if new != confirm:
+        raise HTTPException(400, "تأكيد كلمة المرور الجديدة غير مطابق.")
+    try:
+        db.set_password(user["id"], new)
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    log.info("password changed by user id=%s", user["id"])
 
 
 def start_user_session(response: Response, user: dict, request: Request | None = None) -> None:
