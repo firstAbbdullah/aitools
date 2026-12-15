@@ -1,9 +1,12 @@
 import io
 from xml.sax.saxutils import escape
 
+import branding
 from exporters import _logo_image, _register_fonts, _wrap, ar
 
 NAVY, GOLD, INK, MUTED, SOFT = "1F4E79", "E3A21A", "1D2733", "5B6B7D", "EAF1F9"
+# a new PDF takes the colours of the logo it carries; without one it keeps these
+PDF_PALETTE = branding.Palette(primary=NAVY, secondary=NAVY, dark="163A5C", soft=SOFT, stripe="F7FAFD")
 LETTERS = ["أ", "ب", "ج", "د", "هـ"]
 KAHOOT_TIMES = (5, 10, 20, 30, 60, 90, 120, 240)
 QUIZIZZ_TIMES = (5, 10, 20, 30, 45, 60, 90, 120, 180, 300, 600, 900)
@@ -287,6 +290,8 @@ def to_pdf(pack: dict, logo: bytes | None = None, title: str = "") -> bytes:
     from reportlab.platypus import HRFlowable, Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     _register_fonts()
+    pal = branding.logo_palette(logo, PDF_PALETTE)
+    NAVY, SOFT = pal.primary, pal.soft  # headings and section fills follow the logo
     margin = 16 * mm
     page_w, _ = A4
     width = page_w - 2 * margin
@@ -314,7 +319,7 @@ def to_pdf(pack: dict, logo: bytes | None = None, title: str = "") -> bytes:
     def section(label):
         t = Table([[P(label, "h2")]], colWidths=[width])
         t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#" + SOFT)),
-                               ("LINEAFTER", (0, 0), (0, -1), 3, colors.HexColor("#" + NAVY)),
+                               ("LINEAFTER", (0, 0), (0, -1), 3, colors.HexColor("#" + pal.secondary)),
                                ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
         return [Spacer(1, 4 * mm), t, Spacer(1, 3 * mm)]
 

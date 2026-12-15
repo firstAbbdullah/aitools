@@ -12,6 +12,8 @@ import re
 from datetime import date
 from xml.sax.saxutils import escape
 
+import branding
+
 MAX_ENTRIES = 500
 MAX_SECONDS = 4 * 3600          # one logged session can never be longer than this
 LIMITS = {"focus": (1, 180), "short": (1, 60), "long": (1, 90), "every": (2, 12)}
@@ -166,6 +168,8 @@ def report(payload: dict) -> dict:
 
 ACCENT, ACCENT_DARK, SOFT, STRIPE, GRID, INK, MUTED, SECOND, BREAK_BG = (
     "164E3B", "0E3829", "EAF3EE", "F7F9F8", "C9D6CE", "1F1D1A", "6E675D", "A8721F", "FBF4E8")
+# a new PDF takes the colours of the logo it carries; without one it keeps these
+PDF_PALETTE = branding.Palette(primary=ACCENT, secondary=SECOND, dark=ACCENT_DARK, soft=SOFT, stripe=STRIPE)
 _NUM_RE = re.compile(r"^\d+(\.\d+)?$")
 
 
@@ -323,6 +327,8 @@ def to_pdf(payload: dict, logo: bytes | None = None) -> bytes:
 
     rep = report(payload)
     _register_fonts()
+    pal = branding.logo_palette(logo, PDF_PALETTE)
+    ACCENT, ACCENT_DARK, SOFT, STRIPE, SECOND = pal.primary, pal.dark, pal.soft, pal.stripe, pal.secondary
     page_w, _ = A4
     margin = 14 * mm
     width = page_w - 2 * margin

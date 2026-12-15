@@ -11,6 +11,8 @@ import re
 from datetime import date, timedelta
 from xml.sax.saxutils import escape
 
+import branding
+
 MAX_ITEMS = 300
 PRIORITY = {"high": "عاجل", "medium": "متوسط", "normal": "عادي"}
 PRIORITY_RANK = {"high": 0, "medium": 1, "normal": 2}
@@ -237,6 +239,8 @@ def place_text(e: dict) -> str:
 
 ACCENT, ACCENT_DARK, SOFT, STRIPE, GRID, INK, MUTED = "164E3B", "0E3829", "EAF3EE", "F7F9F8", "C9D6CE", "1F1D1A", "8A8378"
 SECOND, THIRD = "A8721F", "B4533A"
+# a new PDF takes the colours of the logo it carries; without one it keeps these
+PDF_PALETTE = branding.Palette(primary=ACCENT, secondary=SECOND, dark=ACCENT_DARK, soft=SOFT, stripe=STRIPE)
 SOON_BG, NEAR_BG, DONE_BG = "F9E9E4", "FBF4E8", "F1F4F2"
 PRIORITY_COLOR = {"high": THIRD, "medium": SECOND, "normal": "5D6B63"}
 
@@ -379,6 +383,8 @@ def to_pdf(payload: dict, logo: bytes | None = None) -> bytes:
 
     rep = report(payload)
     _register_fonts()
+    pal = branding.logo_palette(logo, PDF_PALETTE)
+    ACCENT, ACCENT_DARK, SOFT, STRIPE, SECOND = pal.primary, pal.dark, pal.soft, pal.stripe, pal.secondary
     page_w, page_h = landscape(A4)
     margin = 12 * mm
     width = page_w - 2 * margin

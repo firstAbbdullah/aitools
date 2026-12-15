@@ -163,7 +163,8 @@ def to_pdf(entries: list[dict], logo: bytes | None = None, title: str = TITLE, o
     margin = 12 * mm
     avail = page_w - 2 * margin
     buf = io.BytesIO()
-    base = Identity(title, org, author, logo)
+    pal = branding.logo_palette(logo)  # the logo's colours; the platform's when there is none
+    base = Identity(title, org, author, logo, palette=pal)
     doc = branding.pdf_document(buf, landscape(A4), base, margin)
     hx = lambda c: colors.HexColor("#" + c)
 
@@ -175,7 +176,7 @@ def to_pdf(entries: list[dict], logo: bytes | None = None, title: str = TITLE, o
     story = []
     for k, t in enumerate(tables):
         extra = ([("التخصص", "، ".join(t["specialties"]))] if t["specialties"] else []) + [("عدد الحصص", str(t["count"]))]
-        story += branding.pdf_letterhead(Identity(title, org, author, logo, extra), avail, f"جدول المدرب: {t['trainer']}")
+        story += branding.pdf_letterhead(Identity(title, org, author, logo, extra, pal), avail, f"جدول المدرب: {t['trainer']}")
 
         header = [_wrap(_slot_header(s), "Amiri-Bold", fs, slot_w - 6) for s in reversed(slots)] + [ar("اليوم")]
         data = [header]
@@ -194,10 +195,10 @@ def to_pdf(entries: list[dict], logo: bytes | None = None, title: str = TITLE, o
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("GRID", (0, 0), (-1, -1), 0.6, hx(GRID)),
             ("TEXTCOLOR", (0, 1), (-2, -1), hx(INK)),
-            ("BACKGROUND", (0, 0), (-1, 0), hx(ACCENT)),
+            ("BACKGROUND", (0, 0), (-1, 0), hx(pal.primary)),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("BACKGROUND", (-1, 1), (-1, -1), hx(SOFT)),
-            ("TEXTCOLOR", (-1, 1), (-1, -1), hx(ACCENT)),
+            ("BACKGROUND", (-1, 1), (-1, -1), hx(pal.soft)),
+            ("TEXTCOLOR", (-1, 1), (-1, -1), hx(pal.primary)),
             ("TOPPADDING", (0, 0), (-1, -1), 5),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
         ]

@@ -12,6 +12,8 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from xml.sax.saxutils import escape
 
+import branding
+
 MAX_ROWS = 60
 MAX_PARTS = 8
 MAX_HOURS = 30
@@ -312,6 +314,8 @@ def _xl_value(value):
 
 ACCENT, ACCENT_DARK, SOFT, STRIPE, GRID, INK, MUTED, FAIL, FAIL_BG, SECOND = (
     "164E3B", "0E3829", "EAF3EE", "F7F9F8", "C9D6CE", "1F1D1A", "6E675D", "A13D2D", "F8ECE8", "A8721F")
+# a new PDF takes the colours of the logo it carries; without one it keeps these
+PDF_PALETTE = branding.Palette(primary=ACCENT, secondary=SECOND, dark=ACCENT_DARK, soft=SOFT, stripe=STRIPE)
 
 
 def to_excel(payload: dict, logo: bytes | None = None) -> bytes:
@@ -444,6 +448,8 @@ def to_pdf(payload: dict, logo: bytes | None = None) -> bytes:
 
     rep = report(payload)
     _register_fonts()
+    pal = branding.logo_palette(logo, PDF_PALETTE)
+    ACCENT, ACCENT_DARK, SOFT, STRIPE, SECOND = pal.primary, pal.dark, pal.soft, pal.stripe, pal.secondary
     page_w, page_h = A4
     margin = 14 * mm
     width = page_w - 2 * margin

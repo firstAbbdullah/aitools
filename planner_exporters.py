@@ -2,10 +2,13 @@ import io
 from xml.sax.saxutils import escape
 
 from curriculum_planner import DAYS
+import branding
 from exporters import _logo_image, _register_fonts, _wrap, ar
 
 NAVY, SOFT, DAYFILL, BORDER, MUTED, INK = "1F4E79", "EAF1F9", "F4F7FB", "9FB3C8", "5B6B7D", "1D2733"
 DEFAULT_TITLE = "الخطة الفصلية لتوزيع المنهج"
+# a new PDF takes the colours of the logo it carries; without one it keeps these
+PDF_PALETTE = branding.Palette(primary=NAVY, secondary=NAVY, dark="163A5C", soft=SOFT, stripe=DAYFILL)
 
 
 def _info_pairs(plan: dict) -> list[tuple[str, str]]:
@@ -114,6 +117,8 @@ def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
     from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     _register_fonts()
+    pal = branding.logo_palette(logo, PDF_PALETTE)
+    NAVY, SOFT = pal.primary, pal.soft  # week bars, title and day row follow the logo
     page_w, _ = landscape(A4)
     margin = 12 * mm
     width = page_w - 2 * margin
@@ -129,7 +134,7 @@ def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=margin, rightMargin=margin,
                             topMargin=10 * mm, bottomMargin=12 * mm, title=plan["header"].get("title") or DEFAULT_TITLE)
     title_st = ParagraphStyle("t", fontName="Amiri-Bold", fontSize=19, leading=28, alignment=1, textColor=hex_(NAVY))
-    sig_st = ParagraphStyle("s", fontName="Amiri-Bold", fontSize=11.5, leading=18, alignment=2, textColor=hex_(NAVY))
+    sig_st = ParagraphStyle("s", fontName="Amiri-Bold", fontSize=11.5, leading=18, alignment=2, textColor=hex_(pal.secondary))
 
     def cell(text, font="Amiri", size=10.5, w=col_w - 16):
         lines = _wrap(text or "", font, size, w).split("\n") if text else [""]

@@ -202,9 +202,25 @@ def _profile_logo(user: dict | None) -> bytes | None:
     """The logo saved in the signed-in user's profile, read from disk (never from the request)."""
     path = uploads.logo_path(user.get("logo_file")) if user and user.get("has_logo") else None
     try:
-        return path.read_bytes() if path else None
+        data = path.read_bytes() if path else None
     except OSError:
         return None
+    if data:  # a file damaged on disk means "no logo" (platform colours, no picture), never a failed export
+        from PIL import Image
+        try:
+            with Image.open(io.BytesIO(data)) as img:
+                img.verify()
+        except Exception:
+            storage.log_error("profile logo", "saved logo is unreadable; exported without it", {"user_id": user.get("id")})
+            return None
+    return data
+
+
+def _brand_colors(logo: bytes | None) -> dict:
+    """The colours new PDFs take from the logo (already adjusted for readable text), for the profile page.
+    Worked out here once when a logo is saved; exports reuse the cached result."""
+    pal = branding.logo_palette(logo)
+    return {"primary": pal.primary, "secondary": pal.secondary, "from_logo": pal.from_logo, "has_logo": bool(logo)}
 
 
 def _with_profile(body: dict, user: dict | None) -> dict:
@@ -373,8 +389,10 @@ async def profile_page(request: Request):
     user = auth.current_user(request)
     if not user:
         return login_redirect("/profile")
+    colors = await run_in_threadpool(_brand_colors, await run_in_threadpool(_profile_logo, user))
     return templates.TemplateResponse(request, "profile.html", {
-        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "profile"})
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "profile",
+        "brand_colors": colors})
 
 
 @app.get("/my-files")
@@ -469,7 +487,8 @@ async def profile_logo_upload(request: Request, file: UploadFile = File(...)):
         raise HTTPException(400, str(exc))
     old = await run_in_threadpool(db.set_logo, user["id"], new)
     uploads.delete_logo(old)
-    return {"ok": True, "logo_url": _profile_json({**user, "has_logo": True, "logo_file": new})["logo_url"]}
+    colors = await run_in_threadpool(_brand_colors, await run_in_threadpool(_profile_logo, {"has_logo": True, "logo_file": new}))
+    return {"ok": True, "logo_url": _profile_json({**user, "has_logo": True, "logo_file": new})["logo_url"], "colors": colors}
 
 
 @app.delete("/profile/logo")

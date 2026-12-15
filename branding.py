@@ -19,6 +19,172 @@ ACCENT, ACCENT_DARK, SOFT, STRIPE, GRID, INK, MUTED = "164E3B", "0E3829", "EAF3E
 WARN, WARN_BG = "A13D2D", "F8E3DE"
 
 
+# ---------------------------------------------------------------- colours taken from the user's logo
+
+@dataclass(frozen=True)
+class Palette:
+    """The identity colours of a new PDF. primary: title bar, headings, table headers (white text sits on it);
+    secondary: the accent (sub-headings, side rules); dark: banded rows; soft / stripe: light fills under dark text."""
+    primary: str = ACCENT
+    secondary: str = "A8721F"
+    dark: str = ACCENT_DARK
+    soft: str = SOFT
+    stripe: str = STRIPE
+    from_logo: bool = False
+
+
+DEFAULT_PALETTE = Palette()
+_palette_cache: dict[str, tuple[str, str, bool] | None] = {}
+
+
+def _rgb(hex_: str) -> tuple[int, int, int]:
+    return int(hex_[0:2], 16), int(hex_[2:4], 16), int(hex_[4:6], 16)
+
+
+def _hex(rgb) -> str:
+    return "".join(f"{max(0, min(255, round(v))):02X}" for v in rgb)
+
+
+def _luminance(hex_: str) -> float:
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = _rgb(hex_)
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio of two colours (1 to 21)."""
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def _mix(hex_: str, other: str, amount: float) -> str:
+    """`amount` of `other` mixed into `hex_` (0 = unchanged, 1 = other)."""
+    return _hex(a + (b - a) * amount for a, b in zip(_rgb(hex_), _rgb(other)))
+
+
+def _readable(hex_: str, ratio: float, *backgrounds: str) -> str:
+    """The same hue, darkened step by step until it reads on every background at `ratio` or better."""
+    import colorsys
+    h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in _rgb(hex_)))
+    out = hex_
+    while l > 0.05 and any(contrast(out, bg) < ratio for bg in backgrounds or ("FFFFFF",)):
+        l -= 0.02
+        if 0.11 < h < 0.19:  # a darkened yellow turns olive: lean it towards amber instead
+            h -= 0.005
+        out = _hex(v * 255 for v in colorsys.hls_to_rgb(h, l, s))
+    return out
+
+
+def _darkening(hex_: str) -> float:
+    """How much lightness a colour loses before white text reads on it."""
+    import colorsys
+    before = colorsys.rgb_to_hls(*(v / 255 for v in _rgb(hex_)))[1]
+    return before - colorsys.rgb_to_hls(*(v / 255 for v in _rgb(_readable(hex_, 4.5, "FFFFFF"))))[1]
+
+
+def logo_colors(logo: bytes | None) -> tuple[str, str, bool] | None:
+    """The two colours that stand for a logo, (primary, secondary, secondary_derived) with hex values, or None when it has no clear colour
+    (no logo, unreadable, or only black / white / grey). Near-white, near-black and washed-out grey pixels and
+    transparent areas are left out; the rest are grouped by hue and weighed by how much of the logo they cover
+    and how vivid they are. The secondary is the strongest colour of a clearly different hue or shade; a one-colour logo
+    gets a complementary accent derived from its primary. Pure Python and Pillow; cached by the logo's hash."""
+    if not logo:
+        return None
+    import hashlib
+    key = hashlib.sha256(logo).hexdigest()
+    if key in _palette_cache:
+        return _palette_cache[key]
+    try:
+        found = _extract(logo)
+    except Exception:  # an unreadable logo simply means the platform colours
+        found = None
+    if len(_palette_cache) > 64:
+        _palette_cache.clear()
+    _palette_cache[key] = found
+    return found
+
+
+def _extract(logo: bytes) -> tuple[str, str, bool] | None:
+    import colorsys
+
+    from PIL import Image
+    with Image.open(io.BytesIO(logo)) as src:
+        src.draft("RGB", (160, 160))  # JPEG: decode small straight away
+        img = src.convert("RGBA")
+    try:
+        img.thumbnail((96, 96))
+        pixels = list(img.getdata())
+    finally:
+        img.close()
+    bins: dict[tuple[int, int], list[float]] = {}  # (hue bucket of 10°, lightness band) -> [weight, count, r, g, b]
+    opaque = 0
+    for r, g, b, a in pixels:
+        if a < 128:
+            continue
+        opaque += 1
+        hi, lo = max(r, g, b), min(r, g, b)
+        chroma = (hi - lo) / 255
+        light = (hi + lo) / 510
+        if light > 0.93 or light < 0.08 or chroma < 0.16:  # near white, near black, or washed-out grey
+            continue
+        h, _, _ = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        slot = bins.setdefault((int(h * 36) % 36, 0 if light < 0.4 else 1 if light < 0.65 else 2), [0.0, 0, 0.0, 0.0, 0.0])
+        w = 0.4 + chroma  # vivid pixels count for more than dull ones
+        slot[0] += w
+        slot[1] += 1
+        slot[2] += r * w
+        slot[3] += g * w
+        slot[4] += b * w
+    colourful = sum(s[1] for s in bins.values())
+    if not opaque or colourful < max(24, opaque * 0.03):  # a black-and-white logo with a few tinted edge pixels
+        return None
+
+    def group(key: tuple[int, int]) -> tuple[float, str]:
+        """A bucket with its two hue neighbours of the same lightness band, so a gradient counts as one colour."""
+        hb, band = key
+        parts = [bins[(k % 36, band)] for k in (hb - 1, hb, hb + 1) if (k % 36, band) in bins]
+        w = sum(p[0] for p in parts)
+        return w, _hex((sum(p[i] for p in parts) / w) for i in (2, 3, 4))
+
+    def hls(hex_: str):
+        return colorsys.rgb_to_hls(*(v / 255 for v in _rgb(hex_)))
+
+    def distinct(a: str, b: str) -> bool:
+        """Another hue, or the same hue clearly lighter or darker (navy and sky blue)."""
+        (ha, la, _), (hb, lb, _) = hls(a), hls(b)
+        d = abs(ha - hb) * 360 % 360
+        return min(d, 360 - d) >= 40 or abs(la - lb) >= 0.25
+
+    ranked = sorted((group(k) for k in bins), key=lambda x: -x[0])
+    w1, primary = ranked[0]
+    secondary = next((c for w, c in ranked[1:] if w >= w1 * 0.06 and distinct(c, primary)), None)
+    if secondary:
+        return primary, secondary, False
+    h, l, s = hls(primary)  # one-colour logo: a calm complementary accent
+    return primary, _hex(v * 255 for v in colorsys.hls_to_rgb((h + 0.5) % 1, min(max(l, 0.38), 0.5), min(s, 0.6))), True
+
+
+def logo_palette(logo: bytes | None, default: Palette = DEFAULT_PALETTE) -> Palette:
+    """The palette of a new PDF: the logo's colours made print-safe, or `default` (the tool's usual colours)
+    when there is no logo or it has no clear colour. Text stays readable: the primary carries white text at
+    4.5:1 or better, the accent reads on white and on the light fills, the fills are pale tints of the primary."""
+    found = logo_colors(logo)
+    if not found:
+        return default
+    first, second, derived = found
+    # a pale main colour (yellow, sky blue) gets dull once darkened for white text: when the logo's other colour
+    # needs much less darkening, it carries the headers and the pale one becomes the accent
+    if not derived and _darkening(first) > 0.15 and _darkening(second) < _darkening(first) - 0.1:
+        first, second = second, first
+    primary = _readable(first, 4.5, "FFFFFF")
+    soft, stripe = _mix(primary, "FFFFFF", 0.88), _mix(primary, "FFFFFF", 0.95)
+    secondary = _readable(second, 4.5, "FFFFFF", soft, stripe)
+    dark = _readable(_mix(primary, "000000", 0.3), 8, "FFFFFF")
+    return Palette(primary, secondary, dark, soft, stripe, True)
+
+
 def clip(value, limit: int = 150) -> str:
     return " ".join(str(value or "").split())[:limit]
 
@@ -31,6 +197,7 @@ class Identity:
     author: str = ""
     logo: bytes | None = None
     extra: list[tuple[str, str]] = field(default_factory=list)  # tool facts shown after the identity: (label, value)
+    palette: Palette = DEFAULT_PALETTE  # colours of a new PDF (see logo_palette)
 
     @classmethod
     def from_payload(cls, payload: dict, title: str = "", logo: bytes | None = None,
@@ -136,7 +303,7 @@ def pdf_letterhead(ident: Identity, width: float, heading: str | None = None, wi
     from reportlab.lib.units import mm
     from reportlab.platypus import Image, Spacer, Table, TableStyle
     register_fonts()
-    cell = [pdf_paragraph(heading or ident.title or PLATFORM, "Amiri-Bold", 18, 2, ACCENT, width * 0.7)]
+    cell = [pdf_paragraph(heading or ident.title or PLATFORM, "Amiri-Bold", 18, 2, ident.palette.primary, width * 0.7)]
     info = ident.line(with_date=with_date)
     if info:
         cell.append(pdf_paragraph(info, "Amiri", 10.5, 2, MUTED, width * 0.7))
@@ -147,7 +314,7 @@ def pdf_letterhead(ident: Identity, width: float, heading: str | None = None, wi
     else:
         top = Table([[cell]], colWidths=[width])
     top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (0, 0), (0, 0), "LEFT"),
-                             ("LINEBELOW", (0, 0), (-1, 0), 1.6, colors.HexColor("#" + ACCENT)),
+                             ("LINEBELOW", (0, 0), (-1, 0), 1.6, colors.HexColor("#" + ident.palette.primary)),
                              ("BOTTOMPADDING", (0, 0), (-1, -1), 7), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                              ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     return [top, Spacer(1, 4 * mm)]
@@ -180,7 +347,7 @@ def _numbered_canvas(ident: Identity, margin: float):
         def _footer(self, total: int):
             w, _ = self._pagesize
             self.saveState()
-            self.setStrokeColor(colors.HexColor("#" + GRID))
+            self.setStrokeColor(colors.HexColor("#" + (ident.palette.secondary if ident.palette.from_logo else GRID)))
             self.setLineWidth(0.6)
             self.line(margin, 11 * mm, w - margin, 11 * mm)
             self.setFont("Amiri", 9)

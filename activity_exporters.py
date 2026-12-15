@@ -2,9 +2,12 @@ import io
 from xml.sax.saxutils import escape
 
 from class_activities import LETTERS, matching_layout
+import branding
 from exporters import _logo_image, _register_fonts, _wrap, ar
 
 NAVY, SOFT, PALE, BORDER, MUTED, INK = "1F4E79", "EAF1F9", "F7FAFD", "9FB3C8", "5B6B7D", "1D2733"
+# a new PDF takes the colours of the logo it carries; without one it keeps these
+PDF_PALETTE = branding.Palette(primary=NAVY, secondary="2E86DE", dark="163A5C", soft=SOFT, stripe=PALE)
 KIND_COLORS = {"مفهوم": "2E86DE", "سؤال": "1E9E6A", "أكمل": "D68910", "تطبيق": "8E44AD"}
 DEFAULT_TITLE = "أنشطة الصف والمجموعات"
 
@@ -40,6 +43,8 @@ def to_pdf(pack: dict, logo: bytes | None = None) -> bytes:
                                     Spacer, Table, TableStyle)
 
     _register_fonts()
+    pal = branding.logo_palette(logo, PDF_PALETTE)
+    NAVY, SOFT, PALE, ACCENT2 = pal.primary, pal.soft, pal.stripe, pal.secondary  # identity follows the logo
     page_w, page_h = A4
     margin = 13 * mm
     width = page_w - 2 * margin
@@ -93,7 +98,7 @@ def to_pdf(pack: dict, logo: bytes | None = None) -> bytes:
                     extra=[("BACKGROUND", (3, 0), (3, -1), hx(SOFT)), ("BACKGROUND", (1, 0), (1, -1), hx(SOFT))]),
               Spacer(1, 5 * mm), H("دليل المعلم لتنفيذ الأنشطة", 16)]
     for i, a in enumerate(pack["activities"], 1):
-        block = [Spacer(1, 2 * mm), H(f"{i}. {a['name']}", 13.5, "2E86DE")]
+        block = [Spacer(1, 2 * mm), H(f"{i}. {a['name']}", 13.5, ACCENT2)]
         rows = [[P("الهدف", width * .2, "Amiri-Bold"), P(a["objective"], width * .8)],
                 [P("المدة المقترحة", width * .2, "Amiri-Bold"), P(a["duration"], width * .8)],
                 [P("الأدوات المطلوبة", width * .2, "Amiri-Bold"), P("، ".join(a["materials"]), width * .8)],
@@ -136,9 +141,9 @@ def to_pdf(pack: dict, logo: bytes | None = None) -> bytes:
     # group challenge
     h = pack["header"]
     teams, rounds = h["teams"], pack["rounds"]
-    story += [PageBreak(), H("تحدي المجموعات (سباق النقاط)", 17), Spacer(1, 1 * mm), H("قواعد اللعب", 12.5, "2E86DE")]
+    story += [PageBreak(), H("تحدي المجموعات (سباق النقاط)", 17), Spacer(1, 1 * mm), H("قواعد اللعب", 12.5, ACCENT2)]
     story.append(P("\n".join(f"{k}. {r}" for k, r in enumerate(pack["rules"], 1)), width))
-    story += [Spacer(1, 4 * mm), H("جدول متابعة النقاط", 12.5, "2E86DE")]
+    story += [Spacer(1, 4 * mm), H("جدول متابعة النقاط", 12.5, ACCENT2)]
     heads = ["الفريق"] + [f"الجولة {k + 1}\n{r['points']} نقطة" for k, r in enumerate(rounds)] + ["نقاط إضافية", "المجموع", "الترتيب"]
     cw = [width * .26] + [(width * .74) / (len(heads) - 1)] * (len(heads) - 1)
     rows = [[P(x, cw[k], "Amiri-Bold", 10.5, 1) for k, x in enumerate(heads)]]
@@ -147,7 +152,7 @@ def to_pdf(pack: dict, logo: bytes | None = None) -> bytes:
                heights=[None] + [11 * mm] * len(teams))
     story += [sb, Spacer(1, 5 * mm)]
     for r in rounds:
-        block = [CondPageBreak(40 * mm), H(f"{r['title']} — {r['points']} نقطة لكل إجابة صحيحة", 12.5, "2E86DE")]
+        block = [CondPageBreak(40 * mm), H(f"{r['title']} — {r['points']} نقطة لكل إجابة صحيحة", 12.5, ACCENT2)]
         w3 = [width * .18, width * .5, width * .32]
         rows = [[P(x, w3[k], "Amiri-Bold", 10.5, 1) for k, x in enumerate(("الفريق", "السؤال", "الإجابة (للمعلم)"))]]
         for it in r["items"]:

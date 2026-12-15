@@ -1181,3 +1181,14 @@ body:has(.export-bar.show) .toast-box{bottom:96px}
 .pw-match{margin:-4px 0 0;font-size:.85rem;min-height:1.2em}
 .pw-match.ok{color:var(--ok-ink)}.pw-match.bad{color:var(--warn-ink)}
 #pass-rules{margin-top:10px;max-width:640px}
+
+/* identity colours taken from the profile logo */
+.brand-colors{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:transparent;text-align:right}
+.brand-colors .bc-title{font-weight:700;font-size:.86rem;margin-bottom:8px}
+.brand-colors .bc-swatches{display:flex;flex-wrap:wrap;gap:8px 14px}
+.brand-colors .bc-swatch{display:inline-flex;align-items:center;gap:6px;font-size:.82rem}
+.brand-colors .bc-swatch i{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);display:inline-block;flex:none}
+.brand-colors .bc-swatch b{font-weight:600}
+.brand-colors .bc-swatch code{direction:ltr;unicode-bidi:isolate;font-size:.76rem;color:var(--muted)}
+.brand-colors .bc-note{margin:8px 0 0;font-size:.8rem;color:var(--muted);line-height:1.6}
+.brand-colors.default .bc-swatch i{opacity:.85}
