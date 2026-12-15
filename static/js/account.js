@@ -236,15 +236,20 @@
     const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
     // the profile logo is already on the server: send the word "profile" instead of the image itself
     const saved = window.PROFILE_LOGO_DATA;
-    if (saved && /\/tools\/[^/]+\/export\//.test(url) && typeof args[1]?.body === 'string') {
+    if (saved && /\/tools\/[^/]+\/export(-preview)?\//.test(url) && typeof args[1]?.body === 'string') {
       const quoted = JSON.stringify(saved);
       if (args[1].body.includes(quoted)) args[1] = {...args[1], body: args[1].body.split(quoted).join('"profile"')};
     }
     const res = await nativeFetch(...args);
-    if (res.ok && /\/tools\/[^/]+\/export\//.test(url)) {
-      const length = +res.headers.get('Content-Length') || 0;
-      if (length) exportSummary(res, length);
-      else res.clone().blob().then(b => exportSummary(res, b.size)).catch(() => exportSummary(res, 0));
+    // every finished file (a tool export, or a file made again from "ملفاتي"): summary bar + next steps
+    if (res.ok && (/\/tools\/[^/]+\/export\//.test(url) || /\/profile\/files\/\d+\/repeat$/.test(url))) {
+      res.clone().blob().then(b => {
+        exportSummary(res, b.size);
+        const name = fileNameOf(res);
+        document.dispatchEvent(new CustomEvent('platform:exported', {detail: {blob: b, name,
+          ext: (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase(), tool: res.headers.get('X-Export-Tool') || '',
+          saved: res.headers.get('X-Saved-File') || ''}}));
+      }).catch(() => exportSummary(res, +res.headers.get('Content-Length') || 0));
     }
     return res;
   };

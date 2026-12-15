@@ -87,7 +87,8 @@ def _path(stored: str, uid: int | None = None):
     return safety.contained(FILES_DIR, FILES_DIR / stored)
 
 
-def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: str, content: bytes, payload: dict) -> dict | None:
+def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: str, content: bytes, payload: dict,
+         recipe: dict | None = None) -> dict | None:
     """Store a copy of an export for a signed-in user. Returns the record, or None when not saved."""
     ext = filename.rsplit(".", 1)[-1].lower()
     if ext not in SAVED_FORMATS:
@@ -103,7 +104,7 @@ def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: st
     tempfiles.write_atomic(path, content)
     try:
         return db.add_file(user["id"], display_name(tool_id, tool_name, export_fmt, payload), tool_id, tool_name, ext,
-                           stored, len(content))
+                           stored, len(content), recipe)
     except Exception:
         path.unlink(missing_ok=True)
         raise

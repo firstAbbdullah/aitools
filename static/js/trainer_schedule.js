@@ -211,4 +211,20 @@
     } catch (e) { alert(e.message); }
     finally { busy(btn, false); }
   });
+
+  // drafts, reopening from "ملفاتي" and quick preview (workflow.js): the work is the list of sessions plus the header
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({
+    id: TOOL, formats: ['pdf', 'xlsx'],
+    title: () => $('ts-title').value.trim() || (state.data ? `${state.data.entries.length} حصة` : ''),
+    collect: () => (state.data && state.data.entries.length ? {entries: state.data.entries, logo: state.logo,
+      title: $('ts-title').value.trim(), organization: $('ts-org').value.trim(), author: $('ts-author').value.trim()} : null),
+    apply: d => {
+      state.data = {entries: (Array.isArray(d.entries) ? d.entries : []).filter(e => e && typeof e === 'object')};
+      [['ts-title', 'title'], ['ts-org', 'organization'], ['ts-author', 'author']].forEach(([id, k]) => { if (typeof d[k] === 'string') $(id).value = d[k]; });
+      showError('');
+      setupFilters();
+      render();
+      $('ts-result').classList.remove('hidden');
+    },
+  });
 })();

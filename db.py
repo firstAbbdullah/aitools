@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS user_tool_data (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, tool_id)
 );
+CREATE TABLE IF NOT EXISTS user_drafts (
+    user_id INTEGER NOT NULL,
+    tool_id TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, tool_id)
+);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -140,13 +148,14 @@ USER_COLUMNS = {
 
 
 def _migrate(conn) -> None:
-    """Add columns introduced after the first release to an existing users table."""
-    have = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
-    with conn:
-        for name, decl in USER_COLUMNS.items():
-            if name not in have:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
-                log.info("users table: added column %s", name)
+    """Add columns introduced after the first release to existing tables."""
+    for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS)):
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        with conn:
+            for name, decl in columns.items():
+                if name not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+                    log.info("%s table: added column %s", table, name)
 
 
 def _put(conn, key: str, value: str) -> None:
@@ -323,10 +332,14 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
             return False, None
         conn.execute("DELETE FROM users WHERE id=?", (uid,))
         conn.execute("DELETE FROM user_tool_data WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM user_drafts WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
 # ---------- per-tool saved work (e.g. saved calculations) ----------
+# the export request a saved file was made from, so it can be made again or reopened in its tool
+FILE_COLUMNS = {"recipe": "TEXT"}
+
 
 MAX_TOOL_DATA = 256 * 1024
 
@@ -356,26 +369,95 @@ def set_tool_data(uid: int, tool_id: str, data) -> str:
     return now
 
 
+# ---------- drafts: work in progress inside a tool, one per tool ----------
+
+MAX_DRAFT = 1536 * 1024
+
+
+def get_draft(uid: int, tool_id: str) -> dict | None:
+    import json
+    with connect() as conn:
+        row = conn.execute("SELECT title, data, updated_at FROM user_drafts WHERE user_id=? AND tool_id=?", (uid, tool_id)).fetchone()
+    if not row:
+        return None
+    try:
+        return {"tool_id": tool_id, "title": row["title"], "data": json.loads(row["data"]), "updated_at": row["updated_at"]}
+    except ValueError:
+        return None
+
+
+def list_drafts(uid: int) -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute("SELECT tool_id, title, updated_at, LENGTH(data) AS size FROM user_drafts WHERE user_id=? "
+                            "ORDER BY updated_at DESC", (uid,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def set_draft(uid: int, tool_id: str, title: str, data) -> str:
+    import json
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if len(raw.encode()) > MAX_DRAFT:
+        raise AccountError("المسودة أكبر من الحد المسموح (1.5 ميجابايت)؛ احذف بعض المحتوى أو صدّر الملف مباشرة.")
+    now = _now()
+    with connect() as conn:
+        conn.execute("INSERT INTO user_drafts (user_id, tool_id, title, data, updated_at) VALUES (?, ?, ?, ?, ?) "
+                     "ON CONFLICT(user_id, tool_id) DO UPDATE SET title=excluded.title, data=excluded.data, updated_at=excluded.updated_at",
+                     (uid, tool_id, title, raw, now))
+    return now
+
+
+def delete_draft(uid: int, tool_id: str) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM user_drafts WHERE user_id=? AND tool_id=?", (uid, tool_id)).rowcount > 0
+
+
 # ---------- saved outputs ("ملفاتي وتنزيلاتي") ----------
 
-FILE_FIELDS = "id, name, tool_id, tool_name, fmt, size, position, created_at"
+FILE_FIELDS = "id, name, tool_id, tool_name, fmt, size, position, created_at, recipe IS NOT NULL AS has_recipe"
+MAX_RECIPE = 1024 * 1024
 
 
-def add_file(uid: int, name: str, tool_id: str, tool_name: str, fmt: str, stored_name: str, size: int) -> dict:
-    """New files go to the top of the user's list."""
+def add_file(uid: int, name: str, tool_id: str, tool_name: str, fmt: str, stored_name: str, size: int,
+             recipe: dict | None = None) -> dict:
+    """New files go to the top of the user's list. `recipe` is the export request (kept only when small enough)."""
+    import json
+    raw = json.dumps(recipe, ensure_ascii=False, separators=(",", ":")) if recipe else None
+    if raw and len(raw.encode()) > MAX_RECIPE:
+        raw = None
     with connect() as conn:
         top = conn.execute("SELECT MIN(position) FROM user_files WHERE user_id=?", (uid,)).fetchone()[0]
-        cur = conn.execute("INSERT INTO user_files(user_id, name, tool_id, tool_name, fmt, stored_name, size, position, created_at) "
-                           "VALUES(?,?,?,?,?,?,?,?,?)",
-                           (uid, name, tool_id, tool_name, fmt, stored_name, size, (top if top is not None else 1) - 1, _now()))
+        cur = conn.execute("INSERT INTO user_files(user_id, name, tool_id, tool_name, fmt, stored_name, size, position, created_at, recipe) "
+                           "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                           (uid, name, tool_id, tool_name, fmt, stored_name, size, (top if top is not None else 1) - 1, _now(), raw))
         fid = cur.lastrowid
     return get_file(uid, fid)
+
+
+def _file(row) -> dict:
+    d = dict(row)
+    d["has_recipe"] = bool(d.get("has_recipe"))
+    return d
 
 
 def list_files(uid: int) -> list[dict]:
     with connect() as conn:
         rows = conn.execute(f"SELECT {FILE_FIELDS} FROM user_files WHERE user_id=? ORDER BY position, id DESC", (uid,)).fetchall()
-    return [dict(r) for r in rows]
+    return [_file(r) for r in rows]
+
+
+def get_recipe(uid: int, fid: int) -> tuple[dict, dict] | None:
+    """(file record, recipe) for the owner's file, or None when missing or made without a recipe."""
+    import json
+    rec = get_file(uid, fid)
+    if not rec or not rec["has_recipe"]:
+        return None
+    with connect() as conn:
+        raw = conn.execute("SELECT recipe FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()[0]
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return (rec, data) if isinstance(data, dict) else None
 
 
 def count_files(uid: int) -> tuple[int, int]:
@@ -389,7 +471,7 @@ def get_file(uid: int, fid: int, with_path: bool = False) -> dict | None:
     cols = FILE_FIELDS + (", stored_name, user_id" if with_path else "")
     with connect() as conn:
         row = conn.execute(f"SELECT {cols} FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
-    return dict(row) if row else None
+    return _file(row) if row else None
 
 
 def get_files(uid: int, ids: list[int]) -> list[dict]:

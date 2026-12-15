@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 import safety  # noqa: F401  (sets the image decompression limits before anything opens an image)
 import auth
 import branding
+import previews
 import db
 import llm
 import passwords
@@ -70,6 +71,8 @@ class BodyLimit:
             return MAX_LOGO_MB * mb + 64 * 1024
         if path.startswith("/profile/tool-data/"):
             return db.MAX_TOOL_DATA + 4096
+        if path.startswith("/profile/drafts/"):
+            return db.MAX_DRAFT + 8192
         return MAX_JSON_MB * mb
 
     async def __call__(self, scope, receive, send):
@@ -444,6 +447,57 @@ async def tool_data_put(tool_id: str, request: Request):
     return {"ok": True, "updated_at": updated}
 
 
+# ---------- drafts: unfinished work inside a tool, kept per signed-in user ----------
+
+def _draft_tool(tool_id: str):
+    if tool_id not in REGISTRY:
+        raise HTTPException(404, "الأداة غير موجودة")
+    return REGISTRY[tool_id]
+
+
+@app.get("/profile/drafts")
+async def drafts_list(request: Request):
+    user = auth.require_user(request)
+    rows = await run_in_threadpool(db.list_drafts, user["id"])
+    return {"drafts": [{**r, "tool_name": REGISTRY[r["tool_id"]].name} for r in rows if r["tool_id"] in REGISTRY]}
+
+
+@app.get("/profile/drafts/{tool_id}")
+async def draft_get(tool_id: str, request: Request):
+    user = auth.require_user(request)
+    _draft_tool(tool_id)
+    return await run_in_threadpool(db.get_draft, user["id"], tool_id) or {"tool_id": tool_id, "data": None, "updated_at": None}
+
+
+@app.put("/profile/drafts/{tool_id}")
+async def draft_put(tool_id: str, request: Request):
+    user = auth.require_user(request)
+    _draft_tool(tool_id)
+    if int(request.headers.get("content-length") or 0) > db.MAX_DRAFT + 8192:
+        raise HTTPException(413, "المسودة أكبر من الحد المسموح (1.5 ميجابايت)؛ احذف بعض المحتوى أو صدّر الملف مباشرة.")
+    body = await _json_body(request)
+    data = body.get("data")
+    if not isinstance(data, dict) or not data:
+        raise HTTPException(400, "لا توجد بيانات لحفظها في المسودة.")
+    data = {k: v for k, v in data.items() if k not in ("profile",)}
+    if isinstance(data.get("logo"), str) and data["logo"].startswith("data:"):
+        data["logo"] = None  # an uploaded logo image is not kept in drafts; the profile logo is applied when used
+    title = re.sub(r"\s+", " ", str(body.get("title") or "")).strip()[:120]
+    try:
+        updated = await run_in_threadpool(db.set_draft, user["id"], tool_id, title, data)
+    except db.AccountError as exc:
+        raise HTTPException(413, str(exc))
+    return {"ok": True, "updated_at": updated}
+
+
+@app.delete("/profile/drafts/{tool_id}")
+async def draft_delete(tool_id: str, request: Request):
+    user = auth.require_user(request)
+    _draft_tool(tool_id)
+    await run_in_threadpool(db.delete_draft, user["id"], tool_id)
+    return {"ok": True}
+
+
 @app.post("/profile")
 async def profile_save(request: Request):
     user = auth.require_user(request)
@@ -529,7 +583,11 @@ def _file_ids(body: dict) -> list[int]:
 
 
 def _file_json(rec: dict) -> dict:
-    return {k: rec[k] for k in ("id", "name", "tool_id", "tool_name", "fmt", "size", "position", "created_at")}
+    out = {k: rec[k] for k in ("id", "name", "tool_id", "tool_name", "fmt", "size", "position", "created_at")}
+    can = bool(rec.get("has_recipe")) and rec["tool_id"] in RECIPE_TOOLS
+    out["repeat"] = RECIPE_TOOLS[rec["tool_id"]] if can else []
+    out["editable"] = can and rec["tool_id"] in EDITABLE_TOOLS
+    return out
 
 
 @app.get("/profile/files")
@@ -548,6 +606,51 @@ async def my_file_download(file_id: int, request: Request):
     if not path:
         raise HTTPException(404, "الملف غير موجود")
     return _attachment(path.read_bytes(), user_files.download_name(rec), user_files.MEDIA[rec["fmt"]])
+
+
+@app.get("/profile/files/{file_id}/preview")
+async def my_file_preview(file_id: int, request: Request):
+    user = auth.require_user(request)
+    rec = await run_in_threadpool(db.get_file, user["id"], file_id, True)
+    path = user_files.file_path(rec["stored_name"], user["id"]) if rec else None
+    if not path:
+        raise HTTPException(404, "الملف غير موجود")
+    out = await run_in_threadpool(previews.render, path.read_bytes(), rec["fmt"])
+    out["filename"] = user_files.download_name(rec)
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/profile/files/{file_id}/recipe")
+async def my_file_recipe(file_id: int, request: Request):
+    """The work a saved file was made from, to reopen it in its tool and continue editing."""
+    user = auth.require_user(request)
+    found = await run_in_threadpool(db.get_recipe, user["id"], file_id)
+    if not found:
+        raise HTTPException(404, "لا تتوفر بيانات قابلة للتعديل لهذا الملف.")
+    rec, recipe = found
+    return {"file": _file_json(rec), "tool_id": rec["tool_id"], "fmt": recipe.pop("_fmt", rec["fmt"]), "recipe": recipe}
+
+
+@app.post("/profile/files/{file_id}/repeat")
+async def my_file_repeat(file_id: int, request: Request):
+    """Make a saved file again from its recipe, with today's profile (name, organisation, logo); optionally in
+    another format of the same tool. The new file is saved too and downloads like any export."""
+    user = auth.require_user(request)
+    found = await run_in_threadpool(db.get_recipe, user["id"], file_id)
+    if not found:
+        raise HTTPException(404, "لا يمكن تكرار هذا الملف؛ أعد إنشاءه من الأداة.")
+    rec, recipe = found
+    tool = get_enabled(rec["tool_id"])
+    if not tool:
+        raise HTTPException(404, "الأداة التي أنشأت هذا الملف غير متاحة حاليًا")
+    original = str(recipe.pop("_fmt", "") or rec["fmt"])
+    fmt = str((await _json_body(request)).get("fmt") or original)
+    if fmt != original and fmt not in RECIPE_TOOLS.get(tool.id, []):
+        raise HTTPException(400, "صيغة غير مدعومة لهذه الأداة")
+    if not await run_in_threadpool(_profile_logo, user):
+        recipe["logo"] = None
+    storage.track("files_repeat", tool.id)
+    return await _run_export(tool, fmt, recipe, user)
 
 
 @app.post("/profile/files/order")
@@ -658,13 +761,29 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     return result
 
 
-@app.post("/tools/{tool_id}/export/{fmt}")
-async def export(tool_id: str, fmt: str, request: Request):
-    tool = get_enabled(tool_id)
-    if not tool:
-        raise HTTPException(404, "الأداة غير متاحة حاليًا")
-    body = await _any_json_dict(request)
-    user = auth.current_user(request)
+# Tools whose export request holds all the work (no temporary upload token): a saved file keeps that request
+# as its "recipe", so "ملفاتي" can make it again with one click or reopen it in the tool for editing.
+RECIPE_TOOLS = {
+    "trainer_schedule": ["pdf", "xlsx"], "curriculum_planner": ["pdf", "xlsx"], "class_activities": ["pdf", "xlsx"],
+    "lesson_builder": ["pdf", "pptx"], "grade_calculator": ["pdf", "xlsx"], "study_planner": ["pdf", "xlsx"],
+    "study_timer": ["pdf", "xlsx"],
+}
+EDITABLE_TOOLS = {"trainer_schedule", "curriculum_planner", "class_activities", "lesson_builder"}  # tools with an "apply" in the page
+
+
+def _recipe(tool_id: str, fmt: str, body: dict) -> dict | None:
+    """The export request without anything that is not the user's work: identity comes from the profile at the
+    time of use, and an uploaded logo image is not kept (the saved profile logo is, as the word "profile")."""
+    if tool_id not in RECIPE_TOOLS:
+        return None
+    out = {k: v for k, v in body.items() if k not in ("profile", "logo")}
+    out["logo"] = "profile" if body.get("logo") == "profile" else None
+    out["_fmt"] = fmt
+    return out
+
+
+async def _run_export(tool, fmt: str, body: dict, user: dict | None) -> Response:
+    recipe = _recipe(tool.id, fmt, body)
     _with_profile(body, user)
     # "profile" = the logo saved in the profile: the page sends this word instead of re-uploading the image
     logo = await run_in_threadpool(_profile_logo, user) if body.get("logo") == "profile" else _decode_logo(body.get("logo"))
@@ -673,7 +792,8 @@ async def export(tool_id: str, fmt: str, request: Request):
     except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
         raise HTTPException(400, _safe_detail(exc, f"export {tool.id}/{fmt}"))
     storage.track(f"export_{fmt}", tool.id)
-    headers = {"Content-Disposition": _disposition("attachment", res.filename), "X-Saved-File": "guest"}
+    headers = {"Content-Disposition": _disposition("attachment", res.filename), "X-Saved-File": "guest",
+               "X-Export-Tool": tool.id}
     facts = await run_in_threadpool(branding.describe, res.content, res.filename.rsplit(".", 1)[-1].lower(), res.summary)
     headers["X-Export-Summary"] = quote(json.dumps(facts, ensure_ascii=False))
     if user:  # signed-in users also get a copy in "ملفاتي وتنزيلاتي"
@@ -685,7 +805,8 @@ async def export(tool_id: str, fmt: str, request: Request):
                     recs.append(await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, name, content, part_body))
                 rec = next((r for r in recs if r), None)
             else:
-                rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename, res.content, body)
+                rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename, res.content, body,
+                                              recipe)
             headers["X-Saved-File"] = str(rec["id"]) if rec else "skipped"
         except user_files.FileError as exc:
             headers["X-Saved-File"] = "full"
@@ -694,6 +815,36 @@ async def export(tool_id: str, fmt: str, request: Request):
             storage.log_error("user_files.save", exc, {"tool": tool.id})
             headers["X-Saved-File"] = "error"
     return Response(res.content, media_type=res.media_type, headers=headers)
+
+
+@app.post("/tools/{tool_id}/export/{fmt}")
+async def export(tool_id: str, fmt: str, request: Request):
+    tool = get_enabled(tool_id)
+    if not tool:
+        raise HTTPException(404, "الأداة غير متاحة حاليًا")
+    return await _run_export(tool, fmt, await _any_json_dict(request), auth.current_user(request))
+
+
+@app.post("/tools/{tool_id}/export-preview/{fmt}")
+async def export_preview(tool_id: str, fmt: str, request: Request):
+    """The file an export would give, shown as page images or tables before downloading: not saved, not counted."""
+    tool = get_enabled(tool_id)
+    if not tool:
+        raise HTTPException(404, "الأداة غير متاحة حاليًا")
+    body = await _any_json_dict(request)
+    user = auth.current_user(request)
+    _with_profile(body, user)
+    logo = await run_in_threadpool(_profile_logo, user) if body.get("logo") == "profile" else _decode_logo(body.get("logo"))
+    try:
+        res = await run_in_threadpool(tool.export, body, fmt, logo)
+    except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
+        raise HTTPException(400, _safe_detail(exc, f"preview {tool.id}/{fmt}"))
+    ext = res.filename.rsplit(".", 1)[-1].lower()
+    out = await run_in_threadpool(previews.render, res.content, ext)
+    out["filename"] = res.filename
+    out["summary"] = await run_in_threadpool(branding.describe, res.content, ext, res.summary)
+    storage.track("preview", tool.id)
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
 def _disposition(kind: str, filename: str) -> str:

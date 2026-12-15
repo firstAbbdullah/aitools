@@ -216,4 +216,24 @@
     } catch (err) { alert(err.message); }
     finally { busy(btn, false); }
   });
+
+  // drafts, reopening from "ملفاتي" and quick preview (workflow.js)
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({
+    id: TOOL, formats: ['pdf', 'pptx'],
+    title: () => $('lb-title').value.trim() || state.pack?.lessons?.[0]?.title || '',
+    collect: () => (state.pack ? {pack: state.pack, logo: state.logo, title: $('lb-title').value.trim(),
+      organization: $('lb-org').value.trim(), author: $('lb-author').value.trim()} : null),
+    apply: d => {
+      if (!d.pack || typeof d.pack !== 'object') return;
+      const p = d.pack;
+      ['lessons', 'mcq', 'true_false', 'short_answer', 'slides', 'quiz', 'strategies', 'warnings'].forEach(k => { if (!Array.isArray(p[k])) p[k] = []; });
+      p.meta = p.meta && typeof p.meta === 'object' ? p.meta : {};
+      state.pack = p;
+      [['lb-title', 'title'], ['lb-org', 'organization'], ['lb-author', 'author']].forEach(([id, k]) => { if (typeof d[k] === 'string') $(id).value = d[k]; });
+      showError('');
+      renderHeader();
+      render();
+      $('lb-result').classList.remove('hidden');
+    },
+  });
 })();

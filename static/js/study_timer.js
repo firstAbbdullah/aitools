@@ -329,14 +329,20 @@
     if (on) { btn.dataset.html = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span> ${text}`; }
     else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
   }
+  function exportBody() {
+    const list = visible();
+    if (!list.length) return null;
+    const header = Object.fromEntries(HEADER.map(k => [k, $('st-' + k).value.trim()]));
+    header.scope = scope === 'all' ? '' : `اليوم ${today()}`;
+    return {entries: list, settings, header, logo, title: header.title || header.name || (scope === 'all' ? 'كل السجل' : `اليوم ${today()}`)};
+  }
+  // quick preview before downloading (workflow.js); the log already saves itself, so no separate draft
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({id: TOOL, draft: false, formats: ['pdf', 'xlsx'], collect: exportBody});
   document.querySelectorAll('[data-st-export]').forEach(btn => btn.onclick = async () => {
     const fmtName = btn.dataset.stExport;
     $('st-error').innerHTML = '';
-    const list = visible();
-    if (!list.length) { $('st-error').innerHTML = '<div class="alert error">السجل المعروض فارغ: أكمل جلسة واحدة على الأقل قبل التصدير.</div>'; return; }
-    const header = Object.fromEntries(HEADER.map(k => [k, $('st-' + k).value.trim()]));
-    header.scope = scope === 'all' ? '' : `اليوم ${today()}`;
-    const payload = {entries: list, settings, header, logo, title: header.title || header.name || (scope === 'all' ? 'كل السجل' : `اليوم ${today()}`)};
+    const payload = exportBody();
+    if (!payload) { $('st-error').innerHTML = '<div class="alert error">السجل المعروض فارغ: أكمل جلسة واحدة على الأقل قبل التصدير.</div>'; return; }
     busy(btn, true, 'جارٍ التجهيز...');
     try {
       const res = await fetch(`/tools/${TOOL}/export/${fmtName}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});

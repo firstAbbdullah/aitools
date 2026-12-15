@@ -364,13 +364,18 @@
     if (on) { btn.dataset.html = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span> ${text}`; }
     else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
   }
+  function exportBody() {
+    const header = Object.fromEntries(HEADER.map(k => [k, $('gc-' + k).value.trim()]));
+    return {mode: state.mode, grades: state.grades, gpa: state.gpa, header, logo,
+      title: header.student || header.title || (state.mode === 'gpa' ? 'المعدل' : 'الدرجات')};
+  }
+  // quick preview before downloading (workflow.js); this tool keeps its own saved calculations, so no draft
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({id: TOOL, draft: false, collect: exportBody, formats: ['pdf', 'xlsx']});
   document.querySelectorAll('[data-gc-export]').forEach(btn => btn.onclick = async () => {
     const fmtName = btn.dataset.gcExport;
     $('gc-error').innerHTML = '';
     persist();
-    const header = Object.fromEntries(HEADER.map(k => [k, $('gc-' + k).value.trim()]));
-    const payload = {mode: state.mode, grades: state.grades, gpa: state.gpa, header, logo,
-      title: header.student || header.title || (state.mode === 'gpa' ? 'المعدل' : 'الدرجات')};
+    const payload = exportBody();
     busy(btn, true, 'جارٍ التجهيز...');
     try {
       const res = await fetch(`/tools/${TOOL}/export/${fmtName}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});

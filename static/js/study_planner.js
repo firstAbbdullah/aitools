@@ -263,14 +263,21 @@
     if (on) { btn.dataset.html = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span> ${text}`; }
     else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
   }
+  function exportBody() {
+    const header = Object.fromEntries(HEADER.map(k => [k, $('sp-' + k).value.trim()]));
+    const include = $('sp-include').value;
+    return {exams: data.exams, tasks: data.tasks, today: today(), header, logo,
+      options: {include, task_order: view.order, hide_past: $('sp-hide-past').checked, hide_done: $('sp-hide-done').checked},
+      title: header.title || header.name || header.term || ''};
+  }
+  // quick preview before downloading (workflow.js); the plan already saves itself, so no separate draft
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({id: TOOL, draft: false, formats: ['pdf', 'xlsx'],
+    collect: () => (data.exams.length || data.tasks.length ? exportBody() : null)});
   document.querySelectorAll('[data-sp-export]').forEach(btn => btn.onclick = async () => {
     const fmtName = btn.dataset.spExport;
     $('sp-error').innerHTML = '';
-    const header = Object.fromEntries(HEADER.map(k => [k, $('sp-' + k).value.trim()]));
-    const include = $('sp-include').value;
-    const payload = {exams: data.exams, tasks: data.tasks, today: today(), header, logo,
-      options: {include, task_order: view.order, hide_past: $('sp-hide-past').checked, hide_done: $('sp-hide-done').checked},
-      title: header.title || header.name || header.term || ''};
+    const payload = exportBody();
+    const include = payload.options.include;
     const t = today(), o = payload.options;
     const nExams = include === 'tasks' ? 0 : P.orderExams(data.exams, t).filter(e => !(o.hide_past && e.days < 0)).length;
     const nTasks = include === 'exams' ? 0 : data.tasks.filter(x => !(o.hide_done && x.done)).length;

@@ -249,4 +249,23 @@
     } catch (err) { alert(err.message); }
     finally { busy(btn, false); }
   });
+
+  // drafts, reopening from "ملفاتي" and quick preview (workflow.js): the edited pack holds everything
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({
+    id: TOOL, formats: ['pdf', 'xlsx'],
+    title: () => state.pack?.header?.title || $('ca-title').value.trim(),
+    collect: () => (state.pack ? {pack: state.pack, logo: state.logo} : null),
+    apply: d => {
+      if (!d.pack || typeof d.pack !== 'object' || !d.pack.header) return;
+      state.pack = d.pack;
+      state.scores = {};
+      const h = state.pack.header;
+      [['ca-title', 'title'], ['ca-stage', 'stage'], ['ca-teacher', 'teacher'], ['ca-organization', 'organization'],
+        ['ca-mode', 'mode'], ['ca-duration', 'duration'], ['ca-groups', 'groups']].forEach(([id, k]) => { if (h[k] != null) $(id).value = h[k]; });
+      showError('');
+      renderHeader();
+      render();
+      $('ca-result').classList.remove('hidden');
+    },
+  });
 })();

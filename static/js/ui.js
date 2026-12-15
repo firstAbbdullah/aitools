@@ -168,7 +168,11 @@
     Object.entries(OPTIONS.accent.items).forEach(([, [v, l]]) => cmds.push({group: 'إجراءات', kind: 'action', title: `لون التمييز: ${l}`, hint: '', run: () => setPref('accent', v), keep: true}));
     cmds.push({group: 'إجراءات', kind: 'action', title: root.dataset.density === 'compact' ? 'عرض مريح' : 'عرض مدمج', hint: 'كثافة العرض',
       run: () => setPref('density', root.dataset.density === 'compact' ? 'comfortable' : 'compact')});
-    return cmds;
+    // drafts, the open tool's actions and shortcuts come from workflow.js
+    let extra = [];
+    try { extra = window.PALETTE_EXTRA?.() || []; } catch (_) { extra = []; }
+    const acts = extra.filter(c => c.group === 'إجراءات');
+    return [...extra.filter(c => c.group !== 'إجراءات'), ...cmds, ...acts];
   }
   // forgiving Arabic matching: ignore diacritics, unify alef/yaa/taa marbuta
   const norm = s => String(s || '').toLowerCase().replace(/[ً-ٰٟـ]/g, '')

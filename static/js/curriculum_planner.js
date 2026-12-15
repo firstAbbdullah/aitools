@@ -297,4 +297,29 @@
   renderLessons();
   renderGrid();
   refreshDates();
+
+  // drafts, reopening from "ملفاتي" and quick preview (workflow.js)
+  const header = () => ({subject: $('cp-subject').value, stage: $('cp-stage').value, teacher: $('cp-teacher').value,
+    organization: $('cp-organization').value, term: $('cp-term').value, title: $('cp-title').value,
+    start_date: $('cp-start').value, weeks: weekCount(), calendar: $('cp-calendar').value});
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({
+    id: TOOL, formats: ['pdf', 'xlsx'],
+    title: () => $('cp-title').value.trim() || $('cp-subject').value.trim(),
+    collect: () => (state.grid.some(w => w.some(Boolean)) || $('cp-subject').value.trim()
+      ? {header: header(), grid: state.grid, lessons: state.lessons, logo: state.logo} : null),
+    apply: d => {
+      const h = d.header || {};
+      const map = {subject: 'subject', stage: 'stage', teacher: 'teacher', organization: 'organization', term: 'term',
+        title: 'title', start_date: 'start', calendar: 'calendar'};
+      Object.entries(map).forEach(([k, id]) => { if (h[k] != null && h[k] !== '') $('cp-' + id).value = h[k]; });
+      state.grid = (Array.isArray(d.grid) ? d.grid : []).map(w => DAYS.map((_, i) => String(w?.[i] ?? '')));
+      state.lessons = Array.isArray(d.lessons) ? d.lessons : [];
+      $('cp-weeks').value = Math.max(1, Math.min(maxWeeks(), state.grid.length || +h.weeks || 10));
+      resizeGrid();
+      save();
+      renderLessons();
+      renderGrid();
+      refreshDates();
+    },
+  });
 })();
