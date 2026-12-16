@@ -2,10 +2,6 @@
   <div class="dialog-head"><h3 id="login-title">تسجيل الدخول</h3><button type="button" class="x" id="login-close" aria-label="إغلاق">✕</button></div>
   <div class="dialog-body">
     <p class="muted" style="margin-top:0">جميع الأدوات متاحة دون تسجيل؛ الحساب اختياري.</p>
-    <div class="seg" role="tablist">
-      <button type="button" class="seg-btn active" data-pane="user">دخول المستخدم</button>
-      <button type="button" class="seg-btn" data-pane="admin">دخول الأدمن</button>
-    </div>
     <div class="pane" id="pane-user">
       <div class="seg small" role="tablist">
         <button type="button" class="seg-btn active" data-mode="login">لدي حساب</button>
@@ -21,12 +17,19 @@
         <div class="form-msg" id="user-msg"></div>
       </form>
     </div>
-    <div class="pane hidden" id="pane-admin">
-      <form id="admin-form" class="grid">
-        <label class="field">رمز الأدمن<input type="password" name="passcode" required maxlength="200" autocomplete="current-password"></label>
-        <button class="btn" type="submit">دخول لوحة التحكم</button>
-        <div class="form-msg" id="admin-msg"></div>
-      </form>
-    </div>
   </div>
 </dialog>
+{% if not is_admin and page != 'admin' %}
+{# the admin sign-in is its own small window, opened only from the quiet link at the top of the screen #}
+<dialog id="admin-dialog" class="admin-dialog" aria-labelledby="admin-title">
+  <div class="dialog-head"><h3 id="admin-title">دخول الإدارة</h3><button type="button" class="x" id="admin-close" aria-label="إغلاق">✕</button></div>
+  <div class="dialog-body">
+    <p class="muted" style="margin-top:0">خاص بمسؤول المنصة. حسابات المستخدمين تدخل من «تسجيل الدخول».</p>
+    <form id="admin-form" class="grid" autocomplete="off">
+      <label class="field">رمز الأدمن<input type="password" name="passcode" required maxlength="200" autocomplete="current-password"></label>
+      <button class="btn" type="submit">دخول لوحة التحكم</button>
+      <div class="form-msg" id="admin-msg"></div>
+    </form>
+  </div>
+</dialog>
+{% endif %}

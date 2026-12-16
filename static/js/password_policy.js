@@ -103,4 +103,55 @@
   }
 
   window.PasswordPolicy = {check, problem, attach, policy: P};
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;  // the rules alone (also checked outside a browser)
+
+  // Show / hide button inside every password field. The button sits at the field's left edge (the end of
+  // a right-to-left line) and the field keeps room for it, so typed text never runs under it. The field goes
+  // back to hidden whenever its form is sent or reset, its window closes, or the page is left.
+  const EYE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path class="pt-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="pt-open" cx="12" cy="12" r="3"/>'
+    + '<path class="pt-shut" d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a10.4 10.4 0 0 0 5.4-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2"/></g></svg>';
+  let pwSeq = 0;
+  function setShown(input, btn, on) {
+    input.type = on ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+    btn.title = on ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور';
+    btn.classList.toggle('on', on);
+  }
+  function addToggle(input) {
+    if (input.dataset.pwToggle || input.closest('.pw-field')) return;
+    input.dataset.pwToggle = '1';
+    if (!input.id) input.id = 'pw-field-' + (++pwSeq);
+    const wrap = document.createElement('span');
+    wrap.className = 'pw-field';
+    input.replaceWith(wrap);
+    wrap.appendChild(input);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-toggle';
+    btn.setAttribute('aria-controls', input.id);
+    btn.innerHTML = EYE;
+    wrap.appendChild(btn);
+    setShown(input, btn, false);
+    btn.addEventListener('mousedown', e => e.preventDefault());  // a mouse click keeps the caret in the field
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      const on = input.type === 'password';
+      const [a, b] = [input.selectionStart, input.selectionEnd];
+      setShown(input, btn, on);
+      if (document.activeElement === input) { try { input.setSelectionRange(a, b); } catch (_) { /* not supported */ } }
+    });
+    const hide = () => { if (input.type !== 'password') setShown(input, btn, false); };
+    input.form?.addEventListener('submit', hide, true);
+    input.form?.addEventListener('reset', hide);
+    input.closest('dialog')?.addEventListener('close', hide);
+    window.addEventListener('pagehide', hide);
+  }
+  function enhance(root = document) {
+    root.querySelectorAll('input[type=password]:not([data-pw-toggle])').forEach(addToggle);
+  }
+  window.PasswordPolicy.enhance = enhance;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhance());
+  else enhance();
 })();

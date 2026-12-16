@@ -13,6 +13,7 @@
       {% if is_admin %}<a href="/admin" {% if page == 'admin' %}aria-current="page"{% endif %}>لوحة التحكم</a>{% endif %}
     </nav>
     <div class="topbar-tools">
+      {% if not is_admin %}<a href="/admin" class="admin-link" data-open-admin title="دخول الإدارة (لمسؤول المنصة)">{{ icon("shield", 15) }}<span class="al-text">الإدارة</span><span class="sr-only"> — دخول لوحة التحكم</span></a>{% endif %}
       <button type="button" class="search-trigger" data-open-palette aria-keyshortcuts="Control+K Meta+K">
         {{ icon("search", 17) }}<span class="st-label">بحث وانتقال</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
       </button>
@@ -35,7 +36,7 @@
             <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف الشخصي</a>
             <a href="/my-files" role="menuitem">{{ icon("folder", 17) }} ملفاتي وتنزيلاتي</a>
             <a href="/" role="menuitem">{{ icon("grid", 17) }} الأدوات</a>{% endif %}
-            {% if is_admin %}<a href="/admin" role="menuitem">{{ icon("shield", 17) }} لوحة التحكم</a>{% else %}<button type="button" role="menuitem" data-open-login="admin">{{ icon("shield", 17) }} دخول الأدمن</button>{% endif %}
+            {% if is_admin %}<a href="/admin" role="menuitem">{{ icon("shield", 17) }} لوحة التحكم</a>{% endif %}
             <button type="button" role="menuitem" id="account-logout">{{ icon("logout", 17) }} تسجيل الخروج</button>
           </div>
         </div>

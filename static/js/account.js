@@ -12,13 +12,7 @@
   }
   const show = (el, text, ok) => { $(el).innerHTML = text ? `<div class="alert ${ok ? 'ok' : 'error'}" role="status">${esc(text)}</div>` : ''; };
 
-  function pane(name) {
-    dlg.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('active', b.dataset.pane === name));
-    $('pane-user').classList.toggle('hidden', name !== 'user');
-    $('pane-admin').classList.toggle('hidden', name !== 'admin');
-    show('user-msg', ''); show('admin-msg', '');
-    setTimeout(() => dlg.querySelector(`#pane-${name} input`).focus(), 30);
-  }
+  function focusUser() { setTimeout(() => dlg.querySelector('#user-form input')?.focus(), 30); }
   function setMode(m) {
     mode = m;
     dlg.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
@@ -34,14 +28,38 @@
   const regRules = window.PasswordPolicy?.attach($('user-password'), $('reg-pw-rules'), () => $('user-form').username.value);
   $('user-form').username.addEventListener('input', () => { if (mode === 'register') regRules?.update(); });
   function open(name) {
+    if (name === 'admin') return openAdmin();  // old links: the admin has its own window now
     if (!dlg.open) dlg.showModal();
-    pane(name || 'user');
+    show('user-msg', '');
+    focusUser();
+  }
+  // admin sign-in: a separate small window from the link at the top of the screen (the /admin page without script)
+  const adlg = $('admin-dialog');
+  function openAdmin() {
+    if (location.pathname === '/admin') {  // the page already shows its own sign-in form
+      document.querySelector('.login-box input[name=passcode]')?.focus();
+      return;
+    }
+    if (!adlg) { location.href = '/admin'; return; }
+    document.querySelectorAll('dialog[open]').forEach(x => x !== adlg && x.close());
+    if (!adlg.open) adlg.showModal();
+    show('admin-msg', '');
+    setTimeout(() => adlg.querySelector('input[name=passcode]').focus(), 30);
+  }
+  document.querySelectorAll('[data-open-admin]').forEach(a => a.addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    openAdmin();
+  }));
+  if (adlg) {
+    $('admin-close').onclick = () => adlg.close();
+    adlg.addEventListener('click', e => { if (e.target === adlg) adlg.close(); });
+    adlg.addEventListener('close', () => { $('admin-form').reset(); show('admin-msg', ''); });
   }
 
   document.querySelectorAll('[data-open-login]').forEach(b => b.addEventListener('click', () => open(b.dataset.openLogin)));
   $('login-close').onclick = () => dlg.close();
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-  dlg.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => pane(b.dataset.pane));
   dlg.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 
   // where to go after signing in: our own account pages only (the server checks the same rule)
@@ -84,9 +102,9 @@
       if (next) location.href = next; else location.reload();
     } catch (err) { show('user-msg', err.message); btn.disabled = false; }
   };
-  $('admin-form').onsubmit = async e => {
+  if ($('admin-form')) $('admin-form').onsubmit = async e => {
     e.preventDefault();
-    const btn = e.target.querySelector('button');
+    const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
       await post('/admin/login', {passcode: e.target.passcode.value});
