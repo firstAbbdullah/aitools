@@ -326,3 +326,200 @@ def merge_excel(data: list[tuple[dict, bytes]]) -> bytes:
     buf = io.BytesIO()
     out.save(buf)
     return buf.getvalue()
+
+
+# ---------- folders and tags: names are labels shown to the user, never paths ----------
+
+_BIDI = re.compile(r"[‎‏‪-‮⁦-⁩]")
+
+
+def clean_label(value, limit: int) -> str:
+    """A folder or tag name: no path separators, control or direction-override characters, no leading or
+    trailing dots, so it can never act as a path (also when it becomes a folder name inside an archive)."""
+    text = _BIDI.sub("", str(value or "")[:400])
+    text = re.sub(r"[\x00-\x1f\x7f/\\:*?\"<>|,#]+", " ", text)
+    text = re.sub(r"\s+", " ", text).strip(" .")
+    return text[:limit].strip(" .")
+
+
+FOLDER_LIMIT = 40
+TAG_LIMIT = 24
+
+
+def clean_tags(values) -> list[str]:
+    if not isinstance(values, list):
+        raise FileError("الوسوم غير صالحة.")
+    out: list[str] = []
+    for v in values[:50]:
+        tag = clean_label(v, TAG_LIMIT)
+        if tag and tag.casefold() not in {t.casefold() for t in out}:
+            out.append(tag)
+    if len(out) > db.MAX_TAGS:
+        raise FileError(f"يمكن إضافة {db.MAX_TAGS} وسوم كحد أقصى للملف الواحد.")
+    return out
+
+
+# ---------- storage use and auto-cleanup ----------
+
+def storage_summary(user: dict) -> dict:
+    uid = user["id"]
+    count, used = db.count_files(uid)
+    parts = db.storage_breakdown(uid)
+    days = int(user.get("cleanup_days") or 0)
+    pending = None
+    if days:
+        files, drafts = db.cleanup_candidates(uid, days)
+        pending = {"files": len(files), "bytes": sum(f["size"] for f in files), "drafts": len(drafts)}
+    return {"used": used, "limit": MAX_BYTES_PER_USER, "count": count, "max_files": MAX_FILES_PER_USER,
+            "percent": round(100 * used / MAX_BYTES_PER_USER, 1), "kinds": parts["kinds"], "drafts": parts["drafts"],
+            "cleanup": {"days": days, "choices": list(db.CLEANUP_CHOICES), "last": user.get("cleanup_at"), "pending": pending}}
+
+
+def cleanup_preview(uid: int, days: int) -> dict:
+    files, drafts = db.cleanup_candidates(uid, days)
+    return {"files": len(files), "bytes": sum(f["size"] for f in files), "drafts": len(drafts),
+            "names": [f"{f['name']}.{f['fmt']}" for f in files[:8]]}
+
+
+def cleanup_user(uid: int, days: int) -> dict:
+    """Remove what the user's cleanup rule covers (see db.cleanup_candidates). Nothing in a folder or tagged."""
+    if days not in db.CLEANUP_CHOICES or days <= 0:
+        return {"files": 0, "bytes": 0, "drafts": 0}
+    files, _ = db.cleanup_candidates(uid, days)
+    stored = db.delete_files_by_ids(uid, [f["id"] for f in files])
+    for name in stored:
+        remove(name, uid)
+    drafts = db.delete_old_drafts(uid, days)
+    db.mark_cleanup(uid)
+    if stored or drafts:
+        log.info("auto-cleanup user=%s: %d files, %d drafts", uid, len(stored), drafts)
+    return {"files": len(stored), "bytes": sum(f["size"] for f in files), "drafts": drafts}
+
+
+CLEANUP_EVERY = 60 * 60
+_cleanup_started = False
+
+
+def cleanup_all() -> int:
+    done = 0
+    for uid, days in db.users_with_cleanup():
+        try:
+            cleanup_user(uid, days)
+            done += 1
+        except Exception as exc:  # one account's problem must not stop the others
+            log.warning("auto-cleanup failed for user=%s: %s", uid, exc)
+    return done
+
+
+def start_cleanup_background(interval: int = CLEANUP_EVERY, delay: int = 60) -> None:
+    global _cleanup_started
+    if _cleanup_started:
+        return
+    _cleanup_started = True
+    import threading
+    import time
+
+    def loop():
+        time.sleep(delay)
+        while True:
+            try:
+                cleanup_all()
+            except Exception as exc:
+                log.warning("auto-cleanup sweep failed: %s", exc)
+            time.sleep(interval)
+
+    threading.Thread(target=loop, name="files-cleanup", daemon=True).start()
+
+
+# ---------- account archive: one organised ZIP of everything the user may take with them ----------
+
+ARCHIVE_README = """أرشيف حسابك في منصة أدوات الإنتاجية اليومية
+=============================================
+
+أُنشئ في: {when}
+اسم المستخدم: {username}
+
+المحتويات
+---------
+ملفاتي/            ملفاتك المحفوظة، كل مجلد من مجلداتك في مجلد بالاسم نفسه، والملفات خارج المجلدات في «{loose}».
+                   تبدأ أسماء الملفات برقم يحفظ ترتيبها كما في «ملفاتي».
+الهوية/            شعار الجهة المحفوظ في ملفك الشخصي (إن وُجد).
+بيانات/الحساب.json         بيانات الملف الشخصي وتفضيلات المظهر وإعداد التنظيف التلقائي.
+بيانات/الملفات.json        قائمة الملفات: الاسم، الأداة، الصيغة، الحجم، التاريخ، المجلد، الوسوم، ومكانه في الأرشيف.
+بيانات/المجلدات.json       مجلداتك وعدد ملفات كل منها.
+بيانات/المسودات.json       العمل غير المكتمل المحفوظ داخل الأدوات.
+بيانات/بيانات الأدوات.json  ما حفظته الأدوات لحسابك (مثل الحسابات المحفوظة).
+بيانات/مسارات العمل.json   مسارات العمل التي أنشأتها وخطواتها.
+
+لا يحتوي الأرشيف على كلمة المرور أو أي بيانات دخول أو معرّفات داخلية للخادم.
+{missing}"""
+
+
+def _unique(name: str, used: set) -> str:
+    base, k, out = name, 2, name
+    while out.casefold() in used:
+        out, k = f"{base} ({k})", k + 1
+    used.add(out.casefold())
+    return out
+
+
+def _entry(*parts: str) -> str:
+    """A path inside the archive built only from cleaned names: never absolute, never with "..", no backslashes."""
+    clean = [clean_label(p, 150) for p in parts]
+    if any(not p or p in (".", "..") for p in clean):
+        raise FileError("اسم غير صالح داخل الأرشيف.")
+    return "/".join(clean)
+
+
+def write_account_archive(user: dict, dest, logo: tuple[bytes, str] | None = None) -> dict:
+    """Write the signed-in user's archive to `dest` (a path in a swept cache). Files are copied in chunks from
+    disk, so even a full account never sits in memory. Returns counts for the response headers."""
+    import json
+    from datetime import datetime, timezone
+    uid = user["id"]
+    account = db.get_user(uid) or {}
+    files = db.list_files(uid)
+    folders = db.list_folders(uid)
+    loose = "بلا مجلد"
+    used_dirs: set = {loose.casefold()}
+    dirs = {f["id"]: _unique(clean_label(f["name"], FOLDER_LIMIT) or "مجلد", used_dirs) for f in folders}
+    names = {f["id"]: f["name"] for f in folders}
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    listing, missing = [], []
+    width = max(2, len(str(len(files))))
+    used_entries: set = set()
+    dumps = lambda data: json.dumps(data, ensure_ascii=False, indent=2)  # noqa: E731
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
+        for i, rec in enumerate(files, 1):
+            folder = dirs.get(rec.get("folder_id"), loose)
+            row = {"name": rec["name"], "tool": rec["tool_name"], "format": FORMAT_LABEL.get(rec["fmt"], rec["fmt"]),
+                   "size": rec["size"], "created_at": rec["created_at"], "folder": names.get(rec.get("folder_id")),
+                   "tags": rec.get("tags") or [], "path": None}
+            full = db.get_file(uid, rec["id"], with_path=True)
+            path = file_path(full["stored_name"], uid) if full else None
+            if not path:
+                missing.append(rec["name"])
+                listing.append(row)
+                continue
+            entry = _entry("ملفاتي", folder, f"{i:0{width}d} - {clean_name(rec['name']) or 'ملف'}") + f".{rec['fmt']}"
+            entry = _unique(entry[:-len(rec["fmt"]) - 1], used_entries) + f".{rec['fmt']}"
+            zf.write(path, entry, compress_type=zipfile.ZIP_DEFLATED if rec["fmt"] == "csv" else zipfile.ZIP_STORED)
+            row["path"] = entry
+            listing.append(row)
+        if logo:
+            zf.writestr(_entry("الهوية", "الشعار") + "." + logo[1], logo[0], compress_type=zipfile.ZIP_STORED)
+        zf.writestr("بيانات/الحساب.json", dumps({
+            "username": account.get("username"), "full_name": account.get("full_name"),
+            "organization": account.get("organization"), "created_at": account.get("created_at"),
+            "last_login": account.get("last_login"), "appearance": db.get_prefs(account),
+            "auto_cleanup_days": int(account.get("cleanup_days") or 0), "has_logo": bool(logo), "exported_at": stamp}))
+        zf.writestr("بيانات/الملفات.json", dumps(listing))
+        zf.writestr("بيانات/المجلدات.json", dumps([{"name": f["name"], "files": f["count"], "created_at": f["created_at"]} for f in folders]))
+        zf.writestr("بيانات/المسودات.json", dumps([{"tool": d["tool_id"], "title": d["title"], "updated_at": d["updated_at"],
+                                                   "data": d["data"]} for d in db.export_drafts(uid)]))
+        zf.writestr("بيانات/بيانات الأدوات.json", dumps(db.list_tool_data(uid)))
+        zf.writestr("بيانات/مسارات العمل.json", dumps([{"name": p["name"], "definition": p["definition"], "created_at": p["created_at"],
+                                                     "last_run": p["last_run"]} for p in db.list_pipelines(uid)]))
+        note = ("\nتنبيه: تعذر العثور على هذه الملفات في التخزين فلم تُضمَّن:\n" + "\n".join(f"- {n}" for n in missing) + "\n") if missing else ""
+        zf.writestr("اقرأني.txt", ARCHIVE_README.format(when=stamp, username=account.get("username", ""), loose=loose, missing=note))
+    return {"files": len(files) - len(missing), "missing": len(missing), "folders": len(folders)}

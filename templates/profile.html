@@ -6,7 +6,7 @@
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
       <nav class="page-nav" aria-label="أقسام الملف">
-        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#appearance">المظهر</a>
+        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
       </nav>
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
@@ -78,6 +78,21 @@
   <section class="card" id="my-files">
     <div class="row between"><h2>ملفاتي وتنزيلاتي</h2><span class="badge" id="mf-count">0</span></div>
     <p class="muted">كل ملف تُنشئه من أدوات المنصة (PDF، Excel، PowerPoint) يُحفظ هنا تلقائيًا. رتّبها بالسحب والإفلات أو بالأسهم، ثم حدّد ما تريد لتحميله مضغوطًا أو دمجه في ملف واحد بالترتيب نفسه.</p>
+    <div class="mf-quota" id="mf-quota" hidden>
+      <div class="mq-text"><span><strong id="mq-used"></strong> <span class="muted" id="mq-detail"></span></span><a href="#storage" class="mq-link">إدارة المساحة والتنظيف</a></div>
+      <div class="mq-bar" id="mq-bar" role="meter" aria-label="المساحة المستخدمة من «ملفاتي»" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+    </div>
+    <div class="mf-folders" id="mf-folders" hidden>
+      <div class="mfo-list" id="mfo-list" role="group" aria-label="المجلدات"></div>
+      <button type="button" class="btn ghost sm mfo-new" id="mfo-new">+ مجلد جديد</button>
+    </div>
+    <div class="mfo-tools" id="mfo-tools" hidden>
+      <span class="mfo-current"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z"/></svg> <bdi id="mfo-name"></bdi></span>
+      <button type="button" class="btn ghost sm" id="mfo-rename">إعادة تسمية المجلد</button>
+      <button type="button" class="btn ghost sm danger-text" id="mfo-del">حذف المجلد</button>
+      <span class="muted mfo-hint">اسحب ملفًا إلى أي مجلد أعلاه لنقله إليه.</span>
+    </div>
+    <div class="mf-tags" id="mf-tags" role="group" aria-label="التصفية حسب الوسم" hidden></div>
     <div class="mf-filter" id="mf-filter" role="search" hidden>
       <label class="mf-search"><span class="sr-only">بحث في ملفاتي</span>
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
@@ -104,6 +119,7 @@
       <span class="muted" id="mf-selected">لم يُحدَّد شيء</span>
       <span class="spacer"></span>
       <button type="button" class="btn ghost sm" id="mf-repeat-last" title="ينشئ آخر ملف قابل للتكرار من جديد بالبيانات نفسها وهويتك الحالية">↻ تكرار آخر عملية</button>
+      <button type="button" class="btn secondary sm" id="mf-org" disabled title="نقل المحدد إلى مجلد أو إضافة وسوم إليه">تنظيم المحدد</button>
       <button type="button" class="btn sm" id="mf-zip" disabled>تحميل المحدد (ZIP)</button>
       <button type="button" class="btn secondary sm" id="mf-merge" disabled>دمج المحدد في ملف واحد</button>
       <button type="button" class="btn red sm" id="mf-del" disabled>حذف المحدد</button>
@@ -115,6 +131,33 @@
       <h3>مسوداتي <span class="muted">— عمل لم يكتمل بعد، يُحفظ تلقائيًا داخل الأدوات</span></h3>
       <ul class="mf-draft-list" id="mf-draft-list" aria-label="المسودات المحفوظة"></ul>
     </div>
+    <dialog id="org-dialog" class="org-dialog" aria-labelledby="org-title">
+      <div class="dialog-head"><h3 id="org-title">تنظيم الملف</h3><button type="button" class="x" id="org-close" aria-label="إغلاق">✕</button></div>
+      <form class="dialog-body grid" id="org-form" novalidate>
+        <p class="muted org-sub" id="org-sub"></p>
+        <label class="field">المجلد<select id="org-folder"></select></label>
+        <label class="field" id="org-new-wrap" hidden>اسم المجلد الجديد<input type="text" id="org-new" maxlength="40" autocomplete="off" dir="auto"></label>
+        <div class="field org-tags-field">
+          <span id="org-tags-label">الوسوم</span>
+          <ul class="org-tags" id="org-tags" aria-labelledby="org-tags-label"></ul>
+          <div class="org-add"><input type="text" id="org-tag" list="org-tag-list" maxlength="24" autocomplete="off" dir="auto" placeholder="اكتب وسمًا ثم اضغط Enter" aria-label="وسم جديد">
+            <button type="button" class="btn secondary sm" id="org-tag-add">إضافة</button></div>
+          <datalist id="org-tag-list"></datalist>
+          <p class="muted org-help" id="org-help">حتى 10 وسوم للملف، مثل: «مهم» أو «الفصل الأول». الملفات داخل مجلد أو التي تحمل وسمًا لا يشملها التنظيف التلقائي.</p>
+        </div>
+        <div id="org-msg"></div>
+        <div class="row"><button class="btn" type="submit" id="org-save">حفظ</button><button type="button" class="btn ghost" id="org-cancel">إلغاء</button></div>
+      </form>
+    </dialog>
+    <dialog id="fd-dialog" class="fd-dialog" aria-labelledby="fd-title">
+      <div class="dialog-head"><h3 id="fd-title">مجلد جديد</h3><button type="button" class="x" id="fd-close" aria-label="إغلاق">✕</button></div>
+      <form class="dialog-body grid" id="fd-form" novalidate>
+        <label class="field">اسم المجلد<input type="text" id="fd-name" maxlength="40" required autocomplete="off" dir="auto"></label>
+        <p class="muted org-help">حتى 40 حرفًا، دون الرموز / \ : * ? " &lt; &gt; |</p>
+        <div id="fd-msg"></div>
+        <div class="row"><button class="btn" type="submit" id="fd-save">حفظ</button><button type="button" class="btn ghost" id="fd-cancel">إلغاء</button></div>
+      </form>
+    </dialog>
     <div class="mf-empty-state" id="mf-empty" hidden>
       <div class="es-art" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z"/><path d="M12 11v5M9.5 13.5h5"/></svg></div>
       <h3>لا توجد ملفات بعد</h3>
@@ -122,6 +165,38 @@
       <nav class="mf-tools" aria-label="أدوات لإنشاء ملف">
         {% for t in nav_tools() %}<a href="/#{{ t.id }}"><b>{{ t.name }}</b><span>{{ t.description }}</span></a>{% endfor %}
       </nav>
+    </div>
+  </section>
+
+  <section class="card" id="storage">
+    <h2>المساحة والأرشيف</h2>
+    <p class="muted">تابع المساحة التي تشغلها ملفاتك من الحد المتاح لحسابك، ونظّف ما لم تعد تحتاجه تلقائيًا، وحمّل نسخة كاملة من حسابك متى شئت.</p>
+    <div class="sg-grid">
+      <div class="sg-usage">
+        <div class="sg-big"><strong id="sg-used">—</strong> <span class="muted">من <b id="sg-limit"></b></span></div>
+        <div class="sg-bar" id="sg-bar" role="meter" aria-label="المساحة المستخدمة" aria-valuemin="0" aria-valuemax="100"></div>
+        <ul class="sg-legend" id="sg-legend"></ul>
+        <p class="muted sg-count" id="sg-count"></p>
+      </div>
+      <div class="sg-clean">
+        <h3>التنظيف التلقائي</h3>
+        <p class="muted">يحذف تلقائيًا الملفات غير المنظّمة (خارج أي مجلد ودون وسوم) والمسودات التي مضى عليها أكثر من المدة التي تختارها. <b>الملفات داخل المجلدات أو التي تحمل وسمًا لا تُحذف أبدًا.</b></p>
+        <label class="field">احذف الملفات غير المنظّمة والمسودات القديمة
+          <select id="sg-days"><option value="0">معطّل (لا يُحذف شيء تلقائيًا)</option><option value="7">بعد 7 أيام</option><option value="30">بعد 30 يومًا</option><option value="60">بعد 60 يومًا</option><option value="90">بعد 90 يومًا</option></select></label>
+        <p class="sg-preview" id="sg-preview" aria-live="polite"></p>
+        <div class="row"><button type="button" class="btn sm" id="sg-save" disabled>حفظ الإعداد</button><button type="button" class="btn secondary sm" id="sg-run" hidden>نظّف الآن</button></div>
+        <p class="muted sg-last" id="sg-last"></p>
+        <div id="sg-msg"></div>
+      </div>
+    </div>
+    <div class="sg-export">
+      <div class="sg-export-text"><h3>تصدير أرشيف الحساب</h3>
+        <p class="muted">ملف ZIP واحد منظّم: ملفاتك داخل مجلداتها، وشعارك، وبياناتك (الملف الشخصي، قائمة الملفات بمجلداتها ووسومها، المسودات، ما حفظته الأدوات، مسارات العمل)، مع ملف «اقرأني» يشرح المحتويات. لا يتضمن كلمة المرور أو أي بيانات دخول.</p></div>
+      <div class="sg-export-act">
+        <button type="button" class="btn" id="sg-export">تحميل أرشيف حسابي (ZIP)</button>
+        <div class="bt-meter sg-meter" id="sg-meter" hidden><span></span></div>
+        <p class="muted sg-export-note" id="sg-export-note" aria-live="polite"></p>
+      </div>
     </div>
   </section>
 
@@ -276,7 +351,7 @@
 
   // ---------- my files ----------
   const DOC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h7.5l4 4v14h-11.5z"/><path d="M14 3v4h4"/></svg>', LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV'};
-  let files = [];
+  let files = [], folders = [], store = null;
   const selected = new Set();
   const NAMES = Object.fromEntries((JSON.parse($('nav-data').textContent).tools || []).map(t => [t.id, t.name]));
   const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' م.ب' : Math.max(1, Math.round(n / 1024)) + ' ك.ب';
@@ -297,22 +372,28 @@
     return res;
   }
   async function loadFiles() {
-    try { files = (await call('/profile/files')).files; }
+    try { const r = await call('/profile/files'); files = r.files; folders = r.folders || []; store = r.storage || null; }
     catch (err) { return msg('mf-msg', err.message, true); }
+    renderStorage();
     [...selected].forEach(id => { if (!files.some(f => f.id === id)) selected.delete(id); });
     renderFiles();
   }
   // ---------- search and filters (on this device, instantly; the list itself keeps its saved order) ----------
   const norm = v => String(v || '').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
-  const filter = (() => { try { return JSON.parse(sessionStorage.getItem('mf-filter') || 'null'); } catch (_) { return null; } })() || {q: '', kind: '', tool: ''};
-  const filtering = () => !!(filter.q.trim() || filter.kind || filter.tool || filter.rb);
+  const filter = (() => { try { return JSON.parse(sessionStorage.getItem('mf-filter') || 'null'); } catch (_) { return null; } })() || {};
+  for (const [k, v] of Object.entries({q: '', kind: '', tool: '', folder: '', tag: ''})) if (typeof filter[k] !== 'string') filter[k] = v;
+  const filtering = () => !!(filter.q.trim() || filter.kind || filter.tool || filter.rb || filter.folder || filter.tag);
+  const folderName = id => folders.find(x => x.id === id)?.name || '';
   const matches = f => {
     if (filter.rb && !f.rebrand) return false;
+    if (filter.folder === 'none' && f.folder_id != null) return false;
+    if (filter.folder && filter.folder !== 'none' && String(f.folder_id) !== filter.folder) return false;
+    if (filter.tag && !f.tags.some(t => t.toLowerCase() === filter.tag.toLowerCase())) return false;
     if (filter.kind && f.fmt !== filter.kind) return false;
     if (filter.tool && f.tool_id !== filter.tool) return false;
     const words = norm(filter.q).split(/\s+/).filter(Boolean);
-    const hay = norm(`${f.name} ${f.tool_name} ${LABEL[f.fmt] || f.fmt} ${f.fmt}`);
+    const hay = norm(`${f.name} ${f.tool_name} ${LABEL[f.fmt] || f.fmt} ${f.fmt} ${folderName(f.folder_id)} ${f.tags.join(' ')}`);
     return words.every(w => hay.includes(w));
   };
   function highlight(name) {
@@ -347,7 +428,7 @@
   });
   $('mf-kinds').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) setFilter({kind: b.dataset.kind}); });
   $('mf-tool').addEventListener('change', () => setFilter({tool: $('mf-tool').value}));
-  $('mf-clear').onclick = () => { setFilter({q: '', kind: '', tool: '', rb: false}); $('mf-search').focus(); };
+  $('mf-clear').onclick = () => { setFilter({q: '', kind: '', tool: '', rb: false, folder: '', tag: ''}); $('mf-search').focus(); };
 
   // ---------- one-click re-brand: files made before the name, organisation or logo changed ----------
   const filesWord = n => n === 1 ? 'ملف واحد' : n === 2 ? 'ملفان' : n <= 10 ? `${n} ملفات` : `${n} ملفًا`;
@@ -404,6 +485,7 @@
   function renderFiles() {
     $('mf-count').textContent = files.length;
     renderRebrand();
+    renderFolders();
     renderFilters();
     const on = filtering();
     const shown = files.map((f, i) => [f, i]).filter(([f]) => matches(f));
@@ -416,7 +498,8 @@
         <span class="mf-num">${i + 1}</span>
         <span class="mf-ico ${f.fmt}">${DOC}</span>
         <div class="mf-main"><div class="mf-name" title="${esc(f.name)}"><bdi>${highlight(f.name)}</bdi><span class="mf-fmt ${f.fmt}">${LABEL[f.fmt] || f.fmt}</span></div>
-          <div class="mf-meta">${esc(f.tool_name)} · ${esc(when(f.created_at))} · ${size(f.size)}${f.rebrand ? ' <span class="mf-old" title="أُنشئ قبل تحديث اسمك أو جهتك أو شعارك">هوية سابقة</span>' : ''}</div></div>
+          <div class="mf-meta">${esc(f.tool_name)} · ${esc(when(f.created_at))} · ${size(f.size)}${f.rebrand ? ' <span class="mf-old" title="أُنشئ قبل تحديث اسمك أو جهتك أو شعارك">هوية سابقة</span>' : ''}</div>
+          ${f.folder_id != null || f.tags.length ? `<div class="mf-labels">${f.folder_id != null ? `<button type="button" class="mf-in-folder" data-goto-folder="${f.folder_id}" title="عرض ملفات هذا المجلد">${FOLDER_ICO}<bdi>${esc(folderName(f.folder_id))}</bdi></button>` : ''}${f.tags.map(t => `<button type="button" class="mf-tag" data-goto-tag="${esc(t)}" title="عرض الملفات الموسومة بهذا الوسم">#<bdi>${esc(t)}</bdi></button>`).join('')}</div>` : ''}</div>
         <div class="mf-move"><button type="button" data-move="-1" ${i === 0 || on ? 'disabled' : ''} aria-label="تحريك للأعلى">▲</button>
           <button type="button" data-move="1" ${i === files.length - 1 || on ? 'disabled' : ''} aria-label="تحريك للأسفل">▼</button></div>
         <div class="mf-actions">
@@ -429,6 +512,7 @@
               ${f.editable && !f.rerun ? `<button type="button" data-act="edit">تعديل في «${esc(f.tool_name)}»</button>` : ''}
               ${f.repeat.filter(x => x !== f.fmt).map(x => `<button type="button" data-act="repeat" data-fmt="${x}">إنشاء نسخة ${LABEL[x] || x}</button>`).join('')}
               ${(window.PlatformWork?.nextSteps(f.fmt, f.tool_id) || []).map(([t, what]) => `<button type="button" data-act="send" data-tool="${t}" title="${esc(what)}">إرسال إلى «${esc(NAMES[t] || t)}»</button>`).join('')}
+              <button type="button" data-act="organize">نقل إلى مجلد ووسوم…</button>
               ${f.rebrand ? '<button type="button" data-act="rebrand">تحديث بالهوية الجديدة</button>' : ''}
               <button type="button" data-act="rename">إعادة تسمية</button>
               <button type="button" data-act="del" class="danger">حذف</button>
@@ -438,6 +522,11 @@
     $('mf-empty').hidden = !empty;
     $('mf-list').hidden = empty || !shown.length;
     $('mf-nomatch').hidden = empty || !!shown.length;
+    const onlyFolder = filter.folder && !filter.q.trim() && !filter.kind && !filter.tool && !filter.tag && !filter.rb;
+    $('mf-nomatch').querySelector('p').textContent = onlyFolder
+      ? (filter.folder === 'none' ? 'كل ملفاتك داخل مجلدات.' : 'هذا المجلد فارغ. حدّد ملفات من «كل الملفات» ثم اختر «تنظيم المحدد»، أو اسحب ملفًا إلى المجلد.')
+      : 'لا توجد ملفات مطابقة للبحث.';
+    $('mf-clear').textContent = onlyFolder ? 'عرض كل الملفات' : 'مسح البحث والتصفية';
     document.querySelector('.mf-toolbar').hidden = empty;
     syncSelection();
   }
@@ -450,6 +539,7 @@
     $('mf-all').indeterminate = picked > 0 && picked < visible.length;
     $('mf-zip').disabled = $('mf-del').disabled = !n;
     $('mf-merge').disabled = n < 2;
+    $('mf-org').disabled = !n;
   }
   // order of the selection = the order shown in the list
   const selectedIds = () => files.filter(f => selected.has(f.id)).map(f => f.id);
@@ -469,6 +559,8 @@
   $('mf-list').addEventListener('click', async e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.gotoFolder) { setFilter({folder: b.dataset.gotoFolder}); return $('mfo-list').querySelector('[aria-pressed=true]')?.focus(); }
+    if (b.dataset.gotoTag) { setFilter({tag: b.dataset.gotoTag}); return $('mf-tags').querySelector('[aria-pressed=true]')?.focus(); }
     const li = b.closest('.mf-item'), id = +li.dataset.id, i = files.findIndex(f => f.id === id), f = files[i];
     b.closest('details')?.removeAttribute('open');  // a menu closes once one of its actions is chosen
     msg('mf-msg', '');
@@ -490,6 +582,8 @@
         await loadFiles();
         toast(`أُنشئ «${f.name}» من جديد${b.dataset.fmt ? ` بصيغة ${LABEL[b.dataset.fmt]}` : ''}، وحُفظ في أعلى القائمة.`);
       });
+    } else if (b.dataset.act === 'organize') {
+      openOrg([id], b.closest('.mf-item')?.querySelector('.mf-more summary'));
     } else if (b.dataset.act === 'rebrand') {
       await rebrand([f]);
     } else if (b.dataset.act === 'rerun') {
@@ -633,6 +727,314 @@
       await loadFiles();
       toast(`تم حذف ${count}.`);
     });
+  };
+  // ---------- folders and tags ----------
+  const FOLDER_ICO = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z"/></svg>';
+  const allTags = () => {
+    const m = new Map();
+    files.forEach(f => f.tags.forEach(t => { const k = t.toLowerCase(); m.set(k, {name: m.get(k)?.name || t, n: (m.get(k)?.n || 0) + 1}); }));
+    return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ar'));
+  };
+  function renderFolders() {
+    if (filter.folder && filter.folder !== 'none' && !folders.some(x => String(x.id) === filter.folder)) filter.folder = '';
+    const tags = allTags();
+    if (filter.tag && !tags.some(t => t.name.toLowerCase() === filter.tag.toLowerCase())) filter.tag = '';
+    $('mf-folders').hidden = !files.length && !folders.length;
+    const loose = files.filter(f => f.folder_id == null).length;
+    const chip = (key, label, n, extra = '') => `<button type="button" class="mfo ${filter.folder === key ? 'active' : ''}" aria-pressed="${filter.folder === key}" data-folder="${esc(key)}" ${extra}>${label} <b>${n}</b></button>`;
+    $('mfo-list').innerHTML = chip('', 'كل الملفات', files.length) +
+      (folders.length ? chip('none', 'بلا مجلد', loose) : '') +
+      folders.map(x => chip(String(x.id), `${FOLDER_ICO}<bdi>${esc(x.name)}</bdi>`, x.count, `data-drop="${x.id}" title="${esc(x.name)} · اسحب ملفًا إلى هنا لنقله"`)).join('');
+    const current = folders.find(x => String(x.id) === filter.folder);
+    $('mfo-tools').hidden = !current;
+    if (current) $('mfo-name').textContent = current.name;
+    $('mf-tags').hidden = !tags.length;
+    $('mf-tags').innerHTML = tags.length ? '<span class="mf-tags-label">الوسوم:</span>' + tags.map(t =>
+      `<button type="button" class="mf-tag ${filter.tag.toLowerCase() === t.name.toLowerCase() ? 'active' : ''}" aria-pressed="${filter.tag.toLowerCase() === t.name.toLowerCase()}" data-tag="${esc(t.name)}">#<bdi>${esc(t.name)}</bdi> <b>${t.n}</b></button>`).join('') : '';
+  }
+  $('mfo-list').addEventListener('click', e => { const b = e.target.closest('[data-folder]'); if (b) setFilter({folder: b.dataset.folder}); });
+  $('mf-tags').addEventListener('click', e => {
+    const b = e.target.closest('[data-tag]');
+    if (b) setFilter({tag: filter.tag.toLowerCase() === b.dataset.tag.toLowerCase() ? '' : b.dataset.tag});
+  });
+  // drag a file onto a folder chip to move it there (the selection moves with it when the file is selected)
+  $('mfo-list').addEventListener('dragover', e => {
+    const c = e.target.closest('[data-drop]');
+    if (dragId == null || !c) return;
+    e.preventDefault();
+    $('mfo-list').querySelectorAll('.drop-into').forEach(x => x !== c && x.classList.remove('drop-into'));
+    c.classList.add('drop-into');
+  });
+  $('mfo-list').addEventListener('dragleave', e => e.target.closest('[data-drop]')?.classList.remove('drop-into'));
+  $('mfo-list').addEventListener('drop', async e => {
+    const c = e.target.closest('[data-drop]');
+    if (dragId == null || !c) return;
+    e.preventDefault();
+    c.classList.remove('drop-into');
+    const ids = selected.has(dragId) ? selectedIds() : [dragId], target = +c.dataset.drop;
+    try {
+      await json('/profile/files/organize', {ids, folder: target});
+      await loadFiles();
+      toast(`نُقل ${filesWord(ids.length)} إلى «${folderName(target)}».`);
+    } catch (err) { msg('mf-msg', err.message, true); }
+  });
+
+  // a small dialog for a folder name (new or rename); resolves with the saved folder or null
+  function folderDialog(folder) {
+    const dlg = $('fd-dialog'), input = $('fd-name');
+    $('fd-title').textContent = folder ? 'إعادة تسمية المجلد' : 'مجلد جديد';
+    input.value = folder ? folder.name : '';
+    msg('fd-msg', '');
+    const back = document.activeElement;
+    dlg.showModal(); input.focus(); input.select();
+    return new Promise(resolve => {
+      let result = null;
+      const close = () => dlg.close();
+      $('fd-close').onclick = $('fd-cancel').onclick = close;
+      dlg.onclose = () => { back?.focus?.(); resolve(result); };
+      $('fd-form').onsubmit = async e => {
+        e.preventDefault();
+        const name = input.value.trim();
+        if (!name) { input.focus(); return msg('fd-msg', 'اكتب اسمًا للمجلد.', true); }
+        $('fd-save').disabled = true;
+        try {
+          const r = folder ? await json('/profile/folders/' + folder.id, {name}, 'PUT') : await json('/profile/folders', {name});
+          result = r.folder; close();
+        } catch (err) { msg('fd-msg', err.message, true); input.focus(); }
+        finally { $('fd-save').disabled = false; }
+      };
+    });
+  }
+  $('mfo-new').onclick = async () => {
+    const f = await folderDialog(null);
+    if (!f) return;
+    await loadFiles();
+    setFilter({folder: String(f.id)});
+    toast(`أُنشئ المجلد «${f.name}». انقل إليه ملفات من «تنظيم المحدد» أو بالسحب.`);
+  };
+  $('mfo-rename').onclick = async () => {
+    const cur = folders.find(x => String(x.id) === filter.folder);
+    const f = cur && await folderDialog(cur);
+    if (f) { await loadFiles(); toast(`أُعيدت تسمية المجلد إلى «${f.name}».`); }
+  };
+  $('mfo-del').onclick = async () => {
+    const cur = folders.find(x => String(x.id) === filter.folder);
+    if (!cur) return;
+    if (!await ask(cur.count ? `ستبقى ملفاته (${filesWord(cur.count)}) في «ملفاتي» خارج أي مجلد؛ لا يُحذف أي ملف.` : 'المجلد فارغ.',
+      {title: `حذف المجلد «${cur.name}»؟`, ok: 'حذف المجلد', danger: true})) return;
+    try {
+      await call('/profile/folders/' + cur.id, {method: 'DELETE'});
+      filter.folder = '';
+      await loadFiles();
+      setFilter({});
+      toast(`حُذف المجلد «${cur.name}».`);
+      $('mfo-list').querySelector('[aria-pressed=true]')?.focus();
+    } catch (err) { msg('mf-msg', err.message, true); }
+  };
+
+  // organise: one file (folder + its tags) or several (folder or "keep", tags to add / remove)
+  let org = null;
+  function openOrg(ids, back) {
+    const list = files.filter(f => ids.includes(f.id));
+    if (!list.length) return;
+    const bulk = list.length > 1;
+    const union = [];
+    list.forEach(f => f.tags.forEach(t => { if (!union.some(u => u.toLowerCase() === t.toLowerCase())) union.push(t); }));
+    org = {ids: list.map(f => f.id), bulk, tags: union.map(t => ({name: t, state: 'keep'})), back: back || document.activeElement};
+    $('org-title').textContent = bulk ? `تنظيم ${filesWord(list.length)}` : 'تنظيم الملف';
+    $('org-sub').innerHTML = bulk ? 'اختر مجلدًا لنقلها إليه، وأضف وسومًا أو أزل وسومًا من جميعها.' : `<bdi>${esc(list[0].name)}</bdi>`;
+    const one = !bulk ? list[0].folder_id : undefined;
+    $('org-folder').innerHTML = (bulk ? '<option value="keep">دون تغيير</option>' : '') +
+      `<option value="">بلا مجلد</option>` + folders.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('') +
+      '<option value="__new">+ مجلد جديد…</option>';
+    $('org-folder').value = bulk ? (filter.folder && filter.folder !== 'none' ? filter.folder : 'keep') : (one == null ? '' : String(one));
+    $('org-new-wrap').hidden = true; $('org-new').value = '';
+    $('org-tags-label').textContent = bulk ? 'الوسوم (تُضاف إلى جميع الملفات المحددة، والمشطوبة تُزال منها)' : 'الوسوم';
+    $('org-tag-list').innerHTML = allTags().map(t => `<option value="${esc(t.name)}"></option>`).join('');
+    $('org-tag').value = '';
+    msg('org-msg', '');
+    renderOrgTags();
+    $('org-dialog').showModal();
+    $('org-folder').focus();
+  }
+  function renderOrgTags() {
+    const live = org.tags.filter(t => t.state !== 'gone');
+    $('org-tags').innerHTML = org.tags.length ? org.tags.map((t, i) => `<li class="org-tag ${t.state}">#<bdi>${esc(t.name)}</bdi>
+      <button type="button" data-tag-i="${i}" aria-label="${t.state === 'gone' ? 'إبقاء' : 'إزالة'} الوسم ${esc(t.name)}" title="${t.state === 'gone' ? 'تراجع: إبقاء الوسم' : 'إزالة الوسم'}">${t.state === 'gone' ? '↺' : '✕'}</button></li>`).join('')
+      : '<li class="org-none muted">لا وسوم بعد.</li>';
+    $('org-tag').disabled = $('org-tag-add').disabled = !org.bulk && live.length >= 10;
+  }
+  $('org-tags').addEventListener('click', e => {
+    const b = e.target.closest('[data-tag-i]');
+    if (!b) return;
+    const t = org.tags[+b.dataset.tagI];
+    if (t.state === 'new') org.tags.splice(+b.dataset.tagI, 1);
+    else t.state = t.state === 'gone' ? 'keep' : 'gone';
+    renderOrgTags();
+    ($('org-tags').querySelector(`[data-tag-i="${b.dataset.tagI}"]`) || $('org-tag')).focus();
+  });
+  function addOrgTag() {
+    const name = $('org-tag').value.replace(/[\/\\:*?"<>|,#]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 24);
+    $('org-tag').value = '';
+    if (!name) return;
+    const same = org.tags.find(t => t.name.toLowerCase() === name.toLowerCase());
+    if (same) { if (same.state === 'gone') same.state = 'keep'; }
+    else org.tags.push({name, state: 'new'});
+    renderOrgTags();
+    $('org-tag').focus();
+  }
+  $('org-tag-add').onclick = addOrgTag;
+  $('org-tag').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',' || e.key === '،') { e.preventDefault(); addOrgTag(); } });
+  $('org-folder').onchange = () => { $('org-new-wrap').hidden = $('org-folder').value !== '__new'; if (!$('org-new-wrap').hidden) $('org-new').focus(); };
+  const closeOrg = () => $('org-dialog').close();
+  $('org-close').onclick = $('org-cancel').onclick = closeOrg;
+  $('org-dialog').addEventListener('close', () => { if (org?.back?.isConnected) org.back.focus(); else $('mf-list').querySelector('.mf-check')?.focus(); });
+  $('org-form').onsubmit = async e => {
+    e.preventDefault();
+    if ($('org-tag').value.trim()) addOrgTag();
+    msg('org-msg', '');
+    $('org-save').disabled = true;
+    try {
+      let folder = $('org-folder').value;
+      if (folder === '__new') {
+        const name = $('org-new').value.trim();
+        if (!name) { $('org-new').focus(); throw new Error('اكتب اسم المجلد الجديد.'); }
+        folder = String((await json('/profile/folders', {name})).folder.id);
+      }
+      const body = {ids: org.ids, folder: folder === 'keep' ? 'keep' : folder === '' ? null : +folder};
+      if (org.bulk) {
+        body.add_tags = org.tags.filter(t => t.state === 'new').map(t => t.name);
+        body.remove_tags = org.tags.filter(t => t.state === 'gone').map(t => t.name);
+      } else body.tags = org.tags.filter(t => t.state !== 'gone').map(t => t.name);
+      if (org.bulk && body.folder === 'keep' && !body.add_tags.length && !body.remove_tags.length) { closeOrg(); return; }
+      await json('/profile/files/organize', body);
+      const n = org.ids.length;
+      closeOrg();
+      await loadFiles();
+      const where = body.folder === 'keep' ? '' : body.folder == null ? ' (خارج المجلدات)' : ` في «${folderName(body.folder)}»`;
+      toast(`حُفظ تنظيم ${filesWord(n)}${where}.`);
+    } catch (err) { msg('org-msg', err.message, true); }
+    finally { $('org-save').disabled = false; }
+  };
+  $('mf-org').onclick = () => openOrg(selectedIds(), $('mf-org'));
+
+  // ---------- storage use, auto-cleanup, account archive ----------
+  const KIND_NAME = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV'};
+  const mb = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10 * 1048576 ? 0 : 1) + ' م.ب' : n >= 1024 ? Math.round(n / 1024) + ' ك.ب' : n + ' بايت';
+  const daysWord = d => d === 7 ? '7 أيام' : `${d} يومًا`;
+  function renderStorage() {
+    if (!store) return;
+    const pct = Math.min(100, store.percent), level = pct >= 90 ? 'full' : pct >= 75 ? 'high' : '';
+    // compact meter in «ملفاتي»
+    $('mf-quota').hidden = !files.length;
+    $('mq-used').textContent = `${mb(store.used)} من ${mb(store.limit)}`;
+    $('mq-detail').textContent = `· ${store.count} من ${store.max_files} ملف${level === 'full' ? ' · المساحة شبه ممتلئة' : ''}`;
+    const qb = $('mq-bar');
+    qb.className = 'mq-bar ' + level; qb.setAttribute('aria-valuenow', Math.round(pct)); qb.setAttribute('aria-valuetext', `${mb(store.used)} من ${mb(store.limit)} (${Math.round(pct)}٪)`);
+    qb.firstElementChild.style.width = Math.max(pct, store.used ? 1 : 0) + '%';
+    // full panel
+    $('sg-used').textContent = mb(store.used);
+    $('sg-limit').textContent = mb(store.limit);
+    const bar = $('sg-bar');
+    bar.className = 'sg-bar ' + level;
+    bar.setAttribute('aria-valuenow', Math.round(pct)); bar.setAttribute('aria-valuetext', `${mb(store.used)} من ${mb(store.limit)} (${Math.round(pct)}٪)`);
+    const kinds = Object.entries(store.kinds).sort((a, b) => b[1].size - a[1].size);
+    bar.innerHTML = kinds.map(([k, v]) => `<span class="k-${k}" style="width:${Math.max(0.6, 100 * v.size / store.limit)}%" title="${KIND_NAME[k] || k}: ${mb(v.size)}"></span>`).join('');
+    $('sg-legend').innerHTML = kinds.map(([k, v]) => `<li><i class="k-${k}"></i>${KIND_NAME[k] || k} <b>${mb(v.size)}</b> <span class="muted">(${filesWord(v.count)})</span></li>`).join('') +
+      `<li><i class="k-free"></i>متاح <b>${mb(Math.max(0, store.limit - store.used))}</b></li>`;
+    $('sg-count').textContent = `${store.count} من ${store.max_files} ملف محفوظ (${Math.round(pct)}٪ من المساحة)` +
+      (store.drafts.count ? ` · ${store.drafts.count === 1 ? 'مسودة واحدة' : store.drafts.count + ' مسودات'} (${mb(store.drafts.size)})` : '') + '.';
+    const c = store.cleanup;
+    if (!cleanupDirty) $('sg-days').value = String(c.days);
+    $('sg-last').textContent = c.days ? `مفعّل: يُحذف ما مضى عليه أكثر من ${daysWord(c.days)}. ${c.last ? 'آخر تنظيف: ' + when(c.last) + '.' : ''}` : '';
+    $('sg-run').hidden = !c.days || !c.pending || !(c.pending.files || c.pending.drafts);
+    if (!cleanupDirty) showPending(c.days, c.pending);
+  }
+  let cleanupDirty = false, previewSeq = 0, previewData = null;
+  function showPending(days, p) {
+    previewData = p;
+    const el = $('sg-preview');
+    el.className = 'sg-preview';
+    if (!days) { el.textContent = 'التنظيف التلقائي معطّل؛ لن يُحذف أي ملف إلا إذا حذفته بنفسك.'; return; }
+    if (!p) { el.textContent = ''; return; }
+    const parts = [];
+    if (p.files) parts.push(`${filesWord(p.files)} غير منظّمة (${mb(p.bytes)})`);
+    if (p.drafts) parts.push(p.drafts === 1 ? 'مسودة واحدة' : `${p.drafts} مسودات`);
+    if (parts.length) { el.classList.add('warn'); el.textContent = `ينطبق الآن على: ${parts.join(' و')} أقدم من ${daysWord(days)}. انقلها إلى مجلد أو أضف لها وسمًا إن أردت الاحتفاظ بها.`; }
+    else el.textContent = `لا يوجد الآن ما هو أقدم من ${daysWord(days)} خارج المجلدات.`;
+  }
+  $('sg-days').onchange = async () => {
+    const days = +$('sg-days').value;
+    cleanupDirty = days !== (store?.cleanup.days || 0);
+    $('sg-save').disabled = !cleanupDirty;
+    msg('sg-msg', '');
+    if (!days) return showPending(0);
+    const seq = ++previewSeq;
+    try { const p = await call('/profile/storage/cleanup?days=' + days); if (seq === previewSeq) showPending(days, p); }
+    catch (err) { msg('sg-msg', err.message, true); }
+  };
+  $('sg-save').onclick = async () => {
+    const days = +$('sg-days').value, p = previewData;
+    let run = false;
+    if (days && p && (p.files || p.drafts)) {
+      const names = (p.names || []).map(n => `<li><bdi>${esc(n)}</bdi></li>`).join('');
+      if (!await ask(`سيُحذف الآن ${p.files ? filesWord(p.files) : ''}${p.files && p.drafts ? ' و' : ''}${p.drafts ? (p.drafts === 1 ? 'مسودة واحدة' : p.drafts + ' مسودات') : ''} أقدم من ${daysWord(days)}، ثم يستمر التنظيف تلقائيًا. الملفات داخل المجلدات أو الموسومة لا تُحذف.`,
+        {title: 'تفعيل التنظيف التلقائي؟', ok: 'تفعيل وحذف الآن', danger: true,
+         detail: names ? `<ul class="confirm-list">${names}${p.files > 8 ? `<li>و${p.files - 8} غيرها…</li>` : ''}</ul>` : ''})) return;
+      run = true;
+    }
+    $('sg-save').disabled = true;
+    try {
+      const r = await json('/profile/storage/cleanup', {days, run}, 'PUT');
+      cleanupDirty = false;
+      store = r.storage;
+      await loadFiles(); loadDrafts();
+      const rm = r.removed;
+      toast(!days ? 'أُوقف التنظيف التلقائي.' : rm && (rm.files || rm.drafts) ? `فُعّل التنظيف التلقائي، وحُذف ${filesWord(rm.files)} (${mb(rm.bytes)}).` : `فُعّل التنظيف التلقائي بعد ${daysWord(days)}.`);
+    } catch (err) { msg('sg-msg', err.message, true); $('sg-save').disabled = false; }
+  };
+  $('sg-run').onclick = async () => {
+    const p = store?.cleanup.pending;
+    if (!p) return;
+    if (!await ask(`سيُحذف ${filesWord(p.files)} غير منظّمة${p.drafts ? ' والمسودات القديمة' : ''} نهائيًا.`, {title: 'التنظيف الآن؟', ok: 'حذف الآن', danger: true})) return;
+    try {
+      const r = await call('/profile/storage/cleanup', {method: 'POST'});
+      await loadFiles(); loadDrafts();
+      toast(`حُذف ${filesWord(r.removed.files)} (${mb(r.removed.bytes)}).`);
+    } catch (err) { msg('sg-msg', err.message, true); }
+  };
+  // the archive is read as it arrives, so the page can show how much has been downloaded
+  $('sg-export').onclick = async () => {
+    const btn = $('sg-export'), meter = $('sg-meter'), bar = meter.firstElementChild, note = $('sg-export-note');
+    btn.disabled = true; btn.textContent = 'جارٍ تجهيز الأرشيف…';
+    meter.hidden = true; bar.style.width = '0'; note.textContent = 'نجمع ملفاتك وبياناتك في ملف واحد…';
+    try {
+      const res = await fetch('/profile/export', {method: 'POST'});
+      if (res.status === 401) { location.href = '/login?next=' + encodeURIComponent('/profile'); return; }
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'تعذر تجهيز الأرشيف، حاول مرة أخرى.');
+      const total = +res.headers.get('Content-Length') || 0, missing = +res.headers.get('X-Archive-Missing') || 0;
+      const cd = res.headers.get('Content-Disposition') || '';
+      const star = cd.match(/filename\*=UTF-8''([^;]+)/);
+      const name = star ? decodeURIComponent(star[1]) : 'account-archive.zip';
+      btn.textContent = 'جارٍ التنزيل…'; meter.hidden = false;
+      const reader = res.body.getReader(), parts = [];
+      let got = 0;
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        if (total) { bar.style.width = Math.round(100 * got / total) + '%'; note.textContent = `${mb(got)} من ${mb(total)}`; }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(parts, {type: 'application/zip'}));
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      bar.style.width = '100%';
+      note.textContent = `اكتمل التنزيل: «${name}» (${mb(got)}).` + (missing ? ` تعذر العثور على ${filesWord(missing)} في التخزين فلم تُضمَّن؛ التفاصيل في «اقرأني».` : '');
+      toast('تم تنزيل أرشيف حسابك.');
+    } catch (err) { note.textContent = ''; meter.hidden = true; msg('sg-msg', err.message, true); toast(err.message, 'warn'); }
+    finally { btn.disabled = false; btn.textContent = 'تحميل أرشيف حسابي (ZIP)'; }
   };
   loadFiles();
 })();

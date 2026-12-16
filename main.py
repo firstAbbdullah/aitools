@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
@@ -44,6 +44,7 @@ IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 async def lifespan(_app):
     # working files of the tools: swept at start-up (leftovers of the previous run) and every 15 minutes after
     tempfiles.start_background()
+    user_files.start_cleanup_background()  # accounts that turned on auto-cleanup: checked every hour
     yield
 
 
@@ -615,6 +616,8 @@ def _brandable(rec: dict) -> bool:
 
 def _file_json(rec: dict, user: dict | None = None) -> dict:
     out = {k: rec[k] for k in ("id", "name", "tool_id", "tool_name", "fmt", "size", "position", "created_at")}
+    out["folder_id"] = rec.get("folder_id")
+    out["tags"] = rec.get("tags") or []
     can = bool(rec.get("has_recipe")) and rec["tool_id"] in RECIPE_TOOLS
     out["repeat"] = RECIPE_TOOLS[rec["tool_id"]] if can else []
     out["editable"] = can and rec["tool_id"] in EDITABLE_TOOLS
@@ -631,8 +634,12 @@ def _file_json(rec: dict, user: dict | None = None) -> dict:
 async def my_files(request: Request):
     user = auth.require_user(request)
     files = await run_in_threadpool(db.list_files, user["id"])
+    folders = await run_in_threadpool(db.list_folders, user["id"])
+    store = await run_in_threadpool(user_files.storage_summary, user)
     return {"files": [_file_json(f, user) for f in files], "brand_at": user.get("brand_at"),
-            "limits": {"files": user_files.MAX_FILES_PER_USER, "bytes": user_files.MAX_BYTES_PER_USER}}
+            "folders": [_folder_json(f) for f in folders], "storage": store,
+            "limits": {"files": user_files.MAX_FILES_PER_USER, "bytes": user_files.MAX_BYTES_PER_USER,
+                       "folders": db.MAX_FOLDERS, "tags": db.MAX_TAGS}}
 
 
 @app.get("/profile/files/{file_id}")
@@ -826,6 +833,188 @@ async def my_file_delete(file_id: int, request: Request):
         raise HTTPException(404, "الملف غير موجود")
     user_files.remove(stored, user["id"])
     return {"ok": True}
+
+
+# ---------- folders and tags (every query is scoped to the signed-in owner; folders are never paths) ----------
+
+def _folder_json(f: dict) -> dict:
+    return {"id": f["id"], "name": f["name"], "count": f.get("count", 0), "size": f.get("size", 0)}
+
+
+def _folder_name(body: dict) -> str:
+    raw = body.get("name")
+    name = user_files.clean_label(raw, user_files.FOLDER_LIMIT) if isinstance(raw, str) else ""
+    if not name:
+        raise HTTPException(400, "اكتب اسمًا صالحًا للمجلد (دون الرموز / \\ : * ? \" < > |).")
+    return name
+
+
+@app.get("/profile/folders")
+async def folders_list(request: Request):
+    user = auth.require_user(request)
+    return {"folders": [_folder_json(f) for f in await run_in_threadpool(db.list_folders, user["id"])]}
+
+
+@app.post("/profile/folders")
+async def folders_create(request: Request):
+    user = auth.require_user(request)
+    name = _folder_name(await _json_body(request))
+    try:
+        folder = await run_in_threadpool(db.create_folder, user["id"], name)
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "folder": _folder_json(folder)}
+
+
+@app.put("/profile/folders/{folder_id}")
+async def folders_rename(folder_id: int, request: Request):
+    user = auth.require_user(request)
+    name = _folder_name(await _json_body(request))
+    try:
+        folder = await run_in_threadpool(db.rename_folder, user["id"], folder_id, name)
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    if not folder:
+        raise HTTPException(404, "المجلد غير موجود")
+    return {"ok": True, "folder": _folder_json(folder)}
+
+
+@app.delete("/profile/folders/{folder_id}")
+async def folders_delete(folder_id: int, request: Request):
+    user = auth.require_user(request)
+    moved = await run_in_threadpool(db.delete_folder, user["id"], folder_id)
+    if moved is None:
+        raise HTTPException(404, "المجلد غير موجود")
+    return {"ok": True, "moved": moved}
+
+
+@app.post("/profile/files/organize")
+async def my_files_organize(request: Request):
+    """Move files to a folder and/or tag them. body: ids, folder ("keep" | null | folder id),
+    tags (replace) or add_tags / remove_tags."""
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    ids = _file_ids(body)
+    if not ids:
+        raise HTTPException(400, "حدّد ملفًا واحدًا على الأقل.")
+    folder = body.get("folder", "keep")
+    if folder == "keep":
+        folder = db.KEEP
+    elif folder is not None:
+        if isinstance(folder, bool) or not isinstance(folder, (int, str)) or not str(folder).isdigit():
+            raise HTTPException(400, "طلب غير صالح")
+        folder = int(folder)
+    try:
+        tags = user_files.clean_tags(body["tags"]) if "tags" in body else None
+        add = user_files.clean_tags(body.get("add_tags") or [])
+        drop = user_files.clean_tags(body.get("remove_tags") or [])
+    except user_files.FileError as exc:
+        raise HTTPException(400, str(exc))
+    if folder is db.KEEP and tags is None and not add and not drop:
+        raise HTTPException(400, "لم يُحدَّد أي تغيير.")
+    try:
+        n = await run_in_threadpool(lambda: db.organize_files(user["id"], ids, folder, tags, add, drop))
+    except LookupError:
+        raise HTTPException(404, "المجلد غير موجود")
+    if not n:
+        raise HTTPException(404, "الملف غير موجود")
+    files = await run_in_threadpool(db.get_files, user["id"], ids)
+    return {"ok": True, "updated": n, "files": [_file_json(f, user) for f in files]}
+
+
+# ---------- storage use, auto-cleanup and the account archive ----------
+
+def _cleanup_days(value) -> int:
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "مدة غير صالحة")
+    if days not in db.CLEANUP_CHOICES:
+        raise HTTPException(400, "مدة غير صالحة")
+    return days
+
+
+@app.get("/profile/storage")
+async def storage_get(request: Request):
+    user = auth.require_user(request)
+    return await run_in_threadpool(user_files.storage_summary, user)
+
+
+@app.get("/profile/storage/cleanup")
+async def storage_cleanup_preview(request: Request, days: int = 30):
+    """What a cleanup with this period would remove now (nothing is deleted)."""
+    user = auth.require_user(request)
+    return await run_in_threadpool(user_files.cleanup_preview, user["id"], _cleanup_days(days))
+
+
+@app.put("/profile/storage/cleanup")
+async def storage_cleanup_set(request: Request):
+    """Turn auto-cleanup on (7/30/60/90 days) or off (0). With run: true, the cleanup runs now as well."""
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    days = _cleanup_days(body.get("days"))
+    await run_in_threadpool(db.set_cleanup, user["id"], days)
+    removed = None
+    if days and body.get("run") is True:
+        removed = await run_in_threadpool(user_files.cleanup_user, user["id"], days)
+        storage.track("files_cleanup")
+    fresh = auth.current_user(request) or user
+    return {"ok": True, "removed": removed, "storage": await run_in_threadpool(user_files.storage_summary, fresh)}
+
+
+@app.post("/profile/storage/cleanup")
+async def storage_cleanup_run(request: Request):
+    user = auth.require_user(request)
+    days = int(user.get("cleanup_days") or 0)
+    if not days:
+        raise HTTPException(400, "فعّل التنظيف التلقائي أولًا واختر المدة.")
+    removed = await run_in_threadpool(user_files.cleanup_user, user["id"], days)
+    storage.track("files_cleanup")
+    fresh = auth.current_user(request) or user
+    return {"ok": True, "removed": removed, "storage": await run_in_threadpool(user_files.storage_summary, fresh)}
+
+
+_exporting: set[int] = set()  # one archive at a time per account
+
+
+def _send_and_delete(path: Path):
+    """Stream the archive from disk; it is deleted when the download ends, finishes early or fails."""
+    try:
+        with open(path, "rb") as fh:
+            while chunk := fh.read(1024 * 1024):
+                yield chunk
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@app.post("/profile/export")
+async def account_export(request: Request):
+    """One ZIP with the user's files (in their folders), logo and the data they may take with them."""
+    user = auth.require_user(request)
+    uid = user["id"]
+    if uid in _exporting:
+        raise HTTPException(429, "يجري تجهيز أرشيف لحسابك الآن؛ انتظر حتى يكتمل.")
+    _exporting.add(uid)
+    batch.BATCH_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = batch.BATCH_DIR / f".account-{uid}-{secrets.token_hex(8)}.zip.part"  # swept if ever left behind
+    try:
+        path = uploads.logo_path(user.get("logo_file")) if user.get("has_logo") else None
+        logo = await run_in_threadpool(_profile_logo, user)
+        info = await run_in_threadpool(user_files.write_account_archive, user, tmp,
+                                       (logo, path.suffix.lstrip(".").lower() or "png") if logo and path else None)
+        size = tmp.stat().st_size
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    finally:
+        _exporting.discard(uid)
+    storage.track("account_export")
+    name = f"أرشيف حسابي - {user['username']} - {datetime.now().strftime('%Y-%m-%d')}.zip"
+    return StreamingResponse(_send_and_delete(tmp), media_type="application/zip",
+                             headers={"Content-Disposition": _attach_header(name), "Content-Length": str(size),
+                                      "Cache-Control": "no-store", "X-Archive-Files": str(info["files"]),
+                                      "X-Archive-Missing": str(info["missing"])},
+                             background=BackgroundTask(lambda: tmp.unlink(missing_ok=True)))
 
 
 # ---------- pipelines (saved chains of steps; every route is scoped to the signed-in owner) ----------

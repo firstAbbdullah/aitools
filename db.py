@@ -65,6 +65,13 @@ CREATE TABLE IF NOT EXISTS user_pipelines (
     last_run TEXT
 );
 CREATE INDEX IF NOT EXISTS user_pipelines_owner ON user_pipelines(user_id);
+CREATE TABLE IF NOT EXISTS user_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS user_folders_owner ON user_folders(user_id);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -155,6 +162,8 @@ USER_COLUMNS = {
     "is_active": "INTEGER NOT NULL DEFAULT 1",
     "ui_prefs": "TEXT NOT NULL DEFAULT ''",
     "brand_at": "TEXT",  # when the name, organisation or logo last changed (files made before can be re-branded)
+    "cleanup_days": "INTEGER NOT NULL DEFAULT 0",  # auto-cleanup of unorganised files and old drafts (0 = off)
+    "cleanup_at": "TEXT",  # when the last cleanup ran
 }
 
 
@@ -232,7 +241,8 @@ def _check_username(username: str) -> str:
 
 
 INACTIVE_MSG = "هذا الحساب معطّل، تواصل مع مسؤول المنصة."
-USER_FIELDS = "id, username, full_name, organization, logo_file, is_active, ui_prefs, brand_at, created_at, last_login"
+USER_FIELDS = ("id, username, full_name, organization, logo_file, is_active, ui_prefs, brand_at, cleanup_days, cleanup_at, "
+               "created_at, last_login")
 
 
 def create_user(username: str, password: str, full_name: str = "") -> dict:
@@ -345,13 +355,15 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM user_tool_data WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_drafts WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_pipelines WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM user_folders WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
 # ---------- per-tool saved work (e.g. saved calculations) ----------
 # the export request a saved file was made from, so it can be made again or reopened in its tool
 # settings: the tool's options when the file was made; brand_at: the owner's brand_at when it was made (or re-branded)
-FILE_COLUMNS = {"recipe": "TEXT", "settings": "TEXT", "brand_at": "TEXT"}
+# folder_id: one of the owner's folders (NULL = not in a folder); tags: JSON list of the owner's labels
+FILE_COLUMNS = {"recipe": "TEXT", "settings": "TEXT", "brand_at": "TEXT", "folder_id": "INTEGER", "tags": "TEXT"}
 
 
 MAX_TOOL_DATA = 256 * 1024
@@ -427,7 +439,7 @@ def delete_draft(uid: int, tool_id: str) -> bool:
 # ---------- saved outputs ("ملفاتي وتنزيلاتي") ----------
 
 FILE_FIELDS = ("id, name, tool_id, tool_name, fmt, size, position, created_at, recipe IS NOT NULL AS has_recipe, "
-               "settings IS NOT NULL AS has_settings, brand_at")
+               "settings IS NOT NULL AS has_settings, brand_at, folder_id, tags")
 MAX_SETTINGS = 8 * 1024
 MAX_RECIPE = 1024 * 1024
 
@@ -457,7 +469,18 @@ def _file(row) -> dict:
     d = dict(row)
     d["has_recipe"] = bool(d.get("has_recipe"))
     d["has_settings"] = bool(d.get("has_settings"))
+    if "tags" in d:
+        d["tags"] = _tags(d["tags"])
     return d
+
+
+def _tags(raw) -> list[str]:
+    import json
+    try:
+        data = json.loads(raw) if raw else []
+    except (TypeError, ValueError):
+        return []
+    return [t for t in data if isinstance(t, str)] if isinstance(data, list) else []
 
 
 def list_files(uid: int) -> list[dict]:
@@ -560,6 +583,176 @@ def replace_file(uid: int, fid: int, stored_name: str, size: int) -> str | None:
         conn.execute("UPDATE user_files SET stored_name=?, size=?, brand_at=? WHERE id=? AND user_id=?",
                      (stored_name, size, brand[0] if brand else None, fid, uid))
     return row["stored_name"]
+
+
+# ---------- folders and tags (labels only: a folder is a row in the database, never a path on disk) ----------
+
+MAX_FOLDERS = 50
+MAX_TAGS = 10
+KEEP = object()  # organize_files: leave the folder as it is
+
+
+def list_folders(uid: int) -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute("SELECT f.id, f.name, f.created_at, COUNT(u.id) AS count, COALESCE(SUM(u.size), 0) AS size "
+                            "FROM user_folders f LEFT JOIN user_files u ON u.folder_id=f.id AND u.user_id=f.user_id "
+                            "WHERE f.user_id=? GROUP BY f.id ORDER BY f.name COLLATE NOCASE, f.id", (uid,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_folder(uid: int, folder_id: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT id, name, created_at FROM user_folders WHERE id=? AND user_id=?", (folder_id, uid)).fetchone()
+    return dict(row) if row else None
+
+
+def _folder_taken(conn, uid: int, name: str, skip: int | None = None) -> bool:
+    rows = conn.execute("SELECT id, name FROM user_folders WHERE user_id=?", (uid,)).fetchall()
+    return any(r["name"].casefold() == name.casefold() and r["id"] != skip for r in rows)
+
+
+def create_folder(uid: int, name: str) -> dict:
+    with connect() as conn:
+        if conn.execute("SELECT COUNT(*) FROM user_folders WHERE user_id=?", (uid,)).fetchone()[0] >= MAX_FOLDERS:
+            raise AccountError(f"الحد الأقصى {MAX_FOLDERS} مجلدًا؛ احذف مجلدًا لا تحتاجه أولًا.")
+        if _folder_taken(conn, uid, name):
+            raise AccountError(f"لديك مجلد باسم «{name}» بالفعل.")
+        fid = conn.execute("INSERT INTO user_folders(user_id, name, created_at) VALUES(?,?,?)", (uid, name, _now())).lastrowid
+    return get_folder(uid, fid)
+
+
+def rename_folder(uid: int, folder_id: int, name: str) -> dict | None:
+    with connect() as conn:
+        if not conn.execute("SELECT 1 FROM user_folders WHERE id=? AND user_id=?", (folder_id, uid)).fetchone():
+            return None
+        if _folder_taken(conn, uid, name, skip=folder_id):
+            raise AccountError(f"لديك مجلد باسم «{name}» بالفعل.")
+        conn.execute("UPDATE user_folders SET name=? WHERE id=? AND user_id=?", (name, folder_id, uid))
+    return get_folder(uid, folder_id)
+
+
+def delete_folder(uid: int, folder_id: int) -> int | None:
+    """Delete the owner's folder; its files stay, outside any folder. Returns how many files it held (None: not found)."""
+    with connect() as conn:
+        if not conn.execute("SELECT 1 FROM user_folders WHERE id=? AND user_id=?", (folder_id, uid)).fetchone():
+            return None
+        moved = conn.execute("UPDATE user_files SET folder_id=NULL WHERE user_id=? AND folder_id=?", (uid, folder_id)).rowcount
+        conn.execute("DELETE FROM user_folders WHERE id=? AND user_id=?", (folder_id, uid))
+    return moved
+
+
+def organize_files(uid: int, ids: list[int], folder=KEEP, tags: list[str] | None = None,
+                   add_tags: list[str] | None = None, remove_tags: list[str] | None = None) -> int:
+    """Move the owner's files to one of the owner's folders (None = out of any folder) and/or set, add or remove
+    tags. Ids that are not the owner's are ignored; a folder that is not the owner's is refused."""
+    import json
+    ids = [int(i) for i in dict.fromkeys(ids)]
+    if not ids:
+        return 0
+    with connect() as conn:
+        if folder is not KEEP and folder is not None and \
+                not conn.execute("SELECT 1 FROM user_folders WHERE id=? AND user_id=?", (folder, uid)).fetchone():
+            raise LookupError("folder not found")
+        marks = ",".join("?" * len(ids))
+        rows = conn.execute(f"SELECT id, tags FROM user_files WHERE user_id=? AND id IN ({marks})", (uid, *ids)).fetchall()
+        for row in rows:
+            sets, args = [], []
+            if folder is not KEEP:
+                sets.append("folder_id=?"); args.append(folder)
+            if tags is not None or add_tags or remove_tags:
+                current = list(tags) if tags is not None else _tags(row["tags"])
+                for t in add_tags or []:
+                    if t.casefold() not in {c.casefold() for c in current}:
+                        current.append(t)
+                gone = {t.casefold() for t in remove_tags or []}
+                current = [t for t in current if t.casefold() not in gone][:MAX_TAGS]
+                sets.append("tags=?"); args.append(json.dumps(current, ensure_ascii=False) if current else None)
+            if sets:
+                conn.execute(f"UPDATE user_files SET {', '.join(sets)} WHERE id=? AND user_id=?", (*args, row["id"], uid))
+    return len(rows)
+
+
+# ---------- storage: auto-cleanup of unorganised files and old drafts ----------
+
+CLEANUP_CHOICES = (0, 7, 30, 60, 90)
+
+
+def _cutoff(days: int) -> str:
+    from datetime import timedelta
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def cleanup_candidates(uid: int, days: int) -> tuple[list[dict], list[dict]]:
+    """What a cleanup after `days` days would remove: files outside every folder and without tags made before the
+    cut-off, and drafts not touched since. Files in a folder or with a tag are the user's way of keeping them."""
+    if days <= 0:
+        return [], []
+    cut = _cutoff(days)
+    with connect() as conn:
+        files = conn.execute("SELECT id, name, fmt, size, created_at, stored_name FROM user_files WHERE user_id=? "
+                             "AND folder_id IS NULL AND (tags IS NULL OR tags='' OR tags='[]') AND created_at < ? "
+                             "ORDER BY created_at", (uid, cut)).fetchall()
+        drafts = conn.execute("SELECT tool_id, title, updated_at, LENGTH(data) AS size FROM user_drafts "
+                              "WHERE user_id=? AND updated_at < ?", (uid, cut)).fetchall()
+    return [dict(r) for r in files], [dict(r) for r in drafts]
+
+
+def delete_files_by_ids(uid: int, ids: list[int]) -> list[str]:
+    """Delete the owner's files; returns their stored names (to remove from disk)."""
+    if not ids:
+        return []
+    marks = ",".join("?" * len(ids))
+    with connect() as conn:
+        names = [r[0] for r in conn.execute(f"SELECT stored_name FROM user_files WHERE user_id=? AND id IN ({marks})", (uid, *ids))]
+        conn.execute(f"DELETE FROM user_files WHERE user_id=? AND id IN ({marks})", (uid, *ids))
+    return names
+
+
+def delete_old_drafts(uid: int, days: int) -> int:
+    with connect() as conn:
+        return conn.execute("DELETE FROM user_drafts WHERE user_id=? AND updated_at < ?", (uid, _cutoff(days))).rowcount
+
+
+def set_cleanup(uid: int, days: int) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE users SET cleanup_days=? WHERE id=?", (int(days), uid))
+
+
+def mark_cleanup(uid: int) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE users SET cleanup_at=? WHERE id=?", (_now(), uid))
+
+
+def users_with_cleanup() -> list[tuple[int, int]]:
+    with connect() as conn:
+        return [(r[0], r[1]) for r in conn.execute("SELECT id, cleanup_days FROM users WHERE cleanup_days > 0")]
+
+
+def storage_breakdown(uid: int) -> dict:
+    with connect() as conn:
+        kinds = {r[0]: {"count": r[1], "size": r[2]} for r in conn.execute(
+            "SELECT fmt, COUNT(*), COALESCE(SUM(size), 0) FROM user_files WHERE user_id=? GROUP BY fmt", (uid,))}
+        drafts = conn.execute("SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM user_drafts WHERE user_id=?", (uid,)).fetchone()
+    return {"kinds": kinds, "drafts": {"count": drafts[0], "size": drafts[1]}}
+
+
+# ---------- what an account archive may hold (never password hashes, sessions or internal names) ----------
+
+def list_tool_data(uid: int) -> list[dict]:
+    import json
+    with connect() as conn:
+        rows = conn.execute("SELECT tool_id, data, updated_at FROM user_tool_data WHERE user_id=?", (uid,)).fetchall()
+    out = []
+    for r in rows:
+        try:
+            out.append({"tool_id": r["tool_id"], "data": json.loads(r["data"]), "updated_at": r["updated_at"]})
+        except ValueError:
+            continue
+    return out
+
+
+def export_drafts(uid: int) -> list[dict]:
+    return [d for d in (get_draft(uid, r["tool_id"]) for r in list_drafts(uid)) if d]
 
 
 # ---------- saved pipelines (each one belongs to one user; every query is scoped to the owner) ----------
