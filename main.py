@@ -2,19 +2,22 @@ import base64
 import io
 import json
 import re
+import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 import safety  # noqa: F401  (sets the image decompression limits before anything opens an image)
 import auth
+import batch
 import branding
 import previews
 import db
@@ -25,6 +28,7 @@ import tempfiles
 import uploads
 import user_files
 from analyzer import AnalysisError
+from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
 
 BASE = Path(__file__).parent
@@ -564,12 +568,23 @@ async def profile_logo(request: Request):
 
 # ---------- My files (saved outputs of signed-in users) ----------
 
-def _attachment(content: bytes, name: str, media: str) -> Response:
+def _attach_header(name: str) -> str:
     ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.") or "file"
     if not re.search(r"\.[a-z]{3,4}$", ascii_name):
         ascii_name += "." + name.rsplit(".", 1)[-1]
-    return Response(content, media_type=media, headers={
-        "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"})
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
+
+
+def _attachment(content: bytes, name: str, media: str) -> Response:
+    return Response(content, media_type=media, headers={"Content-Disposition": _attach_header(name)})
+
+
+def _file_stream(path: Path, name: str, media: str, cleanup: Path | None = None) -> FileResponse:
+    """A file sent from disk in chunks, with its length (so the page can show download progress); `cleanup` is
+    deleted once the response has been sent, whether the download finished or not."""
+    task = BackgroundTask(lambda: cleanup.unlink(missing_ok=True)) if cleanup else None
+    return FileResponse(path, media_type=media, headers={"Content-Disposition": _attach_header(name),
+                                                         "Cache-Control": "no-store"}, background=task)
 
 
 def _file_ids(body: dict) -> list[int]:
@@ -587,6 +602,7 @@ def _file_json(rec: dict) -> dict:
     can = bool(rec.get("has_recipe")) and rec["tool_id"] in RECIPE_TOOLS
     out["repeat"] = RECIPE_TOOLS[rec["tool_id"]] if can else []
     out["editable"] = can and rec["tool_id"] in EDITABLE_TOOLS
+    out["rerun"] = out["editable"] or bool(rec.get("has_settings"))  # reopen the tool as it was set
     return out
 
 
@@ -605,17 +621,23 @@ async def my_file_download(file_id: int, request: Request):
     path = user_files.file_path(rec["stored_name"], user["id"]) if rec else None
     if not path:
         raise HTTPException(404, "الملف غير موجود")
-    return _attachment(path.read_bytes(), user_files.download_name(rec), user_files.MEDIA[rec["fmt"]])
+    return _file_stream(path, user_files.download_name(rec), user_files.MEDIA[rec["fmt"]])
+
+
+def _preview_args(request: Request) -> dict:
+    q = request.query_params
+    return {"start": q.get("start") or 1, "count": q.get("count"), "sheet": q.get("sheet"), "offset": q.get("offset") or 0}
 
 
 @app.get("/profile/files/{file_id}/preview")
 async def my_file_preview(file_id: int, request: Request):
+    """A piece of the preview of a saved file, read from disk: the first pages/rows, then more on request."""
     user = auth.require_user(request)
     rec = await run_in_threadpool(db.get_file, user["id"], file_id, True)
     path = user_files.file_path(rec["stored_name"], user["id"]) if rec else None
     if not path:
         raise HTTPException(404, "الملف غير موجود")
-    out = await run_in_threadpool(previews.render, path.read_bytes(), rec["fmt"])
+    out = await run_in_threadpool(lambda: previews.render(path, rec["fmt"], **_preview_args(request)))
     out["filename"] = user_files.download_name(rec)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
@@ -624,11 +646,16 @@ async def my_file_preview(file_id: int, request: Request):
 async def my_file_recipe(file_id: int, request: Request):
     """The work a saved file was made from, to reopen it in its tool and continue editing."""
     user = auth.require_user(request)
-    found = await run_in_threadpool(db.get_recipe, user["id"], file_id)
-    if not found:
-        raise HTTPException(404, "لا تتوفر بيانات قابلة للتعديل لهذا الملف.")
-    rec, recipe = found
-    return {"file": _file_json(rec), "tool_id": rec["tool_id"], "fmt": recipe.pop("_fmt", rec["fmt"]), "recipe": recipe}
+    rec = await run_in_threadpool(db.get_file, user["id"], file_id)
+    if not rec:
+        raise HTTPException(404, "الملف غير موجود")
+    found = await run_in_threadpool(db.get_recipe, user["id"], file_id) if rec["tool_id"] in EDITABLE_TOOLS else None
+    settings = await run_in_threadpool(db.get_settings, user["id"], file_id)
+    if not found and not settings:
+        raise HTTPException(404, "لا تتوفر بيانات أو إعدادات محفوظة لهذا الملف.")
+    recipe = found[1] if found else None
+    fmt = recipe.pop("_fmt", rec["fmt"]) if recipe else rec["fmt"]
+    return {"file": _file_json(rec), "tool_id": rec["tool_id"], "fmt": fmt, "recipe": recipe, "settings": settings}
 
 
 @app.post("/profile/files/{file_id}/repeat")
@@ -666,12 +693,18 @@ async def my_files_zip(request: Request):
     user = auth.require_user(request)
     ids = _file_ids(await _json_body(request))
     files = await run_in_threadpool(db.get_files, user["id"], ids)
+    batch.BATCH_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = batch.BATCH_DIR / f".myfiles-{user['id']}-{secrets.token_hex(6)}.zip.part"  # swept if ever left behind
     try:
-        data = await run_in_threadpool(user_files.make_zip, files)
+        await run_in_threadpool(user_files.write_zip, files, tmp)
     except user_files.FileError as exc:
+        tmp.unlink(missing_ok=True)
         raise HTTPException(400, str(exc))
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     storage.track("files_zip")
-    return _attachment(data, f"ملفاتي {datetime.now().strftime('%Y-%m-%d %H.%M')}.zip", "application/zip")
+    return _file_stream(tmp, f"ملفاتي {datetime.now().strftime('%Y-%m-%d %H.%M')}.zip", "application/zip", cleanup=tmp)
 
 
 @app.post("/profile/files/merge")
@@ -782,7 +815,21 @@ def _recipe(tool_id: str, fmt: str, body: dict) -> dict | None:
     return out
 
 
-async def _run_export(tool, fmt: str, body: dict, user: dict | None) -> Response:
+TOO_TALL = ("تعذّر ترتيب الملف: إحدى الخانات تحتوي محتوى أطول من صفحة كاملة. قسّم هذا المحتوى على أكثر من خانة "
+            "أو قلّل النص فيها ثم أعد المحاولة.")
+
+
+def _settings(raw) -> dict | None:
+    """The tool's options as the page sent them with an export (to reopen the tool set the same way later)."""
+    if not isinstance(raw, dict) or not raw:
+        return None
+    text = json.dumps(raw, ensure_ascii=False)
+    return raw if len(text.encode()) <= db.MAX_SETTINGS else None
+
+
+async def _run_export(tool, fmt: str, body: dict, user: dict | None, request: Request | None = None) -> Response:
+    settings = _settings(body.pop("_settings", None))
+    batch_token = (request.headers.get("x-batch-token") or "").strip() if request else ""
     recipe = _recipe(tool.id, fmt, body)
     _with_profile(body, user)
     # "profile" = the logo saved in the profile: the page sends this word instead of re-uploading the image
@@ -791,6 +838,9 @@ async def _run_export(tool, fmt: str, body: dict, user: dict | None) -> Response
         res = await run_in_threadpool(tool.export, body, fmt, logo)
     except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
         raise HTTPException(400, _safe_detail(exc, f"export {tool.id}/{fmt}"))
+    except LayoutError as exc:  # one cell or block taller than a whole page
+        storage.log_error(f"export {tool.id}/{fmt}", exc)
+        raise HTTPException(400, TOO_TALL)
     storage.track(f"export_{fmt}", tool.id)
     headers = {"Content-Disposition": _disposition("attachment", res.filename), "X-Saved-File": "guest",
                "X-Export-Tool": tool.id}
@@ -806,7 +856,7 @@ async def _run_export(tool, fmt: str, body: dict, user: dict | None) -> Response
                 rec = next((r for r in recs if r), None)
             else:
                 rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename, res.content, body,
-                                              recipe)
+                                              recipe, settings)
             headers["X-Saved-File"] = str(rec["id"]) if rec else "skipped"
         except user_files.FileError as exc:
             headers["X-Saved-File"] = "full"
@@ -814,6 +864,16 @@ async def _run_export(tool, fmt: str, body: dict, user: dict | None) -> Response
         except Exception as exc:  # saving the copy must never block the download itself
             storage.log_error("user_files.save", exc, {"tool": tool.id})
             headers["X-Saved-File"] = "error"
+    if batch_token:  # part of a batch: the file is kept in the batch folder and the page gets a short receipt
+        source = unquote(request.headers.get("x-batch-source") or "")[:200]
+        try:
+            suffix = unquote(request.headers.get("x-batch-suffix") or "")[:60]
+            item = await run_in_threadpool(batch.add, batch_token, user["id"] if user else 0, res.filename, res.content,
+                                           source, facts.get("facts") if isinstance(facts, dict) else None, suffix)
+        except batch.BatchError as exc:
+            raise HTTPException(409, str(exc))
+        return JSONResponse({"ok": True, "item": item, "filename": res.filename, "saved": headers["X-Saved-File"],
+                             "summary": facts}, headers={"X-Export-Tool": tool.id, "X-Saved-File": headers["X-Saved-File"]})
     return Response(res.content, media_type=res.media_type, headers=headers)
 
 
@@ -822,7 +882,7 @@ async def export(tool_id: str, fmt: str, request: Request):
     tool = get_enabled(tool_id)
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
-    return await _run_export(tool, fmt, await _any_json_dict(request), auth.current_user(request))
+    return await _run_export(tool, fmt, await _any_json_dict(request), auth.current_user(request), request)
 
 
 @app.post("/tools/{tool_id}/export-preview/{fmt}")
@@ -832,6 +892,7 @@ async def export_preview(tool_id: str, fmt: str, request: Request):
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
     body = await _any_json_dict(request)
+    body.pop("_settings", None)
     user = auth.current_user(request)
     _with_profile(body, user)
     logo = await run_in_threadpool(_profile_logo, user) if body.get("logo") == "profile" else _decode_logo(body.get("logo"))
@@ -839,12 +900,84 @@ async def export_preview(tool_id: str, fmt: str, request: Request):
         res = await run_in_threadpool(tool.export, body, fmt, logo)
     except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
         raise HTTPException(400, _safe_detail(exc, f"preview {tool.id}/{fmt}"))
+    except LayoutError as exc:  # one cell or block taller than a whole page
+        storage.log_error(f"preview {tool.id}/{fmt}", exc)
+        raise HTTPException(400, TOO_TALL)
     ext = res.filename.rsplit(".", 1)[-1].lower()
+    summary = await run_in_threadpool(branding.describe, res.content, ext, res.summary)
+    # the file is kept for a while: the dialog reads its later pages from it instead of making it again
+    token = await run_in_threadpool(batch.keep_preview, user["id"] if user else 0, res.content, ext, res.filename, summary)
     out = await run_in_threadpool(previews.render, res.content, ext)
-    out["filename"] = res.filename
-    out["summary"] = await run_in_threadpool(branding.describe, res.content, ext, res.summary)
+    out.update(filename=res.filename, summary=summary, token=token)
     storage.track("preview", tool.id)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/tools/previews/{token}")
+async def kept_preview(token: str, request: Request):
+    """More pages (or rows) of a preview made by export-preview."""
+    user = auth.current_user(request)
+    try:
+        path, meta = await run_in_threadpool(batch.preview_file, token, user["id"] if user else 0)
+    except batch.BatchError as exc:
+        raise HTTPException(404, str(exc))
+    out = await run_in_threadpool(lambda: previews.render(path, meta["ext"], **_preview_args(request)))
+    out["filename"] = meta.get("filename")
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+# ---------- batches: one tool over several files, downloaded together as an organised ZIP ----------
+
+def _batch_uid(request: Request) -> int:
+    user = auth.current_user(request)
+    return user["id"] if user else 0
+
+
+@app.post("/tools/batch")
+async def batch_start(request: Request):
+    body = await _any_json_dict(request)
+    tool = get_enabled(str(body.get("tool_id") or ""))
+    if not tool:
+        raise HTTPException(404, "الأداة غير متاحة حاليًا")
+    storage.track("batch", tool.id)
+    return await run_in_threadpool(batch.create, _batch_uid(request), tool.id, tool.name, str(body.get("title") or "")[:120])
+
+
+@app.get("/tools/batch/{token}")
+async def batch_info(token: str, request: Request):
+    try:
+        return await run_in_threadpool(batch.info, token, _batch_uid(request))
+    except batch.BatchError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post("/tools/batch/{token}/note")
+async def batch_note(token: str, request: Request):
+    body = await _any_json_dict(request)
+    try:
+        await run_in_threadpool(batch.note, token, _batch_uid(request), str(body.get("source") or ""), str(body.get("message") or ""))
+    except batch.BatchError as exc:
+        raise HTTPException(404, str(exc))
+    return {"ok": True}
+
+
+@app.get("/tools/batch/{token}/zip")
+async def batch_zip(token: str, request: Request):
+    try:
+        path, name = await run_in_threadpool(batch.zip_path, token, _batch_uid(request))
+    except batch.BatchError as exc:
+        raise HTTPException(404, str(exc))
+    storage.track("batch_zip")
+    return _file_stream(path, name, "application/zip")
+
+
+@app.delete("/tools/batch/{token}")
+async def batch_delete(token: str, request: Request):
+    try:
+        await run_in_threadpool(batch.remove, token, _batch_uid(request))
+    except batch.BatchError as exc:
+        raise HTTPException(404, str(exc))
+    return {"ok": True}
 
 
 def _disposition(kind: str, filename: str) -> str:

@@ -94,6 +94,7 @@
       title: a.title() || toolName(a.id),
       formats, fmt: fmt || formats[0] || 'pdf',
       load: f => api(`/tools/${a.id}/export-preview/${f}`, jsonOpts('POST', a.collect() || body)),
+      more: (f, d, q) => api(`/tools/previews/${d.token}?${q}`),
       approve: f => ({label: `اعتماد وتنزيل ${FMT[f] || f}`, run: () => exportButtons(panelOf(a.id)).find(b => fmtOf(b) === f)?.click()}),
     });
   }
@@ -106,6 +107,8 @@
     pv.id = 'pv-dialog';
     pv.className = 'pv-dialog';
     pv.setAttribute('aria-labelledby', 'pv-title');
+    // ends the session on close; a late close event (Esc, then reopened at once) must not end the new one
+    pv.addEventListener('close', () => { if (!pv.open) { pvSession++; pageWatch?.disconnect(); } });
     pv.innerHTML = `
       <div class="pv-head">
         <div class="pv-titles"><h3 id="pv-title" dir="auto"></h3><p class="pv-meta" id="pv-meta"></p></div>
@@ -146,28 +149,65 @@
     if (pages?.length) $('pv-pos').textContent = `صفحة ${pageInView() + 1} من ${pv.dataset.total || pages.length}`;
   }
 
-  function renderPreview(d) {
+  const pageHtml = p => `<figure class="pv-page" data-n="${p.n}"><img src="${p.src}" width="${p.width}" height="${p.height}"
+    alt="صفحة ${p.n}" decoding="async"><figcaption>صفحة ${p.n}</figcaption></figure>`;
+  const waitHtml = (n, ratio) => `<figure class="pv-page pending" data-n="${n}"><div class="pv-ph" style="aspect-ratio:1000/${Math.round(1000 * (ratio || 1.414))}">
+    <span class="pv-ph-in"><span class="spinner"></span> صفحة ${n}</span></div><figcaption>صفحة ${n}</figcaption></figure>`;
+  const rowsHtml = (rows, head) => rows.map((r, j) => `<tr>${r.map(c => {
+    const t = head && !j ? 'th' : 'td';
+    return `<${t} dir="auto">${esc(c)}</${t}>`;
+  }).join('')}</tr>`).join('');
+  const rowsWord = n => n === 1 ? 'صف واحد' : n === 2 ? 'صفّان' : n <= 10 ? `${n} صفوف` : `${n} صفًا`;
+
+  // ctx: {more(params) -> Promise<piece>, alive() -> still the same preview?}
+  function renderPreview(d, ctx) {
     const body = $('pv-body');
     const facts = (d.summary?.facts || []).map(([k, v]) => `${esc(k)}: <bdi>${esc(v)}</bdi>`);
     $('pv-meta').innerHTML = [`<bdi>${esc(d.format || '')}</bdi>`, ...facts].filter(Boolean).join(' · ');
     const warns = (d.summary?.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
     pv.dataset.total = d.total || '';
     if (d.kind === 'pages') {
-      body.innerHTML = warns + d.pages.map((p, i) => `<figure class="pv-page"><img src="${p.src}" width="${p.width}" height="${p.height}"
-        alt="صفحة ${i + 1}" decoding="async" loading="${i < 2 ? 'eager' : 'lazy'}"><figcaption>صفحة ${i + 1}</figcaption></figure>`).join('')
-        + (d.truncated ? `<p class="pv-note">تُعرض أول ${d.pages.length} صفحة من ${d.total}؛ الملف المنزَّل يحتوي كل الصفحات.</p>` : '');
+      // pages that arrived are shown; the others keep their place (same shape) and load as they come into view
+      const have = new Map(d.pages.map(p => [p.n, p]));
+      const parts = [];
+      for (let n = 1; n <= d.total; n++) parts.push(have.has(n) ? pageHtml(have.get(n)) : waitHtml(n, d.ratio));
+      body.innerHTML = warns + parts.join('');
+      lazyPages(d, ctx);
       updatePos();
     } else if (d.kind === 'tables') {
       const sheets = d.sheets || [];
       body.innerHTML = warns + (sheets.length > 1 ? `<div class="pv-sheets" role="tablist" aria-label="أوراق العمل">${sheets.map((s, i) =>
         `<button type="button" role="tab" class="seg-btn ${i ? '' : 'active'}" aria-selected="${!i}" data-sheet="${i}">${esc(s.name)}</button>`).join('')}</div>` : '')
         + sheets.map((s, i) => `<div class="pv-sheet" data-sheet-body="${i}" ${i ? 'hidden' : ''}>
-          <div class="pv-table-wrap" tabindex="0" role="region" aria-label="${esc(s.name)}"><table class="pv-table"><tbody>${s.rows.map((r, j) =>
-            `<tr>${r.map(c => `<${j ? 'td' : 'th'} dir="auto">${esc(c)}</${j ? 'td' : 'th'}>`).join('')}</tr>`).join('')}</tbody></table></div>
-          <p class="pv-note">${s.total} صفًا${s.truncated ? ` · تُعرض أول ${s.rows.length} صفًا وأول الأعمدة فقط` : ''}</p></div>`).join('');
+          <div class="pv-table-wrap" tabindex="0" role="region" aria-label="${esc(s.name)}"><table class="pv-table"><tbody>${rowsHtml(s.rows, true)}</tbody></table></div>
+          <div class="pv-more-row"><p class="pv-note" data-note></p>
+          <button type="button" class="btn secondary sm" data-more-rows ${s.more ? '' : 'hidden'}>عرض 200 صف إضافي</button></div></div>`).join('');
       body.querySelectorAll('[data-sheet]').forEach(b => b.onclick = () => {
         body.querySelectorAll('[data-sheet]').forEach(x => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-selected', on); });
         body.querySelectorAll('[data-sheet-body]').forEach(x => { x.hidden = x.dataset.sheetBody !== b.dataset.sheet; });
+      });
+      sheets.forEach((s, i) => {
+        const box = body.querySelector(`[data-sheet-body="${i}"]`);
+        let shown = s.rows.length;
+        const note = () => {
+          box.querySelector('[data-note]').textContent = `يُعرض ${rowsWord(shown)} من ${s.total}${s.wide ? ' · تظهر أول 30 عمودًا فقط' : ''}`;
+        };
+        note();
+        const btn = box.querySelector('[data-more-rows]');
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.innerHTML = '<span class="spinner"></span> جارٍ التحميل…';
+          try {
+            const piece = await ctx.more({sheet: s.index ?? i, offset: shown});
+            if (!ctx.alive()) return;
+            const rows = piece.sheets?.[0]?.rows || [];
+            box.querySelector('tbody').insertAdjacentHTML('beforeend', rowsHtml(rows, false));
+            shown += rows.length;
+            btn.hidden = !piece.sheets?.[0]?.more;
+            note();
+          } catch (err) { toast(esc(err.message), 'warn'); }
+          finally { btn.disabled = false; btn.textContent = 'عرض 200 صف إضافي'; }
+        };
       });
       $('pv-pos').textContent = sheets.length > 1 ? `${sheets.length} أوراق عمل` : '';
     } else {
@@ -176,12 +216,61 @@
     }
   }
 
-  async function preview({title, load, formats = [], fmt, approve}) {
+  let pageWatch = null;
+  function lazyPages(d, ctx) {
+    pageWatch?.disconnect();
+    if (!('IntersectionObserver' in window) || !ctx?.more) return;
+    const inflight = new Set();
+    async function fetchFrom(n) {
+      if (inflight.has(n)) return;
+      const ids = [];
+      for (let k = n; k < n + 6 && k <= d.total; k++) {
+        const el = $('pv-body').querySelector(`.pv-page.pending[data-n="${k}"]`);
+        if (el && !inflight.has(k)) { ids.push(k); inflight.add(k); }
+      }
+      if (!ids.length) return;
+      try {
+        const piece = await ctx.more({start: ids[0], count: ids.length});
+        if (!ctx.alive()) return;
+        (piece.pages || []).forEach(p => {
+          const el = $('pv-body').querySelector(`.pv-page.pending[data-n="${p.n}"]`);
+          if (el) { pageWatch?.unobserve(el); el.outerHTML = pageHtml(p); }
+        });
+      } catch (err) {
+        ids.forEach(k => {
+          const el = $('pv-body').querySelector(`.pv-page.pending[data-n="${k}"] .pv-ph-in`);
+          if (el) el.innerHTML = `تعذّر تحميل الصفحة ${k} <button type="button" class="btn secondary sm" data-retry="${k}">إعادة المحاولة</button>`;
+        });
+      } finally { ids.forEach(k => inflight.delete(k)); }
+    }
+    pageWatch = new IntersectionObserver(entries => entries.forEach(en => {
+      if (en.isIntersecting) fetchFrom(+en.target.dataset.n);
+    }), {root: $('pv-body'), rootMargin: '900px 0px'});
+    $('pv-body').querySelectorAll('.pv-page.pending').forEach(el => pageWatch.observe(el));
+    // the pages after the first ones are fetched quietly in the background (up to 30), so scrolling feels instant;
+    // pages further on wait until the reader gets near them
+    const idle = window.requestIdleCallback || (fn => setTimeout(fn, 150));
+    const prefetch = () => {
+      if (!ctx.alive()) return;
+      const next = [...$('pv-body').querySelectorAll('.pv-page.pending')].map(el => +el.dataset.n).find(n => n <= 30 && !inflight.has(n));
+      if (next) idle(() => fetchFrom(next).then(prefetch));
+    };
+    prefetch();
+    $('pv-body').onclick = e => {
+      const b = e.target.closest('[data-retry]');
+      if (b) { b.closest('.pv-ph-in').innerHTML = `<span class="spinner"></span> صفحة ${b.dataset.retry}`; fetchFrom(+b.dataset.retry); }
+    };
+  }
+
+  let pvSession = 0;
+  async function preview({title, load, more, formats = [], fmt, approve}) {
     const d = pvDialog();
     document.querySelectorAll('dialog[open]').forEach(x => x !== d && x.close());
     $('pv-title').textContent = title || 'معاينة الملف';
     const fmts = $('pv-fmts');
+    const cache = {};  // a format already prepared opens again at once
     let current = fmt;
+    const session = ++pvSession;
     async function show(f) {
       current = f;
       fmts.innerHTML = formats.length > 1 ? formats.map(x => `<button type="button" role="tab" class="seg-btn ${x === f ? 'active' : ''}"
@@ -192,13 +281,18 @@
       if (ap) { $('pv-approve').textContent = ap.label; $('pv-approve').onclick = () => { d.close(); ap.run(); }; }
       $('pv-meta').textContent = '';
       $('pv-pos').textContent = '';
-      $('pv-body').innerHTML = '<p class="pv-loading"><span class="spinner"></span> جارٍ تجهيز المعاينة…</p>';
+      pageWatch?.disconnect();
+      $('pv-body').innerHTML = `<p class="pv-loading"><span class="spinner"></span> ${f === 'pdf' ? 'جارٍ تجهيز الصفحات الأولى…' : 'جارٍ تجهيز المعاينة…'}</p>`;
       $('pv-body').setAttribute('aria-busy', 'true');
+      const started = performance.now();
       try {
-        const data = await load(f);
-        if (current !== f) return;  // the user switched format meanwhile
-        renderPreview(data);
+        const data = cache[f] || (cache[f] = await load(f));
+        if (current !== f || session !== pvSession) return;  // switched format or closed meanwhile
+        renderPreview(data, {more: more ? params => more(f, data, new URLSearchParams(params).toString()) : null,
+          alive: () => current === f && session === pvSession && d.open});
+        d.dataset.ms = Math.round(performance.now() - started);
       } catch (err) {
+        delete cache[f];
         $('pv-body').innerHTML = `<div class="alert error">${esc(err.message)}</div>`;
       } finally { $('pv-body').removeAttribute('aria-busy'); }
     }
@@ -409,6 +503,7 @@
     if (!h || !onHome) return;
     try {
       if (h.type === 'recipe') await openRecipe(h.file);
+      else if (h.type === 'rerun') await rerunFile(h.file);
       else if (h.type === 'draft') await openDraft(h.tool);
       else if (h.type === 'file') {
         const res = await fetch(`/profile/files/${h.file}`);
@@ -466,6 +561,262 @@
     } catch (err) { toast(esc(err.message), 'warn'); return null; }
   }
 
+  // ======================================================================== settings: reuse the last ones in one click
+  // A tool's settings are its option fields (selects, checkboxes, choices, numbers, short texts), read from the
+  // page itself; a tool with options kept outside the page gives settings()/useSettings(s) instead. They are kept
+  // on this device after each finished file, and with the file itself in "ملفاتي" (for signed-in users).
+  const SKIP_TYPES = /^(file|password|hidden|submit|button|image|reset)$/;
+  function fieldKey(el) {
+    if (el.type === 'radio') return el.name ? 'r:' + el.name : null;
+    return el.id ? '#' + el.id : null;
+  }
+  function domFields(panel) {
+    return [...panel.querySelectorAll('input, select')].filter(el => !SKIP_TYPES.test(el.type) && fieldKey(el)
+      && !el.closest('.work-bar, dialog, [data-no-reuse]'));
+  }
+  function settingsOf(toolId) {
+    const panel = panelOf(toolId);
+    if (!panel) return null;
+    const a = tools[toolId];
+    if (a?.settings) { try { return a.settings() || null; } catch (_) { return null; } }
+    const out = {};
+    for (const el of domFields(panel)) {
+      const k = fieldKey(el);
+      if (el.type === 'radio') { if (el.checked) out[k] = el.value; }
+      else if (el.type === 'checkbox') out[k] = el.checked;
+      else if (String(el.value).length <= 300) out[k] = el.value;
+      if (Object.keys(out).length >= 150) break;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  // set the fields that exist now; the rest (fields that appear once a file is loaded) are set when they appear
+  const pendingSettings = {};
+  function setField(panel, k, v) {
+    let el = null;
+    if (k.startsWith('r:')) el = [...panel.querySelectorAll('input[type=radio]')].find(r => r.name === k.slice(2) && r.value === String(v));
+    else if (k.startsWith('#')) el = panel.querySelector('#' + CSS.escape(k.slice(1)));
+    if (!el || el.closest('.work-bar, dialog, [data-no-reuse]')) return false;
+    if (el.type === 'checkbox' || el.type === 'radio') {
+      const want = el.type === 'radio' ? true : !!v;
+      if (el.checked === want) return true;
+      el.checked = want;
+    } else if (el.tagName === 'SELECT') {
+      if (![...el.options].some(o => o.value === String(v))) return false;
+      if (el.value === String(v)) return true;
+      el.value = String(v);
+    } else {
+      if (el.value === String(v ?? '')) return true;
+      el.value = String(v ?? '');
+    }
+    el.dispatchEvent(new Event('input', {bubbles: true}));
+    el.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  }
+  function applySettings(toolId, values) {
+    const panel = panelOf(toolId), a = tools[toolId];
+    if (!panel || !values) return {applied: 0, waiting: 0};
+    if (a?.useSettings) {
+      const r = a.useSettings(values) || {};
+      return {applied: r.applied ?? Object.keys(values).length, waiting: r.waiting || 0};
+    }
+    let applied = 0;
+    const left = {};
+    Object.entries(values).forEach(([k, v]) => { if (setField(panel, k, v)) applied++; else left[k] = v; });
+    const waiting = Object.keys(left).length;
+    pendingSettings[toolId]?.obs.disconnect();
+    delete pendingSettings[toolId];
+    if (waiting) {
+      const obs = new MutationObserver(() => {
+        const p = pendingSettings[toolId];
+        if (!p) return;
+        Object.entries(p.left).forEach(([k, v]) => { if (setField(panel, k, v)) delete p.left[k]; });
+        if (!Object.keys(p.left).length || Date.now() - p.at > 15 * 60000) { obs.disconnect(); delete pendingSettings[toolId]; }
+      });
+      obs.observe(panel, {childList: true, subtree: true});
+      pendingSettings[toolId] = {left, obs, at: Date.now()};
+    }
+    return {applied, waiting};
+  }
+  const lastKey = id => 'work-settings:' + id;
+  function lastSettings(toolId) {
+    try { return JSON.parse(localStorage.getItem(lastKey(toolId)) || 'null'); } catch (_) { return null; }
+  }
+  function rememberSettings(toolId) {
+    const values = settingsOf(toolId);
+    if (!values) return;
+    try { localStorage.setItem(lastKey(toolId), JSON.stringify({at: new Date().toISOString(), values})); } catch (_) { /* storage full or off */ }
+    syncReuse(toolId);
+  }
+  function useLast(toolId) {
+    const last = lastSettings(toolId);
+    if (!last) return;
+    const r = applySettings(toolId, last.values);
+    toast(r.waiting
+      ? `طُبّقت آخر الإعدادات (${ago(last.at)}). ستُطبَّق بقية الخيارات تلقائيًا بعد رفع الملف.`
+      : `طُبّقت آخر الإعدادات التي استخدمتها ${ago(last.at)}.`);
+  }
+  // a "last settings" button in every tool: inside the drafts bar where there is one, else in a slim bar of its own
+  function addReuse(toolId) {
+    const panel = panelOf(toolId);
+    if (!panel || panel.querySelector('[data-reuse]')) return;
+    const btn = `<button type="button" class="btn secondary sm" data-reuse="${toolId}" title="يعيد ضبط خيارات الأداة كما كانت عند آخر ملف جهّزته">↻ آخر الإعدادات</button>`;
+    const bar = panel.querySelector(`[data-work-bar="${toolId}"] .wb-actions`);
+    if (bar) bar.insertAdjacentHTML('afterbegin', btn);
+    else {
+      panel.insertAdjacentHTML('afterbegin', `<div class="work-bar reuse-bar no-print" data-reuse-bar="${toolId}" hidden>
+        <span class="wb-state" data-state="idle"><span class="wb-dot" aria-hidden="true"></span><span class="wb-text" data-reuse-text></span></span>
+        <span class="wb-actions">${btn}</span></div>`);
+    }
+    panel.querySelector('[data-reuse]').onclick = () => useLast(toolId);
+    syncReuse(toolId);
+  }
+  function syncReuse(toolId) {
+    const panel = panelOf(toolId), last = lastSettings(toolId);
+    const btn = panel?.querySelector('[data-reuse]');
+    if (!btn) return;
+    btn.hidden = !last;
+    if (last) btn.title = `يعيد ضبط خيارات الأداة كما كانت عند آخر ملف جهّزته (${ago(last.at)})`;
+    const slim = panel.querySelector(`[data-reuse-bar="${toolId}"]`);
+    if (slim) {
+      slim.hidden = !last;
+      if (last) slim.querySelector('[data-reuse-text]').textContent = `آخر إعدادات استخدمتها هنا محفوظة (${ago(last.at)})، طبّقها بنقرة واحدة.`;
+    }
+  }
+  document.addEventListener('platform:exported', e => { const t = e.detail?.tool; if (t && !e.detail.repeat && panelOf(t)) rememberSettings(t); });
+
+  // reopen a saved file's tool set as it was when the file was made (its work too, where the tool can take it back)
+  async function rerunFile(fileId) {
+    const r = await api(`/profile/files/${fileId}/recipe`);
+    const a = tools[r.tool_id];
+    if (!window.openTool?.(r.tool_id)) throw new Error('الأداة التي أنشأت هذا الملف غير متاحة حاليًا.');
+    if (r.recipe && a?.apply) {
+      a.state.decided = true;
+      a.apply(r.recipe);
+      hideBanner(a);
+      a.state.loaded = true;
+      a.state.last = null;
+      if (a.draft) saveDraft(a);
+    }
+    const st = r.settings ? applySettings(r.tool_id, r.settings) : {applied: 0, waiting: 0};
+    const name = `«<bdi>${esc(r.file.name)}</bdi>»`;
+    if (r.recipe && a?.apply) toast(`فُتح ${name} بإعداداته وبياناته. عدّل ما تريد ثم نزّله من جديد.`);
+    else toast(st.waiting ? `فُتحت «${esc(toolName(r.tool_id))}» بإعدادات ${name}. ارفع الملف (أو عدة ملفات) لتُطبَّق عليه الخيارات نفسها.`
+      : `فُتحت «${esc(toolName(r.tool_id))}» بإعدادات ${name} نفسها.`);
+    return r;
+  }
+
+  // ======================================================================== batches: one tool over several files
+  // each(file, ctx) does one file: ctx.status(text), ctx.progress(share), ctx.exportFile(fmt, body) keeps the
+  // result in the batch (and in "ملفاتي" for signed-in users), ctx.stopped() tells it to finish early.
+  let bt = null;
+  function batchDialog() {
+    if (bt) return bt;
+    bt = document.createElement('dialog');
+    bt.id = 'batch-dialog';
+    bt.className = 'batch-dialog';
+    bt.setAttribute('aria-labelledby', 'bt-title');
+    bt.innerHTML = `<div class="dialog-head"><h3 id="bt-title"></h3><button type="button" class="x" data-bt-close aria-label="إغلاق">✕</button></div>
+      <div class="bt-body">
+        <div class="bt-meter" role="progressbar" aria-labelledby="bt-count" aria-valuemin="0"><span></span></div>
+        <p class="bt-count" id="bt-count" aria-live="polite"></p>
+        <ol class="bt-list" id="bt-list"></ol>
+      </div>
+      <div class="pv-foot bt-foot">
+        <span class="pv-pos" id="bt-note"></span>
+        <button type="button" class="btn secondary" id="bt-stop">إيقاف بعد الملف الحالي</button>
+        ${signed ? '<a class="btn secondary" id="bt-files" href="/my-files" hidden>فتح ملفاتي</a>' : ''}
+        <a class="btn" id="bt-zip" hidden>تنزيل الحزمة (ZIP)</a>
+        <button type="button" class="btn secondary" data-bt-close id="bt-close" hidden>إغلاق</button>
+      </div>`;
+    document.body.appendChild(bt);
+    return bt;
+  }
+  const sizeText = b => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} ك.ب` : `${(b / 1048576).toFixed(1)} م.ب`;
+  const filesWord = n => n === 1 ? 'ملف واحد' : n === 2 ? 'ملفان' : n <= 10 ? `${n} ملفات` : `${n} ملفًا`;
+  async function runBatch({tool, title, files, suffix = '', each}) {
+    files = [...files];
+    if (!files.length) return null;
+    const d = batchDialog();
+    document.querySelectorAll('dialog[open]').forEach(x => x !== d && x.close());
+    $('bt-title').textContent = title || `معالجة ${filesWord(files.length)}`;
+    const list = $('bt-list');
+    list.innerHTML = files.map((f, i) => `<li data-i="${i}" data-state="wait"><span class="bt-name"><bdi>${esc(f.name)}</bdi></span>
+      <span class="bt-size">${sizeText(f.size)}</span><span class="bt-state">في الانتظار</span>
+      <span class="bt-detail" dir="auto"></span><span class="bt-bar"><span></span></span></li>`).join('');
+    const meter = d.querySelector('.bt-meter');
+    meter.setAttribute('aria-valuemax', files.length);
+    let ok = 0, bad = 0, stop = false, running = true;
+    const setCount = (n) => {
+      meter.setAttribute('aria-valuenow', n);
+      meter.querySelector('span').style.width = `${100 * n / files.length}%`;
+      $('bt-count').textContent = `تمت معالجة ${n} من ${files.length}${bad ? ` · تعذّر ${bad}` : ''}`;
+    };
+    $('bt-zip').hidden = true; $('bt-close').hidden = true;
+    if ($('bt-files')) $('bt-files').hidden = true;
+    $('bt-stop').hidden = false; $('bt-stop').disabled = false;
+    $('bt-note').textContent = 'تُعالَج الملفات واحدًا تلو الآخر، ويُحفظ كل ناتج فور تجهيزه.';
+    $('bt-stop').onclick = () => { stop = true; $('bt-stop').disabled = true; $('bt-note').textContent = 'سيتوقف بعد الملف الحالي…'; };
+    d.oncancel = e => { if (running) { e.preventDefault(); $('bt-stop').click(); } };
+    d.onclick = e => { if (!running && e.target.closest('[data-bt-close]')) d.close(); };
+    setCount(0);
+    if (!d.open) d.showModal();
+    let token;
+    try { token = (await api('/tools/batch', jsonOpts('POST', {tool_id: tool, title}))).token; }
+    catch (err) { running = false; $('bt-note').textContent = err.message; $('bt-stop').hidden = true; $('bt-close').hidden = false; return null; }
+    rememberSettings(tool);
+    for (let i = 0; i < files.length; i++) {
+      const li = list.querySelector(`[data-i="${i}"]`), file = files[i];
+      if (stop) { li.dataset.state = 'skip'; li.querySelector('.bt-state').textContent = 'لم يُعالج'; continue; }
+      li.dataset.state = 'run';
+      li.querySelector('.bt-state').textContent = 'جارٍ المعالجة…';
+      li.scrollIntoView({block: 'nearest'});
+      const ctx = {
+        status: t => { li.querySelector('.bt-detail').textContent = t; },
+        progress: share => { li.querySelector('.bt-bar span').style.width = `${Math.round(100 * Math.max(0, Math.min(1, share)))}%`; },
+        stopped: () => stop,
+        exportFile: async (fmt, body) => {
+          const res = await fetch(`/tools/${tool}/export/${fmt}`, {method: 'POST', body: JSON.stringify(body), headers: {'Content-Type': 'application/json',
+            'X-Batch-Token': token, 'X-Batch-Source': encodeURIComponent(file.name), 'X-Batch-Suffix': encodeURIComponent(suffix)}});
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.detail || 'تعذّر تجهيز الملف');
+          return data;
+        },
+      };
+      try {
+        const r = await each(file, ctx);
+        ok++;
+        li.dataset.state = 'ok';
+        li.querySelector('.bt-state').textContent = 'تم ✓';
+        ctx.progress(1);
+        const facts = (r?.item?.facts || []).map(([k, v]) => `${k}: ${v}`).slice(0, 3).join(' · ');
+        ctx.status([r?.item ? sizeText(r.item.size) : '', facts, r?.note || ''].filter(Boolean).join(' · '));
+      } catch (err) {
+        bad++;
+        li.dataset.state = 'bad';
+        li.querySelector('.bt-state').textContent = 'تعذّرت المعالجة';
+        ctx.status(err.message);
+        fetch(`/tools/batch/${token}/note`, jsonOpts('POST', {source: file.name, message: err.message})).catch(() => {});
+      }
+      setCount(ok + bad);
+    }
+    running = false;
+    $('bt-stop').hidden = true;
+    $('bt-close').hidden = false;
+    if (ok) {
+      const zip = $('bt-zip');
+      zip.hidden = false;
+      zip.href = `/tools/batch/${token}/zip`;  // the browser saves it straight to disk, however large
+      zip.setAttribute('download', '');
+      if ($('bt-files')) $('bt-files').hidden = false;
+    }
+    $('bt-note').textContent = ok
+      ? `جاهز: ${filesWord(ok)} في حزمة واحدة مرتبة مع قائمة بما تم${signed ? '، وكل ملف محفوظ أيضًا في «ملفاتي»' : ''}.`
+      : 'لم يُجهَّز أي ملف؛ راجع الأسباب الظاهرة بجانب كل ملف.';
+    d.addEventListener('close', () => { fetch(`/tools/batch/${token}`, {method: 'DELETE'}).catch(() => {}); }, {once: true});
+    if (signed && ok) document.dispatchEvent(new CustomEvent('work:files-changed'));
+    return {token, ok, bad};
+  }
+
   // ======================================================================== keyboard
   let help = null;
   function showHelp() {
@@ -509,7 +860,11 @@
       return;
     }
     if (inField || dialogOpen) return;
-    if ((e.key === '/' || e.code === 'Slash') && !e.shiftKey) { e.preventDefault(); openPalette(); }
+    if ((e.key === '/' || e.code === 'Slash') && !e.shiftKey) {
+      e.preventDefault();
+      const search = $('mf-search');
+      if (search && search.offsetParent) { search.focus(); search.select(); } else openPalette();
+    }
     else if (e.key === '?' || e.key === '؟' || (e.code === 'Slash' && e.shiftKey)) { e.preventDefault(); showHelp(); }
     else if (e.shiftKey && (e.code === 'KeyP' || e.key === 'P')) {
       const a = activeTool();
@@ -527,6 +882,9 @@
       out.push({group: 'الأداة المفتوحة', kind: 'action', title: 'معاينة الملف قبل التنزيل', hint: toolName(a.id), run: () => previewTool(a)});
       if (signed && a.draft && a.apply) out.push({group: 'الأداة المفتوحة', kind: 'action', title: 'حفظ المسودة الآن', hint: toolName(a.id), run: () => saveDraft(a, true)});
     }
+    const open = onHome ? document.querySelector('.tool-panel:not(.hidden)')?.id?.replace('panel-', '') : null;
+    if (open && lastSettings(open)) out.push({group: 'الأداة المفتوحة', kind: 'action', title: 'تطبيق آخر الإعدادات',
+      hint: `${toolName(open)} · ${ago(lastSettings(open).at)}`, run: () => useLast(open)});
     drafts.forEach(d => out.push({group: 'مسوداتي', kind: 'page', title: `متابعة مسودة: ${toolName(d.tool_id)}`, hint: [d.title, ago(d.updated_at)].filter(Boolean).join(' · '),
       run: () => (onHome ? openDraft(d.tool_id).catch(err => toast(esc(err.message), 'warn')) : handoff({type: 'draft', tool: d.tool_id}, d.tool_id))}));
     if (signed) out.push({group: 'إجراءات', kind: 'action', title: 'تكرار آخر ملف', hint: 'إنشاؤه من جديد بالبيانات نفسها وهويتك الحالية', run: repeatLast});
@@ -538,7 +896,8 @@
   const queued = Array.isArray(window.WORK_TOOLS) ? window.WORK_TOOLS : [];
   window.WORK_TOOLS = {push: register};
   queued.forEach(register);
+  document.querySelectorAll('.tool-panel').forEach(p => addReuse(p.id.replace('panel-', '')));
   window.PlatformWork = {preview, previewTool, sendFile, handoff, openRecipe, openDraft, repeatFile, repeatLast, showHelp, nextSteps,
-    tools, downloadResponse};
+    tools, downloadResponse, settingsOf, applySettings, rememberSettings, lastSettings, useLast, rerunFile, runBatch};
   runHandoff();
 })();

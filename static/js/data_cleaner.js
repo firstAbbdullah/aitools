@@ -43,6 +43,7 @@
         $('dc-title').dataset.auto = '1';
       }
       render(body);
+      if (pendingSettings) { const p = pendingSettings; pendingSettings = null; applyOptions(p.options); }
       $('dc-work').classList.remove('hidden');
       drop.classList.add('hidden');
       $('dc-source').classList.remove('hidden');
@@ -287,14 +288,17 @@
     if (on) { btn.dataset.html = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span> ${text}`; }
     else if (btn.dataset.html) btn.innerHTML = btn.dataset.html;
   }
-  document.querySelectorAll('[data-dc-export]').forEach(btn => btn.onclick = async () => {
-    if (!state.token) return;
-    const fmt = btn.dataset.dcExport;
+  function exportPayload(fmt) {
     const title = $('dc-title').value.trim();
-    const payload = {token: state.token, sheet: state.sheet, options: options(),
+    return {token: state.token, sheet: state.sheet, options: options(),
       title: title || state.name.replace(/\.(xlsx|xls|csv)$/i, ''),
       header: {show: $('dc-show-header').checked, title, organization: $('dc-organization').value, author: $('dc-author').value},
       logo: fmt === 'xlsx' && $('dc-show-header').checked ? state.logo : null};
+  }
+  document.querySelectorAll('[data-dc-export]').forEach(btn => btn.onclick = async () => {
+    if (!state.token) return;
+    const fmt = btn.dataset.dcExport;
+    const payload = exportPayload(fmt);
     busy(btn, true, 'جارٍ التجهيز...');
     try {
       const res = await fetch(`/tools/${TOOL}/export/${fmt}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
@@ -310,6 +314,77 @@
       showError(err.message);
       if (/انتهت صلاحية/.test(err.message)) resetUpload();
     } finally { busy(btn, false); }
+  });
+
+  // ----- reuse: the same cleaning options again (last settings, a file reopened from "ملفاتي", or a batch) -----
+  let pendingSettings = null;
+  function applyOptions(o) {
+    if (!o || typeof o !== 'object') return;
+    document.querySelectorAll('#dc-options [data-dc]').forEach(el => {
+      const k = el.dataset.dc;
+      if (!(k in o)) return;
+      if (el.type === 'checkbox') el.checked = !!o[k];
+      else if (el.type === 'radio') el.checked = el.value === o[k];
+      else if (el.tagName !== 'SELECT' || [...el.options].some(x => x.value === String(o[k]))) el.value = o[k];
+    });
+    if (o.header_row != null && [...$('dc-header-row').options].some(x => x.value === String(o.header_row))) $('dc-header-row').value = String(o.header_row);
+    const names = state.columns.map(c => c.name);
+    ['phone_cols', 'date_cols'].forEach(k => {
+      state.pick[k].clear();
+      (o[k] || []).forEach(n => { if (names.includes(n)) state.pick[k].add(n); });
+    });
+    if (Array.isArray(o.columns) && o.columns.length) {
+      const saved = o.columns.filter(c => names.includes(c.name));
+      const rest = names.filter(n => !saved.some(c => c.name === n)).map(n => ({name: n, keep: true, rename: ''}));
+      state.cols = [...saved.map(c => ({name: c.name, keep: c.keep !== false, rename: c.rename || ''})), ...rest];
+    }
+    syncDedupe();
+    if (state.token) { renderPickers(); renderColumns(); schedule(0); }
+  }
+  function settings() {
+    const o = options();
+    return {options: o, header: {show: $('dc-show-header').checked, organization: $('dc-organization').value, author: $('dc-author').value}};
+  }
+  function useSettings(st) {
+    if (!st || typeof st !== 'object') return {applied: 0};
+    if (st.header) {
+      $('dc-show-header').checked = st.header.show !== false;
+      if (st.header.organization) $('dc-organization').value = st.header.organization;
+      if (st.header.author) $('dc-author').value = st.header.author;
+    }
+    applyOptions(st.options);
+    if (!state.token) pendingSettings = st;  // column choices wait for the file
+    return {applied: 1, waiting: state.token ? 0 : 1};
+  }
+  (window.WORK_TOOLS = window.WORK_TOOLS || []).push({id: TOOL, draft: false, settings, useSettings, formats: ['xlsx', 'csv'],
+    collect: () => (state.token ? exportPayload('xlsx') : null), title: () => $('dc-title').value.trim() || state.name});
+
+  // ----- several files with the same options -----
+  $('dc-batch-btn').onclick = () => $('dc-batch-files').click();
+  $('dc-batch-files').addEventListener('change', async () => {
+    const files = [...$('dc-batch-files').files].filter(f => /\.(xlsx|xls|csv)$/i.test(f.name) && f.size <= MAX_MB * 1048576).slice(0, 30);
+    $('dc-batch-files').value = '';
+    if (!files.length) return showError('اختر ملفات Excel أو CSV (حتى 30 ملفًا، كل ملف بحد أقصى ' + MAX_MB + ' ميجابايت).');
+    if (!window.PlatformWork?.runBatch) return;
+    const fmt = $('dc-batch-fmt').value, o = options();
+    await window.PlatformWork.runBatch({
+      tool: TOOL, title: 'جداول منظّفة', files, suffix: ' - منظّف',
+      each: async (file, ctx) => {
+        ctx.status('جارٍ قراءة الملف…');
+        const fd = new FormData();
+        fd.append('files', file);
+        const res = await fetch(`/tools/${TOOL}/process`, {method: 'POST', body: fd});
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.detail || 'تعذر قراءة الملف');
+        ctx.progress(0.5);
+        ctx.status(`${num(body.stats?.rows)} صف · جارٍ التنظيف…`);
+        const stem = file.name.replace(/\.(xlsx|xls|csv)$/i, '');
+        const payload = exportPayload(fmt);
+        Object.assign(payload, {token: body.token, sheet: body.sheet || 0, options: o, title: stem});
+        payload.header = {...payload.header, title: stem};
+        return ctx.exportFile(fmt, payload);
+      },
+    });
   });
 
   syncDedupe();

@@ -78,6 +78,15 @@
   <section class="card" id="my-files">
     <div class="row between"><h2>ملفاتي وتنزيلاتي</h2><span class="badge" id="mf-count">0</span></div>
     <p class="muted">كل ملف تُنشئه من أدوات المنصة (PDF، Excel، PowerPoint) يُحفظ هنا تلقائيًا. رتّبها بالسحب والإفلات أو بالأسهم، ثم حدّد ما تريد لتحميله مضغوطًا أو دمجه في ملف واحد بالترتيب نفسه.</p>
+    <div class="mf-filter" id="mf-filter" role="search" hidden>
+      <label class="mf-search"><span class="sr-only">بحث في ملفاتي</span>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <input type="search" id="mf-search" placeholder="ابحث باسم الملف أو الأداة…" autocomplete="off" aria-keyshortcuts="/" enterkeyhint="search">
+        <kbd aria-hidden="true">/</kbd></label>
+      <div class="mf-kinds" id="mf-kinds" role="group" aria-label="نوع الملف"></div>
+      <label class="mf-tool-filter"><span class="sr-only">الأداة</span><select id="mf-tool"><option value="">كل الأدوات</option></select></label>
+      <span class="muted mf-shown" id="mf-shown" aria-live="polite"></span>
+    </div>
     <div class="mf-toolbar">
       <label class="check-row"><input type="checkbox" id="mf-all"> تحديد الكل</label>
       <span class="muted" id="mf-selected">لم يُحدَّد شيء</span>
@@ -89,6 +98,7 @@
     </div>
     <div id="mf-msg"></div>
     <ul class="mf-list" id="mf-list" aria-label="الملفات المحفوظة"></ul>
+    <div class="mf-nomatch" id="mf-nomatch" hidden><p>لا توجد ملفات مطابقة للبحث.</p><button type="button" class="btn secondary sm" id="mf-clear">مسح البحث والتصفية</button></div>
     <div class="mf-drafts" id="mf-drafts" hidden>
       <h3>مسوداتي <span class="muted">— عمل لم يكتمل بعد، يُحفظ تلقائيًا داخل الأدوات</span></h3>
       <ul class="mf-draft-list" id="mf-draft-list" aria-label="المسودات المحفوظة"></ul>
@@ -277,25 +287,77 @@
     [...selected].forEach(id => { if (!files.some(f => f.id === id)) selected.delete(id); });
     renderFiles();
   }
+  // ---------- search and filters (on this device, instantly; the list itself keeps its saved order) ----------
+  const norm = v => String(v || '').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+  const filter = (() => { try { return JSON.parse(sessionStorage.getItem('mf-filter') || 'null'); } catch (_) { return null; } })() || {q: '', kind: '', tool: ''};
+  const filtering = () => !!(filter.q.trim() || filter.kind || filter.tool);
+  const matches = f => {
+    if (filter.kind && f.fmt !== filter.kind) return false;
+    if (filter.tool && f.tool_id !== filter.tool) return false;
+    const words = norm(filter.q).split(/\s+/).filter(Boolean);
+    const hay = norm(`${f.name} ${f.tool_name} ${LABEL[f.fmt] || f.fmt} ${f.fmt}`);
+    return words.every(w => hay.includes(w));
+  };
+  function highlight(name) {
+    const q = filter.q.trim();
+    if (!q) return esc(name);
+    const i = name.toLowerCase().indexOf(q.toLowerCase());
+    return i < 0 ? esc(name) : `${esc(name.slice(0, i))}<mark>${esc(name.slice(i, i + q.length))}</mark>${esc(name.slice(i + q.length))}`;
+  }
+  function renderFilters() {
+    $('mf-filter').hidden = files.length < 2 && !filtering();
+    const kinds = [...new Set(files.map(f => f.fmt))];
+    if (filter.kind && !kinds.includes(filter.kind)) filter.kind = '';
+    $('mf-kinds').innerHTML = (kinds.length > 1 ? [['', 'الكل', files.length], ...kinds.map(k => [k, LABEL[k] || k.toUpperCase(), files.filter(f => f.fmt === k).length])] : [])
+      .map(([k, label, n]) => `<button type="button" class="mf-kind ${filter.kind === k ? 'active' : ''}" aria-pressed="${filter.kind === k}" data-kind="${k}">${esc(label)} <b>${n}</b></button>`).join('');
+    const toolsUsed = [...new Map(files.map(f => [f.tool_id, f.tool_name])).entries()];
+    if (filter.tool && !toolsUsed.some(([id]) => id === filter.tool)) filter.tool = '';
+    $('mf-tool').innerHTML = '<option value="">كل الأدوات</option>' + toolsUsed.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
+    $('mf-tool').value = filter.tool;
+    $('mf-tool').parentElement.hidden = toolsUsed.length < 2;
+    if ($('mf-search').value !== filter.q) $('mf-search').value = filter.q;
+  }
+  function setFilter(part) {
+    Object.assign(filter, part);
+    sessionStorage.setItem('mf-filter', JSON.stringify(filter));
+    renderFiles();
+  }
+  let typingTimer = null;
+  $('mf-search').addEventListener('input', () => { clearTimeout(typingTimer); typingTimer = setTimeout(() => setFilter({q: $('mf-search').value}), 120); });
+  $('mf-search').addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('mf-search').value) { e.preventDefault(); e.stopPropagation(); setFilter({q: ''}); }
+    else if (e.key === 'Enter') { e.preventDefault(); $('mf-list').querySelector('.mf-item [data-act=get]')?.focus(); }
+  });
+  $('mf-kinds').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) setFilter({kind: b.dataset.kind}); });
+  $('mf-tool').addEventListener('change', () => setFilter({tool: $('mf-tool').value}));
+  $('mf-clear').onclick = () => { setFilter({q: '', kind: '', tool: ''}); $('mf-search').focus(); };
+
   function renderFiles() {
     $('mf-count').textContent = files.length;
-    $('mf-list').innerHTML = files.map((f, i) => `
-      <li class="mf-item ${selected.has(f.id) ? 'selected' : ''}" draggable="true" data-id="${f.id}">
+    renderFilters();
+    const on = filtering();
+    const shown = files.map((f, i) => [f, i]).filter(([f]) => matches(f));
+    $('mf-shown').textContent = on ? `يُعرض ${shown.length} من ${files.length}` : '';
+    $('mf-list').classList.toggle('filtered', on);
+    $('mf-list').innerHTML = shown.map(([f, i]) => `
+      <li class="mf-item ${selected.has(f.id) ? 'selected' : ''}" draggable="${!on}" data-id="${f.id}">
         <span class="mf-handle" title="اسحب لتغيير الترتيب" aria-hidden="true">⋮⋮</span>
         <input type="checkbox" class="mf-check" ${selected.has(f.id) ? 'checked' : ''} aria-label="تحديد ${esc(f.name)}">
         <span class="mf-num">${i + 1}</span>
         <span class="mf-ico ${f.fmt}">${DOC}</span>
-        <div class="mf-main"><div class="mf-name" title="${esc(f.name)}"><bdi>${esc(f.name)}</bdi><span class="mf-fmt ${f.fmt}">${LABEL[f.fmt] || f.fmt}</span></div>
+        <div class="mf-main"><div class="mf-name" title="${esc(f.name)}"><bdi>${highlight(f.name)}</bdi><span class="mf-fmt ${f.fmt}">${LABEL[f.fmt] || f.fmt}</span></div>
           <div class="mf-meta">${esc(f.tool_name)} · ${esc(when(f.created_at))} · ${size(f.size)}</div></div>
-        <div class="mf-move"><button type="button" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="تحريك للأعلى">▲</button>
-          <button type="button" data-move="1" ${i === files.length - 1 ? 'disabled' : ''} aria-label="تحريك للأسفل">▼</button></div>
+        <div class="mf-move"><button type="button" data-move="-1" ${i === 0 || on ? 'disabled' : ''} aria-label="تحريك للأعلى">▲</button>
+          <button type="button" data-move="1" ${i === files.length - 1 || on ? 'disabled' : ''} aria-label="تحريك للأسفل">▼</button></div>
         <div class="mf-actions">
           <button type="button" class="btn secondary sm" data-act="get">تحميل</button>
           <button type="button" class="btn secondary sm" data-act="preview" title="اعرض محتوى الملف قبل تنزيله">معاينة</button>
+          ${f.rerun ? `<button type="button" class="btn secondary sm" data-act="rerun" title="يفتح «${esc(f.tool_name)}» بالإعدادات نفسها التي صُنع بها هذا الملف">إعادة تشغيل</button>` : ''}
           ${f.repeat.length ? `<button type="button" class="btn secondary sm" data-act="repeat" title="أنشئه من جديد بالبيانات نفسها وهويتك الحالية">تكرار</button>` : ''}
           <details class="mf-more"><summary class="btn ghost sm" aria-label="مزيد من الإجراءات لـ ${esc(f.name)}">المزيد ▾</summary>
             <div class="mf-menu" role="group" aria-label="إجراءات الملف">
-              ${f.editable ? `<button type="button" data-act="edit">تعديل في «${esc(f.tool_name)}»</button>` : ''}
+              ${f.editable && !f.rerun ? `<button type="button" data-act="edit">تعديل في «${esc(f.tool_name)}»</button>` : ''}
               ${f.repeat.filter(x => x !== f.fmt).map(x => `<button type="button" data-act="repeat" data-fmt="${x}">إنشاء نسخة ${LABEL[x] || x}</button>`).join('')}
               ${(window.PlatformWork?.nextSteps(f.fmt, f.tool_id) || []).map(([t, what]) => `<button type="button" data-act="send" data-tool="${t}" title="${esc(what)}">إرسال إلى «${esc(NAMES[t] || t)}»</button>`).join('')}
               <button type="button" data-act="rename">إعادة تسمية</button>
@@ -304,15 +366,18 @@
       </li>`).join('');
     const empty = !files.length;
     $('mf-empty').hidden = !empty;
-    $('mf-list').hidden = empty;
+    $('mf-list').hidden = empty || !shown.length;
+    $('mf-nomatch').hidden = empty || !!shown.length;
     document.querySelector('.mf-toolbar').hidden = empty;
     syncSelection();
   }
   function syncSelection() {
     const n = selected.size;
     $('mf-selected').textContent = n ? `محدد: ${n} من ${files.length}` : 'لم يُحدَّد شيء';
-    $('mf-all').checked = n > 0 && n === files.length;
-    $('mf-all').indeterminate = n > 0 && n < files.length;
+    const visible = files.filter(matches);
+    const picked = visible.filter(f => selected.has(f.id)).length;
+    $('mf-all').checked = picked > 0 && picked === visible.length;
+    $('mf-all').indeterminate = picked > 0 && picked < visible.length;
     $('mf-zip').disabled = $('mf-del').disabled = !n;
     $('mf-merge').disabled = n < 2;
   }
@@ -323,7 +388,7 @@
     try { await json('/profile/files/order', {ids: files.map(f => f.id)}); return true; }
     catch (err) { msg('mf-msg', err.message, true); loadFiles(); return false; }
   }
-  $('mf-all').onchange = e => { files.forEach(f => e.target.checked ? selected.add(f.id) : selected.delete(f.id)); renderFiles(); };
+  $('mf-all').onchange = e => { files.filter(matches).forEach(f => e.target.checked ? selected.add(f.id) : selected.delete(f.id)); renderFiles(); };
   $('mf-list').addEventListener('change', e => {
     if (!e.target.classList.contains('mf-check')) return;
     const id = +e.target.closest('.mf-item').dataset.id;
@@ -347,6 +412,7 @@
       try { await download('/profile/files/' + id, {}, `${f.name}.${f.fmt}`); } catch (err) { msg('mf-msg', err.message, true); }
     } else if (b.dataset.act === 'preview') {
       W()?.preview({title: f.name, formats: [f.fmt], fmt: f.fmt, load: () => call(`/profile/files/${id}/preview`),
+        more: (fmt, d, q) => call(`/profile/files/${id}/preview?${q}`),
         approve: () => ({label: `تنزيل ${LABEL[f.fmt] || f.fmt}`, run: () => download('/profile/files/' + id, {}, `${f.name}.${f.fmt}`).catch(err => msg('mf-msg', err.message, true))})});
     } else if (b.dataset.act === 'repeat') {
       await busy(b, async () => {
@@ -354,6 +420,8 @@
         await loadFiles();
         toast(`أُنشئ «${f.name}» من جديد${b.dataset.fmt ? ` بصيغة ${LABEL[b.dataset.fmt]}` : ''}، وحُفظ في أعلى القائمة.`);
       });
+    } else if (b.dataset.act === 'rerun') {
+      W()?.handoff({type: 'rerun', file: id}, f.tool_id);
     } else if (b.dataset.act === 'edit') {
       W()?.handoff({type: 'recipe', file: id}, f.tool_id);
     } else if (b.dataset.act === 'send') {

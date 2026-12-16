@@ -7,7 +7,8 @@
     empty: ['لا نص مقروء', 'warn'], timeout: ['تجاوزت المهلة', 'warn'], failed: ['تعذرت القراءة', 'warn'], error: ['خطأ', 'warn'],
   };
   const PROBLEM = new Set(['timeout', 'failed', 'error']);
-  const state = {file: null, token: null, meta: null, results: {}, running: false, stop: false, opts: null};
+  const state = {file: null, files: [], token: null, meta: null, results: {}, running: false, stop: false, opts: null};
+  const BATCH_MAX = 20;
 
   // ---------- file choice ----------
   const drop = $('po-drop'), input = $('po-file');
@@ -16,18 +17,37 @@
   drop.tabIndex = 0;
   ['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', ev => setFile(ev.dataTransfer.files[0]));
-  input.addEventListener('change', () => { setFile(input.files[0]); input.value = ''; });
+  drop.addEventListener('drop', ev => setFiles(ev.dataTransfer.files));
+  input.addEventListener('change', () => { setFiles(input.files); input.value = ''; });
 
-  function setFile(f) {
+  // one PDF: page by page on screen; several: the same options over each file, one after the other (a batch)
+  function setFiles(list) {
     showError('');
-    if (!f) return;
-    if (!/\.pdf$/i.test(f.name)) return showError('يرجى اختيار ملف بصيغة PDF.');
-    if (f.size > MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${MAX_MB} ميجابايت.`);
-    state.file = f;
-    $('po-file-list').innerHTML = `<li><bdi>${esc(f.name)}</bdi> <button type="button" title="إزالة" aria-label="إزالة الملف">✕</button></li>`;
-    $('po-file-list').querySelector('button').onclick = () => { state.file = null; $('po-file-list').innerHTML = ''; $('po-run').disabled = true; };
-    $('po-run').disabled = false;
+    const picked = [...(list || [])];
+    if (!picked.length) return;
+    const skipped = [];
+    const ok = picked.filter(f => {
+      if (!/\.pdf$/i.test(f.name)) { skipped.push(`«${f.name}» ليس PDF`); return false; }
+      if (f.size > MAX_MB * 1048576) { skipped.push(`«${f.name}» أكبر من ${MAX_MB} ميجابايت`); return false; }
+      return true;
+    });
+    const merged = [...state.files, ...ok].filter((f, i, all) => all.findIndex(x => x.name === f.name && x.size === f.size) === i);
+    if (merged.length > BATCH_MAX) skipped.push(`الحد الأقصى ${BATCH_MAX} ملفًا في الدفعة الواحدة`);
+    state.files = merged.slice(0, BATCH_MAX);
+    if (skipped.length) showError('لم يُضف: ' + skipped.join('، ') + '.');
+    renderFiles();
+  }
+  function renderFiles() {
+    const n = state.files.length;
+    state.file = state.files[0] || null;
+    $('po-file-list').innerHTML = state.files.map((f, i) => `<li><bdi>${esc(f.name)}</bdi> <span class="muted">${(f.size / 1048576).toFixed(1)} م.ب</span>
+      <button type="button" data-rm="${i}" title="إزالة" aria-label="إزالة ${esc(f.name)}">✕</button></li>`).join('');
+    $('po-file-list').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { state.files.splice(+b.dataset.rm, 1); renderFiles(); });
+    $('po-run').disabled = !n;
+    $('po-run').textContent = n > 1 ? `تحويل ${n} ملفات دفعة واحدة` : 'بدء التحويل';
+    $('po-hint').textContent = n > 1
+      ? 'تُطبَّق الخيارات نفسها على كل ملف بالترتيب، ثم تُنزَّل النواتج حزمة واحدة مرتبة (ZIP).'
+      : 'تُعالج كل صفحة على حدة بمهلة محددة، فلا تتعطل بقية الصفحات إن تعثرت إحداها.';
   }
 
   function showError(msg, box = 'po-error') { $(box).innerHTML = msg ? `<div class="alert error" role="alert">${esc(msg)}</div>` : ''; }
@@ -59,6 +79,7 @@
     if ((s && s < 1) || (e && e < 1)) return showError('أرقام الصفحات تبدأ من 1.');
     if (s && e && e < s) return showError('صفحة النهاية يجب أن تكون بعد صفحة البداية.');
     if (s && e && e - s + 1 > OCR_MAX_PAGES) return showError(`الحد الأقصى ${OCR_MAX_PAGES} صفحة في التحويل الواحد؛ قسّم الملف إلى دفعات.`);
+    if (state.files.length > 1 && window.PlatformWork?.runBatch) return runBatch(s, e);
     const fd = new FormData();
     fd.append('files', state.file);
     fd.append('start', s ? String(s) : '');
@@ -73,6 +94,40 @@
       showError(err.message);
     } finally { busy($('po-run'), false); }
   };
+
+  async function runBatch(s, e) {
+    const opts = options(), files = [...state.files];
+    const r = await window.PlatformWork.runBatch({
+      tool: TOOL, title: 'ملفات PDF قابلة للبحث', files, suffix: ' - قابل للبحث',
+      each: async (file, ctx) => {
+        ctx.status('جارٍ رفع الملف…');
+        const fd = new FormData();
+        fd.append('files', file);
+        fd.append('start', s ? String(s) : '');
+        fd.append('end', e ? String(e) : '');
+        const meta = await (await post(`/tools/${TOOL}/process`, fd)).json();
+        const pages = meta.pages.map(p => p.n);
+        let done = 0, bad = 0;
+        for (const n of pages) {
+          ctx.status(`قراءة الصفحة ${done + 1} من ${pages.length}`);
+          try {
+            const r = await (await post(`/tools/${TOOL}/action/page`, {token: meta.token, page: n, ...opts})).json();
+            if (PROBLEM.has(r.status)) bad++;
+          } catch (err) {
+            if (/انتهت صلاحية/.test(err.message)) throw err;
+            bad++;
+          }
+          done++;
+          ctx.progress(0.9 * done / pages.length);
+        }
+        ctx.status('جارٍ إنشاء الملف…');
+        const out = await ctx.exportFile('pdf', {token: meta.token, title: file.name.replace(/\.pdf$/i, '')});
+        out.note = [bad ? `${bad} صفحة متعثرة بقيت كما هي` : pagesWord(pages.length), ...(meta.warnings || [])].join(' · ');
+        return out;
+      },
+    });
+    if (r && r.ok) { state.files = []; renderFiles(); }
+  }
 
   function renderShell() {
     const m = state.meta;

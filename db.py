@@ -338,7 +338,7 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
 
 # ---------- per-tool saved work (e.g. saved calculations) ----------
 # the export request a saved file was made from, so it can be made again or reopened in its tool
-FILE_COLUMNS = {"recipe": "TEXT"}
+FILE_COLUMNS = {"recipe": "TEXT", "settings": "TEXT"}  # settings: the tool's options when the file was made
 
 
 MAX_TOOL_DATA = 256 * 1024
@@ -413,22 +413,27 @@ def delete_draft(uid: int, tool_id: str) -> bool:
 
 # ---------- saved outputs ("ملفاتي وتنزيلاتي") ----------
 
-FILE_FIELDS = "id, name, tool_id, tool_name, fmt, size, position, created_at, recipe IS NOT NULL AS has_recipe"
+FILE_FIELDS = ("id, name, tool_id, tool_name, fmt, size, position, created_at, recipe IS NOT NULL AS has_recipe, "
+               "settings IS NOT NULL AS has_settings")
+MAX_SETTINGS = 8 * 1024
 MAX_RECIPE = 1024 * 1024
 
 
 def add_file(uid: int, name: str, tool_id: str, tool_name: str, fmt: str, stored_name: str, size: int,
-             recipe: dict | None = None) -> dict:
+             recipe: dict | None = None, settings: dict | None = None) -> dict:
     """New files go to the top of the user's list. `recipe` is the export request (kept only when small enough)."""
     import json
     raw = json.dumps(recipe, ensure_ascii=False, separators=(",", ":")) if recipe else None
     if raw and len(raw.encode()) > MAX_RECIPE:
         raw = None
+    opts = json.dumps(settings, ensure_ascii=False, separators=(",", ":")) if settings else None
+    if opts and len(opts.encode()) > MAX_SETTINGS:
+        opts = None
     with connect() as conn:
         top = conn.execute("SELECT MIN(position) FROM user_files WHERE user_id=?", (uid,)).fetchone()[0]
-        cur = conn.execute("INSERT INTO user_files(user_id, name, tool_id, tool_name, fmt, stored_name, size, position, created_at, recipe) "
-                           "VALUES(?,?,?,?,?,?,?,?,?,?)",
-                           (uid, name, tool_id, tool_name, fmt, stored_name, size, (top if top is not None else 1) - 1, _now(), raw))
+        cur = conn.execute("INSERT INTO user_files(user_id, name, tool_id, tool_name, fmt, stored_name, size, position, created_at, recipe, settings) "
+                           "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                           (uid, name, tool_id, tool_name, fmt, stored_name, size, (top if top is not None else 1) - 1, _now(), raw, opts))
         fid = cur.lastrowid
     return get_file(uid, fid)
 
@@ -436,6 +441,7 @@ def add_file(uid: int, name: str, tool_id: str, tool_name: str, fmt: str, stored
 def _file(row) -> dict:
     d = dict(row)
     d["has_recipe"] = bool(d.get("has_recipe"))
+    d["has_settings"] = bool(d.get("has_settings"))
     return d
 
 
@@ -458,6 +464,18 @@ def get_recipe(uid: int, fid: int) -> tuple[dict, dict] | None:
     except (TypeError, ValueError):
         return None
     return (rec, data) if isinstance(data, dict) else None
+
+
+def get_settings(uid: int, fid: int) -> dict | None:
+    """The tool options saved with the owner's file, or None."""
+    import json
+    with connect() as conn:
+        row = conn.execute("SELECT settings FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
+    try:
+        data = json.loads(row[0]) if row and row[0] else None
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def count_files(uid: int) -> tuple[int, int]:

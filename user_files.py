@@ -88,7 +88,7 @@ def _path(stored: str, uid: int | None = None):
 
 
 def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: str, content: bytes, payload: dict,
-         recipe: dict | None = None) -> dict | None:
+         recipe: dict | None = None, settings: dict | None = None) -> dict | None:
     """Store a copy of an export for a signed-in user. Returns the record, or None when not saved."""
     ext = filename.rsplit(".", 1)[-1].lower()
     if ext not in SAVED_FORMATS:
@@ -104,7 +104,7 @@ def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: st
     tempfiles.write_atomic(path, content)
     try:
         return db.add_file(user["id"], display_name(tool_id, tool_name, export_fmt, payload), tool_id, tool_name, ext,
-                           stored, len(content), recipe)
+                           stored, len(content), recipe, settings)
     except Exception:
         path.unlink(missing_ok=True)
         raise
@@ -146,6 +146,36 @@ def _read_all(files: list[dict]) -> list[tuple[dict, bytes]]:
 
 
 # ---------- ZIP ----------
+
+def _zip_entries(files: list[dict]) -> list[tuple[dict, object]]:
+    if not files:
+        raise FileError("حدّد ملفًا واحدًا على الأقل.")
+    if len(files) > MAX_BULK:
+        raise FileError(f"يمكن تحديد {MAX_BULK} ملفًا كحد أقصى في العملية الواحدة.")
+    out = []
+    for f in files:
+        path = file_path(f["stored_name"], f.get("user_id"))
+        if not path:
+            raise FileError(f"تعذر العثور على الملف «{f['name']}» في التخزين.")
+        out.append((f, path))
+    return out
+
+
+def write_zip(files: list[dict], dest) -> None:
+    """Like make_zip, written straight to `dest` on disk: each file is copied in chunks, so a ZIP of many large
+    files never sits whole in memory. PDF, Excel and PowerPoint are already compressed and are stored as is."""
+    entries = _zip_entries(files)
+    width = max(2, len(str(len(entries))))
+    used = set()
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
+        for i, (rec, path) in enumerate(entries, 1):
+            base = f"{i:0{width}d} - {rec['name']}"
+            name, k = f"{base}.{rec['fmt']}", 2
+            while name in used:
+                name, k = f"{base} ({k}).{rec['fmt']}", k + 1
+            used.add(name)
+            zf.write(path, name, compress_type=zipfile.ZIP_DEFLATED if rec["fmt"] == "csv" else zipfile.ZIP_STORED)
+
 
 def make_zip(files: list[dict]) -> bytes:
     """ZIP of the selected files in the user's order, numbered so they sort the same way when extracted."""

@@ -145,6 +145,13 @@
       <button class="btn secondary dl" data-dc-export="csv">{{ icon("download", 17) }} CSV (UTF-8)</button>
       <span class="muted">ملف Excel: من اليمين لليسار، صف عناوين مثبّت، فلتر تلقائي، وعرض أعمدة مناسب. ملف CSV بترميز UTF-8 مع BOM.</span>
     </div>
+    <div class="dc-batch" id="dc-batch" data-no-reuse>
+      <div class="dc-batch-text"><b>عندك جداول أخرى بالشكل نفسه؟</b>
+        <span class="muted">طبّق خيارات التنظيف الحالية على عدة ملفات دفعة واحدة، وتُنزَّل النواتج حزمة مرتبة (ZIP) مع قائمة بما تم.</span></div>
+      <label class="field dc-batch-fmt">صيغة النواتج<select id="dc-batch-fmt"><option value="xlsx">Excel منسق</option><option value="csv">CSV</option></select></label>
+      <button type="button" class="btn secondary" id="dc-batch-btn">{{ icon("file", 17) }} تطبيق على ملفات أخرى…</button>
+      <input type="file" id="dc-batch-files" accept=".xlsx,.xls,.csv" multiple hidden>
+    </div>
   </div>
 </div>
 <script src="/static/js/data_cleaner.js" defer></script>

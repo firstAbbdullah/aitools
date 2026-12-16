@@ -231,24 +231,120 @@
   }
   window.platformExportSummary = exportSummary;
 
+  // ----- progress while a file is prepared and downloaded -----
+  // A small bar appears when a download takes more than a moment: "preparing" until the server answers, then
+  // the share received (from Content-Length) while the file arrives. Quick requests never show it.
+  const fmtMB = b => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} ك.ب` : `${(b / 1048576).toFixed(1)} م.ب`;
+  let netBox = null, netJobs = 0;
+  function netProgress(label) {
+    if (!netBox) {
+      netBox = document.createElement('div');
+      netBox.id = 'net-progress';
+      netBox.className = 'net-progress no-print';
+      netBox.setAttribute('role', 'status');
+      netBox.setAttribute('aria-live', 'polite');
+      netBox.innerHTML = '<span class="np-text"></span><span class="np-bar"><span></span></span>';
+      document.body.appendChild(netBox);
+    }
+    netJobs++;
+    let shown = false, finished = false, idle = null;
+    const show = () => { if (!finished) { shown = true; netBox.classList.add('show'); } };
+    const timer = setTimeout(show, 350);
+    const set = (text, share) => {
+      netBox.querySelector('.np-text').textContent = text;
+      netBox.classList.toggle('indeterminate', share == null);
+      netBox.querySelector('.np-bar span').style.width = share == null ? '' : `${Math.round(share * 100)}%`;
+    };
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer); clearTimeout(idle);
+      if (--netJobs <= 0) { netJobs = 0; netBox.classList.remove('show'); }
+    };
+    const watchdog = () => { clearTimeout(idle); idle = setTimeout(done, 120000); };  // never left on screen
+    set(label, null);
+    watchdog();
+    return {
+      bytes(loaded, total) {
+        watchdog();
+        if (!shown && loaded < total / 2) show();
+        set(total ? `جارٍ التنزيل… ${Math.round(100 * loaded / total)}% (${fmtMB(loaded)} من ${fmtMB(total)})` : `جارٍ التنزيل… ${fmtMB(loaded)}`,
+          total ? loaded / total : null);
+      },
+      done,
+    };
+  }
+  window.platformProgress = netProgress;
+  // the response body passes through unchanged; counting it drives the bar
+  function tracked(res, job) {
+    if (!res.ok || !res.body || typeof ReadableStream === 'undefined') { job.done(); return res; }
+    const total = +res.headers.get('Content-Length') || 0, reader = res.body.getReader();
+    let loaded = 0;
+    const stream = new ReadableStream({
+      async pull(ctrl) {
+        try {
+          const {done, value} = await reader.read();
+          if (done) { job.done(); ctrl.close(); return; }
+          loaded += value.byteLength;
+          job.bytes(loaded, total);
+          ctrl.enqueue(value);
+        } catch (err) { job.done(); ctrl.error(err); }
+      },
+      cancel(reason) { job.done(); return reader.cancel(reason); },
+    });
+    return new Response(stream, {status: res.status, statusText: res.statusText, headers: res.headers});
+  }
+  const DOWNLOADS = [/\/tools\/[^/]+\/export\//, /\/profile\/files\/\d+\/repeat$/, /\/profile\/files\/\d+$/, /\/profile\/files\/(zip|merge)$/,
+    /\/tools\/batch\/[0-9a-f]+\/zip$/];
+  const headerOf = (init, name) => {
+    const h = init?.headers;
+    if (!h) return null;
+    if (h instanceof Headers) return h.get(name);
+    const k = Object.keys(h).find(x => x.toLowerCase() === name.toLowerCase());
+    return k ? h[k] : null;
+  };
+
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
     const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+    const init = args[1] || {};
+    const method = String(init.method || 'GET').toUpperCase();
     // the profile logo is already on the server: send the word "profile" instead of the image itself
     const saved = window.PROFILE_LOGO_DATA;
-    if (saved && /\/tools\/[^/]+\/export(-preview)?\//.test(url) && typeof args[1]?.body === 'string') {
+    if (saved && /\/tools\/[^/]+\/export(-preview)?\//.test(url) && typeof init.body === 'string') {
       const quoted = JSON.stringify(saved);
-      if (args[1].body.includes(quoted)) args[1] = {...args[1], body: args[1].body.split(quoted).join('"profile"')};
+      if (init.body.includes(quoted)) args[1] = {...args[1], body: args[1].body.split(quoted).join('"profile"')};
     }
-    const res = await nativeFetch(...args);
+    // the tool's options go with the file, so "ملفاتي" can reopen the tool set the same way
+    const tool = url.match(/\/tools\/([^/]+)\/export\//)?.[1];
+    if (tool && typeof args[1]?.body === 'string' && args[1].body.length < 4e6) {
+      const opts = window.PlatformWork?.settingsOf?.(tool);
+      if (opts && Object.keys(opts).length) {
+        try {
+          const body = JSON.parse(args[1].body);
+          if (body && typeof body === 'object' && !Array.isArray(body) && !body._settings) {
+            body._settings = opts;
+            args[1] = {...args[1], body: JSON.stringify(body)};
+          }
+        } catch (_) { /* not JSON: sent as it is */ }
+      }
+    }
+    const inBatch = !!headerOf(init, 'X-Batch-Token');
+    const download = !inBatch && (method !== 'GET' || /\/profile\/files\/\d+$|\/zip$/.test(url)) && DOWNLOADS.some(r => r.test(url));
+    const job = download ? netProgress(method === 'GET' ? 'جارٍ بدء التنزيل…' : 'جارٍ تجهيز الملف…') : null;
+    let res;
+    try { res = await nativeFetch(...args); }
+    catch (err) { job?.done(); throw err; }
+    if (job) res = tracked(res, job);
     // every finished file (a tool export, or a file made again from "ملفاتي"): summary bar + next steps
-    if (res.ok && (/\/tools\/[^/]+\/export\//.test(url) || /\/profile\/files\/\d+\/repeat$/.test(url))) {
+    if (res.ok && !inBatch && (/\/tools\/[^/]+\/export\//.test(url) || /\/profile\/files\/\d+\/repeat$/.test(url))) {
       res.clone().blob().then(b => {
         exportSummary(res, b.size);
         const name = fileNameOf(res);
+        const toolId = res.headers.get('X-Export-Tool') || '';
         document.dispatchEvent(new CustomEvent('platform:exported', {detail: {blob: b, name,
-          ext: (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase(), tool: res.headers.get('X-Export-Tool') || '',
-          saved: res.headers.get('X-Saved-File') || ''}}));
+          ext: (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase(), tool: toolId,
+          saved: res.headers.get('X-Saved-File') || '', repeat: /\/repeat$/.test(url)}}));
       }).catch(() => exportSummary(res, +res.headers.get('Content-Length') || 0));
     }
     return res;

@@ -4,9 +4,9 @@
   {% if not ocr_ready %}<div class="alert error">التعرف الضوئي غير مثبّت على الخادم حاليًا؛ يعمل التحويل للصفحات النصية فقط.</div>{% endif %}
   <div class="dropzone" id="po-drop">
     <div class="big">{{ icon("pdf_ocr", 34) }}</div>
-    <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
-    <div class="muted">ملف واحد بحد أقصى {{ max_mb }} ميجابايت — حتى {{ ocr_max_pages }} صفحة في كل تحويل</div>
-    <input type="file" id="po-file" accept=".pdf,application/pdf" hidden>
+    <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار — أو عدة ملفات لتحويلها دفعة واحدة</div>
+    <div class="muted">حتى 20 ملفًا، كل ملف بحد أقصى {{ max_mb }} ميجابايت — حتى {{ ocr_max_pages }} صفحة من كل ملف</div>
+    <input type="file" id="po-file" accept=".pdf,application/pdf" multiple hidden>
   </div>
   <ul class="file-list" id="po-file-list"></ul>
 
