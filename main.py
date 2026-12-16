@@ -23,6 +23,7 @@ import previews
 import db
 import llm
 import passwords
+import pipelines
 import storage
 import tempfiles
 import uploads
@@ -71,6 +72,8 @@ class BodyLimit:
         if len(parts) == 3 and parts[0] == "tools" and parts[2] == "process":
             tool = REGISTRY.get(parts[1])
             return max(1, min(MAX_FILES, tool.max_files if tool else 1)) * MAX_FILE_MB * mb + mb
+        if len(parts) == 4 and parts[:2] == ["profile", "pipelines"] and parts[3] == "run":
+            return MAX_FILE_MB * mb + mb  # one file, like a tool upload
         if path == "/profile/logo":
             return MAX_LOGO_MB * mb + 64 * 1024
         if path.startswith("/profile/tool-data/"):
@@ -174,7 +177,7 @@ async def security_headers(request: Request, call_next):
 
 
 # where a visitor may be sent back after signing in: our own account pages only, never another site
-_NEXT_RE = re.compile(r"^/(?:profile(?:/[A-Za-z0-9_\-/]*)?|my-files)$")
+_NEXT_RE = re.compile(r"^/(?:profile(?:/[A-Za-z0-9_\-/]*)?|my-files|pipelines)$")
 
 
 def safe_next(value) -> str:
@@ -512,7 +515,10 @@ async def profile_save(request: Request):
                                           organization=str(body.get("organization") or "")[:300])
     except db.AccountError as exc:
         raise HTTPException(400, str(exc))
-    return {"ok": True, "user": _user_json(updated)}
+    changed = (updated["full_name"], updated["organization"]) != (user["full_name"], user["organization"])
+    if changed:  # files made before carry the old identity: "ملفاتي" offers to make them again
+        await run_in_threadpool(db.touch_brand, user["id"])
+    return {"ok": True, "user": _user_json(updated), "brand_changed": changed}
 
 
 @app.post("/profile/password")
@@ -545,6 +551,7 @@ async def profile_logo_upload(request: Request, file: UploadFile = File(...)):
         raise HTTPException(400, str(exc))
     old = await run_in_threadpool(db.set_logo, user["id"], new)
     uploads.delete_logo(old)
+    await run_in_threadpool(db.touch_brand, user["id"])
     colors = await run_in_threadpool(_brand_colors, await run_in_threadpool(_profile_logo, {"has_logo": True, "logo_file": new}))
     return {"ok": True, "logo_url": _profile_json({**user, "has_logo": True, "logo_file": new})["logo_url"], "colors": colors}
 
@@ -554,6 +561,8 @@ async def profile_logo_delete(request: Request):
     user = auth.require_user(request)
     old = await run_in_threadpool(db.set_logo, user["id"], None)
     uploads.delete_logo(old)
+    if old:
+        await run_in_threadpool(db.touch_brand, user["id"])
     return {"ok": True}
 
 
@@ -597,12 +606,24 @@ def _file_ids(body: dict) -> list[int]:
         raise HTTPException(400, "طلب غير صالح")
 
 
-def _file_json(rec: dict) -> dict:
+def _brandable(rec: dict) -> bool:
+    """A document the platform made from the user's own work (its recipe is kept), so it can be made again with
+    a new identity. Files that are the user's own document changed (split pages, a searchable copy, a cleaned
+    table, merged files) are not: they keep what they are."""
+    return bool(rec.get("has_recipe")) and (rec["tool_id"] in RECIPE_TOOLS or rec["tool_id"] == pipelines.DOC_TOOL)
+
+
+def _file_json(rec: dict, user: dict | None = None) -> dict:
     out = {k: rec[k] for k in ("id", "name", "tool_id", "tool_name", "fmt", "size", "position", "created_at")}
     can = bool(rec.get("has_recipe")) and rec["tool_id"] in RECIPE_TOOLS
     out["repeat"] = RECIPE_TOOLS[rec["tool_id"]] if can else []
     out["editable"] = can and rec["tool_id"] in EDITABLE_TOOLS
     out["rerun"] = out["editable"] or bool(rec.get("has_settings"))  # reopen the tool as it was set
+    # made with an older identity (name, organisation or logo changed since): re-brandable, or kept as it is
+    old = bool(user) and (rec.get("brand_at") or None) != (user.get("brand_at") or None)
+    out["brandable"] = _brandable(rec)
+    out["old_brand"] = old
+    out["rebrand"] = old and out["brandable"]
     return out
 
 
@@ -610,8 +631,8 @@ def _file_json(rec: dict) -> dict:
 async def my_files(request: Request):
     user = auth.require_user(request)
     files = await run_in_threadpool(db.list_files, user["id"])
-    return {"files": [_file_json(f) for f in files], "limits": {"files": user_files.MAX_FILES_PER_USER,
-                                                                 "bytes": user_files.MAX_BYTES_PER_USER}}
+    return {"files": [_file_json(f, user) for f in files], "brand_at": user.get("brand_at"),
+            "limits": {"files": user_files.MAX_FILES_PER_USER, "bytes": user_files.MAX_BYTES_PER_USER}}
 
 
 @app.get("/profile/files/{file_id}")
@@ -655,7 +676,7 @@ async def my_file_recipe(file_id: int, request: Request):
         raise HTTPException(404, "لا تتوفر بيانات أو إعدادات محفوظة لهذا الملف.")
     recipe = found[1] if found else None
     fmt = recipe.pop("_fmt", rec["fmt"]) if recipe else rec["fmt"]
-    return {"file": _file_json(rec), "tool_id": rec["tool_id"], "fmt": fmt, "recipe": recipe, "settings": settings}
+    return {"file": _file_json(rec, user), "tool_id": rec["tool_id"], "fmt": fmt, "recipe": recipe, "settings": settings}
 
 
 @app.post("/profile/files/{file_id}/repeat")
@@ -678,6 +699,60 @@ async def my_file_repeat(file_id: int, request: Request):
         recipe["logo"] = None
     storage.track("files_repeat", tool.id)
     return await _run_export(tool, fmt, recipe, user)
+
+
+def _regenerate(user: dict, rec: dict, recipe: dict) -> bytes:
+    """The saved file made again from its recipe with the owner's identity as it is now, in the same format."""
+    logo = _profile_logo(user)
+    if rec["tool_id"] == pipelines.DOC_TOOL:
+        if recipe.get("kind") != "doc" or rec["fmt"] != "pdf":
+            raise HTTPException(400, "لا يمكن إعادة توليد هذا الملف.")
+        prof = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""}
+        content, _ = pipelines.render_doc(recipe, prof, logo)
+        return content
+    tool = get_enabled(rec["tool_id"])
+    if not tool:
+        raise HTTPException(404, "الأداة التي أنشأت هذا الملف غير متاحة حاليًا")
+    fmt = str(recipe.pop("_fmt", "") or rec["fmt"])
+    if fmt != rec["fmt"]:
+        raise HTTPException(400, "لا يمكن إعادة توليد هذا الملف بصيغته.")
+    body = _with_profile(dict(recipe), user)
+    use = logo if body.get("logo") == "profile" else None
+    res = tool.export(body, fmt, use)
+    if res.parts or res.filename.rsplit(".", 1)[-1].lower() != rec["fmt"]:
+        raise HTTPException(400, "لا يمكن إعادة توليد هذا الملف بصيغته.")
+    return res.content
+
+
+@app.post("/profile/files/{file_id}/rebrand")
+async def my_file_rebrand(file_id: int, request: Request):
+    """One-click re-brand: make the file again with the current name, organisation and logo, in place (same
+    name and place in the list). Only documents the platform made from the user's own work qualify."""
+    user = auth.require_user(request)
+    found = await run_in_threadpool(db.get_recipe, user["id"], file_id)  # scoped to the owner
+    if not found:
+        rec = await run_in_threadpool(db.get_file, user["id"], file_id)
+        if not rec:
+            raise HTTPException(404, "الملف غير موجود")
+        raise HTTPException(400, "هذا الملف نسخة معدّلة من ملفك الأصلي (وليس وثيقة أنشأتها المنصة)، لذلك يبقى كما هو.")
+    rec, recipe = found
+    if not _brandable(rec):
+        raise HTTPException(400, "هذا الملف نسخة معدّلة من ملفك الأصلي (وليس وثيقة أنشأتها المنصة)، لذلك يبقى كما هو.")
+    try:
+        content = await run_in_threadpool(_regenerate, user, rec, recipe)
+    except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
+        raise HTTPException(400, _safe_detail(exc, f"rebrand {rec['tool_id']}"))
+    except LayoutError as exc:
+        storage.log_error(f"rebrand {rec['tool_id']}", exc)
+        raise HTTPException(400, TOO_TALL)
+    try:
+        fresh = await run_in_threadpool(user_files.replace, user, rec, content)
+    except user_files.FileError as exc:
+        raise HTTPException(400, str(exc))
+    if not fresh:
+        raise HTTPException(404, "الملف غير موجود")
+    storage.track("files_rebrand", rec["tool_id"])
+    return {"ok": True, "file": _file_json(fresh, user)}
 
 
 @app.post("/profile/files/order")
@@ -740,7 +815,7 @@ async def my_file_rename(file_id: int, request: Request):
     rec = await run_in_threadpool(db.rename_file, user["id"], file_id, name)
     if not rec:
         raise HTTPException(404, "الملف غير موجود")
-    return {"ok": True, "file": _file_json(rec)}
+    return {"ok": True, "file": _file_json(rec, user)}
 
 
 @app.delete("/profile/files/{file_id}")
@@ -750,6 +825,151 @@ async def my_file_delete(file_id: int, request: Request):
     if not stored:
         raise HTTPException(404, "الملف غير موجود")
     user_files.remove(stored, user["id"])
+    return {"ok": True}
+
+
+# ---------- pipelines (saved chains of steps; every route is scoped to the signed-in owner) ----------
+
+@app.get("/pipelines", response_class=HTMLResponse)
+async def pipelines_page(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        return login_redirect("/pipelines")
+    return templates.TemplateResponse(request, "pipelines.html", {
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "pipelines"})
+
+
+def _pipeline_json(p: dict) -> dict:
+    return {"id": p["id"], "name": p["name"], "definition": p["definition"], "updated_at": p["updated_at"],
+            "last_run": p.get("last_run")}
+
+
+async def _pipeline_body(request: Request) -> dict:
+    try:
+        return pipelines.validate(await _json_body(request))
+    except pipelines.PipelineError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.get("/profile/pipelines")
+async def pipelines_list(request: Request):
+    user = auth.require_user(request)
+    items = await run_in_threadpool(db.list_pipelines, user["id"])
+    return {"pipelines": [_pipeline_json(p) for p in items], "catalogue": pipelines.catalogue(),
+            "has_logo": bool(user.get("has_logo")), "max": db.MAX_PIPELINES}
+
+
+@app.post("/profile/pipelines")
+async def pipelines_create(request: Request):
+    user = auth.require_user(request)
+    d = await _pipeline_body(request)
+    try:
+        p = await run_in_threadpool(db.save_pipeline, user["id"], d["name"], {"source": d["source"], "steps": d["steps"]})
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "pipeline": _pipeline_json(p)}
+
+
+@app.put("/profile/pipelines/{pipeline_id}")
+async def pipelines_update(pipeline_id: int, request: Request):
+    user = auth.require_user(request)
+    d = await _pipeline_body(request)
+    p = await run_in_threadpool(db.save_pipeline, user["id"], d["name"], {"source": d["source"], "steps": d["steps"]}, pipeline_id)
+    if not p:
+        raise HTTPException(404, "المسار غير موجود")
+    return {"ok": True, "pipeline": _pipeline_json(p)}
+
+
+@app.delete("/profile/pipelines/{pipeline_id}")
+async def pipelines_delete(pipeline_id: int, request: Request):
+    user = auth.require_user(request)
+    if not await run_in_threadpool(db.delete_pipeline, user["id"], pipeline_id):
+        raise HTTPException(404, "المسار غير موجود")
+    return {"ok": True}
+
+
+@app.post("/profile/pipelines/{pipeline_id}/run")
+async def pipelines_run(pipeline_id: int, request: Request):
+    """Start a run on an uploaded file, or on one of the owner's saved files (form field file_id)."""
+    user = auth.require_user(request)
+    p = await run_in_threadpool(db.get_pipeline, user["id"], pipeline_id)
+    if not p:
+        raise HTTPException(404, "المسار غير موجود")
+    form = await request.form()
+    upload = form.get("file")
+    try:
+        if upload is not None and hasattr(upload, "read"):
+            name = Path(upload.filename or "file").name
+            data = await upload.read(MAX_FILE_MB * 1024 * 1024 + 1)
+            if len(data) > MAX_FILE_MB * 1024 * 1024:
+                raise HTTPException(400, f"حجم الملف يتجاوز {MAX_FILE_MB} ميجابايت")
+            if not data:
+                raise HTTPException(400, "الملف فارغ")
+            if not safety.signature_ok(name, data):
+                raise HTTPException(400, safety.signature_message(name))
+        else:
+            try:
+                fid = int(str(form.get("file_id") or ""))
+            except ValueError:
+                raise HTTPException(400, "اختر ملفًا لتشغيل المسار عليه.")
+            rec = await run_in_threadpool(db.get_file, user["id"], fid, True)  # the owner's files only
+            path = user_files.file_path(rec["stored_name"], user["id"]) if rec else None
+            if not path:
+                raise HTTPException(404, "الملف غير موجود")
+            name, data = user_files.download_name(rec), await run_in_threadpool(path.read_bytes)
+    finally:
+        if upload is not None and hasattr(upload, "close"):
+            await upload.close()
+    try:
+        run = await run_in_threadpool(pipelines.start, user["id"], p, name, data)
+    except pipelines.PipelineError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.mark_pipeline_run, user["id"], pipeline_id)
+    storage.track("pipeline_run")
+    return run
+
+
+class _RunContext:
+    """What a pipeline step may use from the app: the owner's identity and saved logo, and "ملفاتي"."""
+
+    def __init__(self, user: dict):
+        self.user = user
+        self.profile = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""}
+
+    def logo(self) -> bytes | None:
+        return _profile_logo(self.user)
+
+    def save(self, fmt, filename, content, payload, recipe, facts):
+        return user_files.save(self.user, pipelines.DOC_TOOL, pipelines.DOC_TOOL_NAME, fmt, filename, content,
+                               payload, recipe)
+
+
+@app.get("/profile/pipelines/runs/{token}")
+async def pipelines_run_status(token: str, request: Request):
+    user = auth.require_user(request)
+    try:
+        return await run_in_threadpool(pipelines.status, token, user["id"])
+    except pipelines.PipelineError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post("/profile/pipelines/runs/{token}/next")
+async def pipelines_run_next(token: str, request: Request):
+    """Do the next piece of a run; the page calls this until the run is done."""
+    user = auth.require_user(request)
+    try:
+        return await run_in_threadpool(pipelines.advance, token, user["id"], _RunContext(user))
+    except pipelines.PipelineError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.delete("/profile/pipelines/runs/{token}")
+async def pipelines_run_cancel(token: str, request: Request):
+    user = auth.require_user(request)
+    try:
+        await run_in_threadpool(pipelines.cancel, token, user["id"])
+    except pipelines.PipelineError as exc:
+        raise HTTPException(404, str(exc))
     return {"ok": True}
 
 

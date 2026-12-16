@@ -1390,3 +1390,82 @@ button,.btn,a,summary,label,.seg-btn,.tool-card{touch-action:manipulation;-webki
 .admin-dialog{max-width:380px}
 @media (max-width:720px){.admin-link .al-text{display:none}.admin-link{padding:.35rem}}
 input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
+
+/* ---------- pipelines (مسارات العمل) ---------- */
+.pl-lead{max-width:62ch;margin:6px 0 0}
+.pl-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.pl-item{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2)}
+.pl-main{min-width:0;flex:1 1 320px}
+.pl-name{margin:0 0 6px;font-size:1.05rem}
+.pl-meta{margin:6px 0 0;font-size:.82rem}
+.pl-actions{display:flex;gap:6px;flex-wrap:wrap}
+.danger-text{color:var(--warn-ink)}
+.pl-chain{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0;font-size:.82rem}
+.pl-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;background:var(--sunk);color:var(--ink-2);border:1px solid var(--line);white-space:nowrap}
+.pl-chip.src{background:var(--accent-soft);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 25%,transparent)}
+.pl-chip.save{background:var(--second-soft);border-color:color-mix(in srgb,var(--second) 30%,transparent)}
+.pl-chip b{font-weight:700;color:var(--second)}
+.pl-arrow{color:var(--faint)}
+.pl-empty .muted{margin-top:0}
+.pl-templates{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.pl-template{display:grid;gap:8px;text-align:start;font:inherit;padding:14px;border:1px dashed var(--line-2);border-radius:var(--radius);background:var(--surface);color:var(--ink);cursor:pointer}
+.pl-template:hover,.pl-template:focus-visible{border-color:var(--accent);border-style:solid;background:var(--accent-soft)}
+.pl-template:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pl-editor .x{background:none;border:0;font-size:1.1rem;color:var(--muted);cursor:pointer;padding:4px 8px;border-radius:var(--radius-sm)}
+.pl-ed-head{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:end;margin:12px 0}
+.pl-ed-head .seg{margin:6px 0 0}
+.pl-steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.pl-src-row{display:flex;gap:10px;align-items:center;padding:10px 0 14px;font-size:.85rem}
+.pl-step{position:relative;border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px 12px;background:var(--surface);margin-bottom:26px}
+.pl-step.bad{border-inline-start-color:var(--warn);background:var(--warn-bg)}
+.pl-step-head{display:flex;gap:10px;align-items:center}
+.pl-num{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:.85rem}
+.pl-type{flex:1;min-width:0}
+.pl-type select{font-weight:600}
+.pl-step-tools{display:flex;gap:2px}
+.pl-step-tools .icon-btn{width:32px;height:32px;font-size:.8rem;border:1px solid var(--line)}
+.pl-step-tools .icon-btn:disabled{opacity:.35;cursor:default}
+.pl-help{margin:8px 0 0;font-size:.84rem}
+.pl-saves{display:inline-block;margin-inline-start:6px;padding:0 8px;border-radius:99px;background:var(--second-soft);color:var(--ink-2);font-size:.75rem;font-weight:600}
+.pl-hint{margin:8px 0 0;font-size:.82rem;color:var(--ink-2);background:var(--sunk);border-radius:var(--radius-sm);padding:6px 10px}
+.pl-hint.bad,.pl-bad{color:var(--warn-ink)}
+.pl-bad{margin:8px 0 0;font-size:.84rem;font-weight:600}
+.pl-opts{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;align-items:flex-end}
+.pl-opts:empty{display:none}
+.pl-opt.field{flex:1 1 180px;margin:0;font-size:.85rem}
+.pl-opt.check-row{font-size:.86rem;font-weight:500}
+.pl-out{position:absolute;bottom:-22px;inset-inline-start:12px;font-size:.75rem;color:var(--muted);background:var(--paper);padding:0 6px}
+.pl-steps .pl-step:last-child{margin-bottom:30px}
+.pl-add{max-width:360px}
+.pl-ed-foot{margin-top:12px;gap:8px;flex-wrap:wrap}
+.pl-drop{display:block;position:relative;border:1.5px dashed var(--line-2);border-radius:var(--radius);padding:22px;text-align:center;cursor:pointer;background:var(--paper-2);margin:10px 0}
+.pl-drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pl-drop.over,.pl-drop:focus-within{border-color:var(--accent);background:var(--accent-soft)}
+.pl-drop-in{display:inline-flex;gap:8px;align-items:center;font-weight:600;color:var(--ink-2)}
+.pl-or{display:grid;gap:6px;margin-top:6px;font-size:.85rem;color:var(--muted)}
+.pl-run-list li{grid-template-columns:1fr auto auto}
+.pl-file-out{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.82rem;color:var(--ink-2)}
+.pl-run .bt-foot{padding:12px 18px;border-top:1px solid var(--line);gap:8px;flex-wrap:wrap}
+#pl-pick-note{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+@media (max-width:720px){
+  .pl-ed-head{grid-template-columns:1fr}
+  .pl-item{align-items:stretch}
+  .pl-actions .btn{flex:1}
+  .pl-step-tools .icon-btn{width:38px;height:38px}
+}
+
+/* ---------- re-brand banner in "ملفاتي" ---------- */
+.mf-rebrand{display:grid;gap:10px;margin:0 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--second) 35%,transparent);border-inline-start:3px solid var(--second);border-radius:var(--radius);background:var(--second-soft)}
+.mr-head{display:flex;gap:10px;align-items:flex-start}
+.mr-icon{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--surface);color:var(--second);font-weight:700}
+.mr-text p{margin:2px 0 0;font-size:.88rem;color:var(--ink-2)}
+.mr-actions{display:flex;gap:8px;flex-wrap:wrap}
+.mr-note{margin:0;font-size:.8rem}
+.mr-note:empty{display:none}
+.mf-old{display:inline-block;margin-inline-start:4px;padding:0 7px;border-radius:99px;background:var(--second-soft);color:var(--ink-2);font-size:.72rem;font-weight:600;border:1px solid color-mix(in srgb,var(--second) 30%,transparent)}
+@media (max-width:720px){.mr-actions .btn{flex:1}}
+
+/* top bar: links stay on one line; the search label gives way first on narrower desktops */
+.mainnav a{white-space:nowrap}
+@media (max-width:1360px){.mainnav a{padding:6px 9px}.search-trigger{min-width:0}.st-label{display:none}}
+@media (max-width:1100px){.mainnav{margin-inline-start:0;gap:0}.mainnav a{padding:6px 7px;font-size:.88rem}.brand-sub{display:none}}

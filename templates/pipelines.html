@@ -1,0 +1,392 @@
+{% extends "base.html" %}
+{% block title %}مسارات العمل — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block content %}
+  <header class="page-head">
+    <div>
+      <p class="kicker">سلاسل الأدوات</p>
+      <h1>مسارات العمل</h1>
+      <p class="muted pl-lead">اربط خطوات متتالية في مسار واحد واحفظه، ثم شغّله على أي ملف بضغطة: تعمل الخطوات واحدة تلو الأخرى، وتُحفظ النواتج في «ملفاتي» بهويتك وشعارك المحفوظ.</p>
+    </div>
+    <div class="row"><a class="btn secondary sm" href="/my-files">{{ icon("folder", 16) }} ملفاتي</a>
+      <button type="button" class="btn sm" id="pl-new">+ مسار جديد</button></div>
+  </header>
+
+  <section class="card" id="pl-saved" aria-labelledby="pl-saved-title">
+    <div class="row between"><h2 id="pl-saved-title">مساراتي</h2><span class="badge" id="pl-count">0</span></div>
+    <div id="pl-msg"></div>
+    <ul class="pl-list" id="pl-list" aria-label="المسارات المحفوظة"></ul>
+    <div class="pl-empty" id="pl-empty" hidden>
+      <p class="muted">لم تحفظ أي مسار بعد. ابدأ من قالب جاهز ثم عدّله كما تريد، أو أنشئ مسارًا من البداية.</p>
+      <div class="pl-templates" id="pl-templates"></div>
+    </div>
+  </section>
+
+  <section class="card pl-editor" id="pl-editor" hidden aria-labelledby="pl-ed-title">
+    <div class="row between"><h2 id="pl-ed-title">مسار جديد</h2>
+      <button type="button" class="x" id="pl-ed-close" aria-label="إغلاق المحرر">✕</button></div>
+    <div class="pl-ed-head">
+      <label class="field">اسم المسار<input type="text" id="pl-name" maxlength="80" placeholder="مثال: تقرير الأسبوع بهويتي" dir="auto"></label>
+      <div class="field"><span id="pl-source-label">يبدأ من</span>
+        <div class="seg small" role="radiogroup" aria-labelledby="pl-source-label" id="pl-source">
+          <button type="button" class="seg-btn" role="radio" data-source="pdf">ملف PDF</button>
+          <button type="button" class="seg-btn" role="radio" data-source="table">جدول Excel أو CSV</button>
+        </div></div>
+    </div>
+    <ol class="pl-steps" id="pl-steps" aria-label="خطوات المسار"></ol>
+    <div class="pl-add">
+      <label class="field"><span>إضافة خطوة</span><select id="pl-add"></select></label>
+    </div>
+    <div id="pl-ed-msg" aria-live="polite"></div>
+    <div class="row pl-ed-foot">
+      <button type="button" class="btn" id="pl-save">حفظ المسار</button>
+      <button type="button" class="btn secondary" id="pl-save-run">حفظ وتشغيل</button>
+      <button type="button" class="btn ghost" id="pl-cancel">إلغاء</button>
+    </div>
+  </section>
+
+  <dialog id="pl-run" class="batch-dialog pl-run" aria-labelledby="pl-run-title" data-stack>
+    <div class="dialog-head"><h3 id="pl-run-title">تشغيل المسار</h3>
+      <button type="button" class="x" data-pl-close aria-label="إغلاق">✕</button></div>
+    <div class="bt-body">
+      <div id="pl-pick">
+        <p class="muted" id="pl-pick-note"></p>
+        <label class="pl-drop" id="pl-drop">
+          <input type="file" id="pl-file">
+          <span class="pl-drop-in">{{ icon("file", 22) }} <span id="pl-drop-text">اختر ملفًا أو اسحبه إلى هنا</span></span>
+        </label>
+        <div class="pl-or" id="pl-or" hidden><span>أو من «ملفاتي»</span>
+          <select id="pl-saved-file"><option value="">اختر ملفًا محفوظًا…</option></select></div>
+        <div id="pl-pick-msg"></div>
+      </div>
+      <div id="pl-progress" hidden>
+        <div class="bt-meter"><span></span></div>
+        <p class="bt-count" id="pl-run-count" aria-live="polite"></p>
+        <ol class="bt-list pl-run-list" id="pl-run-list"></ol>
+        <p class="muted" id="pl-run-note"></p>
+      </div>
+    </div>
+    <div class="bt-foot row">
+      <button type="button" class="btn" id="pl-start" disabled>تشغيل</button>
+      <button type="button" class="btn secondary" id="pl-stop" hidden>إيقاف</button>
+      <a class="btn secondary" id="pl-files" href="/my-files" hidden>فتح ملفاتي</a>
+      <button type="button" class="btn secondary" id="pl-again" hidden>تشغيل على ملف آخر</button>
+      <button type="button" class="btn ghost" data-pl-close id="pl-close">إغلاق</button>
+    </div>
+  </dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const toast = (text, kind) => window.platformToast ? window.platformToast(esc(text), kind || 'ok') : alert(text);
+  const ask = (text, opts) => window.platformConfirm ? window.platformConfirm(text, opts) : Promise.resolve(confirm(text));
+  const msg = (el, text, err) => $(el).innerHTML = text ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>` : '';
+  const call = async (url, opts) => {
+    const res = await fetch(url, opts);
+    if (res.status === 401) { location.href = '/login?next=' + encodeURIComponent('/pipelines'); throw new Error('انتهت الجلسة، سجّل الدخول من جديد.'); }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(body.detail || 'تعذر إتمام الطلب، حاول مرة أخرى.'); e.status = res.status; throw e; }
+    return body;
+  };
+  const json = (url, body, method) => call(url, {method: method || 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const sizeText = n => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} ك.ب` : `${(n / 1024 / 1024).toFixed(1)} م.ب`;
+  const SRC = {pdf: 'ملف PDF', table: 'جدول'};
+  const FMT = {pdf: 'PDF', xlsx: 'Excel', csv: 'CSV'};
+  // option labels (step.option first, then option)
+  const LBL = {
+    'pdf_pages.pages': 'الصفحات', ocr: 'قراءة الصفحات المصوّرة أيضًا (أبطأ)', lang: 'لغة النص', title: 'العنوان (اختياري)',
+    markers: 'إبقاء علامات الصفحات', join: 'دمج الأسطر المقطوعة', blank: 'حذف الأسطر الفارغة الزائدة', tashkeel: 'إزالة التشكيل',
+    digits: 'الأرقام', size: 'حجم الخط', 'text_pdf.pages': 'عناوين «صفحة n» داخل المستند', logo: 'إضافة شعاري المحفوظ',
+    trim: 'إزالة المسافات الزائدة', empty: 'حذف الصفوف والأعمدة الفارغة', dedupe: 'حذف الصفوف المكررة', fmt: 'الصيغة',
+    header: 'ترويسة بهويتي وشعاري (Excel)'};
+  const CHOICE = {'ara+eng': 'عربي + إنجليزي', ara: 'عربي', eng: 'إنجليزي', keep: 'كما هي', latin: '123', arabic: '١٢٣',
+    small: 'صغير', normal: 'عادي', large: 'كبير', xlsx: 'Excel', csv: 'CSV'};
+  const HOLDER = {'pdf_pages.pages': '1-3، 5', title: 'يُؤخذ من اسم الملف إن تُرك فارغًا'};
+
+  let cat = null, items = [], ed = null, hasLogo = false;
+
+  // ---------------------------------------------------------------- saved pipelines
+  async function load() {
+    try {
+      const r = await call('/profile/pipelines');
+      cat = r.catalogue; items = r.pipelines; hasLogo = r.has_logo;
+    } catch (err) { return msg('pl-msg', err.message, true); }
+    render();
+  }
+  const outKind = (source, steps, upto) => steps.slice(0, upto).reduce((k, s) => cat.steps[s.type]?.out || k, source);
+  const saves = s => {
+    const st = cat.steps[s.type];
+    return st.save === 'table' ? FMT[s.options?.fmt || 'xlsx'] : st.save ? FMT[st.save] : '';
+  };
+  function chain(def) {
+    return `<span class="pl-chip src">${esc(SRC[def.source])}</span>` + def.steps.map(s =>
+      `<span class="pl-arrow" aria-hidden="true">←</span><span class="pl-chip ${cat.steps[s.type]?.save ? 'save' : ''}">${esc(cat.steps[s.type]?.label || s.type)}${saves(s) ? ` <b>${saves(s)}</b>` : ''}</span>`).join('');
+  }
+  function render() {
+    $('pl-count').textContent = items.length;
+    $('pl-list').innerHTML = items.map(p => `
+      <li class="pl-item" data-id="${p.id}">
+        <div class="pl-main"><h3 class="pl-name"><bdi>${esc(p.name)}</bdi></h3>
+          <p class="pl-chain" aria-label="الخطوات">${chain(p.definition)}</p>
+          <p class="muted pl-meta">${p.definition.steps.length} خطوات · ${p.last_run ? 'آخر تشغيل ' + esc(when(p.last_run)) : 'لم يُشغَّل بعد'}</p></div>
+        <div class="pl-actions">
+          <button type="button" class="btn sm" data-act="run">تشغيل</button>
+          <button type="button" class="btn secondary sm" data-act="edit">تعديل</button>
+          <button type="button" class="btn ghost sm" data-act="copy">نسخ</button>
+          <button type="button" class="btn ghost sm danger-text" data-act="del">حذف</button>
+        </div>
+      </li>`).join('');
+    $('pl-list').hidden = !items.length;
+    $('pl-empty').hidden = !!items.length;
+    $('pl-templates').innerHTML = cat.templates.map((t, i) => `
+      <button type="button" class="pl-template" data-tpl="${i}"><strong>${esc(t.name)}</strong>
+        <span class="pl-chain">${chain({source: t.source, steps: t.steps.map(s => ({...s, options: s.options || {}}))})}</span></button>`).join('');
+  }
+  const when = iso => { try { return new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z').toLocaleString('ar', {dateStyle: 'medium', timeStyle: 'short'}); } catch (_) { return iso; } };
+
+  $('pl-list').addEventListener('click', async e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const p = items.find(x => x.id === +b.closest('[data-id]').dataset.id);
+    if (b.dataset.act === 'run') openRun(p);
+    else if (b.dataset.act === 'edit') openEditor(p);
+    else if (b.dataset.act === 'copy') openEditor({name: p.name + ' (نسخة)', definition: p.definition}, true);
+    else if (b.dataset.act === 'del') {
+      if (!await ask('سيُحذف هذا المسار نهائيًا. الملفات التي أنشأها تبقى في «ملفاتي».', {title: 'حذف المسار؟', ok: 'حذف', danger: true, detail: `<bdi>${esc(p.name)}</bdi>`})) return;
+      try { await call('/profile/pipelines/' + p.id, {method: 'DELETE'}); toast(`حُذف المسار «${p.name}».`); load(); }
+      catch (err) { msg('pl-msg', err.message, true); }
+    }
+  });
+  $('pl-templates').addEventListener('click', e => {
+    const b = e.target.closest('[data-tpl]');
+    if (b) { const t = cat.templates[+b.dataset.tpl]; openEditor({name: t.name, definition: {source: t.source, steps: t.steps}}, true); }
+  });
+
+  // ---------------------------------------------------------------- the editor
+  const defaults = type => Object.fromEntries(Object.entries(cat.steps[type].options).map(([k, o]) => [k, o.default]));
+  function openEditor(p, asNew) {
+    const def = p?.definition || {source: 'pdf', steps: [{type: 'pdf_text'}, {type: 'text_tidy'}, {type: 'text_pdf'}]};
+    ed = {id: asNew ? null : p?.id ?? null, name: p?.name || '', source: def.source,
+      steps: def.steps.map(s => ({type: s.type, options: {...defaults(s.type), ...(s.options || {})}}))};
+    $('pl-ed-title').textContent = ed.id ? 'تعديل المسار' : 'مسار جديد';
+    $('pl-name').value = ed.name;
+    $('pl-editor').hidden = false;
+    msg('pl-ed-msg', '');
+    renderEditor();
+    $('pl-editor').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+    setTimeout(() => $('pl-name').focus({preventScroll: true}), 250);
+  }
+  function closeEditor() { $('pl-editor').hidden = true; ed = null; }
+  $('pl-new').onclick = () => openEditor(null, true);
+  $('pl-ed-close').onclick = $('pl-cancel').onclick = closeEditor;
+  $('pl-name').addEventListener('input', () => { ed.name = $('pl-name').value; });
+  $('pl-source').addEventListener('click', e => {
+    const b = e.target.closest('[data-source]');
+    if (!b || b.dataset.source === ed.source) return;
+    ed.source = b.dataset.source;
+    // a fresh start that fits the new kind of file (the old steps would not read it)
+    ed.steps = (ed.source === 'pdf' ? ['pdf_text', 'text_tidy', 'text_pdf'] : ['table_clean', 'table_export']).map(t => ({type: t, options: defaults(t)}));
+    renderEditor();
+  });
+  function problems() {
+    const out = [];
+    let kind = ed.source;
+    ed.steps.forEach((s, i) => {
+      const st = cat.steps[s.type];
+      if (st.in !== kind) out[i] = `تحتاج ${cat.kinds[st.in]} لكن يصلها ${cat.kinds[kind]}`;
+      kind = st.out;
+    });
+    return out;
+  }
+  function optField(type, name, o, value, i) {
+    const key = `${type}.${name}`, label = LBL[key] || LBL[name] || name, id = `pl-o-${i}-${name}`;
+    if (o.kind === 'bool') return `<label class="check-row pl-opt"><input type="checkbox" id="${id}" data-i="${i}" data-o="${name}" ${value ? 'checked' : ''}> ${esc(label)}</label>`;
+    if (o.kind === 'choice') return `<label class="field pl-opt"><span>${esc(label)}</span><select id="${id}" data-i="${i}" data-o="${name}">${o.choices.map(c => `<option value="${esc(c)}" ${c === value ? 'selected' : ''}>${esc(CHOICE[c] || c)}</option>`).join('')}</select></label>`;
+    return `<label class="field pl-opt"><span>${esc(label)}</span><input type="text" id="${id}" data-i="${i}" data-o="${name}" value="${esc(value)}" maxlength="120" placeholder="${esc(HOLDER[key] || HOLDER[name] || '')}" dir="auto"></label>`;
+  }
+  function renderEditor() {
+    $('pl-source').querySelectorAll('[data-source]').forEach(b => { const on = b.dataset.source === ed.source; b.classList.toggle('active', on); b.setAttribute('aria-checked', on); });
+    const bad = problems();
+    let kind = ed.source;
+    $('pl-steps').innerHTML = `<li class="pl-src-row"><span class="pl-chip src">${esc(SRC[ed.source])}</span><span class="muted">الملف الذي تختاره عند التشغيل</span></li>` +
+      ed.steps.map((s, i) => {
+        const st = cat.steps[s.type];
+        const fits = Object.entries(cat.steps).filter(([, x]) => x.in === kind || x === st);
+        const html = `<li class="pl-step ${bad[i] ? 'bad' : ''}" data-i="${i}">
+          <div class="pl-step-head"><span class="pl-num" aria-hidden="true">${i + 1}</span>
+            <label class="pl-type"><span class="sr-only">نوع الخطوة ${i + 1}</span><select data-type="${i}">${fits.map(([k, x]) => `<option value="${k}" ${k === s.type ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+            <span class="pl-step-tools">
+              <button type="button" class="icon-btn sm" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="تحريك الخطوة ${i + 1} للأعلى">▲</button>
+              <button type="button" class="icon-btn sm" data-down="${i}" ${i === ed.steps.length - 1 ? 'disabled' : ''} aria-label="تحريك الخطوة ${i + 1} للأسفل">▼</button>
+              <button type="button" class="icon-btn sm" data-remove="${i}" aria-label="حذف الخطوة ${i + 1}">✕</button></span></div>
+          <p class="muted pl-help">${esc(st.help)}${st.save ? ' <span class="pl-saves">يحفظ ملفًا</span>' : ''}</p>
+          ${s.type === 'text_pdf' && !hasLogo ? '<p class="pl-hint">لا يوجد شعار محفوظ في <a href="/profile#identity">ملفك الشخصي</a> بعد؛ سيُنشأ المستند باسمك وجهتك فقط.</p>' : ''}
+          ${s.type === 'pdf_searchable' && !cat.ocr ? '<p class="pl-hint bad">التعرف الضوئي غير متاح على الخادم حاليًا.</p>' : ''}
+          <div class="pl-opts">${Object.entries(st.options).map(([n, o]) => optField(s.type, n, o, s.options[n], i)).join('')}</div>
+          ${bad[i] ? `<p class="pl-bad" role="alert">${esc(bad[i])}. غيّر الخطوة أو ترتيبها.</p>` : ''}
+          <span class="pl-out" aria-hidden="true">← ${esc(cat.kinds[st.out])}</span>
+        </li>`;
+        kind = st.out;
+        return html;
+      }).join('');
+    const end = outKind(ed.source, ed.steps, ed.steps.length);
+    const addable = Object.entries(cat.steps).filter(([, x]) => x.in === end);
+    $('pl-add').innerHTML = `<option value="">${ed.steps.length >= cat.max_steps ? `الحد الأقصى ${cat.max_steps} خطوات` : `+ خطوة تقرأ ${esc(cat.kinds[end])}…`}</option>` +
+      addable.map(([k, x]) => `<option value="${k}">${esc(x.label)}</option>`).join('');
+    $('pl-add').disabled = ed.steps.length >= cat.max_steps;
+    const noSave = !ed.steps.some(s => cat.steps[s.type].save);
+    msg('pl-ed-msg', !ed.steps.length ? 'أضف خطوة واحدة على الأقل.' : noSave ? 'أضف خطوة تحفظ ملفًا (مثل «مستند PDF بهويتك» أو «تصدير الجدول») ليكون للمسار ناتج.' : bad.some(Boolean) ? 'بعض الخطوات لا تناسب ما يصل إليها.' : '', true);
+  }
+  $('pl-steps').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.type !== undefined) { const i = +t.dataset.type; ed.steps[i] = {type: t.value, options: defaults(t.value)}; renderEditor(); $('pl-steps').querySelector(`[data-type="${i}"]`)?.focus(); }
+    else if (t.dataset.o) ed.steps[+t.dataset.i].options[t.dataset.o] = t.type === 'checkbox' ? t.checked : t.value;
+  });
+  $('pl-steps').addEventListener('input', e => { const t = e.target; if (t.dataset.o && t.type === 'text') ed.steps[+t.dataset.i].options[t.dataset.o] = t.value; });
+  $('pl-steps').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    let focus = null;
+    if (b.dataset.remove !== undefined) { ed.steps.splice(+b.dataset.remove, 1); focus = '#pl-add'; }
+    else if (b.dataset.up !== undefined) { const i = +b.dataset.up; [ed.steps[i - 1], ed.steps[i]] = [ed.steps[i], ed.steps[i - 1]]; focus = [`[data-up="${i - 1}"]`, `[data-down="${i - 1}"]`]; }
+    else if (b.dataset.down !== undefined) { const i = +b.dataset.down; [ed.steps[i + 1], ed.steps[i]] = [ed.steps[i], ed.steps[i + 1]]; focus = [`[data-down="${i + 1}"]`, `[data-up="${i + 1}"]`]; }
+    else return;
+    renderEditor();
+    // the moved step keeps the focus (on its other arrow once it reaches the top or the bottom)
+    const target = [].concat(focus).map(sel => document.querySelector(`#pl-steps ${sel}:not([disabled])`)).find(Boolean);
+    (target || $('pl-add')).focus();
+  });
+  $('pl-add').addEventListener('change', () => {
+    const t = $('pl-add').value;
+    if (!t) return;
+    ed.steps.push({type: t, options: defaults(t)});
+    renderEditor();
+    $('pl-steps').querySelector(`[data-type="${ed.steps.length - 1}"]`)?.focus();
+  });
+  async function save() {
+    ed.name = $('pl-name').value.trim();
+    if (!ed.name) { msg('pl-ed-msg', 'اكتب اسمًا للمسار.', true); $('pl-name').focus(); return null; }
+    const body = {name: ed.name, source: ed.source, steps: ed.steps};
+    try {
+      const r = ed.id ? await json('/profile/pipelines/' + ed.id, body, 'PUT') : await json('/profile/pipelines', body);
+      toast(ed.id ? `حُفظت تعديلات «${r.pipeline.name}».` : `حُفظ المسار «${r.pipeline.name}».`);
+      closeEditor();
+      await load();
+      return r.pipeline;
+    } catch (err) { msg('pl-ed-msg', err.message, true); return null; }
+  }
+  $('pl-save').onclick = () => save();
+  $('pl-save-run').onclick = async () => { const p = await save(); if (p) openRun(p); };
+
+  // ---------------------------------------------------------------- running
+  const run = {p: null, token: null, stop: false, busy: false, file: null};
+  const dlg = $('pl-run');
+  const STATE = {wait: 'في الانتظار', run: 'جارٍ التنفيذ…', ok: 'تم', bad: 'تعذّر', skip: 'لم يُنفَّذ'};
+  async function openRun(p) {
+    Object.assign(run, {p, token: null, stop: false, busy: false, file: null});
+    $('pl-run-title').textContent = `تشغيل «${p.name}»`;
+    $('pl-pick').hidden = false; $('pl-progress').hidden = true;
+    const pdf = p.definition.source === 'pdf';
+    $('pl-file').value = '';
+    $('pl-file').accept = pdf ? '.pdf,application/pdf' : '.xlsx,.xls,.csv';
+    $('pl-drop-text').textContent = pdf ? 'اختر ملف PDF أو اسحبه إلى هنا' : 'اختر ملف Excel أو CSV أو اسحبه إلى هنا';
+    $('pl-pick-note').innerHTML = `الخطوات: ${chain(p.definition)}`;
+    msg('pl-pick-msg', '');
+    $('pl-start').disabled = true; $('pl-start').hidden = false;
+    ['pl-stop', 'pl-files', 'pl-again'].forEach(id => $(id).hidden = true);
+    $('pl-close').textContent = 'إغلاق';
+    $('pl-saved-file').innerHTML = '<option value="">اختر ملفًا محفوظًا…</option>';
+    $('pl-or').hidden = true;
+    if (!dlg.open) dlg.showModal();
+    try {
+      const fmts = pdf ? ['pdf'] : ['xlsx', 'csv'];
+      const files = (await call('/profile/files')).files.filter(f => fmts.includes(f.fmt));
+      $('pl-saved-file').innerHTML += files.slice(0, 200).map(f => `<option value="${f.id}">${esc(f.name)} · ${FMT[f.fmt] || f.fmt}</option>`).join('');
+      $('pl-or').hidden = !files.length;
+    } catch (_) { /* the upload still works */ }
+  }
+  const ready = () => { $('pl-start').disabled = !($('pl-file').files.length || $('pl-saved-file').value); };
+  $('pl-file').addEventListener('change', () => {
+    const f = $('pl-file').files[0];
+    if (f) { $('pl-saved-file').value = ''; $('pl-drop-text').textContent = `${f.name} · ${sizeText(f.size)}`; }
+    ready();
+  });
+  $('pl-saved-file').addEventListener('change', () => { if ($('pl-saved-file').value) { $('pl-file').value = ''; $('pl-drop-text').textContent = 'اختر ملفًا أو اسحبه إلى هنا'; } ready(); });
+  const drop = $('pl-drop');
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+  drop.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) { $('pl-file').files = e.dataTransfer.files; $('pl-file').dispatchEvent(new Event('change')); } });
+
+  function renderRun(st) {
+    const n = st.steps.length, doneN = st.steps.filter(s => s.status === 'ok').length;
+    const cur = st.steps.find(s => s.status === 'run');
+    const part = cur?.progress ? cur.progress[0] / Math.max(1, cur.progress[1]) : 0;
+    dlg.querySelector('.bt-meter span').style.width = `${Math.round(100 * (doneN + part) / n)}%`;
+    $('pl-run-count').textContent = st.done ? (st.failed ? `توقف المسار: تمت ${doneN} من ${n} خطوات` : `اكتمل المسار: ${n} من ${n} خطوات`) : `الخطوة ${Math.min(st.at + 1, n)} من ${n}`;
+    $('pl-run-list').innerHTML = st.steps.map((s, i) => {
+      const facts = (s.facts || []).map(([k, v]) => `${esc(k)}: <bdi>${esc(v)}</bdi>`).join(' · ');
+      const prog = s.progress && s.status === 'run' ? `الصفحة ${s.progress[0]} من ${s.progress[1]}` : '';
+      const file = s.file ? `<span class="pl-file-out">${FMT[s.file.fmt] || s.file.fmt} · <bdi>${esc(s.file.name)}</bdi> · ${sizeText(s.file.size)}
+        <a class="btn secondary sm" href="/profile/files/${s.file.id}" download>تحميل</a>
+        <button type="button" class="btn ghost sm" data-preview="${s.file.id}" data-name="${esc(s.file.name)}" data-fmt="${s.file.fmt}">معاينة</button></span>` : '';
+      return `<li data-state="${s.status}"><span class="bt-name">${i + 1}. ${esc(s.label)}</span><span class="bt-size">${s.file ? 'حُفظ في «ملفاتي»' : ''}</span>
+        <span class="bt-state">${STATE[s.status] || ''}</span>
+        <span class="bt-detail" dir="auto">${s.status === 'bad' || (s.message && s.status === 'ok') ? esc(s.message) + (facts ? ' · ' : '') : ''}${facts || prog}</span>
+        ${file}<span class="bt-bar"><span style="width:${s.status === 'ok' ? 100 : s.progress ? Math.round(100 * s.progress[0] / Math.max(1, s.progress[1])) : 8}%"></span></span></li>`;
+    }).join('');
+  }
+  $('pl-run-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-preview]');
+    if (!b) return;
+    const id = b.dataset.preview;
+    window.PlatformWork?.preview({title: b.dataset.name, formats: [b.dataset.fmt], fmt: b.dataset.fmt, load: () => call(`/profile/files/${id}/preview`),
+      more: (fmt, d, q) => call(`/profile/files/${id}/preview?${q}`)});
+  });
+  $('pl-start').onclick = async () => {
+    const fd = new FormData();
+    if ($('pl-file').files.length) fd.append('file', $('pl-file').files[0]);
+    else if ($('pl-saved-file').value) fd.append('file_id', $('pl-saved-file').value);
+    else return;
+    $('pl-start').disabled = true;
+    let st;
+    try { st = await call(`/profile/pipelines/${run.p.id}/run`, {method: 'POST', body: fd}); }
+    catch (err) { msg('pl-pick-msg', err.message, true); $('pl-start').disabled = false; return; }
+    run.token = st.token; run.busy = true; run.stop = false;
+    $('pl-pick').hidden = true; $('pl-progress').hidden = false;
+    $('pl-start').hidden = true; $('pl-stop').hidden = false; $('pl-stop').disabled = false;
+    $('pl-run-note').textContent = 'تعمل الخطوات واحدة تلو الأخرى، ويُحفظ كل ناتج في «ملفاتي» فور تجهيزه.';
+    renderRun(st);
+    while (!st.done && !run.stop) {
+      try { st = await call(`/profile/pipelines/runs/${run.token}/next`, {method: 'POST'}); }
+      catch (err) { $('pl-run-note').textContent = err.message; break; }
+      if (st.busy) { await new Promise(r => setTimeout(r, 500)); continue; }
+      renderRun(st);
+    }
+    run.busy = false;
+    $('pl-stop').hidden = true;
+    const saved = st.steps.filter(s => s.file).length;
+    if (run.stop) {
+      $('pl-run-note').textContent = 'أُوقف المسار. ما حُفظ قبل الإيقاف موجود في «ملفاتي».';
+      call(`/profile/pipelines/runs/${run.token}`, {method: 'DELETE'}).catch(() => {});
+    } else if (st.done) {
+      $('pl-run-note').textContent = st.failed ? 'توقف المسار عند الخطوة التي تعذّرت؛ صحّح سببها ثم شغّله من جديد.'
+        : `اكتمل المسار وحُفظ ${saved === 1 ? 'ملف واحد' : saved === 2 ? 'ملفان' : saved + ' ملفات'} في «ملفاتي».`;
+      if (!st.failed) toast(`اكتمل المسار «${run.p.name}».`);
+    }
+    $('pl-files').hidden = !saved; $('pl-again').hidden = false;
+    $('pl-close').textContent = 'إغلاق';
+    window.dispatchEvent(new CustomEvent('work:files-changed'));
+    load();
+  };
+  $('pl-stop').onclick = () => { run.stop = true; $('pl-stop').disabled = true; $('pl-run-note').textContent = 'سيتوقف بعد الجزء الجاري…'; };
+  $('pl-again').onclick = () => openRun(run.p);
+  dlg.addEventListener('cancel', e => { if (run.busy) { e.preventDefault(); $('pl-stop').click(); } });
+  dlg.addEventListener('click', e => {
+    if (e.target.closest('[data-pl-close]')) { if (run.busy) $('pl-stop').click(); else dlg.close(); }
+  });
+
+  load();
+})();
+</script>
+{% endblock %}

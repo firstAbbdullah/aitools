@@ -160,6 +160,7 @@
     if (NAV.signed_in) {
       cmds.push({group: 'صفحات', kind: 'page', title: 'الملف', hint: 'الاسم والجهة والشعار', run: () => go('/profile#identity')});
       cmds.push({group: 'صفحات', kind: 'page', title: 'ملفاتي وتنزيلاتي', hint: 'الملفات المحفوظة، الضغط والدمج', run: () => go('/profile#my-files')});
+      cmds.push({group: 'صفحات', kind: 'page', title: 'مسارات العمل', hint: 'ربط الأدوات في خطوات متتالية وتشغيلها بضغطة', run: () => go('/pipelines')});
     }
     if (NAV.admin) cmds.push({group: 'صفحات', kind: 'page', title: 'لوحة التحكم', hint: 'المستخدمون والأدوات والإحصائيات', run: () => go('/admin')});
     cmds.push({group: 'إجراءات', kind: 'action', title: 'تخصيص مظهر الواجهة', hint: 'اللون والكثافة وحجم الخط', run: () => setTimeout(() => togglePrefs(true), 0)});

@@ -265,7 +265,8 @@
   let pvSession = 0;
   async function preview({title, load, more, formats = [], fmt, approve}) {
     const d = pvDialog();
-    document.querySelectorAll('dialog[open]').forEach(x => x !== d && x.close());
+    // other windows close, except one that asks to stay underneath (the pipeline run window previewing its output)
+    document.querySelectorAll('dialog[open]').forEach(x => x !== d && !x.hasAttribute('data-stack') && x.close());
     $('pv-title').textContent = title || 'معاينة الملف';
     const fmts = $('pv-fmts');
     const cache = {};  // a format already prepared opens again at once

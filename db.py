@@ -55,6 +55,16 @@ CREATE TABLE IF NOT EXISTS user_drafts (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, tool_id)
 );
+CREATE TABLE IF NOT EXISTS user_pipelines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    definition TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    last_run TEXT
+);
+CREATE INDEX IF NOT EXISTS user_pipelines_owner ON user_pipelines(user_id);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -144,6 +154,7 @@ USER_COLUMNS = {
     "logo_file": "TEXT",
     "is_active": "INTEGER NOT NULL DEFAULT 1",
     "ui_prefs": "TEXT NOT NULL DEFAULT ''",
+    "brand_at": "TEXT",  # when the name, organisation or logo last changed (files made before can be re-branded)
 }
 
 
@@ -221,7 +232,7 @@ def _check_username(username: str) -> str:
 
 
 INACTIVE_MSG = "هذا الحساب معطّل، تواصل مع مسؤول المنصة."
-USER_FIELDS = "id, username, full_name, organization, logo_file, is_active, ui_prefs, created_at, last_login"
+USER_FIELDS = "id, username, full_name, organization, logo_file, is_active, ui_prefs, brand_at, created_at, last_login"
 
 
 def create_user(username: str, password: str, full_name: str = "") -> dict:
@@ -333,12 +344,14 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM users WHERE id=?", (uid,))
         conn.execute("DELETE FROM user_tool_data WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_drafts WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM user_pipelines WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
 # ---------- per-tool saved work (e.g. saved calculations) ----------
 # the export request a saved file was made from, so it can be made again or reopened in its tool
-FILE_COLUMNS = {"recipe": "TEXT", "settings": "TEXT"}  # settings: the tool's options when the file was made
+# settings: the tool's options when the file was made; brand_at: the owner's brand_at when it was made (or re-branded)
+FILE_COLUMNS = {"recipe": "TEXT", "settings": "TEXT", "brand_at": "TEXT"}
 
 
 MAX_TOOL_DATA = 256 * 1024
@@ -414,7 +427,7 @@ def delete_draft(uid: int, tool_id: str) -> bool:
 # ---------- saved outputs ("ملفاتي وتنزيلاتي") ----------
 
 FILE_FIELDS = ("id, name, tool_id, tool_name, fmt, size, position, created_at, recipe IS NOT NULL AS has_recipe, "
-               "settings IS NOT NULL AS has_settings")
+               "settings IS NOT NULL AS has_settings, brand_at")
 MAX_SETTINGS = 8 * 1024
 MAX_RECIPE = 1024 * 1024
 
@@ -431,9 +444,11 @@ def add_file(uid: int, name: str, tool_id: str, tool_name: str, fmt: str, stored
         opts = None
     with connect() as conn:
         top = conn.execute("SELECT MIN(position) FROM user_files WHERE user_id=?", (uid,)).fetchone()[0]
-        cur = conn.execute("INSERT INTO user_files(user_id, name, tool_id, tool_name, fmt, stored_name, size, position, created_at, recipe, settings) "
-                           "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                           (uid, name, tool_id, tool_name, fmt, stored_name, size, (top if top is not None else 1) - 1, _now(), raw, opts))
+        brand = conn.execute("SELECT brand_at FROM users WHERE id=?", (uid,)).fetchone()
+        cur = conn.execute("INSERT INTO user_files(user_id, name, tool_id, tool_name, fmt, stored_name, size, position, created_at, recipe, settings, brand_at) "
+                           "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (uid, name, tool_id, tool_name, fmt, stored_name, size, (top if top is not None else 1) - 1, _now(), raw, opts,
+                            brand[0] if brand else None))
         fid = cur.lastrowid
     return get_file(uid, fid)
 
@@ -524,6 +539,83 @@ def reorder_files(uid: int, ids: list[int]) -> None:
     with connect() as conn:
         conn.executemany("UPDATE user_files SET position=? WHERE id=? AND user_id=?",
                          [(pos, fid, uid) for pos, fid in enumerate(final)])
+
+
+def touch_brand(uid: int) -> str:
+    """The user's identity (name, organisation or logo) changed: files made before now carry the old one."""
+    now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    with connect() as conn:
+        conn.execute("UPDATE users SET brand_at=? WHERE id=?", (now, uid))
+    return now
+
+
+def replace_file(uid: int, fid: int, stored_name: str, size: int) -> str | None:
+    """Put a newly made copy in place of the owner's file (same id, name and place in the list), marked with the
+    owner's current identity. Returns the old stored name to delete, or None when the file is not the owner's."""
+    with connect() as conn:
+        row = conn.execute("SELECT stored_name FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
+        if not row:
+            return None
+        brand = conn.execute("SELECT brand_at FROM users WHERE id=?", (uid,)).fetchone()
+        conn.execute("UPDATE user_files SET stored_name=?, size=?, brand_at=? WHERE id=? AND user_id=?",
+                     (stored_name, size, brand[0] if brand else None, fid, uid))
+    return row["stored_name"]
+
+
+# ---------- saved pipelines (each one belongs to one user; every query is scoped to the owner) ----------
+
+MAX_PIPELINES = 30
+
+
+def _pipeline(row) -> dict:
+    import json
+    d = dict(row)
+    try:
+        d["definition"] = json.loads(d["definition"])
+    except (TypeError, ValueError):
+        d["definition"] = {}
+    return d
+
+
+def list_pipelines(uid: int) -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM user_pipelines WHERE user_id=? ORDER BY updated_at DESC, id DESC", (uid,)).fetchall()
+    return [_pipeline(r) for r in rows]
+
+
+def get_pipeline(uid: int, pid: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM user_pipelines WHERE id=? AND user_id=?", (pid, uid)).fetchone()
+    return _pipeline(row) if row else None
+
+
+def save_pipeline(uid: int, name: str, definition: dict, pid: int | None = None) -> dict | None:
+    """Create (pid None) or update the owner's pipeline. None when `pid` is not the owner's."""
+    import json
+    raw = json.dumps(definition, ensure_ascii=False, separators=(",", ":"))
+    with connect() as conn:
+        if pid is None:
+            n = conn.execute("SELECT COUNT(*) FROM user_pipelines WHERE user_id=?", (uid,)).fetchone()[0]
+            if n >= MAX_PIPELINES:
+                raise AccountError(f"الحد الأقصى {MAX_PIPELINES} مسار عمل؛ احذف مسارًا لا تحتاجه أولًا.")
+            pid = conn.execute("INSERT INTO user_pipelines(user_id, name, definition, created_at, updated_at) VALUES(?,?,?,?,?)",
+                               (uid, name, raw, _now(), _now())).lastrowid
+        else:
+            cur = conn.execute("UPDATE user_pipelines SET name=?, definition=?, updated_at=? WHERE id=? AND user_id=?",
+                               (name, raw, _now(), pid, uid))
+            if not cur.rowcount:
+                return None
+    return get_pipeline(uid, pid)
+
+
+def mark_pipeline_run(uid: int, pid: int) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE user_pipelines SET last_run=? WHERE id=? AND user_id=?", (_now(), pid, uid))
+
+
+def delete_pipeline(uid: int, pid: int) -> bool:
+    with connect() as conn:
+        return bool(conn.execute("DELETE FROM user_pipelines WHERE id=? AND user_id=?", (pid, uid)).rowcount)
 
 
 def delete_user_files(uid: int) -> list[str]:

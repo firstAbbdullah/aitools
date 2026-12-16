@@ -64,7 +64,7 @@
 
   // where to go after signing in: our own account pages only (the server checks the same rule)
   const safeNext = v => v === 'profile' ? '/profile'
-    : (/^\/(profile(\/[A-Za-z0-9_\-\/]*)?|my-files)$/.test(v || '') && !String(v).includes('//') ? v : null);
+    : (/^\/(profile(\/[A-Za-z0-9_\-\/]*)?|my-files|pipelines)$/.test(v || '') && !String(v).includes('//') ? v : null);
   const signedIn = document.body.dataset.signedIn === '1';
   let next = null;
   // /?login=1&next=... (the sign-in page, e.g. after opening /profile or /my-files signed out) opens the dialog
@@ -81,7 +81,7 @@
     e.preventDefault();
     next = safeNext(a.dataset.loginNext);
     open('user');
-    show('user-msg', 'سجّل الدخول للوصول إلى ' + (a.dataset.loginNext === '/my-files' ? 'ملفاتك.' : 'ملفك الشخصي.'), true);
+    show('user-msg', 'سجّل الدخول للوصول إلى ' + ({'/my-files': 'ملفاتك.', '/pipelines': 'مسارات عملك.'}[a.dataset.loginNext] || 'ملفك الشخصي.'), true);
   }));
 
   $('user-form').onsubmit = async e => {

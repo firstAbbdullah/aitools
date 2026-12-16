@@ -110,6 +110,33 @@ def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: st
         raise
 
 
+def replace(user: dict, rec: dict, content: bytes) -> dict | None:
+    """Put a newly made copy of the owner's file in its place (same id, name and position); the old copy is
+    deleted only once the new one is written and recorded. None when the file is not the owner's."""
+    count, used = db.count_files(user["id"])
+    if used - int(rec.get("size") or 0) + len(content) > MAX_BYTES_PER_USER:
+        raise FileError("امتلأت مساحة «ملفاتي»؛ احذف بعض الملفات القديمة ثم أعد المحاولة.")
+    ext = rec["fmt"]
+    if ext not in SAVED_FORMATS:
+        raise FileError("صيغة غير مدعومة")
+    stored = f"u{int(user['id'])}/{secrets.token_hex(10)}.{ext}"
+    path = FILES_DIR / stored
+    if not safety.contained(FILES_DIR, path):
+        raise FileError("تعذر حفظ نسخة من الملف.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tempfiles.write_atomic(path, content)
+    try:
+        old = db.replace_file(user["id"], rec["id"], stored, len(content))
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    if old is None:
+        path.unlink(missing_ok=True)
+        return None
+    remove(old, user["id"])
+    return db.get_file(user["id"], rec["id"])
+
+
 def file_path(stored: str, uid: int | None = None):
     path = _path(stored, uid)
     return path if path and path.is_file() else None

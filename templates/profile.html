@@ -87,6 +87,18 @@
       <label class="mf-tool-filter"><span class="sr-only">الأداة</span><select id="mf-tool"><option value="">كل الأدوات</option></select></label>
       <span class="muted mf-shown" id="mf-shown" aria-live="polite"></span>
     </div>
+    <div class="mf-rebrand" id="mf-rebrand" hidden>
+      <div class="mr-head">
+        <span class="mr-icon" aria-hidden="true">↻</span>
+        <div class="mr-text"><strong id="mr-title">تحدّثت هويتك</strong><p id="mr-desc"></p></div>
+      </div>
+      <div class="mr-actions">
+        <button type="button" class="btn sm" id="mr-go"></button>
+        <button type="button" class="btn ghost sm" id="mr-show" aria-pressed="false">عرض هذه الملفات فقط</button>
+      </div>
+      <div class="bt-meter mr-meter" id="mr-meter" hidden><span></span></div>
+      <p class="muted mr-note" id="mr-note" aria-live="polite"></p>
+    </div>
     <div class="mf-toolbar">
       <label class="check-row"><input type="checkbox" id="mf-all"> تحديد الكل</label>
       <span class="muted" id="mf-selected">لم يُحدَّد شيء</span>
@@ -168,6 +180,7 @@
       const top = document.querySelector('.account-name');
       if (top) top.textContent = r.user.full_name || r.user.username;
       toast('تم حفظ البيانات، وستظهر تلقائيًا في الأدوات.');
+      if (r.brand_changed) brandChanged();
     } catch (err) { msg('pf-msg', err.message, true); }
     finally { $('pf-save').disabled = false; }
   };
@@ -217,6 +230,7 @@
       showColors(r.colors);
       msg('pf-logo-msg', '');
       toast(r.colors?.from_logo ? 'تم حفظ الشعار، واستُخرجت ألوانه لتظهر في ملفات PDF الجديدة.' : 'تم حفظ الشعار، وسيظهر في ترويسة ملفاتك.');
+      brandChanged();
     } catch (err) { showLogo(prev); msg('pf-logo-msg', err.message, true); }
   };
   $('pf-logo-del').onclick = async () => {
@@ -226,6 +240,7 @@
       await call('/profile/logo', {method: 'DELETE'}); showLogo(null);
       showColors({primary: '164E3B', secondary: 'A8721F', from_logo: false, has_logo: false});
       toast('تم حذف الشعار.');
+      brandChanged();
     }
     catch (err) { msg('pf-logo-msg', err.message, true); }
   };
@@ -291,8 +306,9 @@
   const norm = v => String(v || '').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
   const filter = (() => { try { return JSON.parse(sessionStorage.getItem('mf-filter') || 'null'); } catch (_) { return null; } })() || {q: '', kind: '', tool: ''};
-  const filtering = () => !!(filter.q.trim() || filter.kind || filter.tool);
+  const filtering = () => !!(filter.q.trim() || filter.kind || filter.tool || filter.rb);
   const matches = f => {
+    if (filter.rb && !f.rebrand) return false;
     if (filter.kind && f.fmt !== filter.kind) return false;
     if (filter.tool && f.tool_id !== filter.tool) return false;
     const words = norm(filter.q).split(/\s+/).filter(Boolean);
@@ -331,10 +347,63 @@
   });
   $('mf-kinds').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) setFilter({kind: b.dataset.kind}); });
   $('mf-tool').addEventListener('change', () => setFilter({tool: $('mf-tool').value}));
-  $('mf-clear').onclick = () => { setFilter({q: '', kind: '', tool: ''}); $('mf-search').focus(); };
+  $('mf-clear').onclick = () => { setFilter({q: '', kind: '', tool: '', rb: false}); $('mf-search').focus(); };
+
+  // ---------- one-click re-brand: files made before the name, organisation or logo changed ----------
+  const filesWord = n => n === 1 ? 'ملف واحد' : n === 2 ? 'ملفان' : n <= 10 ? `${n} ملفات` : `${n} ملفًا`;
+  let rebranding = false;
+  async function brandChanged() {
+    await loadFiles();
+    const n = files.filter(f => f.rebrand).length;
+    if (n) toast(`يمكنك الآن تحديث ${filesWord(n)} سابقة بهويتك الجديدة من «ملفاتي».`);
+  }
+  function renderRebrand() {
+    const stale = files.filter(f => f.rebrand), kept = files.filter(f => f.old_brand && !f.brandable);
+    const box = $('mf-rebrand');
+    if (!stale.length && !rebranding) { box.hidden = true; if (filter.rb) { filter.rb = false; sessionStorage.setItem('mf-filter', JSON.stringify(filter)); } return; }
+    box.hidden = false;
+    if (rebranding) return;
+    $('mr-title').textContent = 'تحدّثت هويتك';
+    $('mr-desc').textContent = `غيّرت اسمك أو جهتك أو شعارك بعد إنشاء ${filesWord(stale.length)} يمكن تلوينها بالهوية. أعد توليدها بضغطة واحدة لتحمل الهوية الجديدة؛ تبقى أسماؤها ومواضعها في القائمة كما هي.`;
+    $('mr-go').textContent = `إعادة توليد ${filesWord(stale.length)} بالهوية الجديدة`;
+    $('mr-go').disabled = false;
+    $('mr-show').hidden = false;
+    $('mr-show').setAttribute('aria-pressed', !!filter.rb);
+    $('mr-show').textContent = filter.rb ? 'عرض كل الملفات' : 'عرض هذه الملفات فقط';
+    $('mr-meter').hidden = true;
+    $('mr-note').textContent = kept.length ? `لن يتغير ${filesWord(kept.length)} من النسخ المعدّلة لملفاتك الأصلية (مثل صفحات PDF المقسّمة أو النسخ القابلة للبحث أو الجداول المنظّفة)، لأنها ليست وثائق جديدة أنشأتها المنصة.` : '';
+  }
+  $('mr-show').onclick = () => setFilter({rb: !filter.rb});
+  async function rebrand(list) {
+    rebranding = true;
+    const box = $('mf-rebrand'), meter = $('mr-meter'), bar = meter.querySelector('span');
+    $('mr-go').disabled = true; $('mr-show').hidden = true; meter.hidden = false; bar.style.width = '0';
+    box.setAttribute('aria-busy', 'true');
+    const bad = [];
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      $('mr-title').textContent = 'جارٍ إعادة التوليد…';
+      $('mr-desc').textContent = `${i + 1} من ${list.length}: «${f.name}»`;
+      try {
+        const r = await call(`/profile/files/${f.id}/rebrand`, {method: 'POST'});
+        const j = files.findIndex(x => x.id === f.id);
+        if (j >= 0) files[j] = r.file;
+      } catch (err) { bad.push(`«${f.name}»: ${err.message}`); }
+      bar.style.width = `${Math.round(100 * (i + 1) / list.length)}%`;
+    }
+    rebranding = false;
+    box.removeAttribute('aria-busy');
+    const done = list.length - bad.length;
+    await loadFiles();
+    if (bad.length) msg('mf-msg', `تعذّرت إعادة توليد ${filesWord(bad.length)}: ${bad.join(' · ')}`, true);
+    if (done) toast(`أُعيد توليد ${filesWord(done)} بهويتك الجديدة.`);
+    if (!files.some(f => f.rebrand)) { box.hidden = true; }
+  }
+  $('mr-go').onclick = () => rebrand(files.filter(f => f.rebrand));
 
   function renderFiles() {
     $('mf-count').textContent = files.length;
+    renderRebrand();
     renderFilters();
     const on = filtering();
     const shown = files.map((f, i) => [f, i]).filter(([f]) => matches(f));
@@ -347,7 +416,7 @@
         <span class="mf-num">${i + 1}</span>
         <span class="mf-ico ${f.fmt}">${DOC}</span>
         <div class="mf-main"><div class="mf-name" title="${esc(f.name)}"><bdi>${highlight(f.name)}</bdi><span class="mf-fmt ${f.fmt}">${LABEL[f.fmt] || f.fmt}</span></div>
-          <div class="mf-meta">${esc(f.tool_name)} · ${esc(when(f.created_at))} · ${size(f.size)}</div></div>
+          <div class="mf-meta">${esc(f.tool_name)} · ${esc(when(f.created_at))} · ${size(f.size)}${f.rebrand ? ' <span class="mf-old" title="أُنشئ قبل تحديث اسمك أو جهتك أو شعارك">هوية سابقة</span>' : ''}</div></div>
         <div class="mf-move"><button type="button" data-move="-1" ${i === 0 || on ? 'disabled' : ''} aria-label="تحريك للأعلى">▲</button>
           <button type="button" data-move="1" ${i === files.length - 1 || on ? 'disabled' : ''} aria-label="تحريك للأسفل">▼</button></div>
         <div class="mf-actions">
@@ -360,6 +429,7 @@
               ${f.editable && !f.rerun ? `<button type="button" data-act="edit">تعديل في «${esc(f.tool_name)}»</button>` : ''}
               ${f.repeat.filter(x => x !== f.fmt).map(x => `<button type="button" data-act="repeat" data-fmt="${x}">إنشاء نسخة ${LABEL[x] || x}</button>`).join('')}
               ${(window.PlatformWork?.nextSteps(f.fmt, f.tool_id) || []).map(([t, what]) => `<button type="button" data-act="send" data-tool="${t}" title="${esc(what)}">إرسال إلى «${esc(NAMES[t] || t)}»</button>`).join('')}
+              ${f.rebrand ? '<button type="button" data-act="rebrand">تحديث بالهوية الجديدة</button>' : ''}
               <button type="button" data-act="rename">إعادة تسمية</button>
               <button type="button" data-act="del" class="danger">حذف</button>
             </div></details></div>
@@ -420,6 +490,8 @@
         await loadFiles();
         toast(`أُنشئ «${f.name}» من جديد${b.dataset.fmt ? ` بصيغة ${LABEL[b.dataset.fmt]}` : ''}، وحُفظ في أعلى القائمة.`);
       });
+    } else if (b.dataset.act === 'rebrand') {
+      await rebrand([f]);
     } else if (b.dataset.act === 'rerun') {
       W()?.handoff({type: 'rerun', file: id}, f.tool_id);
     } else if (b.dataset.act === 'edit') {
