@@ -404,7 +404,10 @@ def cleanup_all() -> int:
     done = 0
     for uid, days in db.users_with_cleanup():
         try:
-            cleanup_user(uid, days)
+            removed = cleanup_user(uid, days)
+            if removed["files"] or removed["drafts"]:
+                import activity
+                activity.record(None, uid, "files_cleanup", activity.cleanup_text(removed, auto=True))
             done += 1
         except Exception as exc:  # one account's problem must not stop the others
             log.warning("auto-cleanup failed for user=%s: %s", uid, exc)

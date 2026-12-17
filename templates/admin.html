@@ -23,7 +23,7 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-users">المستخدمون</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-users">المستخدمون</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
@@ -79,6 +79,37 @@
     <div class="table-wrap"><table class="list"><thead><tr><th style="width:170px">الوقت</th><th style="width:200px">المصدر</th><th>الرسالة</th></tr></thead><tbody id="errors-body"></tbody></table></div>
   </section>
   <h2 class="group-title" id="settings-title">الإعدادات والأمان</h2>
+  <section class="card" id="sec-backup">
+    <div class="row between"><h2>النسخ الاحتياطي وسلامة قاعدة البيانات</h2><span class="badge" id="bk-count">0</span></div>
+    <p class="muted">نسخة متسقة من قاعدة البيانات (الحسابات، الملفات المحفوظة، المسودات، روابط المشاركة، سجل النشاط) تُؤخذ أثناء عمل المنصة دون إيقافها، ثم تُفحص سلامتها قبل حفظها. تُحفظ في مجلد خاص على الخادم بعيدًا عن ملفات الرفع، ولا تُنزَّل إلا بعد إعادة إدخال رمز الأدمن لأنها تحتوي على بصمات كلمات المرور. لا تتضمن ملفات المستخدمين نفسها.</p>
+    <div id="bk-problem"></div>
+    <dl class="bk-facts" id="bk-facts"></dl>
+    <div class="row bk-actions">
+      <button class="btn" id="bk-now">أخذ نسخة احتياطية الآن</button>
+      <button class="btn secondary" id="bk-check">فحص سلامة قاعدة البيانات</button>
+    </div>
+    <div id="bk-msg" aria-live="polite"></div>
+    <div class="bk-check-out" id="bk-check-out" hidden></div>
+    <form class="row bk-settings" id="bk-settings">
+      <label class="field">النسخ التلقائي<select id="bk-every"></select></label>
+      <label class="field">الاحتفاظ بآخر<select id="bk-keep"></select></label>
+      <button class="btn secondary sm" type="submit" style="align-self:flex-end">حفظ الإعداد</button>
+    </form>
+    <div class="table-wrap"><table class="list bk-table"><thead><tr><th>النسخة</th><th>الوقت</th><th>النوع</th><th>الحجم</th><th>السلامة</th><th>إجراءات</th></tr></thead><tbody id="bk-body"></tbody></table></div>
+    <p class="muted bk-empty" id="bk-empty" hidden>لا توجد نسخ احتياطية بعد.</p>
+  </section>
+
+  <dialog id="bk-dialog" aria-labelledby="bk-dl-title">
+    <div class="dialog-head"><h3 id="bk-dl-title">تنزيل النسخة الاحتياطية</h3><button type="button" class="x" data-bk-close aria-label="إغلاق">✕</button></div>
+    <form class="dialog-body grid" id="bk-dl-form" autocomplete="off">
+      <p class="muted">النسخة تحتوي على بيانات كل الحسابات وبصمات كلمات مرورها. للتأكد أنك الأدمن، أدخل الرمز السري مرة أخرى. احفظ الملف في مكان آمن ولا ترسله عبر قنوات غير موثوقة.</p>
+      <p class="bk-dl-name" id="bk-dl-name"></p>
+      <label class="field">الرمز السري للأدمن<input type="password" id="bk-dl-pass" required maxlength="200" autocomplete="current-password"></label>
+      <div id="bk-dl-msg"></div>
+      <div class="row"><button class="btn" type="submit" id="bk-dl-go">تنزيل</button><button type="button" class="btn ghost" data-bk-close>إلغاء</button></div>
+    </form>
+  </dialog>
+
   <section class="card" id="sec-key">
     <h2>إعداد مفتاح Gemini API</h2>
     <p class="muted">يُستخدم لتوحيد الحقول وقراءة ملفات PDF المصوّرة وصور الجداول (png/jpg/webp)، وتحسين جودة إعداد الدروس (تعمل أداة الدروس بدونه بمحرك محلي). المفتاح المحفوظ هنا له الأولوية، وإن لم يُحفظ يُقرأ تلقائيًا من متغير البيئة <code>GEMINI_API_KEY</code>.</p>
@@ -111,6 +142,7 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if logged_in %}
+<script src="/static/js/admin_backup.js" defer></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

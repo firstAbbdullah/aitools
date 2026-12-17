@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import passwords
 import storage
@@ -72,6 +72,30 @@ CREATE TABLE IF NOT EXISTS user_folders (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS user_folders_owner ON user_folders(user_id);
+CREATE TABLE IF NOT EXISTS share_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    file_id INTEGER NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    hint TEXT NOT NULL,
+    pass_hash TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT,
+    downloads INTEGER NOT NULL DEFAULT 0,
+    last_access TEXT
+);
+CREATE INDEX IF NOT EXISTS share_links_owner ON share_links(user_id, file_id);
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    event TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    ip TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_log_owner ON audit_log(user_id, id);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -356,6 +380,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM user_drafts WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_pipelines WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_folders WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM share_links WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM audit_log WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
@@ -551,6 +577,7 @@ def delete_file(uid: int, fid: int) -> str | None:
         if not row:
             return None
         conn.execute("DELETE FROM user_files WHERE id=?", (fid,))
+        conn.execute("DELETE FROM share_links WHERE file_id=? AND user_id=?", (fid, uid))  # its links die with it
     return row["stored_name"]
 
 
@@ -705,6 +732,7 @@ def delete_files_by_ids(uid: int, ids: list[int]) -> list[str]:
     with connect() as conn:
         names = [r[0] for r in conn.execute(f"SELECT stored_name FROM user_files WHERE user_id=? AND id IN ({marks})", (uid, *ids))]
         conn.execute(f"DELETE FROM user_files WHERE user_id=? AND id IN ({marks})", (uid, *ids))
+        conn.execute(f"DELETE FROM share_links WHERE user_id=? AND file_id IN ({marks})", (uid, *ids))
     return names
 
 
@@ -815,6 +843,7 @@ def delete_user_files(uid: int) -> list[str]:
     with connect() as conn:
         names = [r[0] for r in conn.execute("SELECT stored_name FROM user_files WHERE user_id=?", (uid,))]
         conn.execute("DELETE FROM user_files WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM share_links WHERE user_id=?", (uid,))
     return names
 
 
@@ -845,3 +874,126 @@ def set_prefs(uid: int, prefs: dict) -> dict:
     with connect() as conn:
         conn.execute("UPDATE users SET ui_prefs=? WHERE id=?", (json.dumps(prefs), uid))
     return prefs
+
+
+# ---------- expiring share links (only a hash of the token is kept; every owner query is scoped by user_id) ----------
+
+MAX_ACTIVE_SHARES = 50          # live links per account
+SHARE_KEEP_DAYS = 30            # expired or disabled links stay listed this long, then go
+
+
+def _share_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _share(row) -> dict:
+    d = dict(row)
+    d["protected"] = bool(d.pop("pass_hash", None))
+    d.pop("token_hash", None)
+    return d
+
+
+SHARE_FIELDS = ("s.id, s.user_id, s.file_id, s.hint, s.pass_hash, s.created_at, s.expires_at, s.revoked_at, "
+                "s.downloads, s.last_access, f.name AS file_name, f.fmt AS file_fmt, f.size AS file_size")
+
+
+def count_active_shares(uid: int) -> int:
+    with connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM share_links WHERE user_id=? AND revoked_at IS NULL AND expires_at>?",
+                            (uid, _now())).fetchone()[0]
+
+
+def create_share(uid: int, fid: int, hours: int, password: str | None = None) -> tuple[dict, str] | None:
+    """A new link for one of the owner's files (None when the file is not theirs). Returns (link, token):
+    the token is shown once and never stored."""
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    expires = (now + timedelta(hours=int(hours))).isoformat(timespec="seconds")
+    with connect() as conn:
+        if not conn.execute("SELECT 1 FROM user_files WHERE id=? AND user_id=?", (fid, uid)).fetchone():
+            return None
+        cur = conn.execute("INSERT INTO share_links(user_id, file_id, token_hash, hint, pass_hash, created_at, expires_at) "
+                           "VALUES(?,?,?,?,?,?,?)", (uid, fid, _share_hash(token), token[-4:],
+                                                     hash_secret(password) if password else None,
+                                                     now.isoformat(timespec="seconds"), expires))
+        sid = cur.lastrowid
+    return get_share(uid, sid), token
+
+
+def get_share(uid: int, sid: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute(f"SELECT {SHARE_FIELDS} FROM share_links s JOIN user_files f ON f.id=s.file_id AND f.user_id=s.user_id "
+                           "WHERE s.id=? AND s.user_id=?", (sid, uid)).fetchone()
+    return _share(row) if row else None
+
+
+def list_shares(uid: int, fid: int | None = None) -> list[dict]:
+    """The owner's links (live first, then the recently ended), with their file's name."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=SHARE_KEEP_DAYS)).isoformat(timespec="seconds")
+    with connect() as conn:
+        conn.execute("DELETE FROM share_links WHERE user_id=? AND COALESCE(revoked_at, expires_at)<?", (uid, cutoff))
+        q = (f"SELECT {SHARE_FIELDS} FROM share_links s JOIN user_files f ON f.id=s.file_id AND f.user_id=s.user_id "
+             "WHERE s.user_id=?" + (" AND s.file_id=?" if fid is not None else "") + " ORDER BY s.id DESC LIMIT 200")
+        rows = conn.execute(q, (uid, fid) if fid is not None else (uid,)).fetchall()
+    return [_share(r) for r in rows]
+
+
+def revoke_share(uid: int, sid: int) -> dict | None:
+    with connect() as conn:
+        n = conn.execute("UPDATE share_links SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL",
+                         (_now(), sid, uid)).rowcount
+    return get_share(uid, sid) if n else None
+
+
+def find_share(token: str) -> dict | None:
+    """The link behind a token, with what is needed to serve it: its file's stored name and the owner's state.
+    Callers check expiry, revocation and the password."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT s.id, s.user_id, s.file_id, s.pass_hash, s.expires_at, s.revoked_at, s.downloads, "
+            "f.name AS file_name, f.fmt AS file_fmt, f.size AS file_size, f.stored_name, u.is_active, "
+            "COALESCE(NULLIF(u.full_name, ''), u.username) AS owner_name "
+            "FROM share_links s JOIN user_files f ON f.id=s.file_id AND f.user_id=s.user_id "
+            "JOIN users u ON u.id=s.user_id WHERE s.token_hash=?", (_share_hash(token),)).fetchone()
+    return dict(row) if row else None
+
+
+def mark_share_download(sid: int) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE share_links SET downloads=downloads+1, last_access=? WHERE id=?", (_now(), sid))
+
+
+# ---------- activity log (what happened to an account; never passwords, tokens or file contents) ----------
+
+AUDIT_KEEP = 500        # newest events kept per account
+AUDIT_DAYS = 180        # and none older than this
+
+
+def audit(uid: int, event: str, detail: str = "", ip: str = "", agent: str = "") -> None:
+    try:
+        with connect() as conn:
+            conn.execute("INSERT INTO audit_log(user_id, event, detail, ip, agent, created_at) VALUES(?,?,?,?,?,?)",
+                         (int(uid), event[:40], detail[:300], ip[:64], agent[:80], _now()))
+            conn.execute("DELETE FROM audit_log WHERE user_id=? AND id NOT IN "
+                         "(SELECT id FROM audit_log WHERE user_id=? ORDER BY id DESC LIMIT ?)", (uid, uid, AUDIT_KEEP))
+            conn.execute("DELETE FROM audit_log WHERE user_id=? AND created_at<?",
+                         (uid, (datetime.now(timezone.utc) - timedelta(days=AUDIT_DAYS)).isoformat(timespec="seconds")))
+    except sqlite3.Error as exc:  # the log must never break the action it records
+        log.warning("activity log: %s", exc)
+
+
+def list_audit(uid: int, before: int | None = None, limit: int = 30, events: tuple[str, ...] = ()) -> list[dict]:
+    q, args = "SELECT id, event, detail, ip, agent, created_at FROM audit_log WHERE user_id=?", [uid]
+    if before:
+        q += " AND id<?"; args.append(int(before))
+    if events:
+        q += f" AND event IN ({','.join('?' * len(events))})"; args.extend(events)
+    q += " ORDER BY id DESC LIMIT ?"; args.append(max(1, min(100, int(limit))))
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(q, args)]
+
+
+def user_id_by_name(username: str) -> int | None:
+    with connect() as conn:
+        row = conn.execute("SELECT id FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
+    return row["id"] if row else None

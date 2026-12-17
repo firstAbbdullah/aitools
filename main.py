@@ -4,7 +4,7 @@ import json
 import re
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -16,7 +16,9 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 import safety  # noqa: F401  (sets the image decompression limits before anything opens an image)
+import activity
 import auth
+import backups
 import batch
 import branding
 import previews
@@ -46,6 +48,7 @@ async def lifespan(_app):
     # working files of the tools: swept at start-up (leftovers of the previous run) and every 15 minutes after
     tempfiles.start_background()
     user_files.start_cleanup_background()  # accounts that turned on auto-cleanup: checked every hour
+    backups.start_background()  # the automatic database backup, when the admin turned it on
     yield
 
 
@@ -121,6 +124,7 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; "
        "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 PRIVATE_PREFIXES = ("/admin", "/profile", "/auth")
+SHARE_PREFIX = "/s/"
 CSRF_PREFIXES = PRIVATE_PREFIXES      # sign-in, account, files and every admin action
 NATIVE_FORMS = {"/admin/login", "/admin/logout"}  # plain HTML forms: their hidden field is checked by the handler
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -175,6 +179,10 @@ async def security_headers(request: Request, call_next):
     h["Cross-Origin-Resource-Policy"] = "same-origin"
     if auth.is_https(request):
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if request.url.path.startswith(SHARE_PREFIX):  # the link is the key: never leaked to other sites, kept or indexed
+        h["Referrer-Policy"] = "same-origin"  # never sent to other sites; "no-referrer" would make forms send Origin: null
+        h["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+        h["Cache-Control"] = "no-store"
     if request.url.path.startswith(PRIVATE_PREFIXES) and "cache-control" not in h:
         h["Cache-Control"] = "no-store"  # account pages and data never end up in shared caches
     return response
@@ -358,6 +366,7 @@ async def user_register(request: Request):
         raise HTTPException(400, str(exc))
     auth.record_register(request)
     storage.track("user_register")
+    await run_in_threadpool(activity.record, request, user["id"], "register")
     response = JSONResponse({"ok": True, "user": _user_json(user)})
     auth.start_user_session(response, user, request)
     return response
@@ -373,9 +382,12 @@ async def user_login(request: Request):
         user = await run_in_threadpool(auth.user_login, request, username, password)
     except db.AccountError as exc:
         raise HTTPException(403, str(exc))
-    if not user:
+    if not user:  # the owner of an existing account sees the attempt in their activity log
+        uid = await run_in_threadpool(db.user_id_by_name, username)
+        await run_in_threadpool(activity.record, request, uid, "login_failed")
         raise HTTPException(401, "اسم المستخدم أو كلمة المرور غير صحيحة.")
     storage.track("user_login")
+    await run_in_threadpool(activity.record, request, user["id"], "login")
     # an account made before the policy: signing in still works, the page suggests a stronger password
     response = JSONResponse({"ok": True, "user": _user_json(user), "weak_password": not passwords.check(password, username)["ok"]})
     auth.start_user_session(response, user, request)
@@ -384,6 +396,9 @@ async def user_login(request: Request):
 
 @app.post("/auth/logout")
 async def user_logout(request: Request):
+    user = auth.current_user(request)
+    if user:
+        await run_in_threadpool(activity.record, request, user["id"], "logout")
     response = JSONResponse({"ok": True})
     auth.user_logout(response)
     auth.logout(response)
@@ -522,6 +537,7 @@ async def profile_save(request: Request):
     changed = (updated["full_name"], updated["organization"]) != (user["full_name"], user["organization"])
     if changed:  # files made before carry the old identity: "ملفاتي" offers to make them again
         await run_in_threadpool(db.touch_brand, user["id"])
+        await run_in_threadpool(activity.record, request, user["id"], "profile_updated")
     return {"ok": True, "user": _user_json(updated), "brand_changed": changed}
 
 
@@ -532,7 +548,13 @@ async def profile_password(request: Request):
     current, new, confirm = (str(body.get(k) or "")[:200] for k in ("current", "new", "confirm"))
     if not current or not new:
         raise HTTPException(400, "يرجى إدخال كلمة المرور الحالية والجديدة.")
-    await run_in_threadpool(auth.change_user_password, request, user, current, new, confirm)
+    try:
+        await run_in_threadpool(auth.change_user_password, request, user, current, new, confirm)
+    except HTTPException as exc:
+        if exc.status_code == 400 and exc.detail == "كلمة المرور الحالية غير صحيحة.":
+            await run_in_threadpool(activity.record, request, user["id"], "password_failed")
+        raise
+    await run_in_threadpool(activity.record, request, user["id"], "password_changed", "انتهت جلساتك على الأجهزة الأخرى")
     fresh = await run_in_threadpool(db.get_user, user["id"])
     response = JSONResponse({"ok": True})
     auth.start_user_session(response, fresh, request)  # this device stays signed in; other sessions end
@@ -831,11 +853,208 @@ async def my_file_rename(file_id: int, request: Request):
 @app.delete("/profile/files/{file_id}")
 async def my_file_delete(file_id: int, request: Request):
     user = auth.require_user(request)
+    rec = await run_in_threadpool(db.get_file, user["id"], file_id)
     stored = await run_in_threadpool(db.delete_file, user["id"], file_id)
     if not stored:
         raise HTTPException(404, "الملف غير موجود")
     user_files.remove(stored, user["id"])
+    await run_in_threadpool(activity.record, request, user["id"], "file_deleted", _file_label(rec["name"], rec["fmt"]) if rec else "")
     return {"ok": True}
+
+
+# ---------- expiring share links (owner-scoped management; public access checked on every request) ----------
+
+SHARE_HOURS = {1: "ساعة واحدة", 24: "24 ساعة", 168: "7 أيام"}
+
+
+def _file_label(name: str, fmt: str) -> str:
+    """A file named in Arabic text: «name» (PDF), so no extension gets reordered by right-to-left layout."""
+    return f"«{name}» ({str(fmt).upper()})"
+SHARE_PASS_MIN, SHARE_PASS_MAX = 4, 128
+_SHARE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+
+def _utc(value: str | None):
+    try:
+        return datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def _share_state(link: dict) -> str:
+    if link.get("revoked_at"):
+        return "revoked"
+    exp = _utc(link.get("expires_at"))
+    return "active" if exp and exp > datetime.now(timezone.utc) else "expired"
+
+
+def _share_json(link: dict) -> dict:
+    out = {k: link.get(k) for k in ("id", "file_id", "file_name", "file_fmt", "file_size", "created_at", "expires_at",
+                                    "revoked_at", "downloads", "last_access", "protected", "hint")}
+    out["state"] = _share_state(link)
+    return out
+
+
+@app.get("/profile/shares")
+async def shares_list(request: Request):
+    user = auth.require_user(request)
+    fid = request.query_params.get("file")
+    try:
+        fid = int(fid) if fid else None
+    except ValueError:
+        raise HTTPException(400, "طلب غير صالح")
+    links = await run_in_threadpool(db.list_shares, user["id"], fid)
+    return {"links": [_share_json(x) for x in links], "hours": SHARE_HOURS, "max_active": db.MAX_ACTIVE_SHARES}
+
+
+@app.post("/profile/files/{file_id}/shares")
+async def share_create(file_id: int, request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    try:
+        hours = int(body.get("hours") or 0)
+    except (TypeError, ValueError):
+        hours = 0
+    if hours not in SHARE_HOURS:
+        raise HTTPException(400, "اختر مدة صلاحية الرابط: ساعة، أو 24 ساعة، أو 7 أيام.")
+    password = body.get("password")
+    password = password if isinstance(password, str) else ""
+    if password and not SHARE_PASS_MIN <= len(password) <= SHARE_PASS_MAX:
+        raise HTTPException(400, f"رمز المرور من {SHARE_PASS_MIN} إلى {SHARE_PASS_MAX} حرفًا.")
+    rec = await run_in_threadpool(db.get_file, user["id"], file_id)  # IDOR: only the owner's own file
+    if not rec:
+        raise HTTPException(404, "الملف غير موجود")
+    if await run_in_threadpool(db.count_active_shares, user["id"]) >= db.MAX_ACTIVE_SHARES:
+        raise HTTPException(429, f"لديك {db.MAX_ACTIVE_SHARES} رابطًا نشطًا؛ عطّل ما لا تحتاجه منها أولًا.")
+    made = await run_in_threadpool(db.create_share, user["id"], file_id, hours, password or None)
+    if not made:
+        raise HTTPException(404, "الملف غير موجود")
+    link, token = made
+    await run_in_threadpool(activity.record, request, user["id"], "share_created",
+                            f"{_file_label(rec['name'], rec['fmt'])} — صالح {SHARE_HOURS[hours]}" + ("، محمي برمز مرور" if password else ""))
+    storage.track("share_created")
+    # the address is given once: only a fingerprint of it is stored
+    return {"ok": True, "link": _share_json(link), "path": f"{SHARE_PREFIX}{token}"}
+
+
+@app.delete("/profile/shares/{share_id}")
+async def share_revoke(share_id: int, request: Request):
+    user = auth.require_user(request)
+    link = await run_in_threadpool(db.revoke_share, user["id"], share_id)
+    if not link:
+        raise HTTPException(404, "الرابط غير موجود أو معطّل من قبل")
+    await run_in_threadpool(activity.record, request, user["id"], "share_revoked", _file_label(link["file_name"], link["file_fmt"]))
+    return {"ok": True, "link": _share_json(link)}
+
+
+@app.get("/profile/activity")
+async def activity_list(request: Request):
+    user = auth.require_user(request)
+    q = request.query_params
+    try:
+        before = int(q.get("before") or 0) or None
+        limit = min(100, max(1, int(q.get("limit") or 30)))
+    except ValueError:
+        raise HTTPException(400, "طلب غير صالح")
+    group = q.get("group") or ""
+    if group and group not in activity.GROUPS:
+        raise HTTPException(400, "طلب غير صالح")
+    return await run_in_threadpool(activity.listing, user["id"], before, limit, group)
+
+
+def _shared(token: str) -> tuple[dict | None, str]:
+    """The link and its state: ok, protected, expired, revoked or missing. A missing file, a disabled owner or a
+    stored path that does not resolve inside the owner's folder all read as missing."""
+    if not _SHARE_TOKEN_RE.match(token or ""):
+        return None, "missing"
+    link = db.find_share(token)
+    if not link or not link["is_active"]:
+        return None, "missing"
+    state = _share_state(link)
+    if state != "active":
+        return link, state
+    link["path"] = user_files.file_path(link["stored_name"], link["user_id"])  # pattern + owner + Path.resolve()
+    if not link["path"]:
+        return None, "missing"
+    return link, "ok"
+
+
+SHARE_STATUS = {"ok": 200, "expired": 410, "revoked": 410, "missing": 404}
+
+
+def _time_left(expires_at: str) -> str:
+    left = (_utc(expires_at) - datetime.now(timezone.utc)).total_seconds()
+    if left < 3600:
+        n = max(1, int(left // 60))
+        return f"{n} دقيقة" if n > 10 or n == 1 else f"{n} دقائق"
+    if left < 48 * 3600:
+        n = int(left // 3600)
+        return "ساعة واحدة" if n == 1 else ("ساعتين" if n == 2 else f"{n} ساعة" if n > 10 else f"{n} ساعات")
+    n = int(left // 86400)
+    return f"{n} أيام" if n <= 10 else f"{n} يومًا"
+
+
+def _size_label(n: int) -> str:
+    return f"{n / 1048576:.1f} م.ب" if n >= 1048576 else f"{max(1, round(n / 1024))} ك.ب"
+
+
+def _share_page(request: Request, token: str, link: dict | None, state: str, error: str = "", status: int | None = None):
+    info = None
+    if link and state == "ok":
+        info = {"name": link["file_name"],
+                "fmt": link["file_fmt"], "size": _size_label(link["file_size"]), "expires_at": link["expires_at"],
+                "left": _time_left(link["expires_at"]),
+                "owner": link["owner_name"], "protected": bool(link["pass_hash"])}
+    return templates.TemplateResponse(request, "share.html", {
+        "state": state, "info": info, "error": error, "action": f"{SHARE_PREFIX}{token}", "page": "share",
+        "user": auth.current_user(request), "is_admin": auth.is_admin(request)},
+        status_code=status or SHARE_STATUS[state])
+
+
+def _share_send(request: Request, link: dict):
+    db.mark_share_download(link["id"])
+    activity.record(request, link["user_id"], "share_downloaded", _file_label(link["file_name"], link["file_fmt"]))
+    storage.track("share_download")
+    return _file_stream(link["path"], user_files.download_name({"name": link["file_name"], "fmt": link["file_fmt"]}),
+                        user_files.MEDIA[link["file_fmt"]])
+
+
+@app.get("/s/{token}", response_class=HTMLResponse)
+async def share_page(token: str, request: Request):
+    link, state = await run_in_threadpool(_shared, token)
+    return _share_page(request, token, link, state)
+
+
+@app.get("/s/{token}/file")
+async def share_file(token: str, request: Request):
+    link, state = await run_in_threadpool(_shared, token)
+    if state != "ok":
+        return _share_page(request, token, link, state)
+    if link["pass_hash"]:  # a protected link is opened only through its form
+        return RedirectResponse(f"{SHARE_PREFIX}{token}", status_code=303)
+    return await run_in_threadpool(_share_send, request, link)
+
+
+@app.post("/s/{token}")
+async def share_unlock(token: str, request: Request):
+    link, state = await run_in_threadpool(_shared, token)
+    if state != "ok":
+        return _share_page(request, token, link, state)
+    form = await request.form()
+    if not _form_csrf_ok(request, form):
+        return _share_page(request, token, link, state, auth.CSRF_MESSAGE, 403)
+    if not link["pass_hash"]:
+        return await run_in_threadpool(_share_send, request, link)
+    account = f"link{link['id']}"
+    if auth.locked_out(request, "share", account):
+        return _share_page(request, token, link, state, "محاولات كثيرة، حاول بعد 5 دقائق.", 429)
+    password = str(form.get("password") or "")[:SHARE_PASS_MAX]
+    ok = bool(password) and await run_in_threadpool(db.verify_secret, password, link["pass_hash"])
+    auth._record(request, "share", ok, account)
+    if not ok:
+        await run_in_threadpool(activity.record, request, link["user_id"], "share_password_failed", _file_label(link["file_name"], link["file_fmt"]))
+        return _share_page(request, token, link, state, "رمز المرور غير صحيح." if password else "اكتب رمز المرور.", 401)
+    return await run_in_threadpool(_share_send, request, link)
 
 
 # ---------- folders and tags (every query is scoped to the signed-in owner; folders are never paths) ----------
@@ -961,6 +1180,7 @@ async def storage_cleanup_set(request: Request):
     if days and body.get("run") is True:
         removed = await run_in_threadpool(user_files.cleanup_user, user["id"], days)
         storage.track("files_cleanup")
+        await run_in_threadpool(activity.record, request, user["id"], "files_cleanup", activity.cleanup_text(removed))
     fresh = auth.current_user(request) or user
     return {"ok": True, "removed": removed, "storage": await run_in_threadpool(user_files.storage_summary, fresh)}
 
@@ -973,6 +1193,7 @@ async def storage_cleanup_run(request: Request):
         raise HTTPException(400, "فعّل التنظيف التلقائي أولًا واختر المدة.")
     removed = await run_in_threadpool(user_files.cleanup_user, user["id"], days)
     storage.track("files_cleanup")
+    await run_in_threadpool(activity.record, request, user["id"], "files_cleanup", activity.cleanup_text(removed))
     fresh = auth.current_user(request) or user
     return {"ok": True, "removed": removed, "storage": await run_in_threadpool(user_files.storage_summary, fresh)}
 
@@ -1012,6 +1233,7 @@ async def account_export(request: Request):
     finally:
         _exporting.discard(uid)
     storage.track("account_export")
+    await run_in_threadpool(activity.record, request, uid, "account_export", f"{info['files']} ملف")
     name = f"أرشيف حسابي - {user['username']} - {datetime.now().strftime('%Y-%m-%d')}.zip"
     return StreamingResponse(_send_and_delete(tmp), media_type="application/zip",
                              headers={"Content-Disposition": _attach_header(name), "Content-Length": str(size),
@@ -1594,6 +1816,8 @@ async def admin_update_user(user_id: int, request: Request):
         raise HTTPException(404, "المستخدم غير موجود")
     except db.AccountError as exc:
         raise HTTPException(400, str(exc))
+    if "is_active" in fields:
+        await run_in_threadpool(activity.record, request, user_id, "account_status", "مفعّل" if user["is_active"] else "معطّل")
     return {"ok": True, "user": {**_user_json(user), "is_active": bool(user["is_active"])}}
 
 
@@ -1609,6 +1833,7 @@ async def admin_reset_password(user_id: int, request: Request):
         raise HTTPException(404, "المستخدم غير موجود")
     except db.AccountError as exc:
         raise HTTPException(400, str(exc))
+    await run_in_threadpool(activity.record, request, user_id, "password_reset")
     return {"ok": True}
 
 
@@ -1616,6 +1841,78 @@ async def admin_reset_password(user_id: int, request: Request):
 async def admin_clear_errors():
     storage.clear_errors()
     return {"ok": True}
+
+
+# ---------- database backups and integrity checks (admin only) ----------
+
+def _backup_error(exc: Exception):
+    storage.log_error("backup", str(exc) if isinstance(exc, backups.BackupError) else exc)
+    return HTTPException(400, str(exc) if isinstance(exc, backups.BackupError) else "تعذّر إكمال العملية؛ راجع سجل الأخطاء.")
+
+
+@app.get("/admin/api/backups", dependencies=[Depends(auth.require_admin)])
+async def admin_backups():
+    return await run_in_threadpool(backups.status)
+
+
+@app.post("/admin/api/backups", dependencies=[Depends(auth.require_admin)])
+async def admin_backup_create():
+    try:
+        meta = await run_in_threadpool(backups.create, "manual")
+    except Exception as exc:
+        raise _backup_error(exc)
+    storage.track("db_backup")
+    return {"ok": True, "backup": meta, "status": await run_in_threadpool(backups.status)}
+
+
+@app.put("/admin/api/backups/settings", dependencies=[Depends(auth.require_admin)])
+async def admin_backup_settings(request: Request):
+    body = await _json_body(request)
+    try:
+        await run_in_threadpool(backups.save_settings, int(body.get("every_hours", -1)), int(body.get("keep", -1)))
+    except (TypeError, ValueError, backups.BackupError):
+        raise HTTPException(400, "قيمة غير مسموحة.")
+    return {"ok": True, "status": await run_in_threadpool(backups.status)}
+
+
+@app.post("/admin/api/db/check", dependencies=[Depends(auth.require_admin)])
+async def admin_db_check():
+    try:
+        return await run_in_threadpool(backups.check_live)
+    except Exception as exc:
+        raise _backup_error(exc)
+
+
+@app.post("/admin/api/backups/{name}/verify", dependencies=[Depends(auth.require_admin)])
+async def admin_backup_verify(name: str):
+    try:
+        return await run_in_threadpool(backups.verify, name)
+    except FileNotFoundError:
+        raise HTTPException(404, "النسخة غير موجودة")
+    except Exception as exc:
+        raise _backup_error(exc)
+
+
+@app.post("/admin/api/backups/{name}/download", dependencies=[Depends(auth.require_admin)])
+async def admin_backup_download(name: str, request: Request):
+    """The copy holds every account's password hash: the passcode is asked again before it leaves the server."""
+    passcode = str((await _json_body(request)).get("passcode") or "")[:200]
+    if not passcode or not await run_in_threadpool(auth.check_passcode, request, passcode):
+        storage.log_error("admin.backup_download", "Wrong passcode for a backup download",
+                          {"ip": request.client.host if request.client else ""})
+        raise HTTPException(403, "الرمز السري غير صحيح.")  # 403, not 401: the admin session itself is still valid
+    path = await run_in_threadpool(backups.path_for, name)
+    if not path:
+        raise HTTPException(404, "النسخة غير موجودة")
+    storage.track("db_backup_download")
+    return _file_stream(path, name, "application/vnd.sqlite3")
+
+
+@app.delete("/admin/api/backups/{name}", dependencies=[Depends(auth.require_admin)])
+async def admin_backup_delete(name: str):
+    if not await run_in_threadpool(backups.delete, name):
+        raise HTTPException(404, "النسخة غير موجودة")
+    return {"ok": True, "status": await run_in_threadpool(backups.status)}
 
 
 if __name__ == "__main__":

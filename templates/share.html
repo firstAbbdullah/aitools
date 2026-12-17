@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex, nofollow, noarchive"><meta name="referrer" content="same-origin">{% endblock %}
+{% block title %}ملف مُشارك — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block content %}
+{% set labels = {"pdf": "PDF", "xlsx": "Excel", "csv": "CSV", "pptx": "PowerPoint", "zip": "ZIP", "docx": "Word"} %}
+<div class="card share-box" id="share-box" data-state="{{ state }}">
+  {% if state == "ok" %}
+    <p class="kicker">ملف مُشارك معك</p>
+    <h1 class="share-title"><bdi>{{ info.name }}</bdi></h1>
+    <dl class="share-facts">
+      <div><dt>الصيغة</dt><dd>{{ labels.get(info.fmt, info.fmt|upper) }}</dd></div>
+      <div><dt>الحجم</dt><dd>{{ info.size }}</dd></div>
+      <div><dt>شاركه</dt><dd><bdi>{{ info.owner }}</bdi></dd></div>
+      <div><dt>ينتهي الرابط بعد</dt><dd id="share-left">{{ info.left }}</dd></div>
+    </dl>
+    {% if info.protected %}
+      <form method="post" action="{{ action }}" class="grid share-form" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+        <p class="muted">هذا الرابط محمي برمز مرور. اطلبه من صاحب الملف إن لم يكن لديك.</p>
+        <label class="field">رمز المرور<input type="password" name="password" id="share-pass" required maxlength="128" autocomplete="off" autofocus></label>
+        {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+        <button class="btn" type="submit" id="share-get">{{ icon("download", 18) }} تنزيل الملف</button>
+      </form>
+    {% else %}
+      {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+      <a class="btn" href="{{ action }}/file" id="share-get" download>{{ icon("download", 18) }} تنزيل الملف</a>
+    {% endif %}
+    <p class="muted share-note">تأكد أنك تعرف مرسل الرابط قبل فتح الملف. لا يطلب منك هذا الرابط أي بيانات دخول.</p>
+  {% elif state == "expired" %}
+    <p class="kicker">رابط مشاركة</p>
+    <h1 class="share-title">انتهت صلاحية هذا الرابط</h1>
+    <p class="muted">كان الرابط صالحًا لمدة محددة وانتهت. اطلب من صاحب الملف إرسال رابط جديد.</p>
+  {% elif state == "revoked" %}
+    <p class="kicker">رابط مشاركة</p>
+    <h1 class="share-title">عُطّل هذا الرابط</h1>
+    <p class="muted">أوقف صاحب الملف هذا الرابط، فلم يعد يفتح الملف. اطلب منه رابطًا جديدًا إن احتجت إليه.</p>
+  {% else %}
+    <p class="kicker">رابط مشاركة</p>
+    <h1 class="share-title">الرابط غير متاح</h1>
+    <p class="muted">قد يكون الرابط ناقصًا، أو حُذف الملف الذي يشير إليه. تأكد من نسخ الرابط كاملًا.</p>
+  {% endif %}
+  <a class="btn ghost sm share-home" href="/">الذهاب إلى المنصة</a>
+</div>
+{% endblock %}

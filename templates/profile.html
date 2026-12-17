@@ -6,7 +6,7 @@
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
       <nav class="page-nav" aria-label="أقسام الملف">
-        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
+        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
       </nav>
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
@@ -168,6 +168,60 @@
     </div>
   </section>
 
+  <section class="card" id="shares">
+    <div class="row between"><h2>روابط المشاركة</h2><span class="badge" id="sh-count" title="الروابط النشطة الآن">0</span></div>
+    <p class="muted">رابط مؤقت يتيح لمن يصله تنزيل ملف واحد من «ملفاتي» دون حساب، حتى تنتهي مدته أو تعطّله. أنشئه من زر «المزيد» بجانب أي ملف، واختر مدته واحمِه برمز مرور إن شئت.</p>
+    <div class="seg sh-seg" role="group" aria-label="عرض الروابط">
+      <button type="button" class="seg-btn active" data-sh-show="active" aria-pressed="true">النشطة</button>
+      <button type="button" class="seg-btn" data-sh-show="all" aria-pressed="false">الكل (آخر 30 يومًا)</button>
+    </div>
+    <ul class="sh-list" id="sh-list" aria-label="روابط المشاركة"></ul>
+    <p class="muted sh-empty" id="sh-empty" hidden></p>
+    <div id="sh-msg"></div>
+  </section>
+
+  <section class="card" id="activity">
+    <div class="row between"><h2>سجل النشاط</h2><button type="button" class="btn ghost sm" id="act-reload">تحديث</button></div>
+    <p class="muted">أبرز ما جرى على حسابك: الدخول، وتغيير كلمة المرور، وحذف الملفات، وروابط المشاركة. يظهر العنوان مختصرًا مع نوع المتصفح والجهاز، ولا يُسجَّل فيه أي كلمة مرور أو رمز أو محتوى ملف. إن رأيت نشاطًا لا تعرفه فغيّر كلمة المرور فورًا.</p>
+    <div class="seg act-seg" role="group" aria-label="تصفية السجل">
+      <button type="button" class="seg-btn active" data-act-group="" aria-pressed="true">الكل</button>
+      <button type="button" class="seg-btn" data-act-group="access" aria-pressed="false">الدخول</button>
+      <button type="button" class="seg-btn" data-act-group="security" aria-pressed="false">الأمان</button>
+      <button type="button" class="seg-btn" data-act-group="files" aria-pressed="false">الملفات</button>
+      <button type="button" class="seg-btn" data-act-group="shares" aria-pressed="false">المشاركة</button>
+    </div>
+    <ol class="act-list" id="act-list" aria-live="polite"></ol>
+    <p class="muted act-empty" id="act-empty" hidden>لا توجد أحداث في هذا القسم بعد.</p>
+    <div class="row"><button type="button" class="btn secondary sm" id="act-more" hidden>عرض الأقدم</button></div>
+    <div id="act-msg"></div>
+  </section>
+
+  <dialog id="sh-dialog" class="sh-dialog" aria-labelledby="sh-title">
+    <div class="dialog-head"><h3 id="sh-title">مشاركة برابط مؤقت</h3><button type="button" class="x" data-sh-close aria-label="إغلاق">✕</button></div>
+    <div class="dialog-body">
+      <p class="sh-file" id="sh-file"></p>
+      <form id="sh-form" class="grid" novalidate autocomplete="off">
+        <fieldset class="sh-hours"><legend>مدة صلاحية الرابط</legend>
+          <label><input type="radio" name="sh-hours" value="1"> ساعة واحدة</label>
+          <label><input type="radio" name="sh-hours" value="24" checked> 24 ساعة</label>
+          <label><input type="radio" name="sh-hours" value="168"> 7 أيام</label>
+        </fieldset>
+        <label class="check-row sh-protect"><input type="checkbox" id="sh-protect"> حماية الرابط برمز مرور</label>
+        <label class="field" id="sh-pass-wrap" hidden>رمز المرور (4 أحرف على الأقل)<input type="password" id="sh-pass" maxlength="128" minlength="4" autocomplete="new-password"></label>
+        <div id="sh-form-msg"></div>
+        <div class="row"><button class="btn" type="submit" id="sh-create">إنشاء الرابط</button><button type="button" class="btn ghost" data-sh-close>إلغاء</button></div>
+      </form>
+      <div class="sh-result" id="sh-result" hidden>
+        <div class="alert ok" role="status" id="sh-made"></div>
+        <label class="field">الرابط<span class="sh-copy-row"><input type="text" id="sh-url" readonly dir="ltr"><button type="button" class="btn sm" id="sh-copy">نسخ</button></span></label>
+        <p class="muted sh-once">احفظ الرابط الآن: لأسباب أمنية لا يُحفظ عنوانه ولا يُعرض مرة أخرى. ستجده في «روابط المشاركة» لتتابع تنزيلاته أو تعطّله.</p>
+        <p class="muted" id="sh-pass-note" hidden>أرسل رمز المرور بطريقة منفصلة عن الرابط (مكالمة أو رسالة أخرى).</p>
+        <div class="row"><button type="button" class="btn secondary sm" id="sh-again">إنشاء رابط آخر</button><button type="button" class="btn ghost sm" data-sh-close>تم</button></div>
+      </div>
+      <div class="sh-file-links" id="sh-file-links" hidden><h4>روابط هذا الملف</h4><ul class="sh-list compact" id="sh-file-list"></ul></div>
+    </div>
+  </dialog>
+
   <section class="card" id="storage">
     <h2>المساحة والأرشيف</h2>
     <p class="muted">تابع المساحة التي تشغلها ملفاتك من الحد المتاح لحسابك، ونظّف ما لم تعد تحتاجه تلقائيًا، وحمّل نسخة كاملة من حسابك متى شئت.</p>
@@ -207,6 +261,7 @@
   </section>
 {% endblock %}
 {% block scripts %}
+<script src="/static/js/security_center.js" defer></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -512,6 +567,7 @@
               ${f.editable && !f.rerun ? `<button type="button" data-act="edit">تعديل في «${esc(f.tool_name)}»</button>` : ''}
               ${f.repeat.filter(x => x !== f.fmt).map(x => `<button type="button" data-act="repeat" data-fmt="${x}">إنشاء نسخة ${LABEL[x] || x}</button>`).join('')}
               ${(window.PlatformWork?.nextSteps(f.fmt, f.tool_id) || []).map(([t, what]) => `<button type="button" data-act="send" data-tool="${t}" title="${esc(what)}">إرسال إلى «${esc(NAMES[t] || t)}»</button>`).join('')}
+              <button type="button" data-act="share">مشاركة برابط مؤقت…</button>
               <button type="button" data-act="organize">نقل إلى مجلد ووسوم…</button>
               ${f.rebrand ? '<button type="button" data-act="rebrand">تحديث بالهوية الجديدة</button>' : ''}
               <button type="button" data-act="rename">إعادة تسمية</button>
@@ -582,6 +638,8 @@
         await loadFiles();
         toast(`أُنشئ «${f.name}» من جديد${b.dataset.fmt ? ` بصيغة ${LABEL[b.dataset.fmt]}` : ''}، وحُفظ في أعلى القائمة.`);
       });
+    } else if (b.dataset.act === 'share') {
+      window.PlatformShare?.open(f, b.closest('.mf-item')?.querySelector('.mf-more summary'));
     } else if (b.dataset.act === 'organize') {
       openOrg([id], b.closest('.mf-item')?.querySelector('.mf-more summary'));
     } else if (b.dataset.act === 'rebrand') {
@@ -601,6 +659,7 @@
         await call('/profile/files/' + id, {method: 'DELETE'});
         selected.delete(id); files.splice(files.findIndex(x => x.id === id), 1); renderFiles();
         toast(`تم حذف الملف «${f.name}».`);
+        window.PlatformShare?.refresh();
         $('mf-list').querySelector('.mf-check')?.focus();
       }
       catch (err) { msg('mf-msg', err.message, true); }
