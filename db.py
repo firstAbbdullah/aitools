@@ -1,6 +1,7 @@
 """SQLite storage for accounts and security settings (stdlib sqlite3, one short-lived connection per call)."""
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -96,6 +97,26 @@ CREATE TABLE IF NOT EXISTS audit_log (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS audit_log_owner ON audit_log(user_id, id);
+CREATE TABLE IF NOT EXISTS portfolio_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    step INTEGER NOT NULL DEFAULT 1,
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS portfolio_drafts_owner ON portfolio_drafts(user_id, updated_at);
+CREATE TABLE IF NOT EXISTS portfolio_files (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    name TEXT NOT NULL,
+    ext TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS portfolio_files_owner ON portfolio_files(user_id);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -188,6 +209,7 @@ USER_COLUMNS = {
     "brand_at": "TEXT",  # when the name, organisation or logo last changed (files made before can be re-branded)
     "cleanup_days": "INTEGER NOT NULL DEFAULT 0",  # auto-cleanup of unorganised files and old drafts (0 = off)
     "cleanup_at": "TEXT",  # when the last cleanup ran
+    "gforms_token": "TEXT",  # optional Google Forms access token, encrypted with the server secret (never sent back)
 }
 
 
@@ -382,6 +404,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM user_folders WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM share_links WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM audit_log WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM portfolio_drafts WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM portfolio_files WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
@@ -997,3 +1021,97 @@ def user_id_by_name(username: str) -> int | None:
     with connect() as conn:
         row = conn.execute("SELECT id FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
     return row["id"] if row else None
+
+
+# ---------- portfolio wizard ("مُعدّ ملف الإنجاز"): drafts and the files they use, always scoped by user_id ----------
+
+MAX_PORTFOLIO_DRAFTS = 20
+MAX_PORTFOLIO_DRAFT = 2 * 1024 * 1024       # the whole wizard state as JSON
+MAX_PORTFOLIO_FILES = 120                   # sources, evidence and logos kept for one account
+
+
+def _pdraft(row, with_data: bool = False) -> dict:
+    d = {k: row[k] for k in ("id", "title", "step", "created_at", "updated_at")}
+    if with_data:
+        try:
+            d["data"] = json.loads(row["data"])
+        except ValueError:
+            d["data"] = {}
+    return d
+
+
+def list_portfolio_drafts(uid: int) -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute("SELECT id, title, step, created_at, updated_at FROM portfolio_drafts WHERE user_id=? "
+                            "ORDER BY updated_at DESC, id DESC", (uid,)).fetchall()
+    return [_pdraft(r) for r in rows]
+
+
+def get_portfolio_draft(uid: int, did: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM portfolio_drafts WHERE id=? AND user_id=?", (did, uid)).fetchone()
+    return _pdraft(row, True) if row else None
+
+
+def save_portfolio_draft(uid: int, title: str, step: int, data: dict, did: int | None = None) -> dict | None:
+    """Create (did None) or update one of the owner's drafts; None when `did` is not theirs."""
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if len(raw.encode()) > MAX_PORTFOLIO_DRAFT:
+        raise AccountError("المسودة أكبر من الحد المسموح؛ احذف بعض البيانات أو الشواهد ثم احفظ.")
+    now = _now()
+    with connect() as conn:
+        if did is None:
+            n = conn.execute("SELECT COUNT(*) FROM portfolio_drafts WHERE user_id=?", (uid,)).fetchone()[0]
+            if n >= MAX_PORTFOLIO_DRAFTS:
+                raise AccountError(f"لديك {MAX_PORTFOLIO_DRAFTS} مسودة؛ احذف مسودة قديمة أولًا.")
+            did = conn.execute("INSERT INTO portfolio_drafts(user_id, title, step, data, created_at, updated_at) "
+                               "VALUES(?,?,?,?,?,?)", (uid, title, step, raw, now, now)).lastrowid
+        elif not conn.execute("UPDATE portfolio_drafts SET title=?, step=?, data=?, updated_at=? WHERE id=? AND user_id=?",
+                              (title, step, raw, now, did, uid)).rowcount:
+            return None
+    return get_portfolio_draft(uid, did)
+
+
+def delete_portfolio_draft(uid: int, did: int) -> bool:
+    with connect() as conn:
+        return bool(conn.execute("DELETE FROM portfolio_drafts WHERE id=? AND user_id=?", (did, uid)).rowcount)
+
+
+def add_portfolio_file(uid: int, fid: str, role: str, name: str, ext: str, size: int) -> None:
+    with connect() as conn:
+        n = conn.execute("SELECT COUNT(*) FROM portfolio_files WHERE user_id=?", (uid,)).fetchone()[0]
+        if n >= MAX_PORTFOLIO_FILES:
+            raise AccountError("وصلت إلى الحد الأقصى لملفات ملف الإنجاز؛ احذف شواهد أو ملفات لم تعد تحتاجها.")
+        conn.execute("INSERT INTO portfolio_files(id, user_id, role, name, ext, size, created_at) VALUES(?,?,?,?,?,?,?)",
+                     (fid, uid, role, name, ext, size, _now()))
+
+
+def get_portfolio_file(uid: int, fid: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM portfolio_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
+    return dict(row) if row else None
+
+
+def delete_portfolio_file(uid: int, fid: str) -> dict | None:
+    rec = get_portfolio_file(uid, fid)
+    if rec:
+        with connect() as conn:
+            conn.execute("DELETE FROM portfolio_files WHERE id=? AND user_id=?", (fid, uid))
+    return rec
+
+
+def portfolio_usage(uid: int) -> tuple[int, int]:
+    with connect() as conn:
+        n, size = conn.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM portfolio_files WHERE user_id=?", (uid,)).fetchone()
+    return n, size
+
+
+def set_gforms_token(uid: int, sealed: str | None) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE users SET gforms_token=? WHERE id=?", (sealed, uid))
+
+
+def get_gforms_token(uid: int) -> str | None:
+    with connect() as conn:
+        row = conn.execute("SELECT gforms_token FROM users WHERE id=?", (uid,)).fetchone()
+    return row["gforms_token"] if row else None
