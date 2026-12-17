@@ -450,18 +450,21 @@
   });
 
   // ---------------------------------------------------------------- handing files and saved work between pages and tools
-  function sendFile(toolId, file) {
+  // one file or several (tools whose input takes several); opts.quiet: the caller says what happened
+  function sendFile(toolId, file, opts = {}) {
     if (!onHome) {  // other pages: a saved file travels by id and opens on the home page
       return false;
     }
     const input = $(INPUT[toolId]);
     if (!input || !window.openTool?.(toolId)) return false;
+    const list = Array.isArray(file) ? file : [file];
     try {
       const dt = new DataTransfer();
-      dt.items.add(file);
+      list.forEach(f => dt.items.add(f));
       input.files = dt.files;
       input.dispatchEvent(new Event('change', {bubbles: true}));
-      toast(`أُرسل «<bdi>${esc(file.name)}</bdi>» إلى «${esc(toolName(toolId))}». أكمل الخطوة التالية من هنا.`);
+      if (!opts.quiet) toast(list.length > 1 ? `أُرسلت ${list.length} ملفات إلى «${esc(toolName(toolId))}». أكمل الخطوة التالية من هنا.`
+        : `أُرسل «<bdi>${esc(list[0].name)}</bdi>» إلى «${esc(toolName(toolId))}». أكمل الخطوة التالية من هنا.`);
       return true;
     } catch (_) {
       toast('تعذّر إرسال الملف تلقائيًا في هذا المتصفح؛ نزّله ثم ارفعه في الأداة.', 'warn');
@@ -898,7 +901,8 @@
   window.WORK_TOOLS = {push: register};
   queued.forEach(register);
   document.querySelectorAll('.tool-panel').forEach(p => addReuse(p.id.replace('panel-', '')));
-  window.PlatformWork = {preview, previewTool, sendFile, handoff, openRecipe, openDraft, repeatFile, repeatLast, showHelp, nextSteps,
+  const inputOf = toolId => $(INPUT[toolId]);
+  window.PlatformWork = {preview, previewTool, sendFile, inputOf, handoff, openRecipe, openDraft, repeatFile, repeatLast, showHelp, nextSteps,
     tools, downloadResponse, settingsOf, applySettings, rememberSettings, lastSettings, useLast, rerunFile, runBatch};
   runHandoff();
 })();

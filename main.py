@@ -24,6 +24,7 @@ import db
 import llm
 import passwords
 import pipelines
+import samples
 import storage
 import tempfiles
 import uploads
@@ -54,7 +55,9 @@ templates = Jinja2Templates(directory=BASE / "templates")
 # every page gets the tool list for the quick-jump palette (Ctrl+K)
 templates.env.globals["csrf_token"] = lambda request: getattr(getattr(request, "state", None), "csrf", "")
 templates.env.globals["password_policy"] = passwords.policy
-templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description} for t in enabled_tools()]
+templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description, "accept": t.accept,
+                                                "max_files": min(MAX_FILES, t.max_files), "sample": samples.info(t.id)}
+                                               for t in enabled_tools()]
 storage.check_secret_key()
 auth.admin_passcode_ready()  # creates the database and seeds the admin passcode hash on first run
 
@@ -1165,6 +1168,19 @@ async def pipelines_run_cancel(token: str, request: Request):
 @app.get("/tools")
 async def list_tools():
     return [t.public() for t in enabled_tools()]
+
+
+@app.get("/tools/{tool_id}/sample")
+async def tool_sample(tool_id: str):
+    """A ready-made sample file for trying the tool at once: invented content, generated in memory (never stored)."""
+    tool = get_enabled(tool_id)
+    if not tool or not samples.available(tool_id):
+        raise HTTPException(404, "لا يوجد ملف تجريبي لهذه الأداة")
+    name, media, data = await run_in_threadpool(samples.get, tool_id)
+    storage.track("sample", tool_id)
+    return Response(data, media_type=media, headers={"Content-Disposition": _disposition("attachment", name),
+                                                     "Cache-Control": "private, max-age=3600",
+                                                     "X-Content-Type-Options": "nosniff"})
 
 
 @app.post("/tools/{tool_id}/process")

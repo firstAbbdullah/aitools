@@ -29,6 +29,8 @@ class PdfOcrTool(Tool):
     def action(self, name, payload):
         if name == "page":
             return pdf_ocr.run_page(payload)
+        if name == "view":
+            return pdf_ocr.page_view(payload)
         if name == "text":
             return pdf_ocr.full_text(payload)
         raise ValueError("الإجراء غير مدعوم")

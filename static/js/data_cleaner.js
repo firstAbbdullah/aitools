@@ -259,9 +259,25 @@
     $('dc-report').innerHTML = items.length ? items.join('') : '<span class="muted">لم تُطبّق أي تغييرات بعد — اختر خيارًا أو اضغط «تنظيف سريع».</span>';
   }
   document.querySelectorAll('[data-dc-view]').forEach(b => b.onclick = () => {
-    document.querySelectorAll('[data-dc-view]').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('[data-dc-view]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     $('dc-previews').dataset.view = b.dataset.dcView;
   });
+  // phones: one table at a time (the cleaned one first), switched with the buttons above
+  const narrow = window.matchMedia('(max-width: 760px)');
+  const fitView = () => { if (narrow.matches && $('dc-previews').dataset.view !== 'before') document.querySelector('[data-dc-view=after]').click(); };
+  fitView();
+  narrow.addEventListener?.('change', fitView);
+  // before and after scroll together (rows down, columns across) while both are shown
+  let leading = null;
+  ['dc-before', 'dc-after'].forEach((id, k, ids) => $(id).addEventListener('scroll', () => {
+    const view = $('dc-previews').dataset.view || 'both';
+    if (view !== 'both' || leading === id) return;
+    const from = $(id), to = $(ids[1 - k]);
+    leading = ids[1 - k];
+    to.scrollTop = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight) * Math.max(0, to.scrollHeight - to.clientHeight);
+    to.scrollLeft = from.scrollLeft;
+    requestAnimationFrame(() => { leading = null; });
+  }));
 
   // ----- header, logo and export -----
   $('dc-show-header').onchange = () => $('dc-header-fields').classList.toggle('dim', !$('dc-show-header').checked);

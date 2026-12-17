@@ -166,6 +166,41 @@ def start(files: list[tuple[str, bytes]], opts: dict) -> dict:
     return {"token": token, **meta, "scans": scans, "warnings": warnings, "max_pages": MAX_PAGES}
 
 
+# ---------------------------------------------------------------- the original page as a picture (side-by-side view)
+
+VIEW_WIDTH = 900  # pixels: sharp enough to read beside the text, small enough to send quickly
+
+
+def page_view(payload: dict) -> dict:
+    """The page as it looks in the uploaded file (colour, rotation applied), as a small JPEG data URL, so the
+    page can show the original next to the text read from it. Only pages of the chosen range."""
+    import base64
+    import pymupdf
+    from PIL import Image
+    payload = payload if isinstance(payload, dict) else {}
+    meta = _meta(payload.get("token"))
+    try:
+        n = int(payload.get("page"))
+    except (TypeError, ValueError):
+        raise ValueError("رقم الصفحة غير صحيح.")
+    if not any(p["n"] == n for p in meta["pages"]):
+        raise ValueError("الصفحة خارج النطاق المحدد.")
+    doc = _open(_source(payload.get("token")))
+    try:
+        page = doc[n - 1]
+        dpi = max(30, min(110, int(VIEW_WIDTH * 72 / max(page.rect.width, 1))))
+        pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False)
+        img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        del pix
+    finally:
+        doc.close()
+        _release()
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=78, optimize=True)
+    return {"page": n, "width": img.width, "height": img.height,
+            "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()}
+
+
 # ---------------------------------------------------------------- step 2: one page
 
 def _image_cover(page) -> float:

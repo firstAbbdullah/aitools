@@ -206,6 +206,7 @@
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.detail || 'تعذر استخراج الدروس');
       state.lessons = body.lessons || [];
+      state.source = body.source || '';
       state.grid = (body.grid || []).map(w => DAYS.map((_, i) => String(w?.[i] ?? '')));
       $('cp-weeks').value = state.grid.length || weekCount();
       $('cp-warnings').innerHTML = (body.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
@@ -217,16 +218,55 @@
     finally { busy($('cp-run'), false); $('cp-status').textContent = ''; }
   };
 
+  // the text read from the file beside the lessons found in it: lines that became lessons or units are marked
+  const fold = v => String(v || '').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase();
+  function renderSource() {
+    const box = $('cp-source'), cmp = $('cp-cmp');
+    const lines = String(state.source || '').split('\n');
+    const lessons = state.lessons.map(l => fold(l.title)), units = [...new Set(state.lessons.map(l => l.unit).filter(Boolean))].map(fold);
+    const found = new Map();
+    box.innerHTML = state.source ? lines.map((line, i) => {
+      const page = line.match(/^\[صفحة (\d+)\]$/);
+      if (page) return `<div class="cp-src-page">صفحة ${page[1]}</div>`;
+      if (!line.trim()) return '<div class="cp-src-gap"></div>';
+      const f = fold(line);
+      const li = lessons.findIndex((t, k) => t && !found.has(k) && f.includes(t));
+      if (li >= 0) found.set(li, i);
+      const kind = li >= 0 ? 'lesson' : units.some(u => u && f.includes(u)) ? 'unit' : '';
+      return `<div class="cp-src-line${kind ? ' hit-' + kind : ''}" data-line="${i}" dir="auto">${esc(line)}</div>`;
+    }).join('') : '<p class="muted">يظهر هنا النص المقروء من الملف بعد سحب الدروس منه.</p>';
+    state.sourceAt = found;
+    $('cp-source-note').textContent = state.source ? `— ${found.size} من ${state.lessons.length} درسًا مُعلَّمة` : '';
+    const wasEmpty = cmp.classList.contains('no-source') || !cmp.dataset.ready;
+    cmp.classList.toggle('no-source', !state.source);
+    cmp.dataset.ready = '1';
+    if (!state.source) window.PlatformCompare?.setView(cmp, 'b');
+    else if (wasEmpty || cmp.dataset.auto) { cmp.dataset.auto = '1'; window.PlatformCompare?.setView(cmp, 'split'); }  // phones: setView shows the lessons
+  }
   function renderLessons() {
     $('cp-lessons').classList.toggle('hidden', !state.lessons.length);
     $('cp-count').textContent = state.lessons.length;
     let unit = null;
-    $('cp-lesson-list').innerHTML = state.lessons.map(l => {
+    $('cp-lesson-list').innerHTML = state.lessons.map((l, i) => {
       const head = l.unit && l.unit !== unit ? `<small>${esc(l.unit)}: </small>` : '';
       unit = l.unit;
-      return `<li>${head}${esc(l.title)}</li>`;
+      return `<li data-i="${i}">${head}${state.source ? `<button type="button" class="cp-src-link" data-src="${i}">${esc(l.title)}</button>` : esc(l.title)}</li>`;
     }).join('');
+    renderSource();
   }
+  $('cp-lesson-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-src]');
+    if (!b) return;
+    const at = state.sourceAt?.get(+b.dataset.src);
+    const line = at == null ? null : $('cp-source').querySelector(`[data-line="${at}"]`);
+    if (!line) return window.platformToast?.('لم يُعثر على هذا الدرس بالنص نفسه في المصدر (ربما نُظّف عنوانه).', 'warn');
+    const cmp = $('cp-cmp');
+    if (cmp.dataset.view === 'b') window.PlatformCompare?.setView(cmp, 'a', true);
+    $('cp-source').querySelectorAll('.flash').forEach(x => x.classList.remove('flash'));
+    line.classList.add('flash');
+    $('cp-source').scrollTop = Math.max(0, line.offsetTop - 40);
+  });
 
   $('cp-redistribute').onclick = () => {
     if (!state.lessons.length) return;

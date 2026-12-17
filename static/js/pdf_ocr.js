@@ -136,13 +136,37 @@
     $('po-name').innerHTML = `<bdi>${esc(m.name)}</bdi>`;
     $('po-range').textContent = `الصفحات ${m.start}–${m.end} من ${m.total} · ${m.scans ? `${pagesWord(m.scans)} بحاجة إلى تعرف ضوئي` : 'كل الصفحات نصية أصلًا'}`;
     $('po-warnings').innerHTML = (m.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
+    // each page: the original (as it looks in the file) next to the text read from it
+    const cmp = p => window.PlatformCompare ? window.PlatformCompare.html({
+      label: `عرض الصفحة ${p.n}`, aName: 'الأصل', bName: 'النص المقروء', cls: 'po-cmp',
+      a: {title: 'الصفحة كما في الملف', label: `صورة الصفحة ${p.n}`, body: '<div class="po-orig" data-orig><p class="muted">تظهر صورة الصفحة هنا…</p></div>'},
+      b: {title: 'النص المقروء منها', label: `نص الصفحة ${p.n}`, body: '<div class="po-msg" data-msg></div><div class="po-text" data-text></div>'},
+    }) : '<div class="po-msg" data-msg></div><div class="po-text" data-text></div>';
     $('po-pages').innerHTML = m.pages.map(p => `<details class="po-page" id="po-p${p.n}" data-n="${p.n}">
       <summary><span class="po-pno">صفحة ${p.n}</span><span class="po-badge" data-badge></span><span class="po-meta muted" data-meta></span></summary>
-      <div class="po-msg" data-msg></div><div class="po-text" data-text></div></details>`).join('');
+      ${cmp(p)}</details>`).join('');
+    window.PlatformCompare?.init($('po-pages'));
     m.pages.forEach(p => setPage(p.n, {status: 'pending'}));
     $('po-meter').setAttribute('aria-valuemax', m.pages.length);
     updateCounts();
   }
+
+  // the picture of a page is fetched the first time the page is opened (one small image, kept in the page)
+  $('po-pages').addEventListener('toggle', async e => {
+    const el = e.target;
+    if (!el.matches?.('.po-page') || !el.open) return;
+    const box = el.querySelector('[data-orig]');
+    if (!box || box.dataset.loaded || !state.token) return;
+    box.dataset.loaded = 'wait';
+    try {
+      const v = await (await post(`/tools/${TOOL}/action/view`, {token: state.token, page: +el.dataset.n})).json();
+      box.innerHTML = `<img src="${v.src}" width="${v.width}" height="${v.height}" alt="صورة الصفحة ${v.page} كما في الملف الأصلي" loading="lazy">`;
+      box.dataset.loaded = '1';
+    } catch (err) {
+      box.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+      delete box.dataset.loaded;
+    }
+  }, true);
 
   function setPage(n, r) {
     const el = $(`po-p${n}`);

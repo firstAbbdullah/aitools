@@ -53,7 +53,19 @@
       <b>الدروس المستخرجة (<span id="cp-count">0</span>)</b>
       <button class="btn secondary sm" id="cp-redistribute">↻ إعادة التوزيع على الأسابيع</button>
     </div>
-    <ol class="cp-lesson-list" id="cp-lesson-list"></ol>
+    <div class="cmp cp-cmp" data-cmp data-view="split" data-auto="1" data-lead="b" data-sync="off" id="cp-cmp">
+      <div class="cmp-bar" role="group" aria-label="مقارنة الدروس بالنص المقروء من الملف">
+        <button type="button" class="cmp-btn" data-cmp-view="split" aria-pressed="true"><span class="cmp-split-ico" aria-hidden="true"></span>جنبًا إلى جنب</button>
+        <button type="button" class="cmp-btn" data-cmp-view="a" aria-pressed="false">النص المصدر</button>
+        <button type="button" class="cmp-btn" data-cmp-view="b" aria-pressed="false">الدروس المكتشفة</button>
+      </div>
+      <div class="cmp-panes">
+        <section class="cmp-pane" data-pane="a"><h4 class="cmp-title">النص المقروء من الملف <span class="muted" id="cp-source-note"></span></h4>
+          <div class="cmp-body cp-source" tabindex="0" role="region" aria-label="النص المقروء من الملف" id="cp-source"></div></section>
+        <section class="cmp-pane" data-pane="b"><h4 class="cmp-title">الدروس المكتشفة <span class="muted">— اضغط درسًا لرؤية موضعه في النص</span></h4>
+          <div class="cmp-body" tabindex="0" role="region" aria-label="الدروس المكتشفة"><ol class="cp-lesson-list" id="cp-lesson-list"></ol></div></section>
+      </div>
+    </div>
   </div>
 </div>
 

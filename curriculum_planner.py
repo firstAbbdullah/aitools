@@ -174,6 +174,9 @@ def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 1) -> tu
     return [grid_flat[w * 5:(w + 1) * 5] for w in range(n_weeks)], overflow
 
 
+SOURCE_CHARS = 20000  # the text read from the file, shown beside the lessons found in it
+
+
 def extract_lessons(data: bytes, start=None, end=None) -> dict:
     ext = pdf_text.extract(data, start, end, max_pages=MAX_TOC_PAGES, min_chars=15)
     if pdf_text.letters(ext["text"]) < 20:
@@ -182,7 +185,7 @@ def extract_lessons(data: bytes, start=None, end=None) -> dict:
     toc = parse_toc(ext["text"])
     if not toc["lessons"]:
         raise AnalysisError("لم يتم العثور على عناوين دروس في الصفحات المحددة. جرّب تحديد صفحات الفهرس فقط.")
-    toc.update({"pages": [ext["start"], ext["end"]], "warnings": ext["warnings"],
+    toc.update({"pages": [ext["start"], ext["end"]], "warnings": ext["warnings"], "source": ext["text"][:SOURCE_CHARS],
                 "ocr_pages": sum(1 for p in ext["pages"] if p["method"].startswith("ocr"))})
     return toc
 
@@ -204,10 +207,10 @@ def build(files, options: dict) -> dict:
     if dpl > 1 and len(titles) * dpl > n_weeks * 5:
         warnings.append("عدد الأيام غير كافٍ لتخصيص الأيام المطلوبة لكل درس، فتم تقليلها تلقائيًا لتتسع الدروس في الأسابيع المحددة.")
     if overflow:
-        warnings.append(f"عدد الدروس أكبر من الأيام المتاحة، فتم وضع أكثر من درس في بعض الأيام. يمكنك زيادة عدد الأسابيع أو تعديل التوزيع.")
+        warnings.append("عدد الدروس أكبر من الأيام المتاحة، فتم وضع أكثر من درس في بعض الأيام. يمكنك زيادة عدد الأسابيع أو تعديل التوزيع.")
     log.info("done file=%s lessons=%d units=%d weeks=%d days_per_lesson=%d overflow=%d ocr_pages=%d",
              name, len(titles), len(toc["units"]), n_weeks, dpl, overflow, toc["ocr_pages"])
-    return {"lessons": toc["lessons"], "units": toc["units"], "grid": grid, "warnings": warnings,
+    return {"lessons": toc["lessons"], "units": toc["units"], "grid": grid, "warnings": warnings, "source": toc["source"],
             "meta": {"file": name, "pages": toc["pages"], "ocr_pages": toc["ocr_pages"], "mode": toc["mode"]}}
 
 
