@@ -23,7 +23,7 @@ FIRST_ROWS = 100        # rows of each sheet in the first answer
 MORE_ROWS = 200         # rows in one "more rows" request
 MAX_COLS = 30
 MAX_SHEETS = 12
-KIND = {"pdf": "PDF", "xlsx": "Excel", "csv": "CSV", "pptx": "PowerPoint", "zip": "ZIP"}
+KIND = {"pdf": "PDF", "xlsx": "Excel", "csv": "CSV", "pptx": "PowerPoint", "zip": "ZIP", "docx": "Word"}
 
 Source = bytes | Path
 

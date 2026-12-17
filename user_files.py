@@ -13,18 +13,19 @@ import tempfiles
 from uploads import STORAGE_DIR
 
 FILES_DIR = STORAGE_DIR / "files"
-SAVED_FORMATS = {"pdf", "xlsx", "pptx", "csv"}
+SAVED_FORMATS = {"pdf", "xlsx", "pptx", "csv", "docx"}
 MEDIA = {
     "pdf": "application/pdf",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "csv": "text/csv; charset=utf-8",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
-FORMAT_LABEL = {"pdf": "PDF", "xlsx": "Excel", "pptx": "PowerPoint", "csv": "CSV"}
+FORMAT_LABEL = {"pdf": "PDF", "xlsx": "Excel", "pptx": "PowerPoint", "csv": "CSV", "docx": "Word"}
 MAX_FILES_PER_USER = 300
 MAX_BYTES_PER_USER = 300 * 1024 * 1024
 MAX_BULK = 50
-_STORED_RE = re.compile(r"^u(\d+)/[0-9a-f]{20}\.(pdf|xlsx|pptx|csv)$")
+_STORED_RE = re.compile(r"^u(\d+)/[0-9a-f]{20}\.(pdf|xlsx|pptx|csv|docx)$")
 log = logging.getLogger("platform.user_files")
 
 # What each export is, in words the user recognises (tool id, export format) -> label
@@ -39,7 +40,7 @@ LABELS = {
     ("study_planner", "xlsx"): "جدول الاختبارات والمهام", ("study_planner", "pdf"): "جدول الاختبارات والمهام",
     ("pdf_ocr", "pdf"): "PDF نصي قابل للبحث",
     ("pdf_splitter", "pdf"): "صفحات PDF", ("pdf_splitter", "zip"): "صفحات PDF",
-}
+}  # «مُعدّ ملف الإنجاز» names each of its files itself (payload title)
 
 
 def count_label(n: int) -> str:
@@ -54,7 +55,7 @@ class FileError(ValueError):
 def clean_name(name: str, limit: int = 120) -> str:
     """A safe display/file name: no path separators or control characters, extension removed."""
     name = re.sub(r"[\x00-\x1f\x7f/\\:*?\"<>|]+", " ", str(name or ""))
-    name = re.sub(r"\.(pdf|xlsx|pptx|csv)$", "", name.strip(), flags=re.I)
+    name = re.sub(r"\.(pdf|xlsx|pptx|csv|docx)$", "", name.strip(), flags=re.I)
     return re.sub(r"\s+", " ", name).strip(" .")[:limit]
 
 
@@ -229,7 +230,7 @@ def merge_kind(files: list[dict]) -> str:
         raise FileError(f"لا يمكن دمج صيغ مختلفة ({found}) في ملف واحد. حمّلها مجلدًا مضغوطًا (ZIP) بدلًا من الدمج، "
                         "أو حدّد ملفات PDF فقط أو Excel فقط.")
     kind = kinds.pop() if kinds else ""
-    if kind in ("pptx", "csv"):
+    if kind in ("pptx", "csv", "docx"):
         raise FileError(f"الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات {FORMAT_LABEL[kind]} مجلدًا مضغوطًا (ZIP).")
     if len(files) < 2:
         raise FileError("حدّد ملفين أو أكثر للدمج.")
