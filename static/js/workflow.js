@@ -13,7 +13,7 @@
   const toolName = id => NAV.tools.find(t => t.id === id)?.name || '';
   const enabled = id => NAV.tools.some(t => t.id === id);
   const toast = (html, kind) => window.platformToast?.(html, kind);
-  const FMT = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', zip: 'ZIP'};
+  const FMT = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', zip: 'ZIP', docx: 'Word'};
   const MIME = {pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv'};
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
   const typing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));

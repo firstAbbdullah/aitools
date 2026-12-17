@@ -1716,3 +1716,107 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .bk-acts{white-space:nowrap}
 .bk-acts .btn{margin-inline-end:4px}
 .bk-dl-name{margin:0;font-family:ui-monospace,Consolas,monospace;font-size:.86rem}
+
+/* ---------- «مُعدّ ملف الإنجاز» (portfolio wizard) ---------- */
+.pf-lead{max-width:68ch;margin:6px 0 0}
+.pf-head-actions{align-self:flex-end}
+.pf-status{margin:-8px 0 14px;gap:10px}
+.pf-stepper{padding:16px 18px 12px}
+.pf-progress{height:8px;border-radius:99px;background:var(--sunk);overflow:hidden;border:1px solid var(--line)}
+.pf-progress span{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .3s ease}
+.pf-progress-label{margin:6px 0 10px;font-size:.82rem}
+.pf-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px}
+.pf-step{width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink-2);font:inherit;font-size:.78rem;line-height:1.35;cursor:pointer;text-align:center;min-height:72px}
+.pf-step:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+.pf-num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--sunk);color:var(--ink-2);font-weight:700;font-size:.85rem;font-variant-numeric:tabular-nums}
+.pf-step.done .pf-num{background:var(--ok-bg);color:var(--ok)}
+.pf-step.done .pf-num::after{content:"✓";font-size:.8rem;margin-inline-start:1px}
+.pf-step[aria-current=step]{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent);color:var(--ink);font-weight:600}
+.pf-step[aria-current=step] .pf-num{background:var(--accent);color:var(--on-accent)}
+.pf-panel h2{display:flex;align-items:center;gap:10px}
+.pf-badge{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:1rem;font-family:var(--font);flex:none}
+.pf-panel h3{margin-top:18px}
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:10px 0}
+.pf-grid .pf-wide{grid-column:1/-1}
+.pf-run-row{margin:12px 0}
+.pf-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.pf-slot{border:1px solid var(--line);border-radius:var(--radius);padding:14px;background:var(--paper-2)}
+.pf-slot h3{margin:0 0 4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pf-drop{display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px dashed var(--line-2);border-radius:var(--radius);padding:14px;cursor:pointer;color:var(--ink-2);background:var(--surface);position:relative;font-size:.92rem;font-weight:500;margin:8px 0}
+.pf-drop.inline{display:inline-flex;padding:8px 14px;margin:0}
+.pf-drop:hover,.pf-drop:focus-within{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.pf-drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pf-drop.busy{opacity:.6;pointer-events:none}
+.pf-drop.busy::after{content:"جارٍ الرفع…";font-size:.84rem}
+.pf-chip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);font-size:.88rem}
+.pf-chip-name{font-weight:600;overflow-wrap:anywhere}
+.pf-check{display:flex;align-items:center;gap:8px;font-size:.92rem;margin:6px 0;cursor:pointer}
+.pf-check.off{color:var(--muted);cursor:default}
+.pf-result{margin-top:10px}
+.pf-result .chips{margin:8px 0 12px}
+.pf-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius-sm);margin:8px 0}
+.pf-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.pf-table th{background:var(--accent);color:var(--on-accent);font-weight:600;padding:6px 8px;text-align:start;white-space:nowrap}
+.pf-table td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+.pf-table tbody tr:nth-child(even) td{background:var(--paper-2)}
+.pf-preview-list{margin:8px 0;padding-inline-start:22px;line-height:1.9}
+.pf-google{border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 12px;margin:8px 0;background:var(--paper-2)}
+.pf-google summary{cursor:pointer;font-weight:600;font-size:.92rem}
+.pf-q-title{max-width:520px;margin:10px 0}
+.pf-questions{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:q}
+.pf-q{border:1px solid var(--line);border-inline-start:3px solid var(--accent-line);border-radius:var(--radius-sm);padding:8px 12px;background:var(--surface)}
+.pf-q .pf-grid{margin:6px 0}
+.pf-q-foot{margin-top:10px}
+.pf-student{border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin:0 0 12px;background:var(--paper-2)}
+.pf-student legend{font-weight:700;padding:0 6px;color:var(--accent)}
+.pf-logo{justify-content:space-between;border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin:16px 0;background:var(--paper-2)}
+.pf-logo h3{margin:0}
+.pf-logo .muted{margin:4px 0 0;max-width:60ch}
+.pf-logo-img{max-height:48px;max-width:140px;border-radius:6px;background:#fff;padding:3px}
+.pf-axes{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}
+.pf-axis{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--radius);padding:10px;background:var(--surface)}
+.pf-axis.dragging{opacity:.5}
+.pf-axis.over{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-tint)}
+.pf-axis-body{flex:1;display:grid;gap:8px}
+.pf-axis-tools{display:flex;flex-direction:column;gap:4px}
+.pf-handle{cursor:grab;color:var(--faint);font-size:1.3rem;line-height:1;padding-top:26px;user-select:none}
+.pf-ev-head{margin-top:20px}
+.pf-evidence{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}
+.pf-ev{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--radius);padding:10px;background:var(--surface)}
+.pf-ev-body{flex:1;min-width:0}
+.pf-ev-body .pf-grid{margin:0 0 8px}
+.pf-thumb{width:120px;height:90px;object-fit:cover;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--sunk);flex:none}
+.pf-thumb.missing{display:grid;place-items:center;font-size:.78rem;color:var(--muted);text-align:center}
+.pf-fieldset{border:1px solid var(--line);border-radius:var(--radius);padding:8px 14px 10px;margin:10px 0}
+.pf-fieldset legend{font-weight:600;padding:0 6px;font-size:.92rem}
+.pf-outputs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 16px}
+.pf-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pf-summary h3{margin:18px 0 8px}
+.pf-out-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.pf-out{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto auto;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface)}
+.pf-out:first-child{border-top:0}
+.pf-out:nth-child(even){background:var(--paper-2)}
+.pf-out-name{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.pf-out-actions{gap:6px;flex-wrap:nowrap}
+.pf-nav{position:sticky;bottom:10px;z-index:5;padding:10px 14px}
+.pf-draft-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pf-draft{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 12px}
+.pf-draft.current{border-color:var(--accent)}
+.pf-draft>span:first-child{display:flex;flex-direction:column}
+.pf-preview{width:min(900px,96vw)}
+.pf-preview-pages{display:grid;gap:12px;max-height:72vh;overflow:auto;background:var(--sunk);padding:12px;border-radius:var(--radius-sm)}
+.pf-preview-pages img{width:100%;height:auto;background:#fff;box-shadow:var(--shadow)}
+@media (max-width:900px){
+  .pf-steps{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .pf-two{grid-template-columns:1fr}
+  .pf-out{grid-template-columns:1fr auto;}
+  .pf-out-name{grid-column:1/-1}
+}
+@media (max-width:560px){
+  .pf-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pf-step{min-height:60px;font-size:.72rem}
+  .pf-ev,.pf-axis{flex-direction:column}
+  .pf-thumb{width:100%;height:160px}
+  .pf-axis-tools{flex-direction:row}
+  .pf-handle{display:none}
+}

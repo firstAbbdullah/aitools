@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}مُعدّ ملف الإنجاز — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block content %}
+  <header class="page-head pf-head">
+    <div>
+      <p class="kicker">مسار متكامل للمعلم والمدرب</p>
+      <h1>مُعدّ ملف الإنجاز</h1>
+      <p class="muted pf-lead">تسع خطوات متتالية تجمع أدوات المنصة في ملف إنجاز واحد: الجدول، وتوزيع المنهج، والدرس، وأنشطة الصف، وأسئلة الاختبارات، والخطط العلاجية، ثم الغلاف والمحاور والشواهد، وتصدير الكل بصيغة PDF أو Word بهوية شعارك.</p>
+    </div>
+    <div class="row pf-head-actions">
+      <button type="button" class="btn secondary sm" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
+      {% if user %}
+      <button type="button" class="btn secondary sm" id="pf-drafts-btn" aria-haspopup="dialog">{{ icon("folder", 16) }} مسوداتي</button>
+      <button type="button" class="btn sm" id="pf-save">حفظ المسودة</button>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="pf-status row between" aria-live="polite">
+    <span class="muted" id="pf-save-state">{% if user %}تُحفظ مسودتك تلقائيًا كل دقيقة، ويمكنك حفظها يدويًا في أي وقت.{% else %}أنت تستخدم المسار زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط ولا تُحفظ بعد إغلاق المتصفح. <a href="/login?next=/portfolio" data-login-next="/portfolio">سجّل الدخول</a> لحفظ المسودات وحفظ المخرجات في «ملفاتي».{% endif %}</span>
+    <button type="button" class="btn ghost sm" id="pf-reset">بدء ملف جديد</button>
+  </div>
+
+  <nav class="pf-stepper card" aria-label="خطوات المسار">
+    <div class="pf-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ steps|length }}" aria-valuenow="0" aria-labelledby="pf-progress-label" id="pf-progress"><span id="pf-progress-bar"></span></div>
+    <p class="muted pf-progress-label" id="pf-progress-label">اكتمل 0 من {{ steps|length }} خطوات</p>
+    <ol class="pf-steps" id="pf-steps">
+      {% for key, label in steps %}
+      <li><button type="button" class="pf-step" data-go="{{ loop.index }}" id="pf-step-{{ loop.index }}"><span class="pf-num" aria-hidden="true">{{ loop.index }}</span><span class="pf-step-label">{{ label }}</span><span class="sr-only pf-step-state"></span></button></li>
+      {% endfor %}
+    </ol>
+  </nav>
+
+  <div id="pf-msg" aria-live="assertive"></div>
+
+  {# ---------------- 1. files ---------------- #}
+  <section class="card pf-panel" data-step="1" aria-labelledby="pf-t1">
+    <h2 id="pf-t1"><span class="pf-badge">1</span> الملفات الأساسية</h2>
+    <p class="muted">ارفع ملفين أو ثلاثة: الجدول المدرسي، والمنهج (فهرس الكتاب أو صفحاته)، وأي ملف داعم كدرس أو مذكرة. تُستخدم هذه الملفات في الخطوات التالية، ويمكنك تغييرها في أي وقت.</p>
+    <div class="pf-slots">
+      <div class="pf-slot" data-slot="schedule">
+        <h3>الجدول المدرسي <span class="badge">مطلوب للخطوة 2</span></h3>
+        <p class="muted">Excel أو PDF أو صورة للجدول (حتى {{ limits.sheet_mb }} ميجابايت للجداول و{{ limits.pdf_mb }} لملفات PDF).</p>
+        <label class="pf-drop"><input type="file" accept=".xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp" data-upload="schedule"><span>{{ icon("file", 20) }} اختر ملفًا</span></label>
+        <div class="pf-file" data-file-of="schedule"></div>
+      </div>
+      <div class="pf-slot" data-slot="curriculum">
+        <h3>المنهج <span class="badge">مطلوب للخطوة 3</span></h3>
+        <p class="muted">ملف PDF لفهرس الكتاب أو المقرر.</p>
+        <label class="pf-drop"><input type="file" accept=".pdf" data-upload="curriculum"><span>{{ icon("file", 20) }} اختر ملفًا</span></label>
+        <div class="pf-file" data-file-of="curriculum"></div>
+      </div>
+      <div class="pf-slot" data-slot="support">
+        <h3>ملف داعم <span class="badge">اختياري</span></h3>
+        <p class="muted">درس أو مذكرة بصيغة PDF تُعدّ منها الدروس والأنشطة.</p>
+        <label class="pf-drop"><input type="file" accept=".pdf" data-upload="support"><span>{{ icon("file", 20) }} اختر ملفًا</span></label>
+        <div class="pf-file" data-file-of="support"></div>
+      </div>
+    </div>
+  </section>
+
+  {# ---------------- 2. schedule ---------------- #}
+  <section class="card pf-panel" data-step="2" aria-labelledby="pf-t2" hidden>
+    <h2 id="pf-t2"><span class="pf-badge">2</span> تقسيم الجدول</h2>
+    <p class="muted">تُقسِّم أداة «تنظيم وتقسيم جداول المدربين» الجدول المرفوع إلى جدول لكل معلم. اختر نفسك والمادة لتُربط بها خطة توزيع المنهج في الخطوة التالية.</p>
+    {% if 'schedule' in tools_off %}<div class="alert">هذه الأداة متوقفة حاليًا من إدارة المنصة؛ يمكنك تخطي هذه الخطوة.</div>{% endif %}
+    <div class="row pf-run-row">
+      <label class="field">الملف<select data-file-select="schedule"></select></label>
+      <button type="button" class="btn" data-run="schedule">تقسيم الجدول</button>
+    </div>
+    <div class="pf-result" id="pf-r-schedule"></div>
+  </section>
+
+  {# ---------------- 3. curriculum ---------------- #}
+  <section class="card pf-panel" data-step="3" aria-labelledby="pf-t3" hidden>
+    <h2 id="pf-t3"><span class="pf-badge">3</span> توزيع المنهج</h2>
+    <p class="muted">يستخرج «مُوزِّع المنهج» الدروس من الفهرس ويوزعها على أسابيع الفصل. عند ربطها بالجدول تُوضع الدروس في أيام تدريس المادة فقط.</p>
+    <div class="pf-grid">
+      <label class="field">الملف<select data-file-select="curriculum"></select></label>
+      <label class="field">عدد الأسابيع<input type="number" min="1" max="30" data-bind="curriculum.weeks" value="10"></label>
+      <label class="field">بداية الأسبوع الأول<input type="date" data-bind="curriculum.header.start_date"></label>
+      <label class="field">التقويم<select data-bind="curriculum.header.calendar"><option value="gregorian">ميلادي</option><option value="hijri">هجري</option></select></label>
+      <label class="field">من صفحة<input type="number" min="1" data-bind="curriculum.start_page" placeholder="الأولى"></label>
+      <label class="field">إلى صفحة<input type="number" min="1" data-bind="curriculum.end_page" placeholder="الأخيرة"></label>
+    </div>
+    <div class="pf-grid">
+      <label class="field">المادة<input type="text" maxlength="150" data-bind="curriculum.header.subject"></label>
+      <label class="field">الصف / المرحلة<input type="text" maxlength="150" data-bind="curriculum.header.stage"></label>
+      <label class="field">المعلم<input type="text" maxlength="150" data-bind="curriculum.header.teacher"></label>
+      <label class="field">الفصل الدراسي<input type="text" maxlength="150" data-bind="curriculum.header.term"></label>
+    </div>
+    <label class="pf-check"><input type="checkbox" data-bind="curriculum.linked"> ربط التوزيع بأيام تدريس المادة في الجدول (<span id="pf-days-note">لم يُحدَّد بعد</span>)</label>
+    <div class="row pf-run-row"><button type="button" class="btn" data-run="curriculum">توزيع المنهج</button></div>
+    <div class="pf-result" id="pf-r-curriculum"></div>
+  </section>
+
+  {# ---------------- 4. lesson ---------------- #}
+  <section class="card pf-panel" data-step="4" aria-labelledby="pf-t4" hidden>
+    <h2 id="pf-t4"><span class="pf-badge">4</span> معدّ الدروس</h2>
+    <p class="muted">يُعدّ «معدّ الدروس» من صفحات الدرس ملخصًا ومفاهيم وبنك أسئلة ومخطط عرض.</p>
+    <div class="pf-grid">
+      <label class="field">الملف<select data-file-select="lesson"></select></label>
+      <label class="field">عنوان الدرس<input type="text" maxlength="160" data-bind="lesson.title" placeholder="يُؤخذ من الملف إن تُرك فارغًا"></label>
+      <label class="field">من صفحة<input type="number" min="1" data-bind="lesson.start_page" placeholder="الأولى"></label>
+      <label class="field">إلى صفحة<input type="number" min="1" data-bind="lesson.end_page" placeholder="الأخيرة"></label>
+      <label class="field">عدد الأسئلة<input type="number" min="5" max="40" data-bind="lesson.questions" value="12"></label>
+      <label class="field">عدد الشرائح<input type="number" min="3" max="30" data-bind="lesson.slides" value="8"></label>
+    </div>
+    <div class="row pf-run-row"><button type="button" class="btn" data-run="lesson">إعداد الدرس</button></div>
+    <div class="pf-result" id="pf-r-lesson"></div>
+  </section>
+
+  {# ---------------- 5. activities ---------------- #}
+  <section class="card pf-panel" data-step="5" aria-labelledby="pf-t5" hidden>
+    <h2 id="pf-t5"><span class="pf-badge">5</span> معدّ أنشطة الصف</h2>
+    <p class="muted">يحوّل «معدّ أنشطة الصف» الدرس نفسه إلى بطاقات وجولات مسابقة وأسئلة صواب وخطأ وتوصيل.</p>
+    <div class="pf-grid">
+      <label class="field">الملف<select data-file-select="activities"></select></label>
+      <label class="field">التنظيم<select data-bind="activities.mode"><option value="groups">مجموعات</option><option value="teams">فرق متنافسة</option></select></label>
+      <label class="field">من صفحة<input type="number" min="1" data-bind="activities.start_page" placeholder="الأولى"></label>
+      <label class="field">إلى صفحة<input type="number" min="1" data-bind="activities.end_page" placeholder="الأخيرة"></label>
+    </div>
+    <div class="row pf-run-row"><button type="button" class="btn" data-run="activities">إعداد الأنشطة</button></div>
+    <div class="pf-result" id="pf-r-activities"></div>
+  </section>
+
+  {# ---------------- 6. questions ---------------- #}
+  <section class="card pf-panel" data-step="6" aria-labelledby="pf-t6" hidden>
+    <h2 id="pf-t6"><span class="pf-badge">6</span> أسئلة الاختبارات من Google Forms</h2>
+    <p class="muted">صدّر الردود من Google Forms (‏ملف CSV) أو بنك أسئلتك من Google Sheets ‏(CSV أو XLSX)، أو ملف JSON، ثم راجع الأسئلة وعدّلها قبل اعتمادها. يُستخدم صف «الإجابات الصحيحة» أو «Answer key» إن وُجد لتحديد الإجابات الصحيحة.</p>
+    <div class="row pf-run-row">
+      <label class="pf-drop inline"><input type="file" accept=".csv,.xlsx,.xls,.json" id="pf-q-file"><span>{{ icon("file", 18) }} استيراد ملف الأسئلة</span></label>
+      <button type="button" class="btn secondary sm" id="pf-q-add">+ سؤال يدوي</button>
+    </div>
+    {% if user %}
+    <details class="pf-google"{% if not has_gforms %} data-off="1"{% endif %}>
+      <summary>القراءة مباشرة من Google Forms (اختياري)</summary>
+      {% if has_gforms %}
+      <div class="row pf-run-row"><label class="field">رابط الاستمارة أو معرّفها<input type="url" id="pf-g-form" dir="ltr" placeholder="https://docs.google.com/forms/d/…"></label>
+        <button type="button" class="btn secondary" id="pf-g-run">قراءة الاستمارة</button></div>
+      {% else %}
+      <p class="muted">أضف «رمز الوصول إلى Google Forms» من <a href="/profile#google-forms">الملف الشخصي</a> لقراءة استماراتك مباشرة. الاستيراد من الملف يعمل دائمًا بدونه.</p>
+      {% endif %}
+    </details>
+    {% endif %}
+    <label class="field pf-q-title">عنوان الاختبار<input type="text" maxlength="160" data-bind="questions.title" placeholder="مثال: اختبار قصير — الوحدة الأولى"></label>
+    <ol class="pf-questions" id="pf-q-list" aria-label="الأسئلة"></ol>
+    <div class="row between pf-q-foot"><span class="muted" id="pf-q-count"></span>
+      <label class="pf-check"><input type="checkbox" data-bind="questions.approved"> راجعت الأسئلة واعتمدتها</label></div>
+  </section>
+
+  {# ---------------- 7. remedial ---------------- #}
+  <section class="card pf-panel" data-step="7" aria-labelledby="pf-t7" hidden>
+    <h2 id="pf-t7"><span class="pf-badge">7</span> الخطة العلاجية للطالب</h2>
+    <p class="muted">أضف خطة لكل طالب يحتاج متابعة (حتى {{ limits.students }} طالبًا). اكتب كل نقطة في سطر مستقل.</p>
+    <div id="pf-students"></div>
+    <button type="button" class="btn secondary" id="pf-add-student">+ إضافة طالب</button>
+  </section>
+
+  {# ---------------- 8. portfolio ---------------- #}
+  <section class="card pf-panel" data-step="8" aria-labelledby="pf-t8" hidden>
+    <h2 id="pf-t8"><span class="pf-badge">8</span> ملف الإنجاز</h2>
+    <h3>بيانات الغلاف</h3>
+    <div class="pf-grid">
+      <label class="field">الاسم<input type="text" maxlength="120" data-bind="portfolio.cover.name"></label>
+      <label class="field">الدور<select data-bind="portfolio.cover.role"><option value="معلم">معلم</option><option value="معلمة">معلمة</option><option value="مدرب">مدرب</option><option value="مدربة">مدربة</option></select></label>
+      <label class="field">التخصص / المجال<input type="text" maxlength="120" data-bind="portfolio.cover.field"></label>
+      <label class="field">الجهة<input type="text" maxlength="160" data-bind="portfolio.cover.organization"></label>
+      <label class="field">الفترة / الفصل<input type="text" maxlength="80" data-bind="portfolio.cover.period"></label>
+    </div>
+    <label class="field">نبذة مختصرة<textarea rows="4" maxlength="2500" data-bind="portfolio.bio"></textarea></label>
+
+    <div class="pf-logo row">
+      <div><h3>شعار المخرجات</h3>
+        <p class="muted" id="pf-logo-note">{% if profile and profile.logo_url %}يُستخدم شعار ملفك الشخصي وتُستخرج منه ألوان الملفات، ويمكنك اختيار شعار آخر لهذا الملف فقط.{% else %}اختياري: تُستخرج ألوان الملفات من الشعار، وبدونه تُستخدم ألوان المنصة.{% endif %}</p></div>
+      <div class="row"><span id="pf-logo-current"></span>
+        <label class="pf-drop inline"><input type="file" accept=".png,.jpg,.jpeg" id="pf-logo-file"><span>اختيار شعار</span></label></div>
+    </div>
+
+    <div class="row between"><h3>محاور الإنجاز</h3><span class="muted">اسحب المحور لإعادة ترتيبه، أو استخدم زرّي الأعلى والأسفل.</span></div>
+    <ol class="pf-axes" id="pf-axes" aria-label="محاور الإنجاز"></ol>
+    <button type="button" class="btn secondary sm" id="pf-add-axis">+ إضافة محور</button>
+
+    <div class="row between pf-ev-head"><h3>الشواهد</h3><span class="muted" id="pf-ev-count"></span></div>
+    <p class="muted">صور PNG أو JPG (حتى {{ limits.image_mb }} ميجابايت) أو ملفات PDF داعمة (حتى {{ limits.pdf_mb }} ميجابايت)، بحد أقصى {{ limits.evidence }} شاهدًا. تُدمج ملفات PDF كاملة في ملحق ملف الإنجاز.</p>
+    <label class="pf-drop"><input type="file" accept=".png,.jpg,.jpeg,.pdf" multiple id="pf-ev-file"><span>{{ icon("file", 20) }} إضافة شواهد (يمكن اختيار أكثر من ملف)</span></label>
+    <ul class="pf-evidence" id="pf-evidence" aria-label="الشواهد"></ul>
+  </section>
+
+  {# ---------------- 9. export ---------------- #}
+  <section class="card pf-panel" data-step="9" aria-labelledby="pf-t9" hidden>
+    <h2 id="pf-t9"><span class="pf-badge">9</span> المراجعة والتصدير</h2>
+    <p class="muted">اختر المخرجات وصيغها، ثم ولّد الملفات. {% if user %}يُحفظ كل مخرج أيضًا في «ملفاتي».{% else %}بصفتك زائرًا تُنزَّل الملفات مباشرة وتُحذف نسختها المؤقتة من الخادم بعد التنزيل.{% endif %}</p>
+    <fieldset class="pf-fieldset"><legend>المخرجات</legend><div class="pf-outputs" id="pf-outputs"></div></fieldset>
+    <div class="pf-two">
+      <fieldset class="pf-fieldset"><legend>صيغة كل مخرج منفردًا</legend>
+        <label class="pf-check"><input type="checkbox" name="pf-fmt" value="pdf" checked> PDF</label>
+        <label class="pf-check"><input type="checkbox" name="pf-fmt" value="docx"> Word ‏(DOCX)</label>
+      </fieldset>
+      <fieldset class="pf-fieldset"><legend>ملف واحد مدمج</legend>
+        <label class="pf-check"><input type="checkbox" name="pf-bundle" value="pdf" checked> PDF واحد يضم كل المخرجات والمرفقات</label>
+        <label class="pf-check"><input type="checkbox" name="pf-bundle" value="docx"> DOCX واحد</label>
+        <label class="pf-check"><input type="checkbox" name="pf-bundle" value="zip"> مجموعة الملفات في ZIP</label>
+      </fieldset>
+    </div>
+    <div class="row pf-run-row"><button type="button" class="btn" id="pf-build">توليد الملفات</button></div>
+    <div id="pf-summary" class="pf-summary" aria-live="polite"></div>
+  </section>
+
+  <div class="row between pf-nav card">
+    <button type="button" class="btn secondary" id="pf-prev">→ السابق</button>
+    <span class="muted" id="pf-where"></span>
+    <button type="button" class="btn" id="pf-next">التالي ←</button>
+  </div>
+
+  {% if user %}
+  <dialog id="pf-drafts" aria-labelledby="pf-drafts-title">
+    <div class="dialog-head"><h3 id="pf-drafts-title">مسوداتي</h3><button type="button" class="x" data-close aria-label="إغلاق">✕</button></div>
+    <div class="dialog-body"><ul class="pf-draft-list" id="pf-draft-list"></ul><p class="muted" id="pf-drafts-empty" hidden>لا توجد مسودات محفوظة بعد.</p></div>
+  </dialog>
+  {% endif %}
+
+  <dialog id="pf-preview" class="pf-preview" aria-labelledby="pf-preview-title">
+    <div class="dialog-head"><h3 id="pf-preview-title">معاينة</h3><button type="button" class="x" data-close aria-label="إغلاق">✕</button></div>
+    <div class="dialog-body"><div id="pf-preview-pages" class="pf-preview-pages"></div>
+      <div class="row"><button type="button" class="btn secondary sm" id="pf-preview-more" hidden>صفحات أخرى</button></div></div>
+  </dialog>
+
+  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "has_gforms": has_gforms, "limits": limits, "tools_off": tools_off, "profile_logo": (profile.logo_url if profile else none)} | tojson }}</script>
+  <script src="/static/js/portfolio.js" defer></script>
+{% endblock %}
