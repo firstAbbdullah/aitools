@@ -5,7 +5,7 @@
     <div>
       <p class="kicker">سلاسل الأدوات</p>
       <h1>مسارات العمل</h1>
-      <p class="muted pl-lead">اربط خطوات متتالية في مسار واحد واحفظه، ثم شغّله على أي ملف بضغطة: تعمل الخطوات واحدة تلو الأخرى، وتُحفظ النواتج في «ملفاتي» بهويتك وشعارك المحفوظ.</p>
+      <p class="muted pl-lead">اختر أدوات المنصة التي تريدها ورتّبها في مسار واحد واحفظه، ثم شغّله على أي ملف بضغطة: مثلًا ترفع درسًا PDF فتحصل على العرض التقديمي وبنك الأسئلة وأنشطة الصف معًا. تعمل الخطوات واحدة تلو الأخرى، وتُحفظ النواتج في «ملفاتي» بهويتك وشعارك المحفوظ.</p>
     </div>
     <div class="row"><a class="btn secondary sm" href="/my-files">{{ icon("folder", 16) }} ملفاتي</a>
       <button type="button" class="btn sm" id="pl-new">+ مسار جديد</button></div>
@@ -17,8 +17,9 @@
     <ul class="pl-list" id="pl-list" aria-label="المسارات المحفوظة"></ul>
     <div class="pl-empty" id="pl-empty" hidden>
       <p class="muted">لم تحفظ أي مسار بعد. ابدأ من قالب جاهز ثم عدّله كما تريد، أو أنشئ مسارًا من البداية.</p>
-      <div class="pl-templates" id="pl-templates"></div>
     </div>
+    <h3 class="pl-tpl-title" id="pl-tpl-title">قوالب جاهزة</h3>
+    <div class="pl-templates" id="pl-templates" aria-labelledby="pl-tpl-title"></div>
   </section>
 
   <section class="card pl-editor" id="pl-editor" hidden aria-labelledby="pl-ed-title">
@@ -92,16 +93,20 @@
   const json = (url, body, method) => call(url, {method: method || 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const sizeText = n => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} ك.ب` : `${(n / 1024 / 1024).toFixed(1)} م.ب`;
   const SRC = {pdf: 'ملف PDF', table: 'جدول'};
-  const FMT = {pdf: 'PDF', xlsx: 'Excel', csv: 'CSV'};
+  const FMT = {pdf: 'PDF', xlsx: 'Excel', csv: 'CSV', pptx: 'PowerPoint', kahoot: 'Kahoot', quizizz: 'Quizizz'};
   // option labels (step.option first, then option)
   const LBL = {
     'pdf_pages.pages': 'الصفحات', ocr: 'قراءة الصفحات المصوّرة أيضًا (أبطأ)', lang: 'لغة النص', title: 'العنوان (اختياري)',
     markers: 'إبقاء علامات الصفحات', join: 'دمج الأسطر المقطوعة', blank: 'حذف الأسطر الفارغة الزائدة', tashkeel: 'إزالة التشكيل',
     digits: 'الأرقام', size: 'حجم الخط', 'text_pdf.pages': 'عناوين «صفحة n» داخل المستند', logo: 'إضافة شعاري المحفوظ',
     trim: 'إزالة المسافات الزائدة', empty: 'حذف الصفوف والأعمدة الفارغة', dedupe: 'حذف الصفوف المكررة', fmt: 'الصيغة',
-    header: 'ترويسة بهويتي وشعاري (Excel)'};
+    header: 'ترويسة بهويتي وشعاري (Excel)', 'tool_lesson.fmt': 'ما تريد إعداده', level: 'مستوى الأسئلة',
+    weeks: 'عدد أسابيع الفصل', mode: 'طريقة العمل'};
   const CHOICE = {'ara+eng': 'عربي + إنجليزي', ara: 'عربي', eng: 'إنجليزي', keep: 'كما هي', latin: '123', arabic: '١٢٣',
-    small: 'صغير', normal: 'عادي', large: 'كبير', xlsx: 'Excel', csv: 'CSV'};
+    small: 'صغير', normal: 'عادي', large: 'كبير', xlsx: 'Excel', csv: 'CSV', pdf: 'PDF',
+    'tool_lesson.pptx': 'عرض تقديمي (PowerPoint)', 'tool_lesson.pdf': 'بنك أسئلة بإجاباته (PDF)', kahoot: 'مسابقة Kahoot (Excel)', quizizz: 'مسابقة Quizizz (Excel)',
+    beginner: 'مبتدئ', intermediate: 'متوسط', advanced: 'متقدم', groups: 'مجموعات صغيرة', pairs: 'ثنائيات', whole: 'نشاط صفي شامل'};
+  const NUM_CHOICE = new Set(['weeks']);
   const HOLDER = {'pdf_pages.pages': '1-3، 5', title: 'يُؤخذ من اسم الملف إن تُرك فارغًا'};
 
   let cat = null, items = [], ed = null, hasLogo = false;
@@ -114,10 +119,15 @@
     } catch (err) { return msg('pl-msg', err.message, true); }
     render();
   }
-  const outKind = (source, steps, upto) => steps.slice(0, upto).reduce((k, s) => cat.steps[s.type]?.out || k, source);
+  const next = (st, kind) => !st || st.out === 'same' ? kind : st.out;  // a platform tool hands on the file it received
+  const outKind = (source, steps, upto) => steps.slice(0, upto).reduce((k, s) => next(cat.steps[s.type], k), source);
+  const isTool = st => !!st.tool;
+  const options = (entries, selected) => [['أدوات المنصة', entries.filter(([, x]) => isTool(x))], ['خطوات مساعدة', entries.filter(([, x]) => !isTool(x))]]
+    .filter(([, list]) => list.length).map(([g, list]) => `<optgroup label="${g}">${list.map(([k, x]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</optgroup>`).join('');
   const saves = s => {
     const st = cat.steps[s.type];
-    return st.save === 'table' ? FMT[s.options?.fmt || 'xlsx'] : st.save ? FMT[st.save] : '';
+    if (!st) return '';
+    return st.save === 'fmt' ? FMT[s.options?.fmt || st.options.fmt.default] : st.save === 'table' ? FMT[s.options?.fmt || 'xlsx'] : st.save ? FMT[st.save] : '';
   };
   function chain(def) {
     return `<span class="pl-chip src">${esc(SRC[def.source])}</span>` + def.steps.map(s =>
@@ -194,15 +204,15 @@
     let kind = ed.source;
     ed.steps.forEach((s, i) => {
       const st = cat.steps[s.type];
-      if (st.in !== kind) out[i] = `تحتاج ${cat.kinds[st.in]} لكن يصلها ${cat.kinds[kind]}`;
-      kind = st.out;
+      if (!st.in.includes(kind)) out[i] = `تحتاج ${st.in.map(k => cat.kinds[k]).join(' أو ')} لكن يصلها ${cat.kinds[kind]}`;
+      kind = next(st, kind);
     });
     return out;
   }
   function optField(type, name, o, value, i) {
     const key = `${type}.${name}`, label = LBL[key] || LBL[name] || name, id = `pl-o-${i}-${name}`;
     if (o.kind === 'bool') return `<label class="check-row pl-opt"><input type="checkbox" id="${id}" data-i="${i}" data-o="${name}" ${value ? 'checked' : ''}> ${esc(label)}</label>`;
-    if (o.kind === 'choice') return `<label class="field pl-opt"><span>${esc(label)}</span><select id="${id}" data-i="${i}" data-o="${name}">${o.choices.map(c => `<option value="${esc(c)}" ${c === value ? 'selected' : ''}>${esc(CHOICE[c] || c)}</option>`).join('')}</select></label>`;
+    if (o.kind === 'choice') return `<label class="field pl-opt"><span>${esc(label)}</span><select id="${id}" data-i="${i}" data-o="${name}">${o.choices.map(c => `<option value="${esc(c)}" ${c === value ? 'selected' : ''}>${esc(CHOICE[`${type}.${c}`] || CHOICE[c] || (NUM_CHOICE.has(name) ? `${c} أسابيع` : c))}</option>`).join('')}</select></label>`;
     return `<label class="field pl-opt"><span>${esc(label)}</span><input type="text" id="${id}" data-i="${i}" data-o="${name}" value="${esc(value)}" maxlength="120" placeholder="${esc(HOLDER[key] || HOLDER[name] || '')}" dir="auto"></label>`;
   }
   function renderEditor() {
@@ -212,10 +222,10 @@
     $('pl-steps').innerHTML = `<li class="pl-src-row"><span class="pl-chip src">${esc(SRC[ed.source])}</span><span class="muted">الملف الذي تختاره عند التشغيل</span></li>` +
       ed.steps.map((s, i) => {
         const st = cat.steps[s.type];
-        const fits = Object.entries(cat.steps).filter(([, x]) => x.in === kind || x === st);
+        const fits = Object.entries(cat.steps).filter(([, x]) => x.in.includes(kind) || x === st);
         const html = `<li class="pl-step ${bad[i] ? 'bad' : ''}" data-i="${i}">
           <div class="pl-step-head"><span class="pl-num" aria-hidden="true">${i + 1}</span>
-            <label class="pl-type"><span class="sr-only">نوع الخطوة ${i + 1}</span><select data-type="${i}">${fits.map(([k, x]) => `<option value="${k}" ${k === s.type ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+            <label class="pl-type"><span class="sr-only">نوع الخطوة ${i + 1}</span><select data-type="${i}">${options(fits, s.type)}</select></label>
             <span class="pl-step-tools">
               <button type="button" class="icon-btn sm" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="تحريك الخطوة ${i + 1} للأعلى">▲</button>
               <button type="button" class="icon-btn sm" data-down="${i}" ${i === ed.steps.length - 1 ? 'disabled' : ''} aria-label="تحريك الخطوة ${i + 1} للأسفل">▼</button>
@@ -225,18 +235,18 @@
           ${s.type === 'pdf_searchable' && !cat.ocr ? '<p class="pl-hint bad">التعرف الضوئي غير متاح على الخادم حاليًا.</p>' : ''}
           <div class="pl-opts">${Object.entries(st.options).map(([n, o]) => optField(s.type, n, o, s.options[n], i)).join('')}</div>
           ${bad[i] ? `<p class="pl-bad" role="alert">${esc(bad[i])}. غيّر الخطوة أو ترتيبها.</p>` : ''}
-          <span class="pl-out" aria-hidden="true">← ${esc(cat.kinds[st.out])}</span>
+          <span class="pl-out" aria-hidden="true">← ${isTool(st) ? `${esc(cat.kinds[kind])} نفسه للخطوة التالية` : esc(cat.kinds[st.out])}</span>
         </li>`;
-        kind = st.out;
+        kind = next(st, kind);
         return html;
       }).join('');
     const end = outKind(ed.source, ed.steps, ed.steps.length);
-    const addable = Object.entries(cat.steps).filter(([, x]) => x.in === end);
+    const addable = Object.entries(cat.steps).filter(([, x]) => x.in.includes(end));
     $('pl-add').innerHTML = `<option value="">${ed.steps.length >= cat.max_steps ? `الحد الأقصى ${cat.max_steps} خطوات` : `+ خطوة تقرأ ${esc(cat.kinds[end])}…`}</option>` +
-      addable.map(([k, x]) => `<option value="${k}">${esc(x.label)}</option>`).join('');
+      options(addable, null);
     $('pl-add').disabled = ed.steps.length >= cat.max_steps;
     const noSave = !ed.steps.some(s => cat.steps[s.type].save);
-    msg('pl-ed-msg', !ed.steps.length ? 'أضف خطوة واحدة على الأقل.' : noSave ? 'أضف خطوة تحفظ ملفًا (مثل «مستند PDF بهويتك» أو «تصدير الجدول») ليكون للمسار ناتج.' : bad.some(Boolean) ? 'بعض الخطوات لا تناسب ما يصل إليها.' : '', true);
+    msg('pl-ed-msg', !ed.steps.length ? 'أضف خطوة واحدة على الأقل.' : noSave ? 'أضف أداة من أدوات المنصة أو خطوة تحفظ ملفًا (مثل «مستند PDF بهويتك» أو «تصدير الجدول») ليكون للمسار ناتج.' : bad.some(Boolean) ? 'بعض الخطوات لا تناسب ما يصل إليها.' : '', true);
   }
   $('pl-steps').addEventListener('change', e => {
     const t = e.target;

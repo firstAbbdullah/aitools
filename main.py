@@ -1353,9 +1353,9 @@ class _RunContext:
     def logo(self) -> bytes | None:
         return _profile_logo(self.user)
 
-    def save(self, fmt, filename, content, payload, recipe, facts):
-        return user_files.save(self.user, pipelines.DOC_TOOL, pipelines.DOC_TOOL_NAME, fmt, filename, content,
-                               payload, recipe)
+    def save(self, fmt, filename, content, payload, recipe, facts, tool=None):
+        tool_id, tool_name = tool or (pipelines.DOC_TOOL, pipelines.DOC_TOOL_NAME)  # a platform tool's file keeps its name
+        return user_files.save(self.user, tool_id, tool_name, fmt, filename, content, payload, recipe)
 
 
 @app.get("/profile/pipelines/runs/{token}")

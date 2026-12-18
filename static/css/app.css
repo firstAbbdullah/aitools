@@ -1407,6 +1407,7 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pl-chip b{font-weight:700;color:var(--second)}
 .pl-arrow{color:var(--faint)}
 .pl-empty .muted{margin-top:0}
+.pl-tpl-title{margin:18px 0 10px;font-size:1rem}
 .pl-templates{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
 .pl-template{display:grid;gap:8px;text-align:start;font:inherit;padding:14px;border:1px dashed var(--line-2);border-radius:var(--radius);background:var(--surface);color:var(--ink);cursor:pointer}
 .pl-template:hover,.pl-template:focus-visible{border-color:var(--accent);border-style:solid;background:var(--accent-soft)}
