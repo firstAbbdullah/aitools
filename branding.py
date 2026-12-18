@@ -7,6 +7,7 @@ right-to-left and every text cell uses readingOrder=2 (RTL)."""
 from __future__ import annotations
 
 import io
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -170,10 +171,49 @@ def _extract(logo: bytes) -> tuple[str, str, bool] | None:
     return primary, _hex(v * 255 for v in colorsys.hls_to_rgb((h + 0.5) % 1, min(max(l, 0.38), 0.5), min(s, 0.6))), True
 
 
+HEX = re.compile(r"#?([0-9A-Fa-f]{6})")
+
+
+class BrandLogo(bytes):
+    """A profile logo together with the colours its owner picked from it by hand (`colors`); every export that
+    gets the logo then uses those colours instead of reading them from the picture."""
+    colors: tuple[str, str | None] | None = None
+
+
+def with_colors(logo: bytes | None, colors: tuple[str, str | None] | None) -> bytes | None:
+    if not logo or not colors:
+        return logo
+    out = BrandLogo(logo)
+    out.colors = colors
+    return out
+
+
+def parse_colors(raw) -> tuple[str, str | None] | None:
+    """Picked colours from {"primary": "#RRGGBB", "secondary": "#RRGGBB"}; None when no valid primary."""
+    if not isinstance(raw, dict):
+        return None
+    found = [m.group(1).upper() if (m := HEX.fullmatch(str(raw.get(k) or "").strip())) else None
+             for k in ("primary", "secondary")]
+    return (found[0], found[1]) if found[0] else None
+
+
+def chosen_palette(primary: str, secondary: str | None) -> Palette:
+    """A palette from picked colours, kept readable the same way as a logo's: white text on the primary and the
+    accent on white at 4.5:1 or better (a pale pick is darkened just enough)."""
+    first = _readable(primary, 4.5, "FFFFFF")
+    soft, stripe = _mix(first, "FFFFFF", 0.88), _mix(first, "FFFFFF", 0.95)
+    second = _readable(secondary or _mix(first, "000000", 0.35), 4.5, "FFFFFF", soft, stripe)
+    dark = _readable(_mix(first, "000000", 0.3), 8, "FFFFFF")
+    return Palette(first, second, dark, soft, stripe, True)
+
+
 def logo_palette(logo: bytes | None, default: Palette = DEFAULT_PALETTE) -> Palette:
     """The palette of a new PDF: the logo's colours made print-safe, or `default` (the tool's usual colours)
     when there is no logo or it has no clear colour. Text stays readable: the primary carries white text at
     4.5:1 or better, the accent reads on white and on the light fills, the fills are pale tints of the primary."""
+    picked = getattr(logo, "colors", None)
+    if picked:
+        return chosen_palette(*picked)
     found = logo_colors(logo)
     if not found:
         return default

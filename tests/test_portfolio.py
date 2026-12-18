@@ -620,3 +620,34 @@ def test_a_document_no_longer_on_the_server_is_reported_not_dropped_silently(gue
                          {**gone, "category": "cv", "title": "سيرتي الذاتية"}]
     out = build(guest, state, outputs=[], bundles=["pdf"])
     assert any("سيرتي الذاتية" in w and "الخطوة 1" in w for w in out["warnings"])
+
+
+def test_colours_picked_in_the_profile_go_into_every_file(make_user):
+    """The eyedropper on the profile page: the picked colours are kept with the profile logo, every tool's export
+    and the portfolio take them, and a new logo starts again from its own colours."""
+    import db
+    import main
+    c, user = make_user()
+    assert c.post("/profile/colors", json={"primary": "#7a1f5c"}).status_code == 400, "no logo yet"
+    assert c.post("/profile/logo", files={"file": ("logo.png", colored_logo(), "image/png")}).status_code == 200
+    assert c.post("/profile/colors", json={"primary": "nope"}).status_code == 400
+    r = c.post("/profile/colors", json={"primary": "#7a1f5c", "secondary": "#d98e04"})
+    assert r.status_code == 200 and r.json()["chosen"] and r.json()["primary"] == "7A1F5C"
+    assert 'data-chosen="1"' in c.get("/profile").text
+
+    fresh = db.get_user(user["id"])
+    me = {"has_logo": True, "logo_file": fresh["logo_file"], "brand_colors": db.brand_colors(fresh)}
+    logo = main._profile_logo(me)
+    assert branding.logo_palette(logo, branding.DEFAULT_PALETTE).primary == "7A1F5C", "every tool's PDF palette"
+    assert px.palette_json(logo)["source"] == "profile"
+
+    state = c.post("/portfolio/api/demo").json()["state"]
+    out = build(c, state, outputs=[], bundles=["pdf"])
+    pdf = c.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        assert all(_uses(page, "7A1F5C") for page in doc)
+
+    assert c.delete("/profile/colors").json()["chosen"] is False
+    c.post("/profile/colors", json={"primary": "#7a1f5c"})
+    assert c.post("/profile/logo", files={"file": ("logo.png", colored_logo(), "image/png")}).status_code == 200
+    assert db.brand_colors(db.get_user(user["id"])) is None, "a new logo: its own colours again"

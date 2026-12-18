@@ -1,5 +1,6 @@
 """SQLite storage for accounts and security settings (stdlib sqlite3, one short-lived connection per call)."""
 import hashlib
+import json
 import hmac
 import logging
 import os
@@ -198,6 +199,7 @@ USER_COLUMNS = {
     "brand_at": "TEXT",  # when the name, organisation or logo last changed (files made before can be re-branded)
     "cleanup_days": "INTEGER NOT NULL DEFAULT 0",  # auto-cleanup of unorganised files and old drafts (0 = off)
     "cleanup_at": "TEXT",  # when the last cleanup ran
+    "brand_colors": "TEXT",  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
 }
 
 
@@ -275,7 +277,7 @@ def _check_username(username: str) -> str:
 
 
 INACTIVE_MSG = "هذا الحساب معطّل، تواصل مع مسؤول المنصة."
-USER_FIELDS = ("id, username, full_name, organization, logo_file, is_active, ui_prefs, brand_at, cleanup_days, cleanup_at, "
+USER_FIELDS = ("id, username, full_name, organization, logo_file, is_active, ui_prefs, brand_at, cleanup_days, cleanup_at, brand_colors, "
                "created_at, last_login")
 
 
@@ -375,8 +377,25 @@ def set_logo(uid: int, filename: str | None) -> str | None:
         row = conn.execute("SELECT logo_file FROM users WHERE id=?", (uid,)).fetchone()
         if not row:
             raise LookupError("user not found")
-        conn.execute("UPDATE users SET logo_file=? WHERE id=?", (filename, uid))
+        # colours picked from the old logo do not belong to a new one
+        conn.execute("UPDATE users SET logo_file=?, brand_colors=NULL WHERE id=?", (filename, uid))
     return row["logo_file"]
+
+
+def set_brand_colors(uid: int, colors: tuple[str, str | None] | None) -> None:
+    """Store the colours picked from the logo (None: use the logo's own colours again)."""
+    value = json.dumps({"primary": colors[0], "secondary": colors[1]}) if colors else None
+    with connect() as conn:
+        conn.execute("UPDATE users SET brand_colors=? WHERE id=?", (value, uid))
+
+
+def brand_colors(user: dict) -> tuple[str, str | None] | None:
+    """The user's picked colours, checked again on the way out (a damaged value means none)."""
+    import branding
+    try:
+        return branding.parse_colors(json.loads(user.get("brand_colors") or "null"))
+    except ValueError:
+        return None
 
 
 def delete_user(uid: int) -> tuple[bool, str | None]:

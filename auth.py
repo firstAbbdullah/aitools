@@ -277,7 +277,8 @@ def current_user(request: Request) -> dict | None:
     return {"id": user["id"], "username": user["username"], "full_name": user["full_name"],
             "organization": user["organization"], "has_logo": bool(user["logo_file"]), "logo_file": user["logo_file"],
             "brand_at": user.get("brand_at"), "cleanup_days": int(user.get("cleanup_days") or 0),
-            "cleanup_at": user.get("cleanup_at"), "prefs": db.get_prefs(user)}
+            "cleanup_at": user.get("cleanup_at"), "prefs": db.get_prefs(user),
+            "brand_colors": db.brand_colors(user)}
 
 
 class LoginRequired(HTTPException):

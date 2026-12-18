@@ -37,13 +37,27 @@
         <div id="pf-logo-msg"></div>
         <div class="brand-colors" id="pf-colors" aria-live="polite"
              data-primary="{{ brand_colors.primary }}" data-secondary="{{ brand_colors.secondary }}"
-             data-from-logo="{{ 1 if brand_colors.from_logo else 0 }}" data-has-logo="{{ 1 if brand_colors.has_logo else 0 }}">
+             data-from-logo="{{ 1 if brand_colors.from_logo else 0 }}" data-has-logo="{{ 1 if brand_colors.has_logo else 0 }}"
+             data-chosen="{{ 1 if brand_colors.chosen else 0 }}">
           <div class="bc-title">ألوان الهوية في ملفات PDF الجديدة</div>
           <div class="bc-swatches">
             <span class="bc-swatch"><i id="bc-primary"></i><b>اللون الرئيسي</b><code id="bc-primary-hex"></code></span>
             <span class="bc-swatch"><i id="bc-secondary"></i><b>اللون المكمّل</b><code id="bc-secondary-hex"></code></span>
           </div>
           <p class="bc-note" id="bc-note"></p>
+          <details class="pf-pick bc-pick" id="bc-pick" {% if not brand_colors.has_logo %}hidden{% endif %}>
+            <summary>اختيار الألوان بنفسي من الشعار</summary>
+            <p class="muted" style="font-size:.8rem;margin:6px 0">اضغط «القطارة» ثم اضغط على اللون الذي تريده في الشعار، أو اختر من المربع الملوّن. تظهر الألوان في كل الملفات التي تنشئها الأدوات وفي ملف الإنجاز.</p>
+            <div class="pf-pick-stage" id="bc-pick-stage"><canvas id="bc-pick-canvas" width="240" height="150" aria-label="الشعار: اضغط على لون لاختياره"></canvas></div>
+            <div class="pf-pick-slots">
+              <div class="pf-pick-slot"><label for="bc-c-primary">اللون الرئيسي</label>
+                <div class="row"><input type="color" id="bc-c-primary" data-bc-color="primary"><button type="button" class="btn secondary sm" data-bc-dropper="primary">القطارة</button></div></div>
+              <div class="pf-pick-slot"><label for="bc-c-secondary">اللون المكمّل</label>
+                <div class="row"><input type="color" id="bc-c-secondary" data-bc-color="secondary"><button type="button" class="btn secondary sm" data-bc-dropper="secondary">القطارة</button></div></div>
+              <p class="pf-pick-state" id="bc-pick-state" aria-live="polite"></p>
+              <button type="button" class="btn ghost sm" id="bc-colors-auto" {% if not brand_colors.chosen %}hidden{% endif %}>العودة إلى ألوان الشعار التلقائية</button>
+            </div>
+          </details>
         </div>
       </div>
     </div>
@@ -327,19 +341,77 @@
   // colours that new PDFs take from the logo (worked out on the server when the logo is saved)
   const showColors = c => {
     const box = $('pf-colors');
-    if (c) Object.assign(box.dataset, {primary: c.primary, secondary: c.secondary, fromLogo: c.from_logo ? '1' : '0', hasLogo: c.has_logo ? '1' : '0'});
+    if (c) Object.assign(box.dataset, {primary: c.primary, secondary: c.secondary, fromLogo: c.from_logo ? '1' : '0',
+      hasLogo: c.has_logo ? '1' : '0', chosen: c.chosen ? '1' : '0'});
     const d = box.dataset;
+    $('bc-pick').hidden = d.hasLogo !== '1';
+    $('bc-colors-auto').hidden = d.chosen !== '1';
+    $('bc-c-primary').value = '#' + d.primary.toLowerCase();
+    $('bc-c-secondary').value = '#' + d.secondary.toLowerCase();
     $('bc-primary').style.background = '#' + d.primary;
     $('bc-secondary').style.background = '#' + d.secondary;
     $('bc-primary-hex').textContent = '#' + d.primary;
     $('bc-secondary-hex').textContent = '#' + d.secondary;
-    $('bc-note').textContent = d.fromLogo === '1'
+    $('bc-note').textContent = d.chosen === '1'
+      ? 'ألوان اخترتها بنفسك من شعارك، وتظهر في الترويسة والعناوين ورؤوس الجداول للملفات التي تنشئها الأدوات وفي ملف الإنجاز.'
+      : d.fromLogo === '1'
       ? 'استُخرجت من شعارك تلقائيًا، وتظهر في الترويسة والعناوين ورؤوس الجداول للملفات التي تنشئها الأدوات (لا تتغير ملفات PDF التي تقسّمها أو تعدّلها).'
       : d.hasLogo === '1' ? 'لا يحتوي الشعار على ألوان واضحة (أبيض وأسود أو رمادي)، لذلك تُستخدم ألوان المنصة المعتمدة.'
       : 'لا يوجد شعار بعد؛ تُستخدم ألوان المنصة المعتمدة. ارفع شعارًا ملونًا لتتلوّن ملفاتك بهويتك.';
     box.classList.toggle('default', d.fromLogo !== '1');
   };
   showColors();
+  // the eyedropper: the logo drawn on a canvas, a click takes the colour under the pointer
+  let bcFor = null;
+  const bcHex = c => c.map(v => v.toString(16).padStart(2, '0')).join('');
+  const drawPick = () => {
+    const src = $('pf-logo').getAttribute('src'), cv = $('bc-pick-canvas');
+    const ctx = cv.getContext('2d', {willReadFrequently: true});
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (!src || src.startsWith('blob:')) return;
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(cv.width / img.width, cv.height / img.height, 4);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, (cv.width - img.width * sc) / 2, (cv.height - img.height * sc) / 2, img.width * sc, img.height * sc);
+    };
+    img.src = src;
+  };
+  drawPick();
+  const bcArm = slot => {
+    bcFor = slot;
+    document.querySelectorAll('[data-bc-dropper]').forEach(b => b.classList.toggle('active', b.dataset.bcDropper === slot));
+    $('bc-pick-stage').classList.toggle('picking', !!slot);
+    if (slot) $('bc-pick-state').textContent = 'اضغط الآن على اللون الذي تريده في الشعار.';
+  };
+  const bcPick = async (slot, hex) => {
+    const d = $('pf-colors').dataset;
+    const next = {primary: d.primary, secondary: d.secondary, [slot]: hex.replace('#', '').toUpperCase()};
+    try {
+      const r = await call('/profile/colors', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(next)});
+      showColors(r);
+      const darker = r.primary.toUpperCase() !== next.primary ? ' اللون الرئيسي فاتح جدًا، فغُمِّق قليلًا ليبقى النص الأبيض عليه مقروءًا.' : '';
+      $('bc-pick-state').textContent = 'تم حفظ اللون.' + darker;
+      brandChanged();
+    } catch (err) { $('bc-pick-state').textContent = err.message; }
+  };
+  document.querySelectorAll('[data-bc-dropper]').forEach(b => b.onclick = () => bcArm(b.dataset.bcDropper));
+  document.querySelectorAll('[data-bc-color]').forEach(inp => inp.addEventListener('change', () => bcPick(inp.dataset.bcColor, inp.value)));
+  $('bc-pick-canvas').addEventListener('click', e => {
+    const slot = bcFor || 'primary', cv = e.currentTarget, r = cv.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) * cv.width / r.width), y = Math.floor((e.clientY - r.top) * cv.height / r.height);
+    const [R, G, B, A] = cv.getContext('2d', {willReadFrequently: true}).getImageData(x, y, 1, 1).data;
+    if (A < 128) { $('bc-pick-state').textContent = 'هذا المكان شفاف؛ اضغط على جزء ملوّن من الشعار.'; return; }
+    bcArm(null);
+    bcPick(slot, bcHex([R, G, B]));
+  });
+  $('bc-colors-auto').onclick = async () => {
+    try {
+      showColors(await call('/profile/colors', {method: 'DELETE'}));
+      $('bc-pick-state').textContent = 'عادت الألوان كما قُرئت من الشعار.';
+      brandChanged();
+    } catch (err) { $('bc-pick-state').textContent = err.message; }
+  };
   $('pf-logo-btn').onclick = () => $('pf-logo-file').click();
   $('pf-logo-file').onchange = async () => {
     const file = $('pf-logo-file').files[0];
@@ -358,6 +430,7 @@
       const r = await call('/profile/logo', {method: 'POST', body: fd});
       showLogo(r.logo_url);
       showColors(r.colors);
+      drawPick();
       msg('pf-logo-msg', '');
       toast(r.colors?.from_logo ? 'تم حفظ الشعار، واستُخرجت ألوانه لتظهر في ملفات PDF الجديدة.' : 'تم حفظ الشعار، وسيظهر في ترويسة ملفاتك.');
       brandChanged();
@@ -367,7 +440,7 @@
     if (!await ask('سيُحذف شعار الجهة ولن يظهر في الملفات التي تنشئها بعد الآن.', {title: 'حذف الشعار؟', ok: 'حذف الشعار', danger: true})) return;
     msg('pf-logo-msg', '');
     try {
-      await call('/profile/logo', {method: 'DELETE'}); showLogo(null);
+      await call('/profile/logo', {method: 'DELETE'}); showLogo(null); drawPick();
       showColors({primary: '164E3B', secondary: 'A8721F', from_logo: false, has_logo: false});
       toast('تم حذف الشعار.');
       brandChanged();

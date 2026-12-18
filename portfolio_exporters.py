@@ -118,7 +118,7 @@ NEUTRAL = branding.Palette("2E2E2E", "6E6E6E", "1C1C1C", "ECECEC", "F6F6F6", Tru
 def palette(logo: bytes | None) -> branding.Palette:
     """The logo's colours; a logo in black, white or grey gets neutral greys (never the platform's green, which
     would not match it); no logo: the platform's colours."""
-    if logo and not branding.logo_colors(logo):
+    if logo and not getattr(logo, "colors", None) and not branding.logo_colors(logo):
         try:
             branding.logo_image(logo, 10, 10)  # an image that opens: really a colourless logo
             return NEUTRAL
@@ -127,32 +127,15 @@ def palette(logo: bytes | None) -> branding.Palette:
     return branding.logo_palette(logo)
 
 
-HEX = re.compile(r"#?([0-9A-Fa-f]{6})")
-
-
-def chosen_colors(raw) -> tuple[str, str | None] | None:
-    """The colours the teacher picked from the logo ({"primary": "#RRGGBB", "secondary": ...}); None: none picked."""
-    if not isinstance(raw, dict):
-        return None
-    found = [m.group(1).upper() if (m := HEX.fullmatch(str(raw.get(k) or "").strip())) else None
-             for k in ("primary", "secondary")]
-    return (found[0], found[1]) if found[0] else None
-
-
-def custom_palette(primary: str, secondary: str | None) -> branding.Palette:
-    """A palette from picked colours, kept readable the same way as a logo's: white text on the primary and the
-    accent on white at 4.5:1 or better (a pale pick is darkened just enough)."""
-    first = branding._readable(primary, 4.5, "FFFFFF")
-    soft, stripe = branding._mix(first, "FFFFFF", 0.88), branding._mix(first, "FFFFFF", 0.95)
-    second = branding._readable(secondary or branding._mix(first, "000000", 0.35), 4.5, "FFFFFF", soft, stripe)
-    dark = branding._readable(branding._mix(first, "000000", 0.3), 8, "FFFFFF")
-    return branding.Palette(first, second, dark, soft, stripe, True)
+chosen_colors = branding.parse_colors
+custom_palette = branding.chosen_palette
 
 
 def palette_json(logo: bytes | None, colors=None) -> dict:
     picked = chosen_colors(colors)
     pal = custom_palette(*picked) if picked else palette(logo)
-    source = "custom" if picked else "neutral" if pal is NEUTRAL else "logo" if logo and pal.from_logo else "none"
+    source = ("custom" if picked else "profile" if getattr(logo, "colors", None) else "neutral" if pal is NEUTRAL
+              else "logo" if logo and pal.from_logo else "none")
     return {"primary": pal.primary, "secondary": pal.secondary, "soft": pal.soft, "source": source}
 
 

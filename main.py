@@ -240,14 +240,19 @@ def _profile_logo(user: dict | None) -> bytes | None:
         except Exception:
             storage.log_error("profile logo", "saved logo is unreadable; exported without it", {"user_id": user.get("id")})
             return None
-    return data
+    # the colours the user picked from it in the profile go with the logo into every export
+    picked = user.get("brand_colors") if user else None
+    if isinstance(picked, str):  # a user row straight from the database: the stored JSON
+        picked = db.brand_colors(user)
+    return branding.with_colors(data, picked)
 
 
 def _brand_colors(logo: bytes | None) -> dict:
     """The colours new PDFs take from the logo (already adjusted for readable text), for the profile page.
     Worked out here once when a logo is saved; exports reuse the cached result."""
     pal = branding.logo_palette(logo)
-    return {"primary": pal.primary, "secondary": pal.secondary, "from_logo": pal.from_logo, "has_logo": bool(logo)}
+    return {"primary": pal.primary, "secondary": pal.secondary, "from_logo": pal.from_logo, "has_logo": bool(logo),
+            "chosen": bool(getattr(logo, "colors", None))}
 
 
 def _with_profile(body: dict, user: dict | None) -> dict:
@@ -595,6 +600,30 @@ async def profile_logo_delete(request: Request):
     if old:
         await run_in_threadpool(db.touch_brand, user["id"])
     return {"ok": True}
+
+
+@app.post("/profile/colors")
+async def profile_colors_set(request: Request):
+    """The colours picked from the profile logo (the eyedropper on the profile page); every new file takes them."""
+    user = auth.require_user(request)
+    colors = branding.parse_colors(await request.json())
+    if not colors:
+        raise HTTPException(400, "اختر لونًا صحيحًا.")
+    if not user["has_logo"]:
+        raise HTTPException(400, "ارفع شعار الجهة أولًا لتختار ألوانه.")
+    await run_in_threadpool(db.set_brand_colors, user["id"], colors)
+    await run_in_threadpool(db.touch_brand, user["id"])
+    return await run_in_threadpool(_brand_colors, await run_in_threadpool(_profile_logo, {**user, "brand_colors": colors}))
+
+
+@app.delete("/profile/colors")
+async def profile_colors_reset(request: Request):
+    """Back to the colours read from the logo itself."""
+    user = auth.require_user(request)
+    if user["brand_colors"]:
+        await run_in_threadpool(db.set_brand_colors, user["id"], None)
+        await run_in_threadpool(db.touch_brand, user["id"])
+    return await run_in_threadpool(_brand_colors, await run_in_threadpool(_profile_logo, {**user, "brand_colors": None}))
 
 
 @app.get("/profile/logo")

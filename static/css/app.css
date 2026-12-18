@@ -1418,7 +1418,10 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pf-pick-stage.picking canvas{cursor:crosshair}
 .pf-pick-slots{display:grid;gap:10px;flex:1;min-width:220px;align-content:start}
 .pf-pick-slot input[type=color]{width:46px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:none}
-[data-dropper].active{outline:2px solid var(--accent)}
+[data-dropper].active,[data-bc-dropper].active{outline:2px solid var(--accent)}
+.bc-pick .pf-pick-stage{margin:8px 0;display:inline-block}
+.bc-pick .pf-pick-slots{min-width:0}
+.bc-pick .pf-pick-slot .row{gap:8px;align-items:center}
 .pf-pick-state{min-height:1.4em;margin:0;font-size:.9rem}
 .pf-logo-box{margin-top:14px}
 .pf-logo-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
