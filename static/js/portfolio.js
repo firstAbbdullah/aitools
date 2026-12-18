@@ -291,7 +291,7 @@
     if (!subjects.includes(S.schedule.subject)) S.schedule.subject = subjects[0] || '';
     const slots = r.slots && r.slots.length ? r.slots : [...new Set(mine.map(e => e.time_slot))];
     const rows = DAYS.map(d => [d, ...slots.map(s => mine.filter(e => e.day === d && e.time_slot === s).map(e => [e.subject, e.level, e.room].filter(Boolean).join(' - ')).join('\n'))]);
-    box.innerHTML = chips([['الحصص', (r.entries || []).length], ['المعلمون', trainers.length], ['التعارضات', (r.conflicts || []).length]]) +
+    box.innerHTML = chips([['الحصص', (r.entries || []).length], ['المعلمون', trainers.length]]) +  // no conflicts note in the portfolio
       `<div class="pf-grid"><label class="field">أنا<select id="pf-trainer">${trainers.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
        <label class="field">المادة المرتبطة بالخطة<select id="pf-subject">${subjects.map(t => `<option>${esc(t)}</option>`).join('')}</select></label></div>` +
       table(['اليوم', ...slots], rows);

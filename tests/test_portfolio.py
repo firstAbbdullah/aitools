@@ -9,6 +9,7 @@ import pymupdf
 import pytest
 from PIL import Image, ImageDraw
 
+import analyzer
 import branding
 import portfolio
 import portfolio_evidence as ev
@@ -539,3 +540,22 @@ def test_deleting_an_account_removes_its_files(make_user):
     assert any(folder.iterdir())
     ev.remove_user_dir(user["id"])
     assert not folder.exists()
+
+
+def test_schedule_conflicts_are_not_noted_in_the_portfolio():
+    """A teacher's clash in the original schedule is the schedule tool's business, not the portfolio's."""
+    from tools import REGISTRY
+    entries = [{"trainer": "أ. سالم", "day": "الأحد", "time_slot": "08:00 - 09:00", "subject": "علوم", "level": "أول",
+                "room": "1"},
+               {"trainer": "أ. سالم", "day": "الأحد", "time_slot": "08:00 - 09:00", "subject": "رياضيات", "level": "ثاني",
+                "room": "2"}]
+    assert analyzer.conflicts(analyzer.sanitize(entries)), "the sample really has a clash"
+    state = portfolio.blank_state()
+    state["schedule"] = {"result": {"entries": entries, "slots": ["08:00 - 09:00"]}, "trainer": "أ. سالم", "subject": "علوم"}
+    sec = px.section_schedule(state)
+    assert sec.blocks and not any("تعارض" in str(b) or "تنبيهات" in str(b) for b in sec.blocks)
+    pdf, _ = px.render_pdf(px.package("schedule", {"schedule": sec}, {}, px.brand(None, "", "", "")))
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        assert branding.ar("تعارض") not in "".join(p.get_text() for p in doc)
+    res = REGISTRY["trainer_schedule"].export({"entries": entries}, "pdf", None)
+    assert res.summary["warnings"], "the schedule tool on its own still warns about it"

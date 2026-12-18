@@ -249,11 +249,7 @@ def section_schedule(state: dict) -> Section:
                 row.append("\n".join(" - ".join(filter(None, [e["subject"], e["level"], e["room"]])) for e in cell))
             rows.append(row)
         sec.table(["اليوم", *slots], rows, [0.13] + [0.87 / max(1, len(slots))] * len(slots))
-    found = analyzer.conflicts(entries)
-    if found:
-        sec.h("تنبيهات", 3)
-        sec.p(f"يوجد {len(found)} تعارض في أوقات المدربين في الجدول الأصلي.", True)
-    return sec
+    return sec  # no conflicts note in the portfolio (the schedule tool on its own still shows it)
 
 
 def _plan(state: dict) -> dict | None:
