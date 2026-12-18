@@ -27,6 +27,7 @@
       saveTimer = setTimeout(() => fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(prefs)}).then(r => { if (r.ok) flash('حُفظ المظهر في حسابك'); }).catch(() => {}), 350);
     }
+    cmds.push({group: 'صفحات', kind: 'page', title: 'مسار ملف الإنجاز', hint: 'خطوات متتالية: الجدول والمنهج والدرس والأنشطة ثم ملف PDF واحد', run: () => go('/portfolio')});
   }
   function flash(text) {
     document.querySelectorAll('.prefs-saved').forEach(el => { el.textContent = text; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1600); });

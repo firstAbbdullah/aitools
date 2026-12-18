@@ -1,24 +1,20 @@
 {% extends "base.html" %}
-{% block title %}مُعدّ ملف الإنجاز — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block title %}مسار ملف الإنجاز — منصة أدوات الإنتاجية اليومية{% endblock %}
 {% block content %}
   <header class="page-head pf-head">
     <div>
       <p class="kicker">مسار متكامل للمعلم والمدرب</p>
-      <h1>مُعدّ ملف الإنجاز</h1>
-      <p class="muted pf-lead">تسع خطوات متتالية تجمع أدوات المنصة في ملف إنجاز واحد: الجدول، وتوزيع المنهج، والدرس، وأنشطة الصف، وأسئلة الاختبارات، والخطط العلاجية، ثم الغلاف والمحاور والشواهد، وتصدير الكل بصيغة PDF أو Word بهوية شعارك.</p>
+      <h1>مسار ملف الإنجاز</h1>
+      <p class="muted pf-lead">خطوات متتالية تجمع أدوات المنصة في ملف واحد: ارفع ملفاتك مرة واحدة، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، وصدّر الكل في PDF واحد بهوية شعارك.</p>
     </div>
     <div class="row pf-head-actions">
       <button type="button" class="btn secondary sm" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
-      {% if user %}
-      <button type="button" class="btn secondary sm" id="pf-drafts-btn" aria-haspopup="dialog">{{ icon("folder", 16) }} مسوداتي</button>
-      <button type="button" class="btn sm" id="pf-save">حفظ المسودة</button>
-      {% endif %}
     </div>
   </header>
 
   <div class="pf-status row between" aria-live="polite">
-    <span class="muted" id="pf-save-state">{% if user %}تُحفظ مسودتك تلقائيًا كل دقيقة، ويمكنك حفظها يدويًا في أي وقت.{% else %}أنت تستخدم المسار زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط ولا تُحفظ بعد إغلاق المتصفح. <a href="/login?next=/portfolio" data-login-next="/portfolio">سجّل الدخول</a> لحفظ المسودات وحفظ المخرجات في «ملفاتي».{% endif %}</span>
-    <button type="button" class="btn ghost sm" id="pf-reset">بدء ملف جديد</button>
+    <span class="muted" id="pf-save-state">{% if user %}يُحفظ تقدّمك في هذه الجلسة تلقائيًا بعد كل خطوة، وتُحفظ الملفات التي تصدّرها في «ملفاتي».{% else %}أنت تستخدم المسار زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط. <a href="/login?next=/portfolio" data-login-next="/portfolio">سجّل الدخول</a> لتُحفظ الملفات التي تصدّرها في «ملفاتي».{% endif %}</span>
+    <button type="button" class="btn ghost sm" id="pf-reset">البدء من جديد</button>
   </div>
 
   <nav class="pf-stepper card" aria-label="خطوات المسار">
@@ -124,82 +120,14 @@
     <div class="pf-result" id="pf-r-activities"></div>
   </section>
 
-  {# ---------------- 6. questions ---------------- #}
+  {# ---------------- 6. export ---------------- #}
   <section class="card pf-panel" data-step="6" aria-labelledby="pf-t6" hidden>
-    <h2 id="pf-t6"><span class="pf-badge">6</span> أسئلة الاختبارات من Google Forms</h2>
-    <p class="muted">صدّر الردود من Google Forms (‏ملف CSV) أو بنك أسئلتك من Google Sheets ‏(CSV أو XLSX)، أو ملف JSON، ثم راجع الأسئلة وعدّلها قبل اعتمادها. يُستخدم صف «الإجابات الصحيحة» أو «Answer key» إن وُجد لتحديد الإجابات الصحيحة.</p>
-    <div class="row pf-run-row">
-      <label class="pf-drop inline"><input type="file" accept=".csv,.xlsx,.xls,.json" id="pf-q-file"><span>{{ icon("file", 18) }} استيراد ملف الأسئلة</span></label>
-      <button type="button" class="btn secondary sm" id="pf-q-add">+ سؤال يدوي</button>
-    </div>
-    {% if user %}
-    <details class="pf-google"{% if not has_gforms %} data-off="1"{% endif %}>
-      <summary>القراءة مباشرة من Google Forms (اختياري)</summary>
-      {% if has_gforms %}
-      <div class="row pf-run-row"><label class="field">رابط الاستمارة أو معرّفها<input type="url" id="pf-g-form" dir="ltr" placeholder="https://docs.google.com/forms/d/…"></label>
-        <button type="button" class="btn secondary" id="pf-g-run">قراءة الاستمارة</button></div>
-      {% else %}
-      <p class="muted">أضف «رمز الوصول إلى Google Forms» من <a href="/profile#google-forms">الملف الشخصي</a> لقراءة استماراتك مباشرة. الاستيراد من الملف يعمل دائمًا بدونه.</p>
-      {% endif %}
-    </details>
-    {% endif %}
-    <label class="field pf-q-title">عنوان الاختبار<input type="text" maxlength="160" data-bind="questions.title" placeholder="مثال: اختبار قصير — الوحدة الأولى"></label>
-    <ol class="pf-questions" id="pf-q-list" aria-label="الأسئلة"></ol>
-    <div class="row between pf-q-foot"><span class="muted" id="pf-q-count"></span>
-      <label class="pf-check"><input type="checkbox" data-bind="questions.approved"> راجعت الأسئلة واعتمدتها</label></div>
-  </section>
-
-  {# ---------------- 7. remedial ---------------- #}
-  <section class="card pf-panel" data-step="7" aria-labelledby="pf-t7" hidden>
-    <h2 id="pf-t7"><span class="pf-badge">7</span> الخطة العلاجية للطالب</h2>
-    <p class="muted">أضف خطة لكل طالب يحتاج متابعة (حتى {{ limits.students }} طالبًا). اكتب كل نقطة في سطر مستقل.</p>
-    <div id="pf-students"></div>
-    <button type="button" class="btn secondary" id="pf-add-student">+ إضافة طالب</button>
-  </section>
-
-  {# ---------------- 8. portfolio ---------------- #}
-  <section class="card pf-panel" data-step="8" aria-labelledby="pf-t8" hidden>
-    <h2 id="pf-t8"><span class="pf-badge">8</span> ملف الإنجاز</h2>
-    <h3>بيانات الغلاف</h3>
-    <div class="pf-grid">
-      <label class="field">الاسم<input type="text" maxlength="120" data-bind="portfolio.cover.name"></label>
-      <label class="field">الدور<select data-bind="portfolio.cover.role"><option value="معلم">معلم</option><option value="معلمة">معلمة</option><option value="مدرب">مدرب</option><option value="مدربة">مدربة</option></select></label>
-      <label class="field">التخصص / المجال<input type="text" maxlength="120" data-bind="portfolio.cover.field"></label>
-      <label class="field">الجهة<input type="text" maxlength="160" data-bind="portfolio.cover.organization"></label>
-      <label class="field">الفترة / الفصل<input type="text" maxlength="80" data-bind="portfolio.cover.period"></label>
-    </div>
-    <label class="field">نبذة مختصرة<textarea rows="4" maxlength="2500" data-bind="portfolio.bio"></textarea></label>
-
-    <div class="pf-logo row">
-      <div><h3>شعار المخرجات</h3>
-        <p class="muted" id="pf-logo-note">{% if profile and profile.logo_url %}يُستخدم شعار ملفك الشخصي وتُستخرج منه ألوان الملفات، ويمكنك اختيار شعار آخر لهذا الملف فقط.{% else %}اختياري: تُستخرج ألوان الملفات من الشعار، وبدونه تُستخدم ألوان المنصة.{% endif %}</p></div>
-      <div class="row"><span id="pf-logo-current"></span>
-        <label class="pf-drop inline"><input type="file" accept=".png,.jpg,.jpeg" id="pf-logo-file"><span>اختيار شعار</span></label></div>
-    </div>
-
-    <div class="row between"><h3>محاور الإنجاز</h3><span class="muted">اسحب المحور لإعادة ترتيبه، أو استخدم زرّي الأعلى والأسفل.</span></div>
-    <ol class="pf-axes" id="pf-axes" aria-label="محاور الإنجاز"></ol>
-    <button type="button" class="btn secondary sm" id="pf-add-axis">+ إضافة محور</button>
-
-    <div class="row between pf-ev-head"><h3>الشواهد</h3><span class="muted" id="pf-ev-count"></span></div>
-    <p class="muted">صور PNG أو JPG (حتى {{ limits.image_mb }} ميجابايت) أو ملفات PDF داعمة (حتى {{ limits.pdf_mb }} ميجابايت)، بحد أقصى {{ limits.evidence }} شاهدًا. تُدمج ملفات PDF كاملة في ملحق ملف الإنجاز.</p>
-    <label class="pf-drop"><input type="file" accept=".png,.jpg,.jpeg,.pdf" multiple id="pf-ev-file"><span>{{ icon("file", 20) }} إضافة شواهد (يمكن اختيار أكثر من ملف)</span></label>
-    <ul class="pf-evidence" id="pf-evidence" aria-label="الشواهد"></ul>
-  </section>
-
-  {# ---------------- 9. export ---------------- #}
-  <section class="card pf-panel" data-step="9" aria-labelledby="pf-t9" hidden>
-    <h2 id="pf-t9"><span class="pf-badge">9</span> المراجعة والتصدير</h2>
-    <p class="muted">اختر المخرجات وصيغها، ثم ولّد الملفات. {% if user %}يُحفظ كل مخرج أيضًا في «ملفاتي».{% else %}بصفتك زائرًا تُنزَّل الملفات مباشرة وتُحذف نسختها المؤقتة من الخادم بعد التنزيل.{% endif %}</p>
-    <fieldset class="pf-fieldset"><legend>المخرجات</legend><div class="pf-outputs" id="pf-outputs"></div></fieldset>
+    <h2 id="pf-t6"><span class="pf-badge">6</span> المراجعة والتصدير</h2>
+    <p class="muted">اختر ما تريد تصديره، ثم ولّد الملفات. {% if user %}يُحفظ كل ملف PDF أيضًا في «ملفاتي».{% else %}بصفتك زائرًا تُنزَّل الملفات مباشرة وتُحذف نسختها المؤقتة من الخادم بعد التنزيل.{% endif %}</p>
     <div class="pf-two">
-      <fieldset class="pf-fieldset"><legend>صيغة كل مخرج منفردًا</legend>
-        <label class="pf-check"><input type="checkbox" name="pf-fmt" value="pdf" checked> PDF</label>
-        <label class="pf-check"><input type="checkbox" name="pf-fmt" value="docx"> Word ‏(DOCX)</label>
-      </fieldset>
-      <fieldset class="pf-fieldset"><legend>ملف واحد مدمج</legend>
-        <label class="pf-check"><input type="checkbox" name="pf-bundle" value="pdf" checked> PDF واحد يضم كل المخرجات والمرفقات</label>
-        <label class="pf-check"><input type="checkbox" name="pf-bundle" value="docx"> DOCX واحد</label>
+      <fieldset class="pf-fieldset"><legend>كل ملف منفردًا (PDF)</legend><div class="pf-outputs" id="pf-outputs"></div></fieldset>
+      <fieldset class="pf-fieldset"><legend>ملف واحد</legend>
+        <label class="pf-check"><input type="checkbox" name="pf-bundle" value="pdf" checked> PDF واحد: صفحة عنوان، وفهرس، وترقيم صفحات موحّد</label>
         <label class="pf-check"><input type="checkbox" name="pf-bundle" value="zip"> مجموعة الملفات في ZIP</label>
       </fieldset>
     </div>
@@ -213,19 +141,12 @@
     <button type="button" class="btn" id="pf-next">التالي ←</button>
   </div>
 
-  {% if user %}
-  <dialog id="pf-drafts" aria-labelledby="pf-drafts-title">
-    <div class="dialog-head"><h3 id="pf-drafts-title">مسوداتي</h3><button type="button" class="x" data-close aria-label="إغلاق">✕</button></div>
-    <div class="dialog-body"><ul class="pf-draft-list" id="pf-draft-list"></ul><p class="muted" id="pf-drafts-empty" hidden>لا توجد مسودات محفوظة بعد.</p></div>
-  </dialog>
-  {% endif %}
-
   <dialog id="pf-preview" class="pf-preview" aria-labelledby="pf-preview-title">
     <div class="dialog-head"><h3 id="pf-preview-title">معاينة</h3><button type="button" class="x" data-close aria-label="إغلاق">✕</button></div>
     <div class="dialog-body"><div id="pf-preview-pages" class="pf-preview-pages"></div>
       <div class="row"><button type="button" class="btn secondary sm" id="pf-preview-more" hidden>صفحات أخرى</button></div></div>
   </dialog>
 
-  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "has_gforms": has_gforms, "limits": limits, "tools_off": tools_off, "profile_logo": (profile.logo_url if profile else none)} | tojson }}</script>
+  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off} | tojson }}</script>
   <script src="/static/js/portfolio.js" defer></script>
 {% endblock %}

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -26,6 +26,9 @@ import db
 import llm
 import passwords
 import pipelines
+import portfolio
+import portfolio_evidence
+import portfolio_exporters
 import samples
 import storage
 import tempfiles
@@ -87,6 +90,8 @@ class BodyLimit:
             return db.MAX_TOOL_DATA + 4096
         if path.startswith("/profile/drafts/"):
             return db.MAX_DRAFT + 8192
+        if path == "/portfolio/api/files":
+            return max(portfolio_evidence.MAX_BYTES.values()) + mb
         return MAX_JSON_MB * mb
 
     async def __call__(self, scope, receive, send):
@@ -125,7 +130,7 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 PRIVATE_PREFIXES = ("/admin", "/profile", "/auth")
 SHARE_PREFIX = "/s/"
-CSRF_PREFIXES = PRIVATE_PREFIXES      # sign-in, account, files and every admin action
+CSRF_PREFIXES = PRIVATE_PREFIXES + ("/portfolio",)  # sign-in, account, files, every admin action, the portfolio wizard
 NATIVE_FORMS = {"/admin/login", "/admin/logout"}  # plain HTML forms: their hidden field is checked by the handler
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -1798,6 +1803,7 @@ async def admin_delete_user(user_id: int):
         raise HTTPException(404, "المستخدم غير موجود")
     uploads.delete_logo(logo)
     user_files.remove_user_dir(user_id)
+    portfolio_evidence.remove_user_dir(user_id)
     return {"ok": True}
 
 
@@ -1913,6 +1919,175 @@ async def admin_backup_delete(name: str):
     if not await run_in_threadpool(backups.delete, name):
         raise HTTPException(404, "النسخة غير موجودة")
     return {"ok": True, "status": await run_in_threadpool(backups.status)}
+
+
+# ---------- «مسار ملف الإنجاز» (portfolio wizard): open to visitors, outputs saved in «ملفاتي» for signed-in users ----------
+
+PF_COOKIE = "pf_guest"  # a visitor's files are tied to this unguessable token (only its hash is used on disk)
+PF_FILE_ROLES = set(portfolio_evidence.ROLES)
+PF_UPLOAD_ERRORS = (portfolio_evidence.EvidenceError, db.AccountError)
+
+
+def _pf_owner(request: Request, user: dict | None = None) -> portfolio_evidence.Owner:
+    user = user or auth.current_user(request)
+    if user:
+        return portfolio_evidence.Owner.user(user["id"])
+    try:
+        return portfolio_evidence.Owner.guest(request.cookies.get(PF_COOKIE, ""))
+    except portfolio_evidence.EvidenceError as exc:
+        raise HTTPException(400, str(exc))
+
+
+def _pf_tool_ready(step: str) -> None:
+    if not get_enabled(portfolio.TOOL_OF[step]):
+        raise HTTPException(403, "هذه الأداة متوقفة حاليًا من إدارة المنصة؛ يمكنك تخطي هذه الخطوة.")
+
+
+@app.get("/portfolio", response_class=HTMLResponse)
+async def portfolio_page(request: Request):
+    user = auth.current_user(request)
+    response = templates.TemplateResponse(request, "portfolio.html", {
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "portfolio",
+        "steps": portfolio.STEPS,
+        "limits": {"image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
+                   "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024),
+                   "sheet_mb": portfolio_evidence.MAX_BYTES["sheet"] // (1024 * 1024)},
+        "tools_off": [s for s, t in portfolio.TOOL_OF.items() if not get_enabled(t)]})
+    response.headers["Cache-Control"] = "no-store"
+    if not user and not portfolio_evidence.GUEST_RE.match(request.cookies.get(PF_COOKIE, "")):
+        response.set_cookie(PF_COOKIE, secrets.token_urlsafe(32), httponly=True, samesite="strict",
+                            secure=auth._secure(request), path="/portfolio")
+    return response
+
+
+@app.post("/portfolio/api/files")
+async def portfolio_upload(request: Request, file: UploadFile = File(...), role: str = Form("")):
+    owner = _pf_owner(request)
+    if role not in PF_FILE_ROLES:
+        raise HTTPException(400, "نوع الملف المطلوب غير معروف.")
+    try:
+        limit = max(portfolio_evidence.MAX_BYTES.values())
+        data = await file.read(limit + 1)
+        name, ctype = file.filename or "", file.content_type or ""
+    finally:
+        await file.close()
+    if len(data) > limit:
+        raise HTTPException(413, "حجم الملف أكبر من المسموح.")
+    try:
+        meta = await run_in_threadpool(portfolio_evidence.store, owner, role, name, ctype, data)
+    except PF_UPLOAD_ERRORS as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("portfolio_upload")
+    return {"ok": True, "file": portfolio_evidence.public(meta)}
+
+
+@app.get("/portfolio/api/files/{fid}")
+async def portfolio_file(fid: str, request: Request):
+    owner = _pf_owner(request)
+    meta = await run_in_threadpool(portfolio_evidence.info, owner, fid)
+    path = portfolio_evidence.path_for(owner, fid, meta["ext"]) if meta else None
+    if not path:  # someone else's id, a made-up one or a removed file: all the same answer
+        raise HTTPException(404, "الملف غير موجود")
+    return _file_stream(path, meta["name"], portfolio_evidence.MEDIA[meta["ext"]])
+
+
+@app.delete("/portfolio/api/files/{fid}")
+async def portfolio_file_delete(fid: str, request: Request):
+    owner = _pf_owner(request)
+    if not await run_in_threadpool(portfolio_evidence.delete, owner, fid):
+        raise HTTPException(404, "الملف غير موجود")
+    return {"ok": True}
+
+
+@app.post("/portfolio/api/run/{step}")
+async def portfolio_run(step: str, request: Request):
+    if step not in portfolio.TOOL_OF:
+        raise HTTPException(404, "خطوة غير معروفة")
+    _pf_tool_ready(step)
+    owner = _pf_owner(request)
+    body = await _json_body(request)
+    try:
+        out = await run_in_threadpool(portfolio.run_step, step, owner, body)
+    except (portfolio.PortfolioError, AnalysisError, ValueError) as exc:
+        raise HTTPException(400, str(exc))
+    storage.track(f"portfolio_{step}")
+    return out
+
+
+@app.post("/portfolio/api/demo")
+async def portfolio_demo(request: Request):
+    owner = _pf_owner(request)
+    try:
+        state = await run_in_threadpool(portfolio.demo, owner)
+    except PF_UPLOAD_ERRORS as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("portfolio_demo")
+    return {"state": state}
+
+
+def _pf_build(state, user, wanted, bundles):
+    profile = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""} if user else None
+    outputs = portfolio_exporters.build(state, _profile_logo(user), profile, wanted, bundles)
+    warnings = []
+    for o in outputs:
+        o["saved"] = None
+        if user and o["fmt"] in user_files.SAVED_FORMATS:  # each PDF also goes to «ملفاتي»
+            try:
+                rec = user_files.save(user, "portfolio_builder", "مسار ملف الإنجاز", o["fmt"], o["name"], o["content"],
+                                      {"title": o["title"]})
+                o["saved"] = rec["id"] if rec else None
+            except user_files.FileError as exc:
+                if str(exc) not in warnings:
+                    warnings.append(str(exc))
+    return outputs, warnings
+
+
+@app.post("/portfolio/api/build")
+async def portfolio_build(request: Request):
+    user = auth.current_user(request)
+    owner = _pf_owner(request, user)
+    body = await _json_body(request)
+    state = body.get("state")
+    if not isinstance(state, dict):
+        raise HTTPException(400, "طلب غير صالح")
+    wanted, bundles = [[str(x)[:20] for x in body.get(k)] if isinstance(body.get(k), list) else []
+                       for k in ("outputs", "bundles")]
+    try:
+        outputs, warnings = await run_in_threadpool(_pf_build, state, user, wanted, bundles)
+        token = await run_in_threadpool(portfolio.save_build, owner, outputs)
+    except (portfolio_exporters.ExportError, portfolio.PortfolioError, AnalysisError, LayoutError) as exc:
+        raise HTTPException(400, str(exc) if not isinstance(exc, LayoutError) else
+                            "تعذّر ترتيب محتوى طويل جدًا في صفحة واحدة؛ اختصر النصوص الطويلة ثم أعد التوليد.")
+    finally:
+        tempfiles.release_mupdf()
+    storage.track("portfolio_build")
+    return {"token": token, "warnings": warnings, "guest": not user,
+            "outputs": [{k: o[k] for k in ("key", "name", "fmt", "pages", "size", "size_text", "title", "saved")}
+                        for o in outputs]}
+
+
+@app.get("/portfolio/api/build/{token}/{key}")
+async def portfolio_build_file(token: str, key: str, request: Request):
+    user = auth.current_user(request)
+    owner = _pf_owner(request, user)
+    got = await run_in_threadpool(portfolio.build_output, owner, token, key)
+    if not got:
+        raise HTTPException(404, "انتهت صلاحية الملف أو سبق تنزيله؛ أعد التوليد.")
+    out, path = got
+    # visitors keep nothing: the file is removed as soon as it has been sent
+    return _file_stream(path, out["name"], portfolio_exporters.MEDIA[out["fmt"]], cleanup=None if user else path)
+
+
+@app.get("/portfolio/api/build/{token}/{key}/preview")
+async def portfolio_build_preview(token: str, key: str, request: Request):
+    owner = _pf_owner(request)
+    got = await run_in_threadpool(portfolio.build_output, owner, token, key)
+    if not got or got[0]["fmt"] != "pdf":
+        raise HTTPException(404, "انتهت صلاحية الملف أو سبق تنزيله؛ أعد التوليد.")
+    out, path = got
+    data = await run_in_threadpool(lambda: previews.render(path, "pdf", **_preview_args(request)))
+    data["filename"] = out["name"]
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
 if __name__ == "__main__":

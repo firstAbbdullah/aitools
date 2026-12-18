@@ -1,35 +1,27 @@
-/* «مُعدّ ملف الإنجاز»: the nine-step wizard. The whole state is one object (S): kept in sessionStorage for
-   visitors, saved as a draft on the server for signed-in users (every minute when changed, and on demand). */
+/* «مسار ملف الإنجاز»: the step-by-step wizard. The whole state is one object (S), kept in sessionStorage so every
+   step survives a reload and going back and forth. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
   const CFG = JSON.parse($('pf-data').textContent);
-  const STEPS = 9;
-  const SS_STATE = 'pf-state', SS_DRAFT = 'pf-draft-id';
-  const AUTOSAVE_MS = 60000;
+  const STEPS = 6;
+  const SS_STATE = 'pf-state';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const toast = (html, kind) => (window.platformToast ? window.platformToast(html, kind) : null);
   const confirmBox = (msg, opts) => (window.platformConfirm ? window.platformConfirm(msg, opts) : Promise.resolve(window.confirm(msg)));
-  const uid = () => 'ax-' + Math.random().toString(36).slice(2, 10);
   // «name» (PDF): an extension after Arabic text would be shown on the wrong side, so it goes in its own badge
   const stem = n => String(n || '').replace(/\.[A-Za-z0-9]{2,5}$/, '');
   const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
-  const QTYPES = {choice: 'اختيار من متعدد', checkbox: 'اختيار أكثر من إجابة', short: 'إجابة قصيرة', paragraph: 'إجابة مطوّلة', truefalse: 'صواب أو خطأ'};
-  const STUDENT = [['name', 'اسم الطالب', 'text'], ['grade', 'الصف', 'text'], ['subject', 'المادة', 'text'], ['duration', 'المدة', 'text'],
-    ['owner', 'المسؤول', 'text'], ['weaknesses', 'نقاط الضعف', 'area'], ['goals', 'الأهداف', 'area'],
-    ['actions', 'الإجراءات والاستراتيجيات', 'area'], ['indicators', 'مؤشرات التحقق', 'area'], ['notes', 'ملاحظات', 'area']];
-  const OUTPUTS = [['portfolio', 'ملف الإنجاز (الغلاف والنبذة والمحاور والشواهد)'], ['schedule', 'الجدول الدراسي'],
-    ['curriculum', 'خطة توزيع المنهج'], ['lesson', 'إعداد الدرس'], ['activities', 'أنشطة الصف'],
-    ['questions', 'أسئلة الاختبار'], ['remedial', 'الخطط العلاجية']];
-  const FMT = {pdf: 'PDF', docx: 'Word', zip: 'ZIP'};
+  const OUTPUTS = [['schedule', 'الجدول الدراسي'], ['curriculum', 'خطة توزيع المنهج'], ['lesson', 'إعداد الدرس'],
+    ['activities', 'أنشطة الصف']];
+  const FMT = {pdf: 'PDF', zip: 'ZIP'};
 
   const blank = () => ({version: 1, step: 1, files: {}, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
-    lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'}, questions: {title: '', items: [], approved: false},
-    remedial: {students: []}, portfolio: {cover: {role: 'معلم'}, bio: '', axes: [], evidence: []}, logo: null,
-    export: {outputs: OUTPUTS.map(o => o[0]), formats: ['pdf'], bundles: ['pdf']}});
+    lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'},
+    export: {outputs: OUTPUTS.map(o => o[0]), bundles: ['pdf']}});
   let S = blank();
-  let draftId = null, dirty = false, saving = false, lastBuild = null;
+  let lastBuild = null;
 
   // ---------------------------------------------------------------- helpers
   function msg(text, kind) {
@@ -64,10 +56,8 @@
     touch();
   }
   function touch() {
-    dirty = true;
-    try { sessionStorage.setItem(SS_STATE, JSON.stringify(S)); } catch (e) { /* storage full: the server draft still works */ }
+    try { sessionStorage.setItem(SS_STATE, JSON.stringify(S)); } catch (e) { /* storage full: the page still works */ }
     renderProgress();
-    if (CFG.signed_in) $('pf-save-state').textContent = 'توجد تغييرات لم تُحفظ بعد.';
   }
 
   // ---------------------------------------------------------------- completion and navigation
@@ -77,10 +67,7 @@
     3: () => !!(S.curriculum && S.curriculum.result),
     4: () => !!(S.lesson && S.lesson.pack),
     5: () => !!(S.activities && S.activities.pack),
-    6: () => !!(S.questions && S.questions.items && S.questions.items.length && S.questions.approved),
-    7: () => !!(S.remedial && S.remedial.students && S.remedial.students.some(s => (s.name || '').trim())),
-    8: () => !!(S.portfolio && S.portfolio.cover && (S.portfolio.cover.name || '').trim() && (S.portfolio.axes || []).length),
-    9: () => !!lastBuild,
+    6: () => !!lastBuild,
   };
   function renderProgress() {
     let n = 0;
@@ -286,240 +273,25 @@
       `<ul class="pf-preview-list">${(p.activities || []).map(a => `<li><strong>${esc(a.name)}</strong> — ${esc(a.objective || '')}</li>`).join('')}</ul>`;
   }
 
-  // ---------------------------------------------------------------- step 6: questions
-  function renderQuestions() {
-    fillBound(document.querySelector('.pf-panel[data-step="6"]'));
-    const list = $('pf-q-list'), items = S.questions.items = S.questions.items || [];
-    list.innerHTML = '';
-    items.forEach((q, i) => {
-      const li = document.createElement('li');
-      li.className = 'pf-q';
-      li.innerHTML = `<div class="pf-grid">
-          <label class="field pf-wide">نص السؤال ${i + 1}<input type="text" maxlength="600" data-q="text" value="${esc(q.text)}"></label>
-          <label class="field">النوع<select data-q="type">${Object.entries(QTYPES).map(([k, l]) => `<option value="${k}"${q.type === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-        </div>
-        <div class="pf-grid">
-          <label class="field pf-wide">الخيارات (خيار في كل سطر)<textarea rows="3" data-q="options"${['choice', 'checkbox'].includes(q.type) ? '' : ' disabled'}>${esc((q.options || []).join('\n'))}</textarea></label>
-          <label class="field">الإجابة الصحيحة<input type="text" maxlength="400" data-q="answer" value="${esc(q.answer || '')}" placeholder="${q.type === 'checkbox' ? 'افصل بين الإجابات بـ ؛' : ''}"></label>
-        </div>
-        <div class="row"><button type="button" class="btn ghost sm" data-q-del>حذف السؤال</button></div>`;
-      li.querySelectorAll('[data-q]').forEach(el => el.addEventListener('input', () => {
-        const k = el.dataset.q;
-        q[k] = k === 'options' ? el.value.split('\n').map(s => s.trim()).filter(Boolean) : el.value;
-        if (k === 'type') renderQuestions();
-        S.questions.approved = false;
-        touch();
-      }));
-      li.querySelector('[data-q="type"]').addEventListener('change', () => renderQuestions());
-      li.querySelector('[data-q-del]').onclick = () => { items.splice(i, 1); touch(); renderQuestions(); };
-      list.appendChild(li);
-    });
-    $('pf-q-count').textContent = items.length ? `${items.length} سؤالًا` : 'لم تُضف أسئلة بعد.';
-    fillBound(document.querySelector('.pf-q-foot'));
-  }
-  $('pf-q-add').onclick = () => { S.questions.items.push({text: '', type: 'choice', options: [], answer: ''}); touch(); renderQuestions(); };
-  $('pf-q-file').addEventListener('change', async e => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    const fd = new FormData();
-    fd.append('file', file);
-    try {
-      const out = await api('/portfolio/api/questions/import', {method: 'POST', form: fd});
-      if (S.questions.items.length && !await confirmBox(`استُخرج ${out.items.length} سؤالًا. استبدال الأسئلة الحالية بها؟`, {ok: 'استبدال', cancel: 'إضافتها للحالية'})) {
-        S.questions.items = S.questions.items.concat(out.items);
-      } else S.questions.items = out.items;
-      S.questions.approved = false;
-      touch(); renderQuestions();
-      msg(`تم استيراد ${out.items.length} سؤالًا؛ راجعها وعدّل ما يلزم ثم اعتمدها.`, 'ok');
-    } catch (err) { msg(err.message, 'error'); }
-  });
-  if ($('pf-g-run')) $('pf-g-run').onclick = async () => {
-    const btn = $('pf-g-run');
-    busy(btn, true, 'جارٍ القراءة…');
-    try {
-      const out = await api('/portfolio/api/questions/google', {method: 'POST', json: {form: $('pf-g-form').value}});
-      S.questions.items = out.items;
-      if (out.title && !S.questions.title) S.questions.title = out.title;
-      S.questions.approved = false;
-      touch(); renderQuestions();
-      msg(`تمت قراءة ${out.items.length} سؤالًا من الاستمارة.`, 'ok');
-    } catch (err) { msg(err.message, 'error'); }
-    finally { busy(btn, false); }
-  };
-
-  // ---------------------------------------------------------------- step 7: remedial plans
-  function renderStudents() {
-    const box = $('pf-students'), list = S.remedial.students = S.remedial.students || [];
-    box.innerHTML = '';
-    list.forEach((s, i) => {
-      const card = document.createElement('fieldset');
-      card.className = 'pf-student';
-      card.innerHTML = `<legend>${esc(s.name || `طالب ${i + 1}`)}</legend><div class="pf-grid">${STUDENT.map(([k, l, t]) => t === 'area'
-        ? `<label class="field pf-wide">${l}<textarea rows="2" maxlength="1500" data-s="${k}">${esc(s[k] || '')}</textarea></label>`
-        : `<label class="field">${l}<input type="text" maxlength="120" data-s="${k}" value="${esc(s[k] || '')}"></label>`).join('')}</div>
-        <div class="row"><button type="button" class="btn ghost sm" data-s-del>حذف خطة هذا الطالب</button></div>`;
-      card.querySelectorAll('[data-s]').forEach(el => el.addEventListener('input', () => {
-        s[el.dataset.s] = el.value;
-        if (el.dataset.s === 'name') card.querySelector('legend').textContent = el.value || `طالب ${i + 1}`;
-        touch();
-      }));
-      card.querySelector('[data-s-del]').onclick = async () => {
-        if (!await confirmBox(`حذف خطة «${s.name || `طالب ${i + 1}`}»؟`, {ok: 'حذف', danger: true})) return;
-        list.splice(i, 1); touch(); renderStudents();
-      };
-      box.appendChild(card);
-    });
-  }
-  $('pf-add-student').onclick = () => {
-    if (S.remedial.students.length >= CFG.limits.students) { msg(`الحد الأقصى ${CFG.limits.students} طالبًا.`, 'error'); return; }
-    S.remedial.students.push({subject: (S.curriculum.header || {}).subject || '', grade: (S.curriculum.header || {}).stage || '',
-      owner: (S.portfolio.cover || {}).name || ''});
-    touch(); renderStudents();
-    const last = $('pf-students').lastElementChild;
-    if (last) last.querySelector('input').focus();
-  };
-
-  // ---------------------------------------------------------------- step 8: portfolio (axes and evidence)
-  let dragFrom = null;
-  function moveAxis(from, to) {
-    const axes = S.portfolio.axes;
-    if (to < 0 || to >= axes.length || from === to) return;
-    const [a] = axes.splice(from, 1);
-    axes.splice(to, 0, a);
-    touch(); renderAxes(); renderEvidence();
-    const btn = $('pf-axes').children[to] && $('pf-axes').children[to].querySelector(to > from ? '[data-down]' : '[data-up]');
-    if (btn && !btn.disabled) btn.focus();
-  }
-  function renderAxes() {
-    const list = $('pf-axes'), axes = S.portfolio.axes = S.portfolio.axes || [];
-    list.innerHTML = '';
-    axes.forEach((a, i) => {
-      const li = document.createElement('li');
-      li.className = 'pf-axis';
-      li.draggable = true;
-      li.innerHTML = `<span class="pf-handle" aria-hidden="true" title="اسحب لإعادة الترتيب">⠿</span>
-        <div class="pf-axis-body"><label class="field">عنوان المحور ${i + 1}<input type="text" maxlength="160" data-a="title" value="${esc(a.title)}"></label>
-        <label class="field">الوصف<textarea rows="2" maxlength="2500" data-a="description">${esc(a.description || '')}</textarea></label></div>
-        <div class="pf-axis-tools">
-          <button type="button" class="btn ghost sm" data-up aria-label="نقل المحور «${esc(a.title || i + 1)}» إلى الأعلى"${i === 0 ? ' disabled' : ''}>▲</button>
-          <button type="button" class="btn ghost sm" data-down aria-label="نقل المحور «${esc(a.title || i + 1)}» إلى الأسفل"${i === axes.length - 1 ? ' disabled' : ''}>▼</button>
-          <button type="button" class="btn ghost sm" data-del aria-label="حذف المحور «${esc(a.title || i + 1)}»">حذف</button></div>`;
-      li.querySelectorAll('[data-a]').forEach(el => el.addEventListener('input', () => { a[el.dataset.a] = el.value; touch(); if (el.dataset.a === 'title') renderEvidence(); }));
-      li.querySelector('[data-up]').onclick = () => moveAxis(i, i - 1);
-      li.querySelector('[data-down]').onclick = () => moveAxis(i, i + 1);
-      li.querySelector('[data-del]').onclick = async () => {
-        if (!await confirmBox(`حذف المحور «${a.title || i + 1}»؟ تبقى شواهده ضمن «شواهد عامة».`, {ok: 'حذف', danger: true})) return;
-        axes.splice(i, 1);
-        S.portfolio.evidence.forEach(e => { if (e.axis === a.id) e.axis = ''; });
-        touch(); renderAxes(); renderEvidence();
-      };
-      li.addEventListener('dragstart', e => { dragFrom = i; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
-      li.addEventListener('dragend', () => { li.classList.remove('dragging'); dragFrom = null; });
-      li.addEventListener('dragover', e => { if (dragFrom !== null) { e.preventDefault(); li.classList.add('over'); } });
-      li.addEventListener('dragleave', () => li.classList.remove('over'));
-      li.addEventListener('drop', e => { e.preventDefault(); li.classList.remove('over'); if (dragFrom !== null) moveAxis(dragFrom, i); });
-      list.appendChild(li);
-    });
-  }
-  $('pf-add-axis').onclick = () => {
-    if (S.portfolio.axes.length >= CFG.limits.axes) { msg(`الحد الأقصى ${CFG.limits.axes} محورًا.`, 'error'); return; }
-    S.portfolio.axes.push({id: uid(), title: '', description: ''});
-    touch(); renderAxes(); renderEvidence();
-    $('pf-axes').lastElementChild.querySelector('input').focus();
-  };
-
-  function renderEvidence() {
-    const list = $('pf-evidence'), ev = S.portfolio.evidence = S.portfolio.evidence || [];
-    list.innerHTML = '';
-    const axisOpts = '<option value="">شواهد عامة (بلا محور)</option>' + S.portfolio.axes.map(a => `<option value="${esc(a.id)}">${esc(a.title || 'محور بلا عنوان')}</option>`).join('');
-    ev.forEach((e, i) => {
-      const li = document.createElement('li');
-      li.className = 'pf-ev';
-      li.innerHTML = `<img class="pf-thumb" alt="" loading="lazy" src="/portfolio/api/files/${encodeURIComponent(e.file)}/thumb">
-        <div class="pf-ev-body"><div class="pf-grid">
-          <label class="field">عنوان الشاهد<input type="text" maxlength="160" data-e="title" value="${esc(e.title || '')}"></label>
-          <label class="field">المحور<select data-e="axis">${axisOpts}</select></label></div>
-          <label class="field">الوصف<textarea rows="2" maxlength="1200" data-e="description">${esc(e.description || '')}</textarea></label>
-          <div class="row"><span class="muted">«${esc(stem(e.name))}» <span class="badge">${esc((e.ext || '').toUpperCase())}</span></span>
-          <button type="button" class="btn ghost sm" data-e-del>حذف الشاهد</button></div></div>`;
-      li.querySelector('[data-e="axis"]').value = e.axis || '';
-      li.querySelector('img').onerror = function () { this.replaceWith(Object.assign(document.createElement('div'), {className: 'pf-thumb missing', textContent: 'الملف غير متاح'})); };
-      li.querySelectorAll('[data-e]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { e[el.dataset.e] = el.value; touch(); }));
-      li.querySelector('[data-e-del]').onclick = async () => {
-        if (!await confirmBox(`حذف الشاهد «${e.title || e.name}»؟`, {ok: 'حذف', danger: true})) return;
-        api('/portfolio/api/files/' + encodeURIComponent(e.file), {method: 'DELETE'}).catch(() => {});
-        ev.splice(i, 1); touch(); renderEvidence();
-      };
-      list.appendChild(li);
-    });
-    $('pf-ev-count').textContent = `${ev.length} من ${CFG.limits.evidence}`;
-  }
-  $('pf-ev-file').addEventListener('change', async e => {
-    const files = [...e.target.files];
-    e.target.value = '';
-    const room = CFG.limits.evidence - S.portfolio.evidence.length;
-    if (files.length > room) msg(`يمكن إضافة ${Math.max(room, 0)} شاهدًا فقط (الحد ${CFG.limits.evidence}).`, 'error');
-    const drop = e.target.closest('.pf-drop');
-    drop.classList.add('busy');
-    let added = 0;
-    for (const f of files.slice(0, Math.max(room, 0))) {
-      try {
-        const meta = await upload(f, 'evidence');
-        S.portfolio.evidence.push({file: meta.id, title: meta.name.replace(/\.[a-z]+$/i, ''), description: '', axis: '', name: meta.name, ext: meta.ext});
-        added++;
-      } catch (err) { msg(`«${f.name}»: ${err.message}`, 'error'); }
-    }
-    drop.classList.remove('busy');
-    if (added) { touch(); renderEvidence(); toast(`أُضيف ${added} شاهد.`, 'ok'); }
-  });
-
-  function renderLogo() {
-    const box = $('pf-logo-current');
-    box.innerHTML = '';
-    if (S.logo && S.logo.id) {
-      box.appendChild(fileChip(S.logo, () => { api('/portfolio/api/files/' + encodeURIComponent(S.logo.id), {method: 'DELETE'}).catch(() => {}); S.logo = null; touch(); renderLogo(); }));
-    } else if (CFG.profile_logo) {
-      box.innerHTML = `<img src="${esc(CFG.profile_logo)}" alt="شعار الملف الشخصي" class="pf-logo-img">`;
-    }
-  }
-  $('pf-logo-file').addEventListener('change', async e => {
-    const f = e.target.files[0];
-    e.target.value = '';
-    if (!f) return;
-    try { S.logo = await upload(f, 'logo'); touch(); renderLogo(); } catch (err) { msg(err.message, 'error'); }
-  });
-
-  function renderPortfolio() {
-    const cover = S.portfolio.cover = S.portfolio.cover || {};
-    if (!cover.name && S.schedule && S.schedule.trainer) cover.name = S.schedule.trainer;
-    if (!cover.field && S.curriculum.header && S.curriculum.header.subject) cover.field = S.curriculum.header.subject;
-    fillBound(document.querySelector('.pf-panel[data-step="8"]'));
-    renderLogo(); renderAxes(); renderEvidence();
-  }
-
-  // ---------------------------------------------------------------- step 9: export
+  // ---------------------------------------------------------------- step 6: export
   const hasContent = {
-    portfolio: () => !!((S.portfolio.cover || {}).name || S.portfolio.bio || S.portfolio.axes.length),
     schedule: () => !!(S.schedule && S.schedule.result), curriculum: () => !!(S.curriculum && S.curriculum.result),
     lesson: () => !!(S.lesson && S.lesson.pack), activities: () => !!(S.activities && S.activities.pack),
-    questions: () => !!S.questions.items.length, remedial: () => S.remedial.students.some(s => (s.name || '').trim()),
   };
   function renderExport() {
-    const ex = S.export = S.export || {outputs: OUTPUTS.map(o => o[0]), formats: ['pdf'], bundles: ['pdf']};
+    const ex = S.export = S.export || {outputs: OUTPUTS.map(o => o[0]), bundles: ['pdf']};
     $('pf-outputs').innerHTML = OUTPUTS.map(([k, l]) => {
       const ok = hasContent[k]();
       return `<label class="pf-check${ok ? '' : ' off'}"><input type="checkbox" name="pf-out" value="${k}"${ok && ex.outputs.includes(k) ? ' checked' : ''}${ok ? '' : ' disabled'}> ${esc(l)}${ok ? '' : ' <span class="muted">(لا محتوى بعد)</span>'}</label>`;
     }).join('');
-    document.querySelectorAll('input[name=pf-fmt]').forEach(c => { c.checked = ex.formats.includes(c.value); });
     document.querySelectorAll('input[name=pf-bundle]').forEach(c => { c.checked = ex.bundles.includes(c.value); });
     renderSummary();
   }
   document.addEventListener('change', e => {
     const n = e.target.name;
-    if (!['pf-out', 'pf-fmt', 'pf-bundle'].includes(n)) return;
+    if (!['pf-out', 'pf-bundle'].includes(n)) return;
     const pick = name => [...document.querySelectorAll(`input[name=${name}]:checked`)].map(c => c.value);
-    S.export = {outputs: pick('pf-out'), formats: pick('pf-fmt'), bundles: pick('pf-bundle')};
+    S.export = {outputs: pick('pf-out'), bundles: pick('pf-bundle')};
     touch();
   });
   function renderSummary() {
@@ -528,7 +300,7 @@
     const rows = lastBuild.outputs.map(o => `<li class="pf-out">
         <span class="pf-out-name"><strong>${esc(o.title)}</strong><span class="muted">«${esc(stem(o.name))}»</span></span>
         <span class="badge">${FMT[o.fmt] || esc(o.fmt)}</span>
-        <span class="muted">${o.pages ? `${o.pages} ${o.pages === 1 ? 'صفحة' : o.pages === 2 ? 'صفحتان' : 'صفحات'}${o.fmt === 'docx' ? ' تقريبًا' : ''}` : '—'}</span>
+        <span class="muted">${o.pages ? `${o.pages} ${o.pages === 1 ? 'صفحة' : o.pages === 2 ? 'صفحتان' : 'صفحات'}` : '—'}</span>
         <span class="muted">${esc(o.size_text)}</span>
         ${o.saved ? '<span class="badge ok">محفوظ في «ملفاتي»</span>' : ''}
         <span class="row pf-out-actions">${o.fmt !== 'zip' ? `<button type="button" class="btn secondary sm" data-preview="${esc(o.key)}">معاينة</button>` : ''}
@@ -546,7 +318,7 @@
     busy(btn, true, 'جارٍ توليد الملفات…');
     msg('');
     try {
-      lastBuild = await api('/portfolio/api/build', {method: 'POST', json: {state: S, outputs: ex.outputs, formats: ex.formats, bundles: ex.bundles}});
+      lastBuild = await api('/portfolio/api/build', {method: 'POST', json: {state: S, outputs: ex.outputs, bundles: ex.bundles}});
       renderSummary(); renderProgress();
       $('pf-summary').scrollIntoView({block: 'nearest', behavior: 'smooth'});
     } catch (err) { msg(err.message, 'error'); }
@@ -580,94 +352,36 @@
     if (n === 3) renderCurriculum();
     if (n === 4) renderLesson();
     if (n === 5) renderActivities();
-    if (n === 6) renderQuestions();
-    if (n === 7) renderStudents();
-    if (n === 8) renderPortfolio();
-    if (n === 9) renderExport();
+    if (n === 6) renderExport();
   }
 
-  // ---------------------------------------------------------------- drafts (signed-in) and session (visitors)
+  // ---------------------------------------------------------------- the session state
   function load(state) {
     S = Object.assign(blank(), state || {});
-    for (const k of ['schedule', 'curriculum', 'lesson', 'activities', 'questions', 'remedial', 'portfolio', 'export']) S[k] = Object.assign(blank()[k], S[k] || {});
-    S.portfolio.cover = Object.assign({role: 'معلم'}, S.portfolio.cover || {});
+    S.step = Math.max(1, Math.min(STEPS, +S.step || 1));
+    for (const k of ['schedule', 'curriculum', 'lesson', 'activities', 'export']) S[k] = Object.assign(blank()[k], S[k] || {});
     S.curriculum.header = Object.assign({calendar: 'gregorian'}, S.curriculum.header || {});
     lastBuild = null;
     fillBound();
     go(S.step || 1);
   }
-  async function saveDraft(manual) {
-    if (!CFG.signed_in || saving || (!dirty && !manual)) return;
-    saving = true;
-    const label = $('pf-save-state');
-    try {
-      const out = draftId ? await api('/portfolio/api/drafts/' + draftId, {method: 'PUT', json: {state: S}})
-        : await api('/portfolio/api/drafts', {method: 'POST', json: {state: S}});
-      draftId = out.draft.id;
-      sessionStorage.setItem(SS_DRAFT, String(draftId));
-      dirty = false;
-      label.textContent = `حُفظت المسودة «${out.draft.title}» الساعة ${new Date().toLocaleTimeString('ar', {hour: '2-digit', minute: '2-digit'})}.`;
-      if (manual) toast('تم حفظ المسودة.', 'ok');
-    } catch (err) {
-      label.textContent = 'تعذّر الحفظ التلقائي: ' + err.message;
-      if (manual) msg(err.message, 'error');
-    } finally { saving = false; }
-  }
-  if (CFG.signed_in) {
-    $('pf-save').onclick = () => saveDraft(true);
-    setInterval(() => saveDraft(false), AUTOSAVE_MS);
-    window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-    $('pf-drafts-btn').onclick = async () => {
-      const d = $('pf-drafts'), list = $('pf-draft-list');
-      list.innerHTML = '<li class="muted">جارٍ التحميل…</li>';
-      d.showModal();
-      try {
-        const out = await api('/portfolio/api/drafts');
-        $('pf-drafts-empty').hidden = !!out.drafts.length;
-        list.innerHTML = '';
-        out.drafts.forEach(dr => {
-          const li = document.createElement('li');
-          li.className = 'pf-draft' + (dr.id === draftId ? ' current' : '');
-          li.innerHTML = `<span><strong>${esc(dr.title)}</strong><span class="muted">الخطوة ${dr.step} · آخر تحديث ${esc(dr.updated_at.replace('T', ' ').slice(0, 16))}</span></span>
-            <span class="row"><button type="button" class="btn sm" data-open>فتح</button><button type="button" class="btn ghost sm" data-del>حذف</button></span>`;
-          li.querySelector('[data-open]').onclick = async () => {
-            if (dirty && !await confirmBox('لديك تغييرات غير محفوظة في المسودة الحالية. فتح المسودة الأخرى دون حفظها؟', {ok: 'فتح'})) return;
-            const got = await api('/portfolio/api/drafts/' + dr.id);
-            draftId = dr.id; sessionStorage.setItem(SS_DRAFT, String(draftId));
-            load(got.draft.state); dirty = false;
-            $('pf-save-state').textContent = `فُتحت المسودة «${dr.title}».`;
-            d.close();
-          };
-          li.querySelector('[data-del]').onclick = async () => {
-            if (!await confirmBox(`حذف المسودة «${dr.title}» نهائيًا؟`, {ok: 'حذف', danger: true})) return;
-            await api('/portfolio/api/drafts/' + dr.id, {method: 'DELETE'});
-            if (dr.id === draftId) { draftId = null; sessionStorage.removeItem(SS_DRAFT); }
-            li.remove();
-          };
-          list.appendChild(li);
-        });
-      } catch (err) { list.innerHTML = `<li class="alert error">${esc(err.message)}</li>`; }
-    };
-  }
   document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
   $('pf-reset').onclick = async () => {
-    if (!await confirmBox('بدء ملف إنجاز جديد؟ ' + (CFG.signed_in ? 'تبقى المسودة الحالية محفوظة في «مسوداتي».' : 'ستُمسح بيانات هذه الجلسة.'), {ok: 'بدء جديد'})) return;
-    if (CFG.signed_in && dirty) await saveDraft(true);
-    draftId = null; sessionStorage.removeItem(SS_DRAFT); sessionStorage.removeItem(SS_STATE);
-    load(blank()); dirty = false;
+    if (!await confirmBox('البدء من جديد؟ ستُمسح خطوات هذه الجلسة' + (CFG.signed_in ? '، وتبقى الملفات التي صدّرتها في «ملفاتي».' : '.'), {ok: 'البدء من جديد'})) return;
+    sessionStorage.removeItem(SS_STATE);
+    load(blank());
   };
 
   $('pf-demo').onclick = async () => {
-    if ((Object.keys(S.files).length || S.portfolio.axes.length) &&
+    if (Object.keys(S.files).length &&
         !await confirmBox('تعبئة المسار ببيانات تجريبية تستبدل ما في الصفحة الآن. متابعة؟', {ok: 'تعبئة'})) return;
     const btn = $('pf-demo');
     busy(btn, true, 'جارٍ تجهيز البيانات…');
     try {
       const out = await api('/portfolio/api/demo', {method: 'POST'});
-      draftId = null; sessionStorage.removeItem(SS_DRAFT);
       load(out.state); touch();
-      msg('عُبّئ المسار كاملًا ببيانات وصور تجريبية بأسماء وهمية. تنقّل بين الخطوات لمراجعتها، ثم ولّد الملفات من الخطوة الأخيرة.', 'ok');
+      msg('عُبّئ المسار كاملًا بملفات تجريبية وأسماء وهمية. تنقّل بين الخطوات لمراجعتها، ثم ولّد الملفات من هذه الخطوة.', 'ok');
     } catch (err) { msg(err.message, 'error'); }
     finally { busy(btn, false); }
   };
@@ -677,16 +391,8 @@
   $('pf-next').onclick = () => go(S.step + 1, true);
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(+b.dataset.go, true));
 
-  // start: the visitor's session state, or the signed-in user's last draft
-  (async () => {
-    let state = null;
-    try { state = JSON.parse(sessionStorage.getItem(SS_STATE) || 'null'); } catch (e) { state = null; }
-    const id = +sessionStorage.getItem(SS_DRAFT) || null;
-    if (CFG.signed_in && id) {
-      try { const got = await api('/portfolio/api/drafts/' + id); draftId = id; state = got.draft.state; }
-      catch (e) { sessionStorage.removeItem(SS_DRAFT); }
-    }
-    load(state);
-    dirty = false;
-  })();
+  // start: this session's state (a reload keeps every step)
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(SS_STATE) || 'null'); } catch (e) { saved = null; }
+  load(saved);
 })();
