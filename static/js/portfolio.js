@@ -1,4 +1,4 @@
-/* «مسار ملف الإنجاز»: the step-by-step wizard. The whole state is one object (S), kept in sessionStorage so every
+/* «ملف الإنجاز»: the step-by-step wizard. The whole state is one object (S), kept in sessionStorage so every
    step survives a reload and going back and forth. */
 (function () {
   'use strict';
@@ -13,11 +13,12 @@
   const stem = n => String(n || '').replace(/\.[A-Za-z0-9]{2,5}$/, '');
   const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
-  const OUTPUTS = [['schedule', 'الجدول الدراسي'], ['curriculum', 'خطة توزيع المنهج'], ['lesson', 'إعداد الدرس'],
+  const CATS = {qualification: 'المؤهل العلمي', cv: 'السيرة الذاتية', certificate: 'الدورات والشهادات'};
+  const OUTPUTS = [['personal', 'المؤهل العلمي والسيرة الذاتية والشهادات'], ['schedule', 'الجدول الدراسي'], ['curriculum', 'خطة توزيع المنهج'], ['lesson', 'إعداد الدرس'],
     ['activities', 'أنشطة الصف']];
   const FMT = {pdf: 'PDF', zip: 'ZIP'};
 
-  const blank = () => ({version: 1, step: 1, files: {}, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
+  const blank = () => ({version: 1, step: 1, personal: [], files: {}, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
     lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'},
     export: {outputs: OUTPUTS.map(o => o[0]), bundles: ['pdf']}});
   let S = blank();
@@ -62,7 +63,7 @@
 
   // ---------------------------------------------------------------- completion and navigation
   const done = {
-    1: () => Object.keys(S.files || {}).length >= 2,
+    1: () => !!(S.personal && S.personal.length),
     2: () => !!(S.schedule && S.schedule.result),
     3: () => !!(S.curriculum && S.curriculum.result),
     4: () => !!(S.lesson && S.lesson.pack),
@@ -114,14 +115,77 @@
     if (el && (el.type === 'checkbox' || el.tagName === 'SELECT')) set(el.dataset.bind, el.type === 'checkbox' ? el.checked : el.value);
   });
 
-  // ---------------------------------------------------------------- step 1: files
-  const ROLE_OF = {schedule: 'source', curriculum: 'source', support: 'source'};
+  // ---------------------------------------------------------------- uploads (step 1 and the tool steps)
   async function upload(file, role) {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('role', role);
     return (await api('/portfolio/api/files', {method: 'POST', form: fd})).file;
   }
+  const forget = f => api('/portfolio/api/files/' + encodeURIComponent(f.id), {method: 'DELETE'}).catch(() => {});
+  // drag and drop: a zone lights up under dragged files and hands the dropped files to its own handler
+  const dropHandlers = new Map();
+  document.querySelectorAll('.pf-drop').forEach(zone => {
+    ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('over'); }));
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('over');
+      const files = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+      const handle = dropHandlers.get(zone);
+      if (files.length && handle) handle(files);
+    });
+  });
+
+  // ---------------------------------------------------------------- step 1: the teacher's own documents
+  function renderDocs() {
+    const list = $('pf-docs'), docs = S.personal = S.personal || [];
+    $('pf-docs-empty').hidden = docs.length > 0;
+    list.innerHTML = '';
+    docs.forEach((d, i) => {
+      const li = document.createElement('li');
+      li.className = 'pf-doc';
+      li.innerHTML = `<span class="pf-doc-file"><span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span> <span class="muted">${kb(d.size || 0)}</span></span>
+        <label class="field">النوع<select data-k="category">${Object.entries(CATS).map(([k, l]) => `<option value="${k}"${d.category === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field pf-doc-title">العنوان في ملف الإنجاز<input type="text" maxlength="160" data-k="title" value="${esc(d.title || '')}"></label>
+        <span class="row pf-doc-tools"><button type="button" class="btn ghost sm" data-up aria-label="نقل «${esc(d.title || d.name)}» للأعلى"${i ? '' : ' disabled'}>▲</button><button type="button" class="btn ghost sm" data-down aria-label="نقل «${esc(d.title || d.name)}» للأسفل"${i < docs.length - 1 ? '' : ' disabled'}>▼</button><button type="button" class="btn ghost sm" data-del aria-label="حذف «${esc(d.title || d.name)}»">حذف</button></span>`;
+      li.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { d[el.dataset.k] = el.value; touch(); }));
+      const move = to => { docs.splice(to, 0, docs.splice(i, 1)[0]); touch(); renderDocs(); list.children[to].querySelector(to < i ? '[data-up]' : '[data-down]').focus(); };
+      li.querySelector('[data-up]').onclick = () => move(i - 1);
+      li.querySelector('[data-down]').onclick = () => move(i + 1);
+      li.querySelector('[data-del]').onclick = async () => {
+        if (!await confirmBox(`حذف «${d.title || d.name}» من ملف الإنجاز؟`, {ok: 'حذف', danger: true})) return;
+        forget(d); docs.splice(i, 1); touch(); renderDocs();
+      };
+      list.appendChild(li);
+    });
+  }
+  async function addPersonal(files) {
+    const room = CFG.limits.personal - S.personal.length;
+    if (room <= 0) { msg(`وصلت إلى الحد الأقصى (${CFG.limits.personal} ملفًا).`, 'error'); return; }
+    const drop = $('pf-personal-drop'), errors = [];
+    drop.classList.add('busy');
+    let added = 0;
+    for (const file of files.slice(0, room)) {  // one by one: each file is checked on its own
+      try {
+        const f = await upload(file, 'personal');
+        S.personal.push({...f, category: f.category || 'certificate', title: stem(f.name)});
+        added++; touch(); renderDocs();
+      } catch (err) { errors.push(`«${file.name}»: ${err.message}`); }
+    }
+    drop.classList.remove('busy');
+    if (files.length > room) errors.push(`أُضيف ${room} فقط؛ الحد الأقصى ${CFG.limits.personal} ملفًا.`);
+    if (errors.length) msg((added ? `أُضيف ${added} من ${files.length}. ` : '') + errors.join(' · '), 'error');
+    else msg(added === 1 ? 'تمت إضافة الملف. راجع نوعه وعنوانه.' : `تمت إضافة ${added} ملفات. راجع نوع كل ملف وعنوانه.`, 'ok');
+  }
+  $('pf-personal-file').addEventListener('change', e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (files.length) addPersonal(files);
+  });
+  dropHandlers.set($('pf-personal-drop'), addPersonal);
+
+  // ---------------------------------------------------------------- the file of each tool step
   function fileChip(f, onRemove) {
     const div = document.createElement('div');
     div.className = 'pf-chip';
@@ -140,45 +204,42 @@
       const slot = box.dataset.fileOf, f = S.files[slot];
       box.innerHTML = '';
       if (f) box.appendChild(fileChip(f, async () => {
-        if (!await confirmBox(`إزالة «${f.name}» من المسار؟`, {ok: 'إزالة', danger: true})) return;
-        api('/portfolio/api/files/' + encodeURIComponent(f.id), {method: 'DELETE'}).catch(() => {});
-        delete S.files[slot]; touch(); renderFiles();
+        if (!await confirmBox(`إزالة «${f.name}»؟`, {ok: 'إزالة', danger: true})) return;
+        forget(f); delete S.files[slot]; touch(); renderFiles();
       }));
+      else if (slot === 'activities' && S.files.lesson) box.innerHTML = `<span class="muted">يُستخدم ملف الدرس: «${esc(stem(S.files.lesson.name))}»</span>`;
     });
   }
-  document.querySelectorAll('[data-upload]').forEach(input => input.addEventListener('change', async () => {
-    const file = input.files[0], slot = input.dataset.upload;
-    input.value = '';
-    if (!file) return;
-    const drop = input.closest('.pf-drop');
+  async function uploadSlot(slot, file, drop) {
     drop.classList.add('busy');
     try {
       const old = S.files[slot];
-      S.files[slot] = await upload(file, ROLE_OF[slot]);
-      if (old) api('/portfolio/api/files/' + encodeURIComponent(old.id), {method: 'DELETE'}).catch(() => {});
+      S.files[slot] = await upload(file, 'source');
+      if (old) forget(old);
       touch(); renderFiles();
-      msg(`تم رفع «${file.name}».`, 'ok');
+      msg(`تم رفع «${file.name}». اضغط زر الخطوة لتشغيلها.`, 'ok');
     } catch (err) { msg(err.message, 'error'); }
     finally { drop.classList.remove('busy'); }
-  }));
-
-  // file pickers of the tool steps: which step-1 file each one reads
-  const DEFAULT_SLOT = {schedule: 'schedule', curriculum: 'curriculum', lesson: 'support', activities: 'support'};
-  function fileOptions(sel, step) {
-    const slots = [['schedule', 'الجدول المدرسي'], ['curriculum', 'المنهج'], ['support', 'الملف الداعم']].filter(([k]) => S.files[k]);
-    const cur = (S[step] && S[step].file) || (S.files[DEFAULT_SLOT[step]] || {}).id || (S.files.curriculum || {}).id || '';
-    sel.innerHTML = slots.length ? slots.map(([k, l]) => `<option value="${esc(S.files[k].id)}">${esc(l)}: ${esc(stem(S.files[k].name))} (${esc((S.files[k].ext || '').toUpperCase())})</option>`).join('')
-      : '<option value="">ارفع الملفات في الخطوة الأولى</option>';
-    if (cur && slots.some(([k]) => S.files[k].id === cur)) sel.value = cur;
-    sel.onchange = () => { S[step] = S[step] || {}; S[step].file = sel.value; touch(); };
   }
+  document.querySelectorAll('[data-upload]').forEach(input => {
+    const slot = input.dataset.upload, drop = input.closest('.pf-drop');
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      input.value = '';
+      if (file) uploadSlot(slot, file, drop);
+    });
+    dropHandlers.set(drop, files => {
+      if (files.length > 1) msg('هذه الخطوة تأخذ ملفًا واحدًا؛ رُفع أولها.', 'error');
+      uploadSlot(slot, files[0], drop);
+    });
+  });
+  const fileFor = step => (S.files[step] || (step === 'activities' ? S.files.lesson : null) || {}).id || '';
 
   // ---------------------------------------------------------------- steps 2-5: the platform's tools
   async function run(step, btn) {
-    const sel = document.querySelector(`[data-file-select="${step}"]`);
     const st = S[step] = S[step] || {};
-    st.file = sel ? sel.value : st.file;
-    if (!st.file) { msg('ارفع الملفات المطلوبة في الخطوة الأولى أولًا.', 'error'); return; }
+    st.file = fileFor(step);
+    if (!st.file) { msg(step === 'activities' ? 'ارفع ملف الدرس في الخطوة 4، أو ارفع ملفًا هنا.' : 'ارفع الملف أولًا في هذه الخطوة.', 'error'); return; }
     const body = {file: st.file, start_page: st.start_page || null, end_page: st.end_page || null};
     if (step === 'curriculum') {
       body.weeks = st.weeks || 10;
@@ -275,6 +336,7 @@
 
   // ---------------------------------------------------------------- step 6: export
   const hasContent = {
+    personal: () => !!(S.personal && S.personal.length),
     schedule: () => !!(S.schedule && S.schedule.result), curriculum: () => !!(S.curriculum && S.curriculum.result),
     lesson: () => !!(S.lesson && S.lesson.pack), activities: () => !!(S.activities && S.activities.pack),
   };
@@ -346,8 +408,8 @@
 
   // ---------------------------------------------------------------- render a step
   function renderStep(n) {
-    if (n === 1) renderFiles();
-    document.querySelectorAll('[data-file-select]').forEach(sel => fileOptions(sel, sel.dataset.fileSelect));
+    if (n === 1) renderDocs();
+    renderFiles();
     if (n === 2) renderSchedule();
     if (n === 3) renderCurriculum();
     if (n === 4) renderLesson();
@@ -360,6 +422,8 @@
     S = Object.assign(blank(), state || {});
     S.step = Math.max(1, Math.min(STEPS, +S.step || 1));
     for (const k of ['schedule', 'curriculum', 'lesson', 'activities', 'export']) S[k] = Object.assign(blank()[k], S[k] || {});
+    if (!Array.isArray(S.personal)) S.personal = [];
+    if (!S.files || typeof S.files !== 'object') S.files = {};
     S.curriculum.header = Object.assign({calendar: 'gregorian'}, S.curriculum.header || {});
     lastBuild = null;
     fillBound();
@@ -374,7 +438,7 @@
   };
 
   $('pf-demo').onclick = async () => {
-    if (Object.keys(S.files).length &&
+    if ((Object.keys(S.files).length || S.personal.length) &&
         !await confirmBox('تعبئة المسار ببيانات تجريبية تستبدل ما في الصفحة الآن. متابعة؟', {ok: 'تعبئة'})) return;
     const btn = $('pf-demo');
     busy(btn, true, 'جارٍ تجهيز البيانات…');

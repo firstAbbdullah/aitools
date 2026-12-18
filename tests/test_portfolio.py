@@ -1,4 +1,4 @@
-"""«مسار ملف الإنجاز»: the step-by-step wizard through the HTTP API (FastAPI TestClient)."""
+"""«ملف الإنجاز»: the step-by-step wizard through the HTTP API (FastAPI TestClient)."""
 import colorsys
 import io
 import re
@@ -78,13 +78,26 @@ def _guest_owner(client):
 
 def test_page_shows_six_numbered_steps(guest):
     html = guest.get("/portfolio").text
-    assert [label for _, label in portfolio.STEPS] == ["الملفات الأساسية", "تقسيم الجدول", "توزيع المنهج",
+    assert [label for _, label in portfolio.STEPS] == ["الملفات الشخصية", "تقسيم الجدول", "توزيع المنهج",
                                                        "معدّ الدروس", "أنشطة الصف", "المراجعة والتصدير"]
     for n, (_, label) in enumerate(portfolio.STEPS, 1):
         assert f'data-go="{n}"' in html and label in html
         assert f'data-step="{n}"' in html
     assert 'role="progressbar"' in html and 'id="pf-prev"' in html and 'id="pf-next"' in html
-    assert 'href="/portfolio"' in guest.get("/").text, "the path is reachable from the top bar"
+    assert "<h1>ملف الإنجاز</h1>" in html and "مسار ملف الإنجاز" not in html
+    assert re.search(r'<input type="file"[^>]*multiple[^>]*id="pf-personal-file"', html), "several documents at once"
+    for slot in ("schedule", "curriculum", "lesson", "activities"):
+        assert f'data-upload="{slot}"' in html, "each tool step takes its own file"
+
+
+def test_home_lists_the_portfolio_as_tool_01(guest):
+    html = guest.get("/").text
+    grid = html[html.index('id="toolList"'):html.index("</ol>", html.index('id="toolList"'))]
+    first = grid[:grid.index("</li>")]
+    assert 'href="/portfolio"' in first and "ملف الإنجاز" in first and ">01<" in first
+    numbers = re.findall(r'<span class="idx" aria-hidden="true">(\d\d)</span>', grid)
+    assert numbers == [f"{n:02d}" for n in range(1, len(numbers) + 1)] and len(numbers) == 11
+    assert "11 أداة" in html
 
 
 # ---------------------------------------------------------------- the full path
@@ -94,6 +107,7 @@ def test_demo_full_path_guest(guest):
     assert r.status_code == 200, r.text
     state = r.json()["state"]
     assert state["step"] == len(portfolio.STEPS)
+    assert [d["category"] for d in state["personal"]] == ["qualification", "cv", "certificate"]
     assert state["schedule"]["result"]["entries"]
     assert state["curriculum"]["result"]["grid"] and state["curriculum"]["days"], "plan linked to the schedule's days"
     assert state["lesson"]["pack"]["mcq"] and state["activities"]["pack"]["cards"]
@@ -121,13 +135,20 @@ def test_demo_full_path_guest(guest):
     with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
         toc = doc.get_toc()
         titles = [t[1] for t in toc if t[0] == 1]
-        assert titles == [t for _, t in px.SECTIONS]
+        assert titles == [t for _, t in px.SECTIONS] + ["الملاحق"]
         n = doc.page_count
         cover, contents = doc[0].get_text(), doc[1].get_text()
         footer = doc[n - 1].get_text()
     assert ARABIC.search(cover) and "ﺻﻔﺤﺔ" not in cover, "no header or footer on the title page"
     assert str(toc[0][2]) in contents
     assert f"{n}" in footer and "ﻣﻦ" in footer, "page n of N on the last page"
+    with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
+        toc = doc.get_toc()
+        start = next(p for lvl, t, p in toc if lvl == 1 and t == "الملاحق")
+        groups = [t for lvl, t, p in toc if lvl == 2 and p >= start]
+        assert groups == list(portfolio.CATEGORIES.values()), "appendices grouped in the order of the kinds"
+        assert doc.page_count == start + 2, "each demo document is one page, appended whole"
+        assert doc[-1].get_images(), "the certificate picture is drawn on its page"
     with zipfile.ZipFile(io.BytesIO(files["all-zip"])) as z:
         names = z.namelist()
         assert sorted(names) == sorted(f"{px.FILE_NAMES[k]}.pdf" for k in ALL_OUTPUTS)
@@ -135,7 +156,7 @@ def test_demo_full_path_guest(guest):
 
 
 def test_steps_one_by_one_with_uploaded_files(guest):
-    """What a teacher does by hand: upload the files, then run each step on them."""
+    """What a teacher does by hand: upload each step's file in that step, then run it."""
     sched = upload(guest, "جدول.xlsx", samples.get("trainer_schedule")[2]).json()["file"]
     book = upload(guest, "فهرس.pdf", samples.get("curriculum_planner")[2]).json()["file"]
     lesson = upload(guest, "درس.pdf", portfolio.demo_lesson_pdf()).json()["file"]
@@ -206,6 +227,75 @@ def test_nothing_to_export(guest):
     assert r.status_code == 400 and "خطوة واحدة" in r.json()["detail"]
 
 
+# ---------------------------------------------------------------- step 1: the teacher's own documents
+
+def _cert_jpg() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (1200, 850), (250, 245, 230)).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def _two_page_pdf() -> bytes:
+    doc = pymupdf.open()
+    for n in (1, 2):
+        doc.new_page().insert_text((72, 72), f"CV page {n}", fontsize=14)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_personal_documents_are_uploaded_together_and_appended(guest):
+    names = [("السيرة الذاتية.pdf", _two_page_pdf()), ("شهادة بكالوريوس.jpg", _cert_jpg()),
+             ("دورة التعلم النشط.png", png((900, 600), (20, 120, 110)))]
+    docs = []
+    for name, data in names:  # the page sends a multi-file drop one file at a time
+        r = upload(guest, name, data, role="personal")
+        assert r.status_code == 200, r.text
+        f = r.json()["file"]
+        assert f["role"] == "personal"
+        docs.append({**f, "title": name.rsplit(".", 1)[0]})
+    assert [d["category"] for d in docs] == ["cv", "qualification", "certificate"]
+    docs[2]["category"] = "certificate"
+    state = portfolio.blank_state()
+    state["personal"] = docs
+    out = build(guest, state, outputs=["personal"], bundles=["pdf"])
+    single = guest.get(f"/portfolio/api/build/{out['token']}/personal-pdf").content
+    combined = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    for data in (single, combined):
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            toc = doc.get_toc()
+            n = doc.page_count
+            first = next(p for lvl, t, p in toc if t == "الملاحق")
+            assert n == first - 1 + 4, "2 CV pages + 1 page per picture"
+            # kinds in their fixed order, whatever the upload order
+            assert [t for lvl, t, p in toc if lvl == 2 and p >= first] == ["المؤهل العلمي", "السيرة الذاتية", "الدورات والشهادات"]
+            assert "CV page 1" in doc[first].get_text() and "CV page 2" in doc[first + 1].get_text()
+            # one page numbering: the appended pages carry on the count
+            assert all(f"{n}" in doc[i].get_text() and "ﺻﻔﺤﺔ" in doc[i].get_text() for i in range(first - 1, n))
+    with pymupdf.open(stream=single, filetype="pdf") as doc:
+        assert "ﺍﻟﻤﺆﻫﻞ" in doc[0].get_text() or ARABIC.search(doc[0].get_text())
+
+
+def test_foreign_or_wrong_kind_documents_are_never_read(make_user, guest):
+    a, _ = make_user()
+    theirs = upload(a, "سيرة.pdf", _two_page_pdf(), role="personal").json()["file"]
+    mine_source = upload(guest, "جدول.png", png(), role="source").json()["file"]
+    state = portfolio.blank_state()
+    state["personal"] = [{**theirs, "category": "cv", "title": "سيرة غيري"},
+                         {**mine_source, "category": "cv", "title": "ليست وثيقة"}]
+    r = guest.post("/portfolio/api/build", json={"state": state, "outputs": ["personal"], "bundles": []})
+    assert r.status_code == 400, "nothing usable: someone else's file and a non-personal file are both dropped"
+    assert portfolio.personal(state["personal"], _guest_owner(guest)) == []
+
+
+def test_personal_document_limit_and_guess():
+    assert portfolio.guess_category("CV-2025.pdf") == "cv"
+    assert portfolio.guess_category("ماجستير المناهج.pdf") == "qualification"
+    assert portfolio.guess_category("صورة.jpg") == "certificate"
+    many = [{"id": f"{i:032x}", "name": f"{i}.pdf", "category": "cv"} for i in range(portfolio.MAX_PERSONAL + 5)]
+    assert len(portfolio.personal(many)) == portfolio.MAX_PERSONAL
+
+
 # ---------------------------------------------------------------- identity colours (from the profile's logo)
 
 def test_signed_in_build_uses_profile_logo_and_is_saved_in_my_files(make_user):
@@ -263,6 +353,7 @@ def test_mixed_text_reads_in_order():
     ("doc.pdf", b"%PDF-1.4\n%garbage", "application/pdf", "source"),                 # unreadable PDF
     ("sheet.xlsx", b"PK\x03\x04garbage", "application/octet-stream", "source"),       # not a real workbook
     ("x.png", png(), "image/png", "evidence"),                                         # role not offered here
+    ("table.xlsx", samples.get("trainer_schedule")[2], samples.XLSX, "personal"),      # not a personal document
 ])
 def test_refused_uploads(guest, name, data, ctype, role):
     r = upload(guest, name, data, role=role, ctype=ctype)

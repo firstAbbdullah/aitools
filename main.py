@@ -1921,7 +1921,7 @@ async def admin_backup_delete(name: str):
     return {"ok": True, "status": await run_in_threadpool(backups.status)}
 
 
-# ---------- «مسار ملف الإنجاز» (portfolio wizard): open to visitors, outputs saved in «ملفاتي» for signed-in users ----------
+# ---------- «ملف الإنجاز» (portfolio wizard): open to visitors, outputs saved in «ملفاتي» for signed-in users ----------
 
 PF_COOKIE = "pf_guest"  # a visitor's files are tied to this unguessable token (only its hash is used on disk)
 PF_FILE_ROLES = set(portfolio_evidence.ROLES)
@@ -1949,7 +1949,7 @@ async def portfolio_page(request: Request):
     response = templates.TemplateResponse(request, "portfolio.html", {
         "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "portfolio",
         "steps": portfolio.STEPS,
-        "limits": {"image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
+        "limits": {"personal": portfolio.MAX_PERSONAL, "image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
                    "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024),
                    "sheet_mb": portfolio_evidence.MAX_BYTES["sheet"] // (1024 * 1024)},
         "tools_off": [s for s, t in portfolio.TOOL_OF.items() if not get_enabled(t)]})
@@ -1978,7 +1978,10 @@ async def portfolio_upload(request: Request, file: UploadFile = File(...), role:
     except PF_UPLOAD_ERRORS as exc:
         raise HTTPException(400, str(exc))
     storage.track("portfolio_upload")
-    return {"ok": True, "file": portfolio_evidence.public(meta)}
+    out = portfolio_evidence.public(meta)
+    if role == "personal":  # a first guess of the document's kind from its name; the teacher can change it
+        out["category"] = portfolio.guess_category(name)
+    return {"ok": True, "file": out}
 
 
 @app.get("/portfolio/api/files/{fid}")
@@ -2025,15 +2028,15 @@ async def portfolio_demo(request: Request):
     return {"state": state}
 
 
-def _pf_build(state, user, wanted, bundles):
+def _pf_build(owner, state, user, wanted, bundles):
     profile = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""} if user else None
-    outputs = portfolio_exporters.build(state, _profile_logo(user), profile, wanted, bundles)
+    outputs = portfolio_exporters.build(state, _profile_logo(user), profile, wanted, bundles, owner)
     warnings = []
     for o in outputs:
         o["saved"] = None
         if user and o["fmt"] in user_files.SAVED_FORMATS:  # each PDF also goes to «ملفاتي»
             try:
-                rec = user_files.save(user, "portfolio_builder", "مسار ملف الإنجاز", o["fmt"], o["name"], o["content"],
+                rec = user_files.save(user, "portfolio_builder", "ملف الإنجاز", o["fmt"], o["name"], o["content"],
                                       {"title": o["title"]})
                 o["saved"] = rec["id"] if rec else None
             except user_files.FileError as exc:
@@ -2053,7 +2056,7 @@ async def portfolio_build(request: Request):
     wanted, bundles = [[str(x)[:20] for x in body.get(k)] if isinstance(body.get(k), list) else []
                        for k in ("outputs", "bundles")]
     try:
-        outputs, warnings = await run_in_threadpool(_pf_build, state, user, wanted, bundles)
+        outputs, warnings = await run_in_threadpool(_pf_build, owner, state, user, wanted, bundles)
         token = await run_in_threadpool(portfolio.save_build, owner, outputs)
     except (portfolio_exporters.ExportError, portfolio.PortfolioError, AnalysisError, LayoutError) as exc:
         raise HTTPException(400, str(exc) if not isinstance(exc, LayoutError) else

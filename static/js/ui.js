@@ -27,7 +27,7 @@
       saveTimer = setTimeout(() => fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(prefs)}).then(r => { if (r.ok) flash('حُفظ المظهر في حسابك'); }).catch(() => {}), 350);
     }
-    cmds.push({group: 'صفحات', kind: 'page', title: 'مسار ملف الإنجاز', hint: 'خطوات متتالية: الجدول والمنهج والدرس والأنشطة ثم ملف PDF واحد', run: () => go('/portfolio')});
+    cmds.push({group: 'صفحات', kind: 'page', title: 'ملف الإنجاز', hint: 'خطوات متتالية: المؤهل والسيرة والشهادات، ثم الجدول والمنهج والدرس والأنشطة، وملف PDF واحد', run: () => go('/portfolio')});
   }
   function flash(text) {
     document.querySelectorAll('.prefs-saved').forEach(el => { el.textContent = text; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1600); });
@@ -100,7 +100,7 @@
     if (!ws || !panel) return false;
     ws.classList.remove('hidden');
     document.querySelectorAll('.tool-panel').forEach(p => p.classList.toggle('hidden', p !== panel));
-    document.querySelectorAll('.tool-card').forEach(c => c.classList.toggle('active', c.dataset.tool === id));
+    document.querySelectorAll('.tool-card[data-tool]').forEach(c => c.classList.toggle('active', c.dataset.tool === id));
     document.querySelectorAll('[data-tool-tab]').forEach(t => {
       const on = t.dataset.toolTab === id;
       t.classList.toggle('active', on);
@@ -117,13 +117,13 @@
   function closeTool(opts = {}) {
     if (!ws) return;
     ws.classList.add('hidden');
-    document.querySelectorAll('.tool-card').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.tool-card[data-tool]').forEach(c => c.classList.remove('active'));
     document.title = 'منصة أدوات الإنتاجية اليومية';
     if (opts.push !== false && location.hash) history.pushState({}, '', location.pathname);
     if (opts.scroll !== false) document.querySelector('.tool-index')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
   window.openTool = openTool;
-  document.querySelectorAll('.tool-card').forEach(card => card.addEventListener('click', () => openTool(card.dataset.tool)));
+  document.querySelectorAll('.tool-card[data-tool]').forEach(card => card.addEventListener('click', () => openTool(card.dataset.tool)));
   document.querySelectorAll('[data-tool-tab]').forEach(tab => tab.addEventListener('click', () => openTool(tab.dataset.toolTab, {scroll: false})));
   $('ws-close')?.addEventListener('click', () => closeTool());
   document.querySelector('.ws-tabs')?.addEventListener('keydown', e => {
@@ -142,7 +142,7 @@
   window.addEventListener('popstate', fromHash);
   if (ws) {
     if (location.hash && $('panel-' + decodeURIComponent(location.hash.slice(1)))) fromHash();
-    else if (document.querySelectorAll('.tool-card').length === 1) openTool(document.querySelector('.tool-card').dataset.tool, {push: false, scroll: false});
+    else if (document.querySelectorAll('.tool-card[data-tool]').length === 1) openTool(document.querySelector('.tool-card[data-tool]').dataset.tool, {push: false, scroll: false});
   }
 
   // ---------- quick-jump palette ----------

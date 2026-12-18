@@ -1,9 +1,10 @@
-"""The files of «مسار ملف الإنجاز»: every output of the wizard as a PDF (ReportLab, from scratch), one combined
-PDF (title page, contents, one page numbering) and a ZIP.
+"""The files of «ملف الإنجاز»: every output of the wizard as a PDF (ReportLab, from scratch), one combined PDF
+(title page, contents, one page numbering, the teacher's documents as appendices) and a ZIP.
 
 Each output is first described as a list of neutral blocks (heading, paragraph, table, card...), built from the
-data the existing tools return and cleaned with their own sanitizers, then drawn by the PDF writer. PyMuPDF adds
-the bookmarks. The colours come from the profile's logo (branding).
+data the existing tools return and cleaned with their own sanitizers, then drawn by the PDF writer. The teacher's
+own documents (qualification, CV, certificates) are appended whole with PyMuPDF, which also adds the bookmarks
+and carries the page numbers on. The colours come from the profile's logo (branding).
 """
 from __future__ import annotations
 
@@ -19,19 +20,23 @@ import class_activities
 import curriculum_planner
 import lesson_builder
 import portfolio
+import portfolio_evidence as ev
 import tempfiles
 
 DAY_NAMES = curriculum_planner.DAYS
 SECTIONS = [  # key, title (in the order of the combined file)
+    ("personal", "المؤهل العلمي والسيرة الذاتية والشهادات"),
     ("schedule", "الجدول الدراسي"),
     ("curriculum", "خطة توزيع المنهج"),
     ("lesson", "إعداد الدرس"),
     ("activities", "أنشطة الصف"),
 ]
 TITLES = dict(SECTIONS)
-FILE_NAMES = {"schedule": "الجدول-الدراسي", "curriculum": "توزيع-المنهج", "lesson": "إعداد-الدرس",
+FILE_NAMES = {"personal": "المؤهل-والسيرة-والشهادات", "schedule": "الجدول-الدراسي", "curriculum": "توزيع-المنهج", "lesson": "إعداد-الدرس",
               "activities": "أنشطة-الصف", "all": "ملف-الإنجاز-الكامل"}
 MEDIA = {"pdf": "application/pdf", "zip": "application/zip"}
+IMAGE_MAX_SIDE = 1800          # a certificate photo drawn over an A4 page: ~200 dpi, still a small file
+MAX_APPENDIX_PAGES = 300       # all the appended documents of one file
 
 
 class ExportError(ValueError):
@@ -45,6 +50,7 @@ class Section:
     key: str
     title: str
     blocks: list = field(default_factory=list)
+    attachments: list = field(default_factory=list)  # (group, title, pdf bytes): appended whole at the end
 
     def h(self, text, level=2):
         self.blocks.append(("h", level, str(text)))
@@ -112,6 +118,87 @@ def _cover(profile: dict | None) -> dict:
     """The title page of the combined file: who it belongs to, from the profile."""
     profile = profile or {}
     return {"name": branding.clip(profile.get("full_name"), 120), "organization": branding.clip(profile.get("organization"), 160)}
+
+
+def _image_for_print(data: bytes) -> bytes:
+    """A photo or scan bounded to IMAGE_MAX_SIDE (ratio kept), flattened on white, as JPEG."""
+    from PIL import Image
+    with Image.open(io.BytesIO(data)) as src:
+        src.load()
+        img = src.convert("RGBA")
+    try:
+        img.thumbnail((IMAGE_MAX_SIDE, IMAGE_MAX_SIDE))
+        flat = Image.new("RGB", img.size, "white")
+        try:
+            flat.paste(img, mask=img.getchannel("A"))
+            buf = io.BytesIO()
+            flat.save(buf, "JPEG", quality=86, optimize=True)
+            return buf.getvalue()
+        finally:
+            flat.close()
+    finally:
+        img.close()
+
+
+def _image_page(title: str, data: bytes) -> bytes:
+    """An image document as one A4 page: its title, then the picture as large as fits (ratio kept)."""
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Image, SimpleDocTemplate, Spacer
+    from PIL import Image as PILImage
+    branding.register_fonts()
+    pic = _image_for_print(data)
+    with PILImage.open(io.BytesIO(pic)) as im:
+        w, h = im.size
+    size = landscape(A4) if w > h * 1.15 else A4
+    margin = 17 * mm
+    width, height = size[0] - 2 * margin, size[1] - 18 * mm - 17 * mm - 16 * mm
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=size, leftMargin=margin, rightMargin=margin, topMargin=18 * mm,
+                            bottomMargin=17 * mm, title=title)
+    sc = min(width / w, height / h)
+    img = Image(io.BytesIO(pic), width=w * sc, height=h * sc)
+    img.hAlign = "CENTER"
+    doc.build([branding.pdf_paragraph(title, "Amiri-Bold", 13, 2, branding.INK, width), Spacer(1, 4 * mm), img])
+    return buf.getvalue()
+
+
+def _pages(data: bytes) -> int:
+    import pymupdf
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            return doc.page_count
+    finally:
+        tempfiles.release_mupdf()
+
+
+def section_personal(state: dict, owner: ev.Owner | None) -> Section:
+    """Step 1: a list of the teacher's documents; the documents themselves follow whole, as appendices."""
+    sec = Section("personal", TITLES["personal"])
+    if owner is None:
+        return sec
+    rows = []
+    for d in portfolio.personal(state.get("personal"), owner):
+        got = ev.read(owner, d["id"])
+        if not got:
+            continue
+        meta, data = got
+        try:
+            pdf = data if meta["ext"] == "pdf" else _image_page(d["title"], data)
+            pages = _pages(pdf)
+        except Exception:  # a file that cannot be drawn is listed, never fatal
+            sec.p(f"تعذّر إرفاق «{d['title']}».", True)
+            continue
+        group = portfolio.CATEGORIES[d["category"]]
+        sec.attachments.append((group, d["title"], pdf))
+        rows.append((d["category"], [group, d["title"], str(pages)]))
+    order = list(portfolio.CATEGORIES)
+    rows.sort(key=lambda r: order.index(r[0]))
+    sec.attachments.sort(key=lambda a: list(portfolio.CATEGORIES.values()).index(a[0]))
+    if rows:
+        sec.p("تجد هذه الملفات كاملة في ملاحق آخر الملف، بالترتيب نفسه.")
+        sec.table(["النوع", "العنوان", "الصفحات"], [r for _, r in rows], [0.25, 0.6, 0.15])
+    return sec
 
 
 def section_schedule(state: dict) -> Section:
@@ -264,11 +351,11 @@ BUILDERS = {"schedule": section_schedule, "curriculum": section_curriculum, "les
             "activities": section_activities}
 
 
-def sections(state: dict) -> dict:
+def sections(state: dict, owner: ev.Owner | None = None) -> dict:
     """Every output that has content, by key."""
     out = {}
     for key, _title in SECTIONS:
-        sec = BUILDERS[key](state)
+        sec = section_personal(state, owner) if key == "personal" else BUILDERS[key](state)
         if sec.blocks:
             out[key] = sec
     return out
@@ -369,8 +456,9 @@ def _pdf_blocks(sec: Section, width: float, pal, start_key: str) -> list:
     return out
 
 
-def _canvas(ident: branding.Identity, margin: float, has_cover: bool):
-    """Header (title and organisation) and footer (page n of N) on every page but the title page."""
+def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_pages: int = 0):
+    """Header (title and organisation) and footer (page n of N) on every page but the title page; N counts the
+    appendices merged in afterwards, so their stamped numbers continue the same sequence."""
     from reportlab.lib import colors
     from reportlab.lib.units import mm
     from reportlab.pdfgen.canvas import Canvas
@@ -386,7 +474,7 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool):
             self._startPage()
 
         def save(self):
-            total = len(self._saved)
+            total = len(self._saved) + extra_pages
             for state in self._saved:
                 self.__dict__.update(state)
                 if not (has_cover and self._pageNumber == 1):
@@ -467,7 +555,8 @@ def _story(pkg: Package, width: float, height: float, entries: list | None) -> l
         story += branding.pdf_letterhead(pkg.ident, width, pkg.title)
     multi = len(pkg.sections) > 1 or pkg.cover is not None
     if multi:
-        story += _contents(entries or [(TITLES.get(s.key, s.title), 0, 0) for s in pkg.sections], width, pkg.ident.palette)
+        story += _contents(entries or [(TITLES.get(s.key, s.title), 0, 0) for s in pkg.sections] + _appendix_entries(pkg, 0),
+                           width, pkg.ident.palette)
     for n, sec in enumerate(pkg.sections):
         if multi:
             if n:
@@ -478,14 +567,35 @@ def _story(pkg: Package, width: float, height: float, entries: list | None) -> l
     return story
 
 
+def _attachments(pkg: Package) -> list:
+    return [a for sec in pkg.sections for a in sec.attachments]
+
+
+def _appendix_entries(pkg: Package, first_page: int) -> list:
+    """Contents lines of the appendices, once the page where they start is known (0 while it is not)."""
+    out, page = [], first_page
+    atts = _attachments(pkg)
+    if atts:
+        out.append(("الملاحق", 0, page))
+    for group, title, pdf in atts:
+        out.append((f"{group}: {title}", 1, page))
+        if first_page:
+            page += _pages(pdf)
+    return out
+
+
 def render_pdf(pkg: Package) -> tuple[bytes, int]:
-    """The package as a PDF, with its bookmarks. Returns (bytes, page count)."""
+    """The package as a PDF, with its bookmarks and the appended documents. Returns (bytes, page count)."""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate
     branding.register_fonts()
     margin = 17 * mm
     width, height = A4[0] - 2 * margin, A4[1]
+    attachments = _attachments(pkg)
+    extra = sum(_pages(pdf) for _g, _t, pdf in attachments)
+    if extra > MAX_APPENDIX_PAGES:
+        raise ExportError(f"الملفات المرفقة أطول من {MAX_APPENDIX_PAGES} صفحة؛ احذف بعضها أو ارفع نسخًا أقصر.")
 
     class Doc(SimpleDocTemplate):
         def __init__(self, *a, **k):
@@ -507,13 +617,22 @@ def render_pdf(pkg: Package) -> tuple[bytes, int]:
                   title=pkg.ident.title or pkg.title, author=pkg.ident.author or pkg.ident.organization or branding.PLATFORM,
                   subject=pkg.title, creator=branding.PLATFORM, producer=branding.PLATFORM, lang="ar")
         doc.build(_story(pkg, width, height, entries),
-                  canvasmaker=_canvas(pkg.ident, margin, pkg.cover is not None))
+                  canvasmaker=_canvas(pkg.ident, margin, pkg.cover is not None, extra))
         return buf.getvalue(), doc.found
 
     data, found = build(None)
-    if len(pkg.sections) > 1 or pkg.cover is not None:  # second pass: the contents page with the real page numbers
-        data, found = build(found)
-    return finish_pdf(data, found, pkg)
+    if len(pkg.sections) > 1 or pkg.cover is not None:  # more passes: the contents page with the real page numbers
+        for _ in range(3):
+            own = _pages(data)
+            data, found = build(found + _appendix_entries(pkg, own + 1))
+            if _pages(data) == own:
+                break
+        found = [f for f in found if f[0] != "الملاحق"]
+    data, pages = finish_pdf(data, found, pkg)
+    if attachments:
+        data = merge_attachments(data, attachments, pkg)
+        pages += extra
+    return data, pages
 
 
 def finish_pdf(data: bytes, found: list, pkg: Package) -> tuple[bytes, int]:
@@ -529,6 +648,47 @@ def finish_pdf(data: bytes, found: list, pkg: Package) -> tuple[bytes, int]:
 
 # ---------------------------------------------------------------- the outputs
 
+def merge_attachments(data: bytes, attachments: list, pkg: Package) -> bytes:
+    """The teacher's documents appended whole (PyMuPDF), each with a bookmark, and stamped with the same footer
+    and page numbers as the pages before them."""
+    import pymupdf
+    from reportlab.lib.units import mm
+    font = str(branding.FONT_DIR / "Amiri-Regular.ttf")
+    amiri = pymupdf.Font(fontfile=font)
+    rgb = lambda hx: tuple(int(hx[i:i + 2], 16) / 255 for i in (0, 2, 4))  # noqa: E731
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as out:
+            toc = out.get_toc(simple=True)
+            starts = []
+            for group, title, pdf in attachments:
+                with pymupdf.open(stream=pdf, filetype="pdf") as src:
+                    starts.append((group, title, out.page_count + 1))
+                    out.insert_pdf(src)
+            total = out.page_count
+            first = starts[0][2]
+            for i in range(first - 1, total):
+                page = out[i]
+                w, h = page.rect.width, page.rect.height
+                m = 17 * mm
+                page.draw_line((m, h - 11 * mm), (w - m, h - 11 * mm), color=rgb(pkg.ident.palette.secondary), width=0.5)
+                label = branding.ar(f"صفحة {i + 1} من {total}")
+                tw = amiri.text_length(label, fontsize=9)
+                page.insert_text((w / 2 - tw / 2, h - 6.5 * mm), label, fontname="amiri", fontfile=font, fontsize=9,
+                                 color=rgb(branding.MUTED))
+            toc.append([1, "الملاحق", first])
+            groups = []
+            for group, title, p in starts:
+                if group not in groups:
+                    groups.append(group)
+                    toc.append([2, group, p])
+                toc.append([3, title, p])
+            out.set_toc(toc)
+            branding.mupdf_metadata(out, pkg.ident.title or pkg.title, pkg.ident.author, pkg.title)
+            return out.tobytes(garbage=3, deflate=True)
+    finally:
+        tempfiles.release_mupdf()
+
+
 def package(key: str, secs: dict, profile: dict | None, ident: branding.Identity) -> Package:
     if key == "all":
         return Package("ملف الإنجاز", ident, _cover(profile), list(secs.values()), "all",
@@ -540,10 +700,11 @@ def human_size(n: int) -> str:
     return f"{n / (1024 * 1024):.1f} MB" if n >= 1024 * 1024 else f"{max(1, round(n / 1024))} KB"
 
 
-def build(state: dict, logo: bytes | None, profile: dict | None, wanted: list, bundles: list) -> list[dict]:
+def build(state: dict, logo: bytes | None, profile: dict | None, wanted: list, bundles: list,
+          owner: ev.Owner | None = None) -> list[dict]:
     """The files asked for: each wanted output as a PDF, the combined PDF, and a ZIP of the single files.
     Returns [{key, name, fmt, content, pages, size, size_text, title}]."""
-    secs = sections(state)
+    secs = sections(state, owner)
     if not secs:
         raise ExportError("لا يوجد محتوى للتصدير بعد؛ أكمل خطوة واحدة على الأقل.")
     profile = profile or {}

@@ -1,5 +1,5 @@
-"""Files used by the portfolio wizard ("مسار ملف الإنجاز"): the source files of its steps (schedule, curriculum,
-supporting file). Every file is checked (extension, declared type, magic bytes, a real decode), kept
+"""Files used by the portfolio wizard ("ملف الإنجاز"): the teacher's own documents (qualification, CV, courses and
+certificates) and the source files of the tool steps (schedule, curriculum, lesson). Every file is checked (extension, declared type, magic bytes, a real decode), kept
 under a random name, and reachable only by its owner:
 
 * signed-in users: STORAGE_DIR/portfolio/u<id>/<uuid>.<ext>, listed in db.portfolio_files (user_id scoped);
@@ -33,7 +33,8 @@ ID_RE = re.compile(r"^[0-9a-f]{32}$")
 GUEST_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 IMAGE_EXT = ("png", "jpg", "jpeg")
 ROLES = {  # what each kind of file may be
-    "source": ("pdf", "xlsx", "xls", "csv", "png", "jpg", "jpeg", "webp"),   # step 1: schedule, curriculum, supporting
+    "personal": ("pdf", "png", "jpg", "jpeg"),                              # step 1: qualification, CV, certificates
+    "source": ("pdf", "xlsx", "xls", "csv", "png", "jpg", "jpeg", "webp"),   # steps 2-5: schedule, curriculum, lesson
 }
 MAX_BYTES = {"image": 8 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "sheet": 10 * 1024 * 1024}
 MAX_OWNER_BYTES = 200 * 1024 * 1024       # all portfolio files of one account (or one visitor)

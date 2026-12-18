@@ -1,8 +1,10 @@
-"""«مسار ملف الإنجاز»: a step-by-step wizard that chains the platform's own tools into one teacher's file.
+"""«ملف الإنجاز»: a step-by-step wizard that gathers a teacher's documents and chains the platform's own tools
+into one file.
 
-The wizard's state is one JSON document kept in the browser (sessionStorage). Each tool step runs the
-existing tool on a file of step 1 (tools.REGISTRY[...].process), so this module adds only the joins between
-them: which file feeds which step, the schedule's teaching days driving the curriculum plan, and the demo.
+The wizard's state is one JSON document kept in the browser (sessionStorage). Step 1 holds the teacher's own
+documents (qualification, CV, courses and certificates), appended whole to the combined PDF. Each tool step runs
+the existing tool on the file uploaded in that step (tools.REGISTRY[...].process), so this module adds only the
+joins between them: the schedule's teaching days driving the curriculum plan, and the demo.
 """
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ import tempfiles
 from tools import REGISTRY
 
 STEPS = [
-    ("files", "الملفات الأساسية"),
+    ("personal", "الملفات الشخصية"),
     ("schedule", "تقسيم الجدول"),
     ("curriculum", "توزيع المنهج"),
     ("lesson", "معدّ الدروس"),
@@ -31,7 +33,16 @@ STEPS = [
 ]
 TOOL_OF = {"schedule": "trainer_schedule", "curriculum": "curriculum_planner", "lesson": "lesson_builder",
            "activities": "class_activities"}
-SLOTS = ("schedule", "curriculum", "support")  # the step-1 files
+CATEGORIES = {  # the teacher's own documents (step 1), in the order of the appendices
+    "qualification": "المؤهل العلمي",
+    "cv": "السيرة الذاتية",
+    "certificate": "الدورات والشهادات",
+}
+MAX_PERSONAL = 20
+_GUESS = [  # a first guess of a document's kind from its name; the teacher can change it
+    ("cv", re.compile(r"(سيرة|cv|resume|résumé|curriculum[ _-]?vitae)", re.I)),
+    ("qualification", re.compile(r"(مؤهل|بكالوريوس|بكالريوس|ماجستير|دكتوراه|دبلوم|وثيقة التخرج|تخرج|degree|bachelor|master|diploma|phd)", re.I)),
+]
 
 
 class PortfolioError(ValueError):
@@ -49,7 +60,32 @@ def para(value, limit: int = 3000) -> str:
 
 
 def blank_state() -> dict:
-    return {"version": 1, "step": 1, "files": {}, "schedule": {}, "curriculum": {}, "lesson": {}, "activities": {}}
+    return {"version": 1, "step": 1, "personal": [], "files": {}, "schedule": {}, "curriculum": {}, "lesson": {},
+            "activities": {}}
+
+
+def guess_category(filename: str) -> str:
+    name = str(filename or "")
+    return next((key for key, rx in _GUESS if rx.search(name)), "certificate")
+
+
+def personal(raw, owner: ev.Owner | None = None) -> list[dict]:
+    """The step-1 documents in the teacher's order: a known kind, a title, and (with an owner) only files that are
+    really theirs and of that kind; anything else is dropped, never read."""
+    out, seen = [], set()
+    for d in raw if isinstance(raw, list) else []:
+        if not isinstance(d, dict) or not isinstance(d.get("id"), str) or d["id"] in seen:
+            continue
+        meta = ev.info(owner, d["id"]) if owner is not None else None
+        if owner is not None and (not meta or meta["role"] != "personal"):
+            continue
+        seen.add(d["id"])
+        category = d.get("category") if d.get("category") in CATEGORIES else guess_category(d.get("name"))
+        title = t(d.get("title"), 160) or t(re.sub(r"\.[A-Za-z0-9]{2,5}$", "", str(d.get("name") or "")), 160) or CATEGORIES[category]
+        out.append({"id": d["id"], "category": category, "title": title, "ext": (meta or d).get("ext", "")})
+        if len(out) >= MAX_PERSONAL:
+            break
+    return out
 
 
 # ---------------------------------------------------------------- running the existing tools
@@ -140,11 +176,10 @@ def run_step(step: str, owner: ev.Owner, body: dict) -> dict:
 
 # ---------------------------------------------------------------- demo
 
-def demo_lesson_pdf() -> bytes:
-    """The sample lesson as a plain page (no letterhead, so only the lesson's own text is read)."""
+def _demo_pdf(title: str, blocks: list[str]) -> bytes:
+    """A plain sample page (no letterhead): the demo lesson and the demo CV / qualification."""
     import io
 
-    import samples
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate, Spacer
@@ -153,10 +188,10 @@ def demo_lesson_pdf() -> bytes:
     branding.register_fonts()
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=20 * mm,
-                            bottomMargin=20 * mm, title="دورة الماء في الطبيعة")
+                            bottomMargin=20 * mm, title=title)
     width = A4[0] - 40 * mm - 8
     story = []
-    for block in samples.LESSON.split("\n\n"):
+    for block in blocks:
         first = not story
         story += [branding.pdf_paragraph(block, "Amiri-Bold" if first else "Amiri", 16 if first else 12, 2,
                                          branding.INK, width), Spacer(1, 4 * mm)]
@@ -164,18 +199,77 @@ def demo_lesson_pdf() -> bytes:
     return buf.getvalue()
 
 
+def demo_lesson_pdf() -> bytes:
+    """The sample lesson as a plain page (no letterhead, so only the lesson's own text is read)."""
+    import samples
+    return _demo_pdf("دورة الماء في الطبيعة", samples.LESSON.split("\n\n"))
+
+
+DEMO_TEACHER = "أ. سالم الحربي"
+DEMO_CV = ["السيرة الذاتية — أ. سالم الحربي (اسم وهمي)",
+           "معلم علوم للمرحلة المتوسطة، بخبرة ثماني سنوات في التدريس، يهتم بالتعلم النشط والتجارب العملية.",
+           "الخبرات: معلم علوم في مدرسة الأفق المتوسطة (2018 – الآن)، ومنسق نشاط علمي (2021 – 2023).",
+           "المهارات: تصميم التجارب الصفية، وإعداد الاختبارات، وتوظيف التقنية في التعليم، والعمل ضمن فريق.",
+           "اللغات: العربية (اللغة الأم)، والإنجليزية (جيد جدًا)."]
+DEMO_DEGREE = ["وثيقة المؤهل العلمي (نسخة تجريبية)",
+               "تشهد الجامعة الوهمية للعلوم بأن أ. سالم الحربي قد أتمّ متطلبات درجة البكالوريوس في العلوم (الفيزياء) "
+               "بتقدير جيد جدًا، وذلك في العام الجامعي 2016 – 2017.",
+               "هذه وثيقة تجريبية لأغراض العرض فقط ولا تمثّل شهادة حقيقية."]
+
+
+def _demo_certificate() -> bytes:
+    """A sample course certificate as a picture (Pillow), so the demo also shows an image in the appendix."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    import branding
+    img = Image.new("RGB", (1400, 990), (252, 250, 245))
+    d = ImageDraw.Draw(img)
+    d.rectangle((30, 30, 1370, 960), outline=(18, 122, 120), width=10)
+    d.rectangle((60, 60, 1340, 930), outline=(159, 84, 17), width=3)
+    regular = str(branding.FONT_DIR / "Amiri-Regular.ttf")
+    bold = str(branding.FONT_DIR / "Amiri-Bold.ttf")
+
+    def line(text, y, size, font=regular, fill=(40, 40, 40)):
+        f = ImageFont.truetype(font, size)
+        try:  # Pillow with raqm shapes Arabic itself; without it, shape it first
+            box = d.textbbox((0, 0), text, font=f, direction="rtl")
+            d.text(((1400 - (box[2] - box[0])) / 2, y), text, font=f, fill=fill, direction="rtl")
+        except (KeyError, ValueError, OSError):
+            shaped = branding.ar(text)
+            box = d.textbbox((0, 0), shaped, font=f)
+            d.text(((1400 - (box[2] - box[0])) / 2, y), shaped, font=f, fill=fill)
+
+    line("شهادة إتمام برنامج تدريبي", 150, 76, bold, (18, 122, 120))
+    line("تُمنح هذه الشهادة إلى", 330, 44)
+    line(DEMO_TEACHER, 410, 64, bold)
+    line("لإتمامه برنامج «استراتيجيات التعلم النشط» بواقع 12 ساعة تدريبية", 540, 42)
+    line("شهادة تجريبية لأغراض العرض فقط", 800, 34, regular, (120, 120, 120))
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
 def demo(owner: ev.Owner) -> dict:
-    """A complete state with invented content: the sample schedule and book pages run through the real tools."""
+    """A complete state with invented content: sample personal documents, and the sample schedule, book pages and
+    lesson run through the real tools."""
     import samples
     state = blank_state()
+    docs = [("qualification", "مؤهل - بكالوريوس العلوم.pdf", "بكالوريوس العلوم (الفيزياء)", _demo_pdf("المؤهل العلمي", DEMO_DEGREE)),
+            ("cv", "السيرة الذاتية.pdf", "السيرة الذاتية", _demo_pdf("السيرة الذاتية", DEMO_CV)),
+            ("certificate", "شهادة التعلم النشط.png", "برنامج استراتيجيات التعلم النشط", _demo_certificate())]
+    for category, name, title, data in docs:
+        meta = ev.public(ev.store_bytes(owner, "personal", name, data))
+        state["personal"].append({**meta, "category": category, "title": title})
     files = {}
     for slot, tool_id in (("schedule", "trainer_schedule"), ("curriculum", "curriculum_planner")):
         name, _media, data = samples.get(tool_id)
         files[slot] = ev.public(ev.store_bytes(owner, "source", name, data))
-    files["support"] = ev.public(ev.store_bytes(owner, "source", "عينة - درس دورة الماء.pdf", demo_lesson_pdf()))
+    files["lesson"] = ev.public(ev.store_bytes(owner, "source", "عينة - درس دورة الماء.pdf", demo_lesson_pdf()))
     state["files"] = files
     sched = run_step("schedule", owner, {"file": files["schedule"]["id"]})["result"]
-    trainer = "أ. سالم الحربي"
+    trainer = DEMO_TEACHER
     subject = next((e["subject"] for e in sched["entries"] if e["trainer"] == trainer), "")
     days = teaching_days(sched["entries"], trainer, subject)
     state["schedule"] = {"file": files["schedule"]["id"], "result": sched, "trainer": trainer, "subject": subject}
@@ -184,10 +278,10 @@ def demo(owner: ev.Owner) -> dict:
                            "header": {"subject": "العلوم", "stage": "الأول المتوسط", "teacher": trainer,
                                       "organization": "مدرسة الأفق المتوسطة", "term": "الفصل الدراسي الأول",
                                       "title": "خطة توزيع منهج العلوم", "start_date": "", "calendar": "gregorian"}}
-    lesson = run_step("lesson", owner, {"file": files["support"]["id"], "questions": 10, "slides": 6})["pack"]
-    state["lesson"] = {"file": files["support"]["id"], "pack": lesson, "title": "درس دورة الماء"}
-    acts = run_step("activities", owner, {"file": files["support"]["id"], "mode": "groups"})["pack"]
-    state["activities"] = {"file": files["support"]["id"], "pack": acts}
+    lesson = run_step("lesson", owner, {"file": files["lesson"]["id"], "questions": 10, "slides": 6})["pack"]
+    state["lesson"] = {"file": files["lesson"]["id"], "pack": lesson, "title": "درس دورة الماء"}
+    acts = run_step("activities", owner, {"file": files["lesson"]["id"], "mode": "groups"})["pack"]
+    state["activities"] = {"file": files["lesson"]["id"], "pack": acts}
     state["step"] = len(STEPS)
     return state
 

@@ -184,7 +184,7 @@ section[id],div[id$=-setup]{scroll-margin-top:84px}
 .tool-grid>li:nth-child(4n+2),.tool-grid>li:nth-child(4n+3){grid-column:span 5}
 .tool-grid>li:last-child:nth-child(odd){grid-column:1/-1}
 .tc{--tc:var(--accent);--tc-soft:color-mix(in srgb,var(--tc) 11%,var(--mix));--tc-line:color-mix(in srgb,var(--tc) 38%,var(--mix))}
-.tool-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "art" "text" "foot";grid-template-rows:auto auto 1fr auto;gap:14px;width:100%;font:inherit;color:inherit;text-align:start;
+.tool-card{position:relative;display:grid;text-decoration:none;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "art" "text" "foot";grid-template-rows:auto auto 1fr auto;gap:14px;width:100%;font:inherit;color:inherit;text-align:start;
   background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px 22px 18px;cursor:pointer;overflow:hidden;
   box-shadow:var(--shadow);transition:border-color .18s,box-shadow .18s,transform .18s}
 .tool-card::before{content:"";position:absolute;inset-block-start:0;inset-inline:0;height:4px;background:var(--tc)}
@@ -1784,3 +1784,19 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
   .pf-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
   .pf-step{min-height:60px;font-size:.72rem}
 }
+.pf-drop-big{flex-direction:column;gap:6px;padding:30px 16px;text-align:center}
+.pf-drop-text{display:flex;flex-direction:column;align-items:center;gap:4px}
+.pf-drop-text strong{font-size:1.05rem}
+.pf-drop-hint{font-size:.8rem}
+.pf-drop.over{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);box-shadow:0 0 0 3px var(--accent-tint)}
+.pf-cats{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.pf-docs{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}
+.pf-doc{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(150px,.7fr) minmax(0,1.4fr) auto;gap:10px;align-items:end;border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;background:var(--surface)}
+.pf-doc-file{align-self:center;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;overflow-wrap:anywhere}
+.pf-doc-tools{gap:4px;flex-wrap:nowrap}
+.pf-upload{margin:10px 0}
+.pf-upload .pf-drop{margin:0 0 4px}
+.pf-upload-hint{font-size:.82rem}
+.pf-file{margin-top:6px}
+@media (max-width:900px){.pf-doc{grid-template-columns:1fr 1fr}.pf-doc-file,.pf-doc-title{grid-column:1/-1}}
+@media (max-width:560px){.pf-doc{grid-template-columns:1fr}}

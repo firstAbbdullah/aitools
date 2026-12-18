@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}مسار ملف الإنجاز — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block title %}ملف الإنجاز — منصة أدوات الإنتاجية اليومية{% endblock %}
 {% block content %}
   <header class="page-head pf-head">
     <div>
-      <p class="kicker">مسار متكامل للمعلم والمدرب</p>
-      <h1>مسار ملف الإنجاز</h1>
-      <p class="muted pf-lead">خطوات متتالية تجمع أدوات المنصة في ملف واحد: ارفع ملفاتك مرة واحدة، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، وصدّر الكل في PDF واحد بهوية شعارك.</p>
+      <p class="kicker">الأداة 01 · مسار متكامل للمعلم والمدرب</p>
+      <h1>ملف الإنجاز</h1>
+      <p class="muted pf-lead">ست خطوات متتالية: ارفع مؤهلك العلمي وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، واحصل على ملف إنجاز واحد بصيغة PDF بهوية شعارك.</p>
     </div>
     <div class="row pf-head-actions">
       <button type="button" class="btn secondary sm" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
@@ -29,50 +29,44 @@
 
   <div id="pf-msg" aria-live="assertive"></div>
 
-  {# ---------------- 1. files ---------------- #}
+  {# ---------------- 1. personal documents ---------------- #}
   <section class="card pf-panel" data-step="1" aria-labelledby="pf-t1">
-    <h2 id="pf-t1"><span class="pf-badge">1</span> الملفات الأساسية</h2>
-    <p class="muted">ارفع ملفين أو ثلاثة: الجدول المدرسي، والمنهج (فهرس الكتاب أو صفحاته)، وأي ملف داعم كدرس أو مذكرة. تُستخدم هذه الملفات في الخطوات التالية، ويمكنك تغييرها في أي وقت.</p>
-    <div class="pf-slots">
-      <div class="pf-slot" data-slot="schedule">
-        <h3>الجدول المدرسي <span class="badge">مطلوب للخطوة 2</span></h3>
-        <p class="muted">Excel أو PDF أو صورة للجدول (حتى {{ limits.sheet_mb }} ميجابايت للجداول و{{ limits.pdf_mb }} لملفات PDF).</p>
-        <label class="pf-drop"><input type="file" accept=".xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp" data-upload="schedule"><span>{{ icon("file", 20) }} اختر ملفًا</span></label>
-        <div class="pf-file" data-file-of="schedule"></div>
-      </div>
-      <div class="pf-slot" data-slot="curriculum">
-        <h3>المنهج <span class="badge">مطلوب للخطوة 3</span></h3>
-        <p class="muted">ملف PDF لفهرس الكتاب أو المقرر.</p>
-        <label class="pf-drop"><input type="file" accept=".pdf" data-upload="curriculum"><span>{{ icon("file", 20) }} اختر ملفًا</span></label>
-        <div class="pf-file" data-file-of="curriculum"></div>
-      </div>
-      <div class="pf-slot" data-slot="support">
-        <h3>ملف داعم <span class="badge">اختياري</span></h3>
-        <p class="muted">درس أو مذكرة بصيغة PDF تُعدّ منها الدروس والأنشطة.</p>
-        <label class="pf-drop"><input type="file" accept=".pdf" data-upload="support"><span>{{ icon("file", 20) }} اختر ملفًا</span></label>
-        <div class="pf-file" data-file-of="support"></div>
-      </div>
-    </div>
+    <h2 id="pf-t1"><span class="pf-badge">1</span> الملفات الشخصية</h2>
+    <p class="muted">ارفع مؤهلك العلمي وسيرتك الذاتية وشهادات الدورات التي حضرتها. يمكنك سحب عدة ملفات وإفلاتها معًا، أو اختيارها من جهازك. تُضاف هذه الملفات كاملة في ملاحق ملف الإنجاز.</p>
+    <label class="pf-drop pf-drop-big" id="pf-personal-drop">
+      <input type="file" accept=".pdf,.png,.jpg,.jpeg" multiple id="pf-personal-file">
+      <span class="pf-drop-text">{{ icon("file", 26) }}<strong>اسحب الملفات وأفلتها هنا</strong><span>أو اضغط لاختيارها من جهازك</span></span>
+      <span class="muted pf-drop-hint">PDF أو صور JPG و PNG · حتى {{ limits.pdf_mb }} ميجابايت لملف PDF و{{ limits.image_mb }} للصورة · حتى {{ limits.personal }} ملفًا</span>
+    </label>
+    <div class="pf-cats" aria-hidden="true"><span class="badge">المؤهل العلمي</span><span class="badge">السيرة الذاتية</span><span class="badge">الدورات والشهادات</span></div>
+    <ul class="pf-docs" id="pf-docs" aria-label="الملفات الشخصية"></ul>
+    <p class="muted" id="pf-docs-empty">لم تُرفع ملفات بعد. هذه الخطوة اختيارية، ويمكنك العودة إليها في أي وقت.</p>
   </section>
 
   {# ---------------- 2. schedule ---------------- #}
   <section class="card pf-panel" data-step="2" aria-labelledby="pf-t2" hidden>
     <h2 id="pf-t2"><span class="pf-badge">2</span> تقسيم الجدول</h2>
-    <p class="muted">تُقسِّم أداة «تنظيم وتقسيم جداول المدربين» الجدول المرفوع إلى جدول لكل معلم. اختر نفسك والمادة لتُربط بها خطة توزيع المنهج في الخطوة التالية.</p>
+    <p class="muted">ارفع الجدول المدرسي العام، فتُقسِّمه أداة «تنظيم وتقسيم جداول المدربين» إلى جدول لكل معلم. اختر نفسك والمادة لتُربط بها خطة توزيع المنهج في الخطوة التالية.</p>
     {% if 'schedule' in tools_off %}<div class="alert">هذه الأداة متوقفة حاليًا من إدارة المنصة؛ يمكنك تخطي هذه الخطوة.</div>{% endif %}
-    <div class="row pf-run-row">
-      <label class="field">الملف<select data-file-select="schedule"></select></label>
-      <button type="button" class="btn" data-run="schedule">تقسيم الجدول</button>
+    <div class="pf-upload" data-slot="schedule">
+      <label class="pf-drop" data-drop="schedule"><input type="file" accept=".xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp" data-upload="schedule"><span>{{ icon("file", 20) }} ارفع الجدول المدرسي (اسحبه هنا أو اختره)</span></label>
+      <span class="muted pf-upload-hint">Excel أو PDF أو صورة للجدول (حتى {{ limits.sheet_mb }} ميجابايت للجداول و{{ limits.pdf_mb }} لملفات PDF).</span>
+      <div class="pf-file" data-file-of="schedule"></div>
     </div>
+    <div class="row pf-run-row"><button type="button" class="btn" data-run="schedule">تقسيم الجدول</button></div>
     <div class="pf-result" id="pf-r-schedule"></div>
   </section>
 
   {# ---------------- 3. curriculum ---------------- #}
   <section class="card pf-panel" data-step="3" aria-labelledby="pf-t3" hidden>
     <h2 id="pf-t3"><span class="pf-badge">3</span> توزيع المنهج</h2>
-    <p class="muted">يستخرج «مُوزِّع المنهج» الدروس من الفهرس ويوزعها على أسابيع الفصل. عند ربطها بالجدول تُوضع الدروس في أيام تدريس المادة فقط.</p>
+    <p class="muted">ارفع فهرس الكتاب أو المقرر، فيستخرج «مُوزِّع المنهج» الدروس منه ويوزعها على أسابيع الفصل. عند ربطها بالجدول تُوضع الدروس في أيام تدريس المادة فقط.</p>
+    <div class="pf-upload" data-slot="curriculum">
+      <label class="pf-drop" data-drop="curriculum"><input type="file" accept=".pdf" data-upload="curriculum"><span>{{ icon("file", 20) }} ارفع فهرس المنهج (اسحبه هنا أو اختره)</span></label>
+      <span class="muted pf-upload-hint">ملف PDF لفهرس الكتاب أو صفحاته.</span>
+      <div class="pf-file" data-file-of="curriculum"></div>
+    </div>
     <div class="pf-grid">
-      <label class="field">الملف<select data-file-select="curriculum"></select></label>
       <label class="field">عدد الأسابيع<input type="number" min="1" max="30" data-bind="curriculum.weeks" value="10"></label>
       <label class="field">بداية الأسبوع الأول<input type="date" data-bind="curriculum.header.start_date"></label>
       <label class="field">التقويم<select data-bind="curriculum.header.calendar"><option value="gregorian">ميلادي</option><option value="hijri">هجري</option></select></label>
@@ -93,9 +87,13 @@
   {# ---------------- 4. lesson ---------------- #}
   <section class="card pf-panel" data-step="4" aria-labelledby="pf-t4" hidden>
     <h2 id="pf-t4"><span class="pf-badge">4</span> معدّ الدروس</h2>
-    <p class="muted">يُعدّ «معدّ الدروس» من صفحات الدرس ملخصًا ومفاهيم وبنك أسئلة ومخطط عرض.</p>
+    <p class="muted">ارفع الدرس أو المذكرة، فيُعدّ منه «معدّ الدروس» ملخصًا ومفاهيم وبنك أسئلة ومخطط عرض.</p>
+    <div class="pf-upload" data-slot="lesson">
+      <label class="pf-drop" data-drop="lesson"><input type="file" accept=".pdf" data-upload="lesson"><span>{{ icon("file", 20) }} ارفع ملف الدرس (اسحبه هنا أو اختره)</span></label>
+      <span class="muted pf-upload-hint">ملف PDF للدرس أو المذكرة. يُستخدم أيضًا في خطوة أنشطة الصف.</span>
+      <div class="pf-file" data-file-of="lesson"></div>
+    </div>
     <div class="pf-grid">
-      <label class="field">الملف<select data-file-select="lesson"></select></label>
       <label class="field">عنوان الدرس<input type="text" maxlength="160" data-bind="lesson.title" placeholder="يُؤخذ من الملف إن تُرك فارغًا"></label>
       <label class="field">من صفحة<input type="number" min="1" data-bind="lesson.start_page" placeholder="الأولى"></label>
       <label class="field">إلى صفحة<input type="number" min="1" data-bind="lesson.end_page" placeholder="الأخيرة"></label>
@@ -109,9 +107,13 @@
   {# ---------------- 5. activities ---------------- #}
   <section class="card pf-panel" data-step="5" aria-labelledby="pf-t5" hidden>
     <h2 id="pf-t5"><span class="pf-badge">5</span> معدّ أنشطة الصف</h2>
-    <p class="muted">يحوّل «معدّ أنشطة الصف» الدرس نفسه إلى بطاقات وجولات مسابقة وأسئلة صواب وخطأ وتوصيل.</p>
+    <p class="muted">يحوّل «معدّ أنشطة الصف» الدرس إلى بطاقات وجولات مسابقة وأسئلة صواب وخطأ وتوصيل. يُستخدم ملف الدرس من الخطوة 4 تلقائيًا، أو ارفع ملفًا آخر.</p>
+    <div class="pf-upload" data-slot="activities">
+      <label class="pf-drop" data-drop="activities"><input type="file" accept=".pdf" data-upload="activities"><span>{{ icon("file", 20) }} ارفع ملفًا آخر (اختياري)</span></label>
+      <span class="muted pf-upload-hint">ملف PDF. إن تركته فارغًا يُستخدم ملف الدرس.</span>
+      <div class="pf-file" data-file-of="activities"></div>
+    </div>
     <div class="pf-grid">
-      <label class="field">الملف<select data-file-select="activities"></select></label>
       <label class="field">التنظيم<select data-bind="activities.mode"><option value="groups">مجموعات</option><option value="teams">فرق متنافسة</option></select></label>
       <label class="field">من صفحة<input type="number" min="1" data-bind="activities.start_page" placeholder="الأولى"></label>
       <label class="field">إلى صفحة<input type="number" min="1" data-bind="activities.end_page" placeholder="الأخيرة"></label>

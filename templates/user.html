@@ -58,17 +58,35 @@
 <section class="tool-index no-print" aria-labelledby="tools-title">
   <header class="section-head">
     <h2 id="tools-title">الأدوات</h2>
-    <span class="section-note">{{ tools | length }} أدوات · اختر واحدة لتبدأ</span>
+    {%- set n_tools = tools | length + 1 %}
+    <span class="section-note">{{ n_tools }} {{ "أدوات" if n_tools <= 10 else "أداة" }} · اختر واحدة لتبدأ</span>
   </header>
   {% if tools %}
   <ol class="tool-grid" id="toolList">
+    {# 01: the portfolio, a page of its own that chains the other tools #}
+    <li class="tc tc-portfolio" style="--tc:var(--accent)">
+      <a class="tool-card" href="/portfolio">
+        <span class="tc-head">
+          <span class="tool-ico">{{ icon("portfolio", 28) }}</span>
+          <span class="tc-kind">مسار من 6 خطوات</span>
+          <span class="idx" aria-hidden="true">01</span>
+        </span>
+        <span class="tc-art">{{ art("portfolio") }}</span>
+        <span class="tool-text"><strong class="tool-name">ملف الإنجاز</strong><span class="tool-desc">ارفع مؤهلك وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول ووزّع المنهج على أيام تدريسك وأعدّ الدرس وأنشطة الصف خطوة بخطوة، واحصل على ملف إنجاز واحد بصفحة عنوان وفهرس وملاحق.</span></span>
+        <span class="tc-foot">
+          <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta"><span class="tag">PDF</span><span class="tag">صورة</span><span class="tag">Excel</span></span></span>
+          <span class="tc-io"><span class="io-l">يُخرج</span><span class="tc-out"><span class="out out-pdf">PDF</span><span class="out">ZIP</span></span></span>
+          <span class="tool-go"><span>افتح ملف الإنجاز</span>{{ icon("arrow", 18) }}</span>
+        </span>
+      </a>
+    </li>
     {% for t in tools %}{% set kit = tool_kits.get(t.id, tool_kits._default) %}
     <li class="tc tc-{{ kit.shape }}" style="--tc:var(--{{ kit.hue }})">
       <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}">
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
           <span class="tc-kind">{{ kit.kind }}</span>
-          <span class="idx" aria-hidden="true">{{ "%02d" | format(loop.index) }}</span>
+          <span class="idx" aria-hidden="true">{{ "%02d" | format(loop.index + 1) }}</span>
         </span>
         <span class="tc-art">{{ art(t.id) }}</span>
         <span class="tool-text"><strong class="tool-name">{{ t.name }}</strong><span class="tool-desc">{{ t.description }}</span></span>
