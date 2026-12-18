@@ -1943,6 +1943,11 @@ def _pf_tool_ready(step: str) -> None:
         raise HTTPException(403, "هذه الأداة متوقفة حاليًا من إدارة المنصة؛ يمكنك تخطي هذه الخطوة.")
 
 
+def _pf_profile_colors(user: dict | None) -> dict | None:
+    logo = _profile_logo(user) if user else None
+    return portfolio_exporters.palette_json(logo) if logo else None
+
+
 @app.get("/portfolio", response_class=HTMLResponse)
 async def portfolio_page(request: Request):
     user = auth.current_user(request)
@@ -1952,7 +1957,8 @@ async def portfolio_page(request: Request):
         "limits": {"personal": portfolio.MAX_PERSONAL, "image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
                    "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024),
                    "sheet_mb": portfolio_evidence.MAX_BYTES["sheet"] // (1024 * 1024)},
-        "tools_off": [s for s, t in portfolio.TOOL_OF.items() if not get_enabled(t)]})
+        "tools_off": [s for s, t in portfolio.TOOL_OF.items() if not get_enabled(t)],
+        "profile_colors": await run_in_threadpool(_pf_profile_colors, user)})
     response.headers["Cache-Control"] = "no-store"
     if not user and not portfolio_evidence.GUEST_RE.match(request.cookies.get(PF_COOKIE, "")):
         response.set_cookie(PF_COOKIE, secrets.token_urlsafe(32), httponly=True, samesite="strict",
@@ -1981,6 +1987,9 @@ async def portfolio_upload(request: Request, file: UploadFile = File(...), role:
     out = portfolio_evidence.public(meta)
     if role == "personal":  # a first guess of the document's kind from its name; the teacher can change it
         out["category"] = portfolio.guess_category(name)
+    if role == "logo":  # the colours the files will take from it
+        got = await run_in_threadpool(portfolio_evidence.read, owner, meta["id"])
+        out["colors"] = await run_in_threadpool(portfolio_exporters.palette_json, got[1] if got else None)
     return {"ok": True, "file": out}
 
 
@@ -2030,7 +2039,8 @@ async def portfolio_demo(request: Request):
 
 def _pf_build(owner, state, user, wanted, bundles):
     profile = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""} if user else None
-    outputs = portfolio_exporters.build(state, _profile_logo(user), profile, wanted, bundles, owner)
+    logo = portfolio.chosen_logo(state, owner) or _profile_logo(user)  # a logo chosen for this file, else the profile's
+    outputs = portfolio_exporters.build(state, logo, profile, wanted, bundles, owner)
     warnings = []
     for o in outputs:
         o["saved"] = None

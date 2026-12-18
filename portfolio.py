@@ -174,6 +174,17 @@ def run_step(step: str, owner: ev.Owner, body: dict) -> dict:
     return {"pack": tool.process([(name, data)], opts)}
 
 
+def chosen_logo(state: dict, owner: ev.Owner) -> bytes | None:
+    """The logo uploaded for this portfolio in step 6 (only the owner's own, only a logo); None: none chosen."""
+    fid = state.get("logo") if isinstance(state, dict) else None
+    fid = fid.get("id") if isinstance(fid, dict) else fid
+    meta = ev.info(owner, fid) if isinstance(fid, str) else None
+    if not meta or meta["role"] != "logo":
+        return None
+    got = ev.read(owner, fid)
+    return got[1] if got else None
+
+
 # ---------------------------------------------------------------- demo
 
 def _demo_pdf(title: str, blocks: list[str]) -> bytes:

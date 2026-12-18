@@ -35,6 +35,7 @@ IMAGE_EXT = ("png", "jpg", "jpeg")
 ROLES = {  # what each kind of file may be
     "personal": ("pdf", "png", "jpg", "jpeg"),                              # step 1: qualification, CV, certificates
     "source": ("pdf", "xlsx", "xls", "csv", "png", "jpg", "jpeg", "webp"),   # steps 2-5: schedule, curriculum, lesson
+    "logo": ("png", "jpg", "jpeg", "webp"),                                  # step 6: the logo of this portfolio
 }
 MAX_BYTES = {"image": 8 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "sheet": 10 * 1024 * 1024}
 MAX_OWNER_BYTES = 200 * 1024 * 1024       # all portfolio files of one account (or one visitor)

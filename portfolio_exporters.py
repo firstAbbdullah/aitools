@@ -1,5 +1,5 @@
 """The files of «ملف الإنجاز»: every output of the wizard as a PDF (ReportLab, from scratch), one combined PDF
-(title page, contents, one page numbering, the teacher's documents as appendices) and a ZIP.
+(title page, contents, the teacher's documents right after the contents, one page numbering) and a ZIP.
 
 Each output is first described as a list of neutral blocks (heading, paragraph, table, card...), built from the
 data the existing tools return and cleaned with their own sanitizers, then drawn by the PDF writer. The teacher's
@@ -50,7 +50,7 @@ class Section:
     key: str
     title: str
     blocks: list = field(default_factory=list)
-    attachments: list = field(default_factory=list)  # (group, title, pdf bytes): appended whole at the end
+    attachments: list = field(default_factory=list)  # (group, title, pdf bytes): merged in whole
 
     def h(self, text, level=2):
         self.blocks.append(("h", level, str(text)))
@@ -108,8 +108,29 @@ def brand(logo: bytes | None, title: str, organization: str, author: str) -> bra
     quantized, transparent / white / black / grey pixels ignored), darkened until white text on the primary
     and the accent on white reach WCAG contrast; no logo or no clear colour: the platform's colours."""
     ident = branding.Identity(branding.clip(title, 150), branding.clip(organization, 150), branding.clip(author, 120), logo)
-    ident.palette = branding.logo_palette(logo)
+    ident.palette = palette(logo)
     return ident
+
+
+NEUTRAL = branding.Palette("2E2E2E", "6E6E6E", "1C1C1C", "ECECEC", "F6F6F6", True)
+
+
+def palette(logo: bytes | None) -> branding.Palette:
+    """The logo's colours; a logo in black, white or grey gets neutral greys (never the platform's green, which
+    would not match it); no logo: the platform's colours."""
+    if logo and not branding.logo_colors(logo):
+        try:
+            branding.logo_image(logo, 10, 10)  # an image that opens: really a colourless logo
+            return NEUTRAL
+        except Exception:
+            return branding.DEFAULT_PALETTE
+    return branding.logo_palette(logo)
+
+
+def palette_json(logo: bytes | None) -> dict:
+    pal = palette(logo)
+    source = "neutral" if pal is NEUTRAL else "logo" if logo and pal.from_logo else "none"
+    return {"primary": pal.primary, "secondary": pal.secondary, "soft": pal.soft, "source": source}
 
 
 # ---------------------------------------------------------------- building the sections from the wizard state
@@ -456,13 +477,23 @@ def _pdf_blocks(sec: Section, width: float, pal, start_key: str) -> list:
     return out
 
 
-def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_pages: int = 0):
-    """Header (title and organisation) and footer (page n of N) on every page but the title page; N counts the
-    appendices merged in afterwards, so their stamped numbers continue the same sequence."""
+def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_pages: int = 0, insert_at: int | None = None):
+    """Header (logo at the top left, title and organisation) and footer (page n of N) on every page but the title
+    page. The teacher's documents are merged in afterwards (`extra_pages` of them), after page `insert_at` or at the
+    end: N counts them, and the pages after them are numbered past them, so one sequence runs through the file."""
     from reportlab.lib import colors
     from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen.canvas import Canvas
     pal = ident.palette
+    mark = None
+    if ident.logo:
+        try:
+            lb, lw, lh = branding.logo_image(ident.logo, 120, 400)
+            sc = min(7.5 * mm / lh, 32 * mm / lw)
+            mark = (ImageReader(lb), lw * sc, lh * sc)
+        except Exception:
+            mark = None
 
     class PortfolioCanvas(Canvas):
         def __init__(self, *args, **kwargs):
@@ -485,6 +516,9 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_page
 
         def _decorate(self, total: int):
             w, h = self._pagesize
+            n = self._pageNumber
+            if insert_at is not None and n > insert_at:
+                n += extra_pages
             self.saveState()
             self.setStrokeColor(colors.HexColor("#" + pal.primary))
             self.setLineWidth(0.8)
@@ -492,12 +526,17 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_page
             self.setFont("Amiri", 9)
             self.setFillColor(colors.HexColor("#" + branding.MUTED))
             self.drawRightString(w - margin, h - 10.5 * mm, branding.ar(branding.clip(ident.title, 70)))
-            self.drawString(margin, h - 10.5 * mm, branding.ar(branding.clip(ident.organization or ident.author, 60)
-                                                                 or branding.PLATFORM))
+            left = margin
+            if mark:
+                img, iw, ih = mark
+                self.drawImage(img, margin, h - 12 * mm + 1.2 * mm, width=iw, height=ih, mask="auto")
+                left += iw + 3 * mm
+            self.drawString(left, h - 10.5 * mm, branding.ar(branding.clip(ident.organization or ident.author, 60)
+                                                               or branding.PLATFORM))
             self.setStrokeColor(colors.HexColor("#" + pal.secondary))
             self.setLineWidth(0.5)
             self.line(margin, 11 * mm, w - margin, 11 * mm)
-            self.drawCentredString(w / 2, 6.5 * mm, branding.ar(f"صفحة {self._pageNumber} من {total}"))
+            self.drawCentredString(w / 2, 6.5 * mm, branding.ar(f"صفحة {n} من {total}"))
             self.restoreState()
 
     return PortfolioCanvas
@@ -508,13 +547,15 @@ def _cover_flowables(pkg: Package, width: float, height: float) -> list:
     from reportlab.lib.units import mm
     from reportlab.platypus import Image, PageBreak, Spacer, Table, TableStyle
     pal, cover = pkg.ident.palette, pkg.cover or {}
-    out = [Spacer(1, 22 * mm)]
-    if pkg.ident.logo:
+    out = []
+    if pkg.ident.logo:  # the logo at the top left of the title page
         lb, w, h = branding.logo_image(pkg.ident.logo, 400, 800)
-        sc = min(38 * mm / h, 80 * mm / w)
+        sc = min(30 * mm / h, 70 * mm / w)
         pic = Image(lb, width=w * sc, height=h * sc)
-        pic.hAlign = "CENTER"
-        out += [pic, Spacer(1, 10 * mm)]
+        pic.hAlign = "LEFT"
+        out += [pic, Spacer(1, max(8 * mm, 40 * mm - h * sc))]
+    else:
+        out.append(Spacer(1, 22 * mm))
     band = Table([[branding.pdf_paragraph(pkg.title, "Amiri-Bold", 28, 1, "FFFFFF", width - 20 * mm)],
                   [branding.pdf_paragraph(pkg.subtitle, "Amiri", 13, 1, "FFFFFF", width - 20 * mm)]],
                  colWidths=[width])
@@ -546,7 +587,7 @@ def _contents(entries: list, width: float, pal) -> list:
     return out
 
 
-def _story(pkg: Package, width: float, height: float, entries: list | None) -> list:
+def _story(pkg: Package, width: float, height: float, entries: list | None, sections: list) -> list:
     from reportlab.platypus import PageBreak
     story = []
     if pkg.cover is not None:
@@ -557,7 +598,7 @@ def _story(pkg: Package, width: float, height: float, entries: list | None) -> l
     if multi:
         story += _contents(entries or [(TITLES.get(s.key, s.title), 0, 0) for s in pkg.sections] + _appendix_entries(pkg, 0),
                            width, pkg.ident.palette)
-    for n, sec in enumerate(pkg.sections):
+    for n, sec in enumerate(sections):
         if multi:
             if n:
                 story.append(PageBreak())
@@ -571,12 +612,18 @@ def _attachments(pkg: Package) -> list:
     return [a for sec in pkg.sections for a in sec.attachments]
 
 
+def _front(pkg: Package) -> bool:
+    """In the combined file the teacher's documents come first, right after the contents (the order of
+    SECTIONS); a file of step 1 alone lists them and then appends them."""
+    return (len(pkg.sections) > 1 or pkg.cover is not None) and bool(_attachments(pkg))
+
+
 def _appendix_entries(pkg: Package, first_page: int) -> list:
-    """Contents lines of the appendices, once the page where they start is known (0 while it is not)."""
+    """Contents lines of the teacher's documents, once the page where they start is known (0 while it is not)."""
     out, page = [], first_page
     atts = _attachments(pkg)
     if atts:
-        out.append(("الملاحق", 0, page))
+        out.append((TITLES["personal"] if _front(pkg) else "الملاحق", 0, page))
     for group, title, pdf in atts:
         out.append((f"{group}: {title}", 1, page))
         if first_page:
@@ -585,7 +632,8 @@ def _appendix_entries(pkg: Package, first_page: int) -> list:
 
 
 def render_pdf(pkg: Package) -> tuple[bytes, int]:
-    """The package as a PDF, with its bookmarks and the appended documents. Returns (bytes, page count)."""
+    """The package as a PDF, with its bookmarks and the teacher's documents merged in whole: right after the
+    contents in the combined file, at the end otherwise. Returns (bytes, page count)."""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate
@@ -596,6 +644,8 @@ def render_pdf(pkg: Package) -> tuple[bytes, int]:
     extra = sum(_pages(pdf) for _g, _t, pdf in attachments)
     if extra > MAX_APPENDIX_PAGES:
         raise ExportError(f"الملفات المرفقة أطول من {MAX_APPENDIX_PAGES} صفحة؛ احذف بعضها أو ارفع نسخًا أقصر.")
+    front = _front(pkg)
+    drawn = [s for s in pkg.sections if not (front and s.key == "personal")]  # documents only, nothing to draw
 
     class Doc(SimpleDocTemplate):
         def __init__(self, *a, **k):
@@ -611,24 +661,40 @@ def render_pdf(pkg: Package) -> tuple[bytes, int]:
                 self.depth = level
                 self.found.append((text, level, self.page))
 
-    def build(entries):
+    def build(entries, insert_at):
         buf = io.BytesIO()
         doc = Doc(buf, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=18 * mm, bottomMargin=17 * mm,
                   title=pkg.ident.title or pkg.title, author=pkg.ident.author or pkg.ident.organization or branding.PLATFORM,
                   subject=pkg.title, creator=branding.PLATFORM, producer=branding.PLATFORM, lang="ar")
-        doc.build(_story(pkg, width, height, entries),
-                  canvasmaker=_canvas(pkg.ident, margin, pkg.cover is not None, extra))
+        doc.build(_story(pkg, width, height, entries, drawn),
+                  canvasmaker=_canvas(pkg.ident, margin, pkg.cover is not None, extra, insert_at))
         return buf.getvalue(), doc.found
 
-    data, found = build(None)
-    if len(pkg.sections) > 1 or pkg.cover is not None:  # more passes: the contents page with the real page numbers
+    def insert_point(data, found):  # the page the documents follow: the last page before the first drawn section
+        firsts = [p for _t, lvl, p in found if lvl == 0]
+        return (min(firsts) - 1) if firsts else _pages(data)
+
+    def shifted(found, at):
+        return [(t, lvl, p + extra if p > at else p) for t, lvl, p in found]
+
+    multi = len(pkg.sections) > 1 or pkg.cover is not None
+    at = 2 if front else None  # first guess: the title page and one contents page
+    data, found = build(None, at)
+    if multi:  # more passes: the contents page with the real page numbers
         for _ in range(3):
             own = _pages(data)
-            data, found = build(found + _appendix_entries(pkg, own + 1))
-            if _pages(data) == own:
+            if front:
+                at = insert_point(data, found)
+                entries = _appendix_entries(pkg, at + 1) + shifted(found, at)
+            else:
+                entries = found + _appendix_entries(pkg, own + 1)
+            data, found = build(entries, at)
+            if _pages(data) == own and (not front or insert_point(data, found) == at):
                 break
-        found = [f for f in found if f[0] != "الملاحق"]
-    data, pages = finish_pdf(data, found, pkg)
+    if front:
+        data, pages = finish_pdf(data, found, pkg)  # bookmarks on the drawn pages; the merge moves them on
+        return merge_attachments(data, attachments, pkg, at), pages + extra
+    data, pages = finish_pdf(data, [f for f in found if f[0] != "الملاحق"], pkg)
     if attachments:
         data = merge_attachments(data, attachments, pkg)
         pages += extra
@@ -648,9 +714,9 @@ def finish_pdf(data: bytes, found: list, pkg: Package) -> tuple[bytes, int]:
 
 # ---------------------------------------------------------------- the outputs
 
-def merge_attachments(data: bytes, attachments: list, pkg: Package) -> bytes:
-    """The teacher's documents appended whole (PyMuPDF), each with a bookmark, and stamped with the same footer
-    and page numbers as the pages before them."""
+def merge_attachments(data: bytes, attachments: list, pkg: Package, after: int | None = None) -> bytes:
+    """The teacher's documents merged in whole (PyMuPDF): after page `after` (the contents) or at the end, each
+    with a bookmark, and stamped with the same footer and page numbers as the pages around them."""
     import pymupdf
     from reportlab.lib.units import mm
     font = str(branding.FONT_DIR / "Amiri-Regular.ttf")
@@ -659,14 +725,18 @@ def merge_attachments(data: bytes, attachments: list, pkg: Package) -> bytes:
     try:
         with pymupdf.open(stream=data, filetype="pdf") as out:
             toc = out.get_toc(simple=True)
-            starts = []
+            at = out.page_count if after is None else after  # pages before the documents
+            for toc_row in toc:
+                if toc_row[2] > at:
+                    toc_row[2] += sum(_pages(pdf) for _g, _t, pdf in attachments)
+            starts, pos = [], at
             for group, title, pdf in attachments:
                 with pymupdf.open(stream=pdf, filetype="pdf") as src:
-                    starts.append((group, title, out.page_count + 1))
-                    out.insert_pdf(src)
+                    starts.append((group, title, pos + 1))
+                    out.insert_pdf(src, start_at=pos)
+                    pos += src.page_count
             total = out.page_count
-            first = starts[0][2]
-            for i in range(first - 1, total):
+            for i in range(at, pos):
                 page = out[i]
                 w, h = page.rect.width, page.rect.height
                 m = 17 * mm
@@ -675,13 +745,18 @@ def merge_attachments(data: bytes, attachments: list, pkg: Package) -> bytes:
                 tw = amiri.text_length(label, fontsize=9)
                 page.insert_text((w / 2 - tw / 2, h - 6.5 * mm), label, fontname="amiri", fontfile=font, fontsize=9,
                                  color=rgb(branding.MUTED))
-            toc.append([1, "الملاحق", first])
+            rows = [[1, TITLES["personal"] if after is not None else "الملاحق", at + 1]]
             groups = []
             for group, title, p in starts:
                 if group not in groups:
                     groups.append(group)
-                    toc.append([2, group, p])
-                toc.append([3, title, p])
+                    rows.append([2, group, p])
+                rows.append([3, title, p])
+            if after is None:
+                toc += rows
+            else:  # first in the outline too, after the entries of the pages before them (none in the outline)
+                before = [r for r in toc if r[2] <= at]
+                toc = before + rows + [r for r in toc if r[2] > at]
             out.set_toc(toc)
             branding.mupdf_metadata(out, pkg.ident.title or pkg.title, pkg.ident.author, pkg.title)
             return out.tobytes(garbage=3, deflate=True)

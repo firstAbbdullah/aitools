@@ -133,6 +133,17 @@
         <label class="pf-check"><input type="checkbox" name="pf-bundle" value="zip"> مجموعة الملفات في ZIP</label>
       </fieldset>
     </div>
+    <fieldset class="pf-fieldset pf-logo-box"><legend>الشعار والألوان</legend>
+      <div class="pf-logo-row">
+        <div class="pf-logo-preview" id="pf-logo-preview" aria-hidden="true"></div>
+        <div class="pf-logo-info"><p class="pf-logo-note" id="pf-logo-note"></p><div class="pf-swatches" id="pf-logo-colors"></div></div>
+      </div>
+      <div class="pf-logo-actions">
+        <label class="pf-drop" id="pf-logo-drop"><input type="file" accept=".png,.jpg,.jpeg,.webp" id="pf-logo-file"><span>{{ icon("file", 20) }} ارفع شعارًا لهذا الملف (اسحبه هنا أو اختره)</span></label>
+        <button type="button" class="btn ghost sm" id="pf-logo-remove" hidden></button>
+      </div>
+      <p class="muted pf-upload-hint">يظهر الشعار أعلى يسار صفحة العنوان وكل صفحة، وتأخذ العناوين والجداول ألوانه. PNG أو JPG أو WEBP حتى {{ limits.image_mb }} ميجابايت.</p>
+    </fieldset>
     <div class="row pf-run-row"><button type="button" class="btn" id="pf-build">توليد الملفات</button></div>
     <div id="pf-summary" class="pf-summary" aria-live="polite"></div>
   </section>
@@ -149,6 +160,6 @@
       <div class="row"><button type="button" class="btn secondary sm" id="pf-preview-more" hidden>صفحات أخرى</button></div></div>
   </dialog>
 
-  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off} | tojson }}</script>
+  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off, "profile_colors": profile_colors, "profile_logo": profile.logo_url if profile else none} | tojson }}</script>
   <script src="/static/js/portfolio.js" defer></script>
 {% endblock %}

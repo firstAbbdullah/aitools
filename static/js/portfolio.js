@@ -18,7 +18,7 @@
     ['activities', 'أنشطة الصف']];
   const FMT = {pdf: 'PDF', zip: 'ZIP'};
 
-  const blank = () => ({version: 1, step: 1, personal: [], files: {}, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
+  const blank = () => ({version: 1, step: 1, personal: [], files: {}, logo: null, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
     lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'},
     export: {outputs: OUTPUTS.map(o => o[0]), bundles: ['pdf']}});
   let S = blank();
@@ -347,8 +347,58 @@
       return `<label class="pf-check${ok ? '' : ' off'}"><input type="checkbox" name="pf-out" value="${k}"${ok && ex.outputs.includes(k) ? ' checked' : ''}${ok ? '' : ' disabled'}> ${esc(l)}${ok ? '' : ' <span class="muted">(لا محتوى بعد)</span>'}</label>`;
     }).join('');
     document.querySelectorAll('input[name=pf-bundle]').forEach(c => { c.checked = ex.bundles.includes(c.value); });
+    renderLogo();
     renderSummary();
   }
+
+  // ---------------------------------------------------------------- step 6: the logo and its colours
+  const SOURCE_NOTE = {
+    logo: 'تأخذ الملفات ألوان هذا الشعار.',
+    neutral: 'ألوان الشعار أسود ورمادي، فتُستخدم درجات رمادية تناسبه.',
+    none: 'تعذّر استخراج ألوان من الشعار؛ تُستخدم ألوان المنصة.',
+  };
+  function swatches(c) {
+    if (!c) return '';
+    return [[c.primary, 'اللون الأساسي'], [c.secondary, 'لون التمييز'], [c.soft, 'لون الخلفيات']]
+      .map(([hex, label]) => `<span class="pf-swatch"><i style="background:#${/^[0-9A-Fa-f]{6}$/.test(hex) ? hex : 'ccc'}"></i>${label}</span>`).join('');
+  }
+  function renderLogo() {
+    const own = S.logo, prof = CFG.profile_logo && CFG.profile_colors;
+    const src = own ? '/portfolio/api/files/' + encodeURIComponent(own.id) : prof ? CFG.profile_logo : '';
+    $('pf-logo-preview').innerHTML = src ? `<img src="${esc(src)}" alt="">` : '<span class="muted">بلا شعار</span>';
+    const colors = own ? own.colors : prof ? CFG.profile_colors : null;
+    $('pf-logo-note').innerHTML = own ? `شعار هذا الملف: «${esc(own.name)}». ${SOURCE_NOTE[(own.colors || {}).source] || ''}`
+      : prof ? `يُستخدم شعار <a href="/profile#identity">ملفك الشخصي</a>. ${SOURCE_NOTE[CFG.profile_colors.source] || ''}`
+      : 'لا يوجد شعار بعد، فتُستخدم ألوان المنصة. ارفع شعار جهتك لتظهر هويتها في الملف.';
+    $('pf-logo-colors').innerHTML = swatches(colors);
+    const rm = $('pf-logo-remove');
+    rm.hidden = !own;
+    rm.textContent = prof ? 'العودة إلى شعار ملفي الشخصي' : 'إزالة الشعار';
+  }
+  async function setLogo(file) {
+    const drop = $('pf-logo-drop');
+    drop.classList.add('busy');
+    try {
+      const f = await upload(file, 'logo');
+      if (S.logo) forget(S.logo);
+      S.logo = {id: f.id, name: f.name, colors: f.colors};
+      lastBuild = null;
+      touch(); renderLogo();
+      msg(`تم رفع الشعار «${file.name}». ولّد الملفات لتظهر هويته فيها.`, 'ok');
+    } catch (err) { msg(err.message, 'error'); }
+    finally { drop.classList.remove('busy'); }
+  }
+  $('pf-logo-file').addEventListener('change', () => {
+    const file = $('pf-logo-file').files[0];
+    $('pf-logo-file').value = '';
+    if (file) setLogo(file);
+  });
+  dropHandlers.set($('pf-logo-drop'), files => { if (files[0]) setLogo(files[0]); });
+  $('pf-logo-remove').onclick = () => {
+    if (S.logo) forget(S.logo);
+    S.logo = null;
+    touch(); renderLogo();
+  };
   document.addEventListener('change', e => {
     const n = e.target.name;
     if (!['pf-out', 'pf-bundle'].includes(n)) return;
@@ -424,6 +474,7 @@
     for (const k of ['schedule', 'curriculum', 'lesson', 'activities', 'export']) S[k] = Object.assign(blank()[k], S[k] || {});
     if (!Array.isArray(S.personal)) S.personal = [];
     if (!S.files || typeof S.files !== 'object') S.files = {};
+    if (!S.logo || typeof S.logo !== 'object' || !S.logo.id) S.logo = null;
     S.curriculum.header = Object.assign({calendar: 'gregorian'}, S.curriculum.header || {});
     lastBuild = null;
     fillBound();

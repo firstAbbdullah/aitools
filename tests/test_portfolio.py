@@ -135,7 +135,7 @@ def test_demo_full_path_guest(guest):
     with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
         toc = doc.get_toc()
         titles = [t[1] for t in toc if t[0] == 1]
-        assert titles == [t for _, t in px.SECTIONS] + ["الملاحق"]
+        assert titles == [t for _, t in px.SECTIONS], "the teacher's documents first, then the tools' sections"
         n = doc.page_count
         cover, contents = doc[0].get_text(), doc[1].get_text()
         footer = doc[n - 1].get_text()
@@ -144,11 +144,15 @@ def test_demo_full_path_guest(guest):
     assert f"{n}" in footer and "ﻣﻦ" in footer, "page n of N on the last page"
     with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
         toc = doc.get_toc()
-        start = next(p for lvl, t, p in toc if lvl == 1 and t == "الملاحق")
-        groups = [t for lvl, t, p in toc if lvl == 2 and p >= start]
-        assert groups == list(portfolio.CATEGORIES.values()), "appendices grouped in the order of the kinds"
-        assert doc.page_count == start + 2, "each demo document is one page, appended whole"
-        assert doc[-1].get_images(), "the certificate picture is drawn on its page"
+        start = next(p for lvl, t, p in toc if lvl == 1 and t == px.TITLES["personal"])
+        after = next(p for lvl, t, p in toc if lvl == 1 and t == px.TITLES["schedule"])
+        assert start == 3, "right after the title page and the contents"
+        groups = [t for lvl, t, p in toc if lvl == 2 and start <= p < after]
+        assert groups == list(portfolio.CATEGORIES.values()), "grouped in the order of the kinds"
+        assert after == start + 3, "each demo document is one page, merged whole, then the schedule"
+        assert doc[after - 2].get_images(), "the certificate picture is drawn on its page"
+        assert f"{after} " in doc[after - 1].get_text() or str(after) in doc[after - 1].get_text(), \
+            "the pages after the documents carry on the numbering"
     with zipfile.ZipFile(io.BytesIO(files["all-zip"])) as z:
         names = z.namelist()
         assert sorted(names) == sorted(f"{px.FILE_NAMES[k]}.pdf" for k in ALL_OUTPUTS)
@@ -261,11 +265,11 @@ def test_personal_documents_are_uploaded_together_and_appended(guest):
     out = build(guest, state, outputs=["personal"], bundles=["pdf"])
     single = guest.get(f"/portfolio/api/build/{out['token']}/personal-pdf").content
     combined = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
-    for data in (single, combined):
+    for data, label in ((single, "الملاحق"), (combined, px.TITLES["personal"])):
         with pymupdf.open(stream=data, filetype="pdf") as doc:
             toc = doc.get_toc()
             n = doc.page_count
-            first = next(p for lvl, t, p in toc if t == "الملاحق")
+            first = next(p for lvl, t, p in toc if t == label)
             assert n == first - 1 + 4, "2 CV pages + 1 page per picture"
             # kinds in their fixed order, whatever the upload order
             assert [t for lvl, t, p in toc if lvl == 2 and p >= first] == ["المؤهل العلمي", "السيرة الذاتية", "الدورات والشهادات"]
@@ -333,7 +337,59 @@ def test_no_logo_uses_platform_colours():
     png((200, 200), (0, 0, 0, 0), "RGBA"), b"not an image",
 ])
 def test_logo_without_clear_colour_falls_back(img):
-    assert px.brand(img, "", "", "").palette == branding.DEFAULT_PALETTE
+    """A black, white or grey logo gets neutral greys (the platform's green would not match it); an unreadable
+    file gets the platform's colours."""
+    want = branding.DEFAULT_PALETTE if img == b"not an image" else px.NEUTRAL
+    assert px.brand(img, "", "", "").palette == want
+
+
+def _demo_state(c):
+    r = c.post("/portfolio/api/demo")
+    assert r.status_code == 200, r.text
+    return r.json()["state"]
+
+
+def _primary_in(pdf: bytes, hex_: str) -> bool:
+    """The colour is used for real on the contents page (the table header band)."""
+    want = tuple(int(hex_[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        fills = [d.get("fill") for d in doc[1].get_drawings() if d.get("fill")]
+    return any(all(abs(a - b) < 0.01 for a, b in zip(f, want)) for f in fills)
+
+
+def test_a_logo_uploaded_for_the_portfolio_gives_its_colours_and_sits_top_left(guest):
+    state = _demo_state(guest)
+    r = upload(guest, "شعار.png", colored_logo(), role="logo")
+    assert r.status_code == 200, r.text
+    f = r.json()["file"]
+    assert f["role"] == "logo" and f["colors"]["source"] == "logo"
+    state["logo"] = {"id": f["id"], "name": f["name"], "colors": f["colors"]}
+    out = build(guest, state, outputs=[], bundles=["pdf"])
+    pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    assert _primary_in(pdf, f["colors"]["primary"]), "the file takes the logo's colours"
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        w = doc[0].rect.width
+        for page in (doc[0], doc[1], doc[doc.page_count - 1]):  # the title page, the contents, a tool's page
+            boxes = [page.get_image_rects(x[0])[0] for x in page.get_images()]
+            assert any(b.x0 < w / 3 and b.y0 < 120 for b in boxes), "the logo at the top left"
+
+
+def test_a_grey_logo_gets_grey_colours(guest):
+    f = upload(guest, "شعار.png", png((300, 200), (40, 40, 40)), role="logo").json()["file"]
+    assert f["colors"]["source"] == "neutral" and f["colors"]["primary"] == px.NEUTRAL.primary
+
+
+def test_someone_elses_logo_or_another_kind_is_never_used(make_user, guest):
+    a, _ = make_user()
+    theirs = upload(a, "شعار.png", colored_logo(), role="logo").json()["file"]
+    mine_doc = upload(guest, "شهادة.png", colored_logo(), role="personal").json()["file"]
+    for fid in (theirs["id"], mine_doc["id"], "../../etc/passwd", 7):
+        state = _demo_state(guest)
+        state["logo"] = {"id": fid}
+        out = build(guest, state, outputs=[], bundles=["pdf"])
+        pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+        assert _primary_in(pdf, branding.DEFAULT_PALETTE.primary), "no logo read: the platform's colours"
+    assert upload(guest, "شعار.pdf", _two_page_pdf(), role="logo").status_code == 400
 
 
 def test_mixed_text_reads_in_order():
