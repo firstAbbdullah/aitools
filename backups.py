@@ -84,8 +84,6 @@ def _integrity(path: Path, readonly_uri: bool = True) -> list[str]:
     conn = sqlite3.connect(uri, uri=readonly_uri, timeout=10)
     try:
         return [r[0] for r in conn.execute("PRAGMA integrity_check(50)")]
-    except sqlite3.DatabaseError as exc:  # damaged beyond what the check itself can read: a failed check
-        return [f"database error: {exc}"]
     finally:
         conn.close()
 

@@ -162,7 +162,6 @@
       cmds.push({group: 'صفحات', kind: 'page', title: 'ملفاتي وتنزيلاتي', hint: 'الملفات المحفوظة، الضغط والدمج', run: () => go('/profile#my-files')});
       cmds.push({group: 'صفحات', kind: 'page', title: 'مسارات العمل', hint: 'ربط الأدوات في خطوات متتالية وتشغيلها بضغطة', run: () => go('/pipelines')});
     }
-    cmds.push({group: 'صفحات', kind: 'page', title: 'مُعدّ ملف الإنجاز', hint: 'مسار من تسع خطوات: الجدول والمنهج والدرس والأنشطة والشواهد', run: () => go('/portfolio')});
     if (NAV.admin) cmds.push({group: 'صفحات', kind: 'page', title: 'لوحة التحكم', hint: 'المستخدمون والأدوات والإحصائيات', run: () => go('/admin')});
     cmds.push({group: 'إجراءات', kind: 'action', title: 'تخصيص مظهر الواجهة', hint: 'اللون والكثافة وحجم الخط', run: () => setTimeout(() => togglePrefs(true), 0)});
     if (!NAV.signed_in) cmds.push({group: 'إجراءات', kind: 'action', title: 'تسجيل الدخول أو إنشاء حساب', hint: 'لحفظ ملفاتك وهويتك', run: () => document.querySelector('[data-open-login="user"]')?.click()});
@@ -256,7 +255,7 @@
   }
   const recent = $('recent-files');
   if (recent) {
-    const LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', docx: 'Word'};
+    const LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV'};
     fetch('/profile/files').then(r => (r.ok ? r.json() : null)).then(d => {
       const files = (d && d.files || []).slice(0, 4);
       if (!files.length) return;

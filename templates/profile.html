@@ -6,7 +6,7 @@
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
       <nav class="page-nav" aria-label="أقسام الملف">
-        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#google-forms">Google Forms</a><a href="#appearance">المظهر</a>
+        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
       </nav>
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
@@ -254,20 +254,6 @@
     </div>
   </section>
 
-  <section class="card" id="google-forms" aria-labelledby="gf-title">
-    <h2 id="gf-title">رمز الوصول إلى Google Forms <span class="badge">اختياري</span></h2>
-    <p class="muted">يتيح لـ«مُعدّ ملف الإنجاز» قراءة أسئلة استماراتك مباشرة من Google Forms. الاستيراد من ملف CSV أو XLSX يعمل دائمًا بدونه. الصق رمز وصول OAuth صالحًا لقراءة الاستمارات؛ يُحفظ مشفّرًا على الخادم ولا يُعرض مرة أخرى، ويمكنك حذفه في أي وقت.</p>
-    <div class="row">
-      <span class="badge {{ 'ok' if has_gforms else '' }}" id="gf-state">{{ "مضبوط" if has_gforms else "غير مضبوط" }}</span>
-    </div>
-    <form id="gf-form" class="row" autocomplete="off">
-      <label class="field">الرمز<input type="password" id="gf-token" maxlength="4096" autocomplete="off" dir="ltr" spellcheck="false"></label>
-      <button class="btn" type="submit">حفظ الرمز</button>
-      <button class="btn red" type="button" id="gf-clear"{% if not has_gforms %} hidden{% endif %}>حذف الرمز</button>
-    </form>
-    <div id="gf-msg" aria-live="polite"></div>
-  </section>
-
   <section class="card" id="appearance">
     <h2>المظهر</h2>
     <p class="muted">لون التمييز وكثافة العرض وحجم الخط. يُطبَّق التغيير فورًا ويُحفظ في حسابك.</p>
@@ -419,7 +405,7 @@
   };
 
   // ---------- my files ----------
-  const DOC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h7.5l4 4v14h-11.5z"/><path d="M14 3v4h4"/></svg>', LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', docx: 'Word'};
+  const DOC = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h7.5l4 4v14h-11.5z"/><path d="M14 3v4h4"/></svg>', LABEL = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV'};
   let files = [], folders = [], store = null;
   const selected = new Set();
   const NAMES = Object.fromEntries((JSON.parse($('nav-data').textContent).tools || []).map(t => [t.id, t.name]));
@@ -780,7 +766,7 @@
     msg('mf-msg', '');
     const kinds = new Set(files.filter(f => selected.has(f.id)).map(f => f.fmt));
     if (kinds.size > 1) throw new Error(`لا يمكن دمج صيغ مختلفة (${[...kinds].map(k => LABEL[k]).join('، ')}) في ملف واحد. استخدم «تحميل المحدد (ZIP)» بدلًا من الدمج، أو حدّد ملفات PDF فقط أو Excel فقط.`);
-    for (const k of ['pptx', 'csv', 'docx']) if (kinds.has(k)) throw new Error(`الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات ${LABEL[k]} مجلدًا مضغوطًا (ZIP).`);
+    for (const k of ['pptx', 'csv']) if (kinds.has(k)) throw new Error(`الدمج متاح لملفات PDF و Excel فقط؛ حمّل ملفات ${LABEL[k]} مجلدًا مضغوطًا (ZIP).`);
     await download('/profile/files/merge', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ids: selectedIds()})}, 'merged');
     toast('تم دمج الملفات بالترتيب الحالي، وحُفظ الملف المدمج في أعلى القائمة.');
     await loadFiles();
@@ -992,7 +978,7 @@
   $('mf-org').onclick = () => openOrg(selectedIds(), $('mf-org'));
 
   // ---------- storage use, auto-cleanup, account archive ----------
-  const KIND_NAME = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', docx: 'Word'};
+  const KIND_NAME = {pdf: 'PDF', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV'};
   const mb = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10 * 1048576 ? 0 : 1) + ' م.ب' : n >= 1024 ? Math.round(n / 1024) + ' ك.ب' : n + ' بايت';
   const daysWord = d => d === 7 ? '7 أيام' : `${d} يومًا`;
   function renderStorage() {
@@ -1110,30 +1096,6 @@
     finally { btn.disabled = false; btn.textContent = 'تحميل أرشيف حسابي (ZIP)'; }
   };
   loadFiles();
-})();
-</script>
-<script>
-(function () {
-  var form = document.getElementById('gf-form');
-  if (!form) return;
-  var box = document.getElementById('gf-msg'), state = document.getElementById('gf-state'), clear = document.getElementById('gf-clear');
-  function show(text, ok) { box.innerHTML = ''; var d = document.createElement('div'); d.className = 'alert ' + (ok ? 'ok' : 'error'); d.textContent = text; box.appendChild(d); }
-  function mark(on) { state.textContent = on ? 'مضبوط' : 'غير مضبوط'; state.className = 'badge' + (on ? ' ok' : ''); clear.hidden = !on; }
-  async function send(method, body) {
-    var res = await fetch('/profile/google-forms', {method: method, headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
-    var data = {}; try { data = await res.json(); } catch (e) {}
-    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'تعذّر الحفظ.');
-    return data;
-  }
-  form.addEventListener('submit', async function (e) {
-    e.preventDefault();
-    var input = document.getElementById('gf-token');
-    try { await send('PUT', {token: input.value.trim()}); input.value = ''; mark(true); show('حُفظ الرمز مشفّرًا.', true); }
-    catch (err) { show(err.message, false); }
-  });
-  clear.addEventListener('click', async function () {
-    try { await send('DELETE'); mark(false); show('حُذف الرمز.', true); } catch (err) { show(err.message, false); }
-  });
 })();
 </script>
 {% endblock %}

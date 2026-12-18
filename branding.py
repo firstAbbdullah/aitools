@@ -115,11 +115,7 @@ def _extract(logo: bytes) -> tuple[str, str, bool] | None:
         img = src.convert("RGBA")
     try:
         img.thumbnail((96, 96))
-        # quantized to a few dominant colours (anti-aliased edges and gradients fold into them); alpha kept
-        with img.convert("RGB") as rgb, rgb.quantize(colors=32, method=Image.Quantize.MEDIANCUT) as pal, \
-                pal.convert("RGBA") as flat, img.getchannel("A") as alpha:
-            flat.putalpha(alpha)
-            pixels = list(flat.get_flattened_data() if hasattr(flat, "get_flattened_data") else flat.getdata())
+        pixels = list(img.getdata())
     finally:
         img.close()
     bins: dict[tuple[int, int], list[float]] = {}  # (hue bucket of 10°, lightness band) -> [weight, count, r, g, b]
