@@ -2,7 +2,9 @@
 
 A pipeline is a small JSON definition: the kind of file it starts from ("pdf" or "table") and up to MAX_STEPS
 steps from STEPS. Each step takes what the previous one produced (a PDF, text or a table) and hands on what it
-makes; steps marked "save" also write a file to the owner's "ملفاتي". The definition is checked here when it is
+makes; steps marked "save" also write a file to the owner's "ملفاتي". The platform's own tools (TOOL_STEPS) are
+steps too: each runs the tool on the file that reaches it, saves the tool's file, and hands that same file on, so
+several tools can work one after another on one PDF or one table. The definition is checked here when it is
 saved and again when it runs, so a step can never receive something it does not read.
 
 A run is a job in a tempfiles cache that belongs to one user: the page calls `advance` again and again, and each
@@ -60,6 +62,37 @@ STEPS = {
                      "help": "يحفظ الجدول في «ملفاتي» بصيغة Excel (بترويسة هويتك) أو CSV"},
 }
 
+# the platform's tools as steps: they read a PDF or a table, save the tool's own file in the chosen format and hand
+# on what they received. "tool": the registry id; "formats": format -> file extension it saves.
+TOOL_STEPS = {
+    "tool_schedule": {"tool": "trainer_schedule", "label": "تنظيم وتقسيم جداول المدربين", "in": ("table", "pdf"),
+                      "formats": {"pdf": "pdf", "xlsx": "xlsx"},
+                      "help": "يقسّم الجدول العام إلى جدول مستقل ومنسّق لكل مدرب ويحفظه في «ملفاتي»"},
+    "tool_lesson": {"tool": "lesson_builder", "label": "مُعدّ الدروس والعروض", "in": ("pdf",),
+                    "formats": {"pdf": "pdf", "pptx": "pptx", "kahoot": "xlsx", "quizizz": "xlsx"},
+                    "help": "يعدّ من الدرس بنك أسئلة بإجاباته أو عرضًا تقديميًا أو مسابقة، ويحفظه في «ملفاتي»"},
+    "tool_curriculum": {"tool": "curriculum_planner", "label": "مُوزِّع المنهج والخطط الفصلية", "in": ("pdf",),
+                        "formats": {"pdf": "pdf", "xlsx": "xlsx"},
+                        "help": "يوزّع دروس فهرس الكتاب على أسابيع الفصل تبدأ من الأحد القادم، ويحفظ الخطة في «ملفاتي»"},
+    "tool_activities": {"tool": "class_activities", "label": "مُعدّ أنشطة الصف والمجموعات", "in": ("pdf",),
+                        "formats": {"pdf": "pdf", "xlsx": "xlsx"},
+                        "help": "يعدّ من الدرس بطاقات مراجعة وتحديًا للمجموعات ونشاط صح أم خطأ، ويحفظها في «ملفاتي»"},
+}
+for _k, _v in TOOL_STEPS.items():
+    STEPS[_k] = {"label": _v["label"], "in": _v["in"], "out": "same", "save": "fmt", "tool": _v["tool"], "help": _v["help"]}
+TOOL_FILE_LABEL = {"tool_schedule": "جداول المدربين", "tool_curriculum": "خطة توزيع المنهج", "tool_activities": "أنشطة الصف",
+                   "tool_lesson": {"pdf": "بنك الأسئلة", "pptx": "العرض التقديمي", "kahoot": "مسابقة Kahoot",
+                                   "quizizz": "مسابقة Quizizz"}}
+
+
+def reads(spec: dict, kind: str) -> bool:
+    return kind in spec["in"] if isinstance(spec["in"], tuple) else spec["in"] == kind
+
+
+def hands_on(spec: dict, kind: str) -> str:
+    return kind if spec["out"] == "same" else spec["out"]
+
+
 # options of each step: name -> (kind, default, allowed values or max length)
 OPTIONS = {
     "pdf_pages": {"pages": ("text", "1-3", 60)},
@@ -73,6 +106,12 @@ OPTIONS = {
     "table_clean": {"trim": ("bool", True, None), "empty": ("bool", True, None), "dedupe": ("bool", True, None),
                     "digits": ("choice", "keep", ("keep", "latin", "arabic"))},
     "table_export": {"fmt": ("choice", "xlsx", ("xlsx", "csv")), "title": ("text", "", 120), "header": ("bool", True, None)},
+    "tool_schedule": {"fmt": ("choice", "pdf", ("pdf", "xlsx"))},
+    "tool_lesson": {"fmt": ("choice", "pptx", ("pptx", "pdf", "kahoot", "quizizz")),
+                    "level": ("choice", "intermediate", ("beginner", "intermediate", "advanced"))},
+    "tool_curriculum": {"fmt": ("choice", "pdf", ("pdf", "xlsx")),
+                        "weeks": ("choice", "10", ("6", "8", "10", "12", "14", "16", "18"))},
+    "tool_activities": {"fmt": ("choice", "pdf", ("pdf", "xlsx")), "mode": ("choice", "groups", ("groups", "pairs", "whole"))},
 }
 
 TEMPLATES = [  # ready-made pipelines offered when the user has none yet
@@ -82,6 +121,11 @@ TEMPLATES = [  # ready-made pipelines offered when the user has none yet
      "steps": [{"type": "pdf_pages", "options": {"pages": "1-5"}}, {"type": "pdf_searchable"}]},
     {"name": "تنظيف جدول وحفظه بهويتي", "source": "table",
      "steps": [{"type": "table_clean"}, {"type": "table_export"}]},
+    {"name": "درس كامل: عرض وبنك أسئلة وأنشطة", "source": "pdf",
+     "steps": [{"type": "tool_lesson", "options": {"fmt": "pptx"}}, {"type": "tool_lesson", "options": {"fmt": "pdf"}},
+               {"type": "tool_activities"}]},
+    {"name": "جداول المدربين من الجدول العام", "source": "table",
+     "steps": [{"type": "table_clean"}, {"type": "tool_schedule"}]},
 ]
 
 
@@ -104,6 +148,7 @@ def clean_step(raw) -> dict:
     if not isinstance(raw, dict) or raw.get("type") not in STEPS:
         raise PipelineError("خطوة غير معروفة في المسار.")
     t = raw["type"]
+    _tool_of(t)  # a platform tool switched off by the administration cannot be added or run
     given = raw.get("options") if isinstance(raw.get("options"), dict) else {}
     opts = {k: _option(kind, default, spec, given.get(k)) for k, (kind, default, spec) in OPTIONS[t].items()}
     if t == "pdf_pages":
@@ -131,23 +176,40 @@ def validate(raw) -> dict:
     for i, s in enumerate(steps, 1):
         step = clean_step(s)
         spec = STEPS[step["type"]]
-        if spec["in"] != kind:
-            raise PipelineError(f"الخطوة {i} «{spec['label']}» تحتاج {KIND_LABEL[spec['in']]}، "
+        if not reads(spec, kind):
+            need = " أو ".join(KIND_LABEL[k] for k in (spec["in"] if isinstance(spec["in"], tuple) else (spec["in"],)))
+            raise PipelineError(f"الخطوة {i} «{spec['label']}» تحتاج {need}، "
                                 f"لكن ما يصل إليها {KIND_LABEL[kind]}. غيّر ترتيب الخطوات.")
-        kind = spec["out"]
+        kind = hands_on(spec, kind)
         out.append(step)
     if not any("save" in STEPS[s["type"]] for s in out):
-        raise PipelineError("أضف خطوة تحفظ ملفًا (مثل «مستند PDF بهويتك» أو «تصدير الجدول») ليكون للمسار ناتج.")
+        raise PipelineError("أضف أداة من أدوات المنصة أو خطوة تحفظ ملفًا (مثل «مستند PDF بهويتك» أو «تصدير الجدول») ليكون للمسار ناتج.")
     return {"name": name, "source": source, "steps": out}
 
 
 def catalogue() -> dict:
     """What the page needs to build a pipeline (labels, what each step reads and hands on, options)."""
     import pdf_text
-    steps = {k: {**v, "options": {n: {"kind": o[0], "default": o[1], "choices": list(o[2]) if o[0] == "choice" else None}
-                                  for n, o in OPTIONS[k].items()}} for k, v in STEPS.items()}
+    import tools
+    on = {t.id for t in tools.enabled_tools()}
+    steps = {k: {**v, "in": list(v["in"]) if isinstance(v["in"], tuple) else [v["in"]],
+                 "options": {n: {"kind": o[0], "default": o[1], "choices": list(o[2]) if o[0] == "choice" else None}
+                             for n, o in OPTIONS[k].items()}}
+             for k, v in STEPS.items() if "tool" not in v or v["tool"] in on}
     return {"steps": steps, "kinds": KIND_LABEL, "max_steps": MAX_STEPS, "templates": TEMPLATES,
             "ocr": pdf_text.ocr_available()}
+
+
+def _tool_of(step_type: str):
+    """The platform tool a tool step runs (None for the other steps); refused while the tool is switched off."""
+    spec = STEPS.get(step_type) or {}
+    if "tool" not in spec:
+        return None
+    import tools
+    tool = tools.get_enabled(spec["tool"])
+    if not tool:
+        raise PipelineError(f"أداة «{spec['label']}» متوقفة حاليًا في المنصة؛ احذف هذه الخطوة من المسار أو انتظر إعادتها.")
+    return tool
 
 
 # ---------------------------------------------------------------- small pieces of work
@@ -518,6 +580,10 @@ def _run(token: str, meta: dict, step: dict, st: dict, ctx) -> bool:
         _save(st, ctx, "pdf", f"{title}.pdf", data, {"title": title}, None, facts)
         return True
 
+    if t in TOOL_STEPS:
+        _tool_step(token, meta, step, st, ctx)
+        return True
+
     if t == "table_clean":
         tbl = _table(token, meta)
         opts = tbl.setdefault("options", {})
@@ -543,6 +609,69 @@ def _run(token: str, meta: dict, step: dict, st: dict, ctx) -> bool:
         return True
 
     raise PipelineError("خطوة غير معروفة في المسار.")
+
+
+def _input_file(token: str, meta: dict) -> tuple[str, bytes]:
+    """The file a tool step reads: the PDF as it reached the step, or the table (cleaned if a step cleaned it)."""
+    cur = meta["current"]
+    if cur["kind"] == "pdf":
+        return f"{_stem(meta)}.pdf", _read(token, meta)
+    if cur["file"] == "srcxlsx" and not cur.get("table", {}).get("options"):
+        return f"{_stem(meta)}.xlsx", _read(token, meta)  # the table as uploaded
+    import data_cleaner  # cleaned by an earlier step, or CSV / old Excel: a plain Excel copy of the table
+    tbl = _table(token, meta)
+    content, _, _ = data_cleaner.export_with_summary({"token": tbl["token"], "sheet": tbl["sheet"],
+                                                      "options": tbl.get("options", {}), "header": {"show": False}}, "xlsx", None)
+    return f"{_stem(meta)}.xlsx", content
+
+
+def _next_sunday() -> str:
+    from datetime import date, timedelta
+    today = date.today()
+    return (today + timedelta(days=(6 - today.weekday()) % 7 or 7)).isoformat()
+
+
+def _tool_step(token: str, meta: dict, step: dict, st: dict, ctx) -> None:
+    """Runs a platform tool on the file that reached this step and saves the tool's file; the step hands on the
+    same file it received, so the next tool works on it too."""
+    t, o = step["type"], step["options"]
+    tool = _tool_of(t)
+    name, data = _input_file(token, meta)
+    prof = ctx.profile
+    fmt = o["fmt"]
+    if t == "tool_schedule":
+        payload = tool.process([(name, data)], {})
+        payload["title"] = _stem(meta)
+        facts = [["الحصص", str(len(payload.get("entries") or []))],
+                 ["المدربون", str(len({e["trainer"] for e in payload.get("entries") or []}))]]
+    elif t == "tool_lesson":
+        pack = tool.process([(name, data)], {"level": o["level"]})
+        payload = {"pack": {**pack, "meta": {}}, "title": _stem(meta), "organization": prof.get("organization", ""),
+                   "author": prof.get("full_name", "")}
+        facts = [["الأسئلة", str(len(pack.get("mcq") or []) + len(pack.get("true_false") or []) + len(pack.get("short_answer") or []))],
+                 ["الشرائح", str(len(pack.get("slides") or []))]]
+    elif t == "tool_curriculum":
+        weeks = int(o["weeks"])
+        plan = tool.process([(name, data)], {"weeks": weeks})
+        payload = {"header": {"teacher": prof.get("full_name", ""), "organization": prof.get("organization", ""),
+                              "title": _stem(meta), "start_date": _next_sunday(), "weeks": weeks},
+                   "grid": plan["grid"]}
+        facts = [["الدروس", str(len(plan.get("lessons") or []))], ["الأسابيع", str(weeks)]]
+    else:
+        pack = tool.process([(name, data)], {"mode": o["mode"], "teacher": prof.get("full_name", ""),
+                                            "organization": prof.get("organization", ""), "title": _stem(meta)})
+        payload = {"pack": pack}
+        facts = [["الأنشطة", str(len(pack.get("activities") or []))], ["البطاقات", str(len(pack.get("cards") or []))]]
+    res = tool.export(payload, fmt, ctx.logo())
+    label = TOOL_FILE_LABEL[t][fmt] if isinstance(TOOL_FILE_LABEL[t], dict) else TOOL_FILE_LABEL[t]
+    ext = res.filename.rsplit(".", 1)[-1]
+    summary = {"facts": facts, "warnings": list((res.summary or {}).get("warnings") or [])}
+    rec = ctx.save(ext, f"{_stem(meta)} - {label}.{ext}", res.content, {"title": _stem(meta)}, None, summary,
+                   tool=(tool.id, tool.name))
+    st["facts"] = facts
+    if summary["warnings"]:
+        st["message"] = " ".join(summary["warnings"])[:400]
+    st["file"] = {"id": rec["id"], "name": rec["name"], "fmt": rec["fmt"], "size": rec["size"]} if rec else None
 
 
 def _in_order(text: str) -> str:
