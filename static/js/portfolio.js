@@ -18,7 +18,7 @@
     ['activities', 'أنشطة الصف']];
   const FMT = {pdf: 'PDF', zip: 'ZIP'};
 
-  const blank = () => ({version: 1, step: 1, personal: [], files: {}, logo: null, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
+  const blank = () => ({version: 1, step: 1, personal: [], files: {}, logo: null, colors: null, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
     lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'},
     export: {outputs: OUTPUTS.map(o => o[0]), bundles: ['pdf']}});
   let S = blank();
@@ -144,8 +144,8 @@
     list.innerHTML = '';
     docs.forEach((d, i) => {
       const li = document.createElement('li');
-      li.className = 'pf-doc';
-      li.innerHTML = `<span class="pf-doc-file"><span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span> <span class="muted">${kb(d.size || 0)}</span></span>
+      li.className = 'pf-doc' + (d.missing ? ' missing' : '');
+      li.innerHTML = `<span class="pf-doc-file"><span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span> <span class="muted">${kb(d.size || 0)}</span>${d.missing ? '<span class="pf-doc-gone" role="alert">لم يعد هذا الملف على الخادم؛ احذفه وارفعه مرة أخرى.</span>' : ''}</span>
         <label class="field">النوع<select data-k="category">${Object.entries(CATS).map(([k, l]) => `<option value="${k}"${d.category === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field pf-doc-title">العنوان في ملف الإنجاز<input type="text" maxlength="160" data-k="title" value="${esc(d.title || '')}"></label>
         <span class="row pf-doc-tools"><button type="button" class="btn ghost sm" data-up aria-label="نقل «${esc(d.title || d.name)}» للأعلى"${i ? '' : ' disabled'}>▲</button><button type="button" class="btn ghost sm" data-down aria-label="نقل «${esc(d.title || d.name)}» للأسفل"${i < docs.length - 1 ? '' : ' disabled'}>▼</button><button type="button" class="btn ghost sm" data-del aria-label="حذف «${esc(d.title || d.name)}»">حذف</button></span>`;
@@ -354,6 +354,7 @@
   // ---------------------------------------------------------------- step 6: the logo and its colours
   const SOURCE_NOTE = {
     logo: 'تأخذ الملفات ألوان هذا الشعار.',
+    custom: 'ألوان اخترتها بنفسك.',
     neutral: 'ألوان الشعار أسود ورمادي، فتُستخدم درجات رمادية تناسبه.',
     none: 'تعذّر استخراج ألوان من الشعار؛ تُستخدم ألوان المنصة.',
   };
@@ -366,11 +367,13 @@
     const own = S.logo, prof = CFG.profile_logo && CFG.profile_colors;
     const src = own ? '/portfolio/api/files/' + encodeURIComponent(own.id) : prof ? CFG.profile_logo : '';
     $('pf-logo-preview').innerHTML = src ? `<img src="${esc(src)}" alt="">` : '<span class="muted">بلا شعار</span>';
-    const colors = own ? own.colors : prof ? CFG.profile_colors : null;
+    const colors = S.colors && S.colors.palette ? S.colors.palette : own ? own.colors : prof ? CFG.profile_colors : null;
     $('pf-logo-note').innerHTML = own ? `شعار هذا الملف: «${esc(own.name)}». ${SOURCE_NOTE[(own.colors || {}).source] || ''}`
       : prof ? `يُستخدم شعار <a href="/profile#identity">ملفك الشخصي</a>. ${SOURCE_NOTE[CFG.profile_colors.source] || ''}`
       : 'لا يوجد شعار بعد، فتُستخدم ألوان المنصة. ارفع شعار جهتك لتظهر هويتها في الملف.';
+    if (S.colors) $('pf-logo-note').innerHTML += ' ' + SOURCE_NOTE.custom;
     $('pf-logo-colors').innerHTML = swatches(colors);
+    renderPicker(src, colors);
     const rm = $('pf-logo-remove');
     rm.hidden = !own;
     rm.textContent = prof ? 'العودة إلى شعار ملفي الشخصي' : 'إزالة الشعار';
@@ -394,6 +397,78 @@
     if (file) setLogo(file);
   });
   dropHandlers.set($('pf-logo-drop'), files => { if (files[0]) setLogo(files[0]); });
+  // picking the colours by hand: the eyedropper on the logo (a click on the drawn logo; the browser's own
+  // eyedropper too where it has one) or the colour box. The server answers with the colours really used.
+  let dropperFor = null, pickedSrc = '';
+  const hex6 = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  function renderPicker(src, colors) {
+    const cv = $('pf-pick-canvas'), empty = $('pf-pick-empty');
+    cv.hidden = !src; empty.hidden = !!src;
+    if (src && src !== pickedSrc) {
+      pickedSrc = src;
+      const img = new Image();
+      img.onload = () => {
+        const ctx = cv.getContext('2d', {willReadFrequently: true});
+        const sc = Math.min(cv.width / img.width, cv.height / img.height, 4);
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, (cv.width - img.width * sc) / 2, (cv.height - img.height * sc) / 2, img.width * sc, img.height * sc);
+      };
+      img.src = src;
+    }
+    const c = S.colors || {};
+    $('pf-c-primary').value = c.primary || '#' + ((colors && colors.primary) || '164E3B').toLowerCase();
+    $('pf-c-secondary').value = c.secondary || '#' + ((colors && colors.secondary) || 'A8721F').toLowerCase();
+    $('pf-colors-auto').hidden = !S.colors;
+    if (S.colors) $('pf-pick').open = true;
+  }
+  async function pickColor(slot, value) {
+    const prev = S.colors || {primary: $('pf-c-primary').value, secondary: $('pf-c-secondary').value};
+    const next = {primary: prev.primary, secondary: prev.secondary, [slot]: value.toLowerCase()};
+    try {
+      const pal = await api('/portfolio/api/colors', {method: 'POST', json: {primary: next.primary, secondary: next.secondary}});
+      S.colors = {...next, palette: pal};
+      lastBuild = null;
+      touch(); renderLogo();
+      const changed = pal.primary.toLowerCase() !== next.primary.slice(1) ? ' اللون الأساسي فاتح جدًا، فغُمِّق قليلًا ليبقى النص الأبيض عليه مقروءًا.' : '';
+      $('pf-pick-state').textContent = 'اختير اللون.' + changed;
+    } catch (err) { msg(err.message, 'error'); }
+  }
+  function armDropper(slot) {
+    dropperFor = slot;
+    document.querySelectorAll('[data-dropper]').forEach(b => b.classList.toggle('active', b.dataset.dropper === slot));
+    $('pf-pick-stage').classList.add('picking');
+    $('pf-pick-state').textContent = 'اضغط الآن على اللون الذي تريده في الشعار.';
+  }
+  function disarm() {
+    dropperFor = null;
+    document.querySelectorAll('[data-dropper]').forEach(b => b.classList.remove('active'));
+    $('pf-pick-stage').classList.remove('picking');
+  }
+  document.querySelectorAll('[data-dropper]').forEach(btn => btn.onclick = async () => {
+    const slot = btn.dataset.dropper;
+    if (!pickedSrc && 'EyeDropper' in window) {  // no logo drawn: the browser's eyedropper picks from the screen
+      try { const r = await new window.EyeDropper().open(); return pickColor(slot, r.sRGBHex); } catch (_) { return; }
+    }
+    if (!pickedSrc) { $('pf-pick-state').textContent = 'ارفع شعارًا أولًا، أو اختر اللون من المربع الملوّن.'; return; }
+    armDropper(slot);
+  });
+  $('pf-pick-canvas').addEventListener('click', e => {
+    if (!dropperFor) { armDropper('primary'); }
+    const cv = e.currentTarget, r = cv.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) * cv.width / r.width), y = Math.floor((e.clientY - r.top) * cv.height / r.height);
+    const [R, G, B, A] = cv.getContext('2d', {willReadFrequently: true}).getImageData(x, y, 1, 1).data;
+    if (A < 128) { $('pf-pick-state').textContent = 'هذا المكان شفاف؛ اضغط على جزء ملوّن من الشعار.'; return; }
+    const slot = dropperFor;
+    disarm();
+    pickColor(slot, hex6([R, G, B]));
+  });
+  document.querySelectorAll('[data-color]').forEach(inp => inp.addEventListener('change', () => pickColor(inp.dataset.color, inp.value)));
+  $('pf-colors-auto').onclick = () => {
+    S.colors = null; lastBuild = null; disarm();
+    $('pf-pick-state').textContent = 'عادت الألوان كما قُرئت من الشعار.';
+    touch(); renderLogo();
+  };
+
   $('pf-logo-remove').onclick = () => {
     if (S.logo) forget(S.logo);
     S.logo = null;
@@ -467,6 +542,23 @@
     if (n === 6) renderExport();
   }
 
+  // files the page remembers but the server no longer has (expired, or the site was restarted): marked, never
+  // silently left out of the portfolio
+  async function checkFiles() {
+    const ids = [...S.personal.map(d => d.id), ...Object.values(S.files).map(f => f.id), ...(S.logo ? [S.logo.id] : [])].filter(Boolean);
+    if (!ids.length) return;
+    let missing;
+    try { missing = new Set((await api('/portfolio/api/files/check', {method: 'POST', json: {ids}})).missing); } catch (_) { return; }
+    S.personal.forEach(d => { d.missing = missing.has(d.id) || undefined; });
+    for (const [slot, f] of Object.entries(S.files)) if (missing.has(f.id)) delete S.files[slot];
+    if (S.logo && missing.has(S.logo.id)) S.logo = null;
+    const gone = S.personal.filter(d => d.missing).length;
+    renderDocs(); renderFiles();
+    if (gone) msg(gone === 1 ? 'ملف من ملفاتك الشخصية لم يعد موجودًا على الخادم (انتهت مدة حفظه أو أُعيد تشغيل الموقع). احذفه من الخطوة 1 وارفعه مرة أخرى ليظهر في ملف الإنجاز.'
+      : 'بعض ملفاتك الشخصية لم تعد موجودة على الخادم (انتهت مدة حفظها أو أُعيد تشغيل الموقع). احذفها من الخطوة 1 وارفعها مرة أخرى لتظهر في ملف الإنجاز.', 'error');
+    touch();
+  }
+
   // ---------------------------------------------------------------- the session state
   function load(state) {
     S = Object.assign(blank(), state || {});
@@ -475,6 +567,8 @@
     if (!Array.isArray(S.personal)) S.personal = [];
     if (!S.files || typeof S.files !== 'object') S.files = {};
     if (!S.logo || typeof S.logo !== 'object' || !S.logo.id) S.logo = null;
+    checkFiles();
+    if (!S.colors || typeof S.colors !== 'object' || !/^#[0-9a-f]{6}$/i.test(S.colors.primary || '')) S.colors = null;
     S.curriculum.header = Object.assign({calendar: 'gregorian'}, S.curriculum.header || {});
     lastBuild = null;
     fillBound();

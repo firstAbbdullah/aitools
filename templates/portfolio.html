@@ -142,6 +142,22 @@
         <label class="pf-drop" id="pf-logo-drop"><input type="file" accept=".png,.jpg,.jpeg,.webp" id="pf-logo-file"><span>{{ icon("file", 20) }} ارفع شعارًا لهذا الملف (اسحبه هنا أو اختره)</span></label>
         <button type="button" class="btn ghost sm" id="pf-logo-remove" hidden></button>
       </div>
+      <details class="pf-pick" id="pf-pick">
+        <summary>اختيار الألوان بنفسي من الشعار</summary>
+        <p class="muted">اضغط «القطارة» بجانب اللون، ثم اضغط على المكان الذي تريده في الشعار. ويمكنك أيضًا اختيار اللون من المربع الملوّن.</p>
+        <div class="pf-pick-body">
+          <div class="pf-pick-stage" id="pf-pick-stage"><canvas id="pf-pick-canvas" width="280" height="180" aria-label="الشعار: اضغط على لون لاختياره"></canvas>
+            <p class="muted" id="pf-pick-empty" hidden>ارفع شعارًا أولًا لتختار من ألوانه، أو اختر من المربع الملوّن.</p></div>
+          <div class="pf-pick-slots">
+            <div class="pf-pick-slot" data-slot="primary"><label for="pf-c-primary">اللون الأساسي <small class="muted">(العناوين وصفوف رأس الجداول)</small></label>
+              <div class="row"><input type="color" id="pf-c-primary" data-color="primary"><button type="button" class="btn secondary sm" data-dropper="primary">القطارة</button></div></div>
+            <div class="pf-pick-slot" data-slot="secondary"><label for="pf-c-secondary">لون التمييز <small class="muted">(الخطوط والعناوين الفرعية)</small></label>
+              <div class="row"><input type="color" id="pf-c-secondary" data-color="secondary"><button type="button" class="btn secondary sm" data-dropper="secondary">القطارة</button></div></div>
+            <p class="pf-pick-state" id="pf-pick-state" aria-live="polite"></p>
+            <button type="button" class="btn ghost sm" id="pf-colors-auto" hidden>العودة إلى ألوان الشعار التلقائية</button>
+          </div>
+        </div>
+      </details>
       <p class="muted pf-upload-hint">يظهر الشعار أعلى يسار صفحة العنوان وكل صفحة، وتأخذ العناوين والجداول ألوانه. PNG أو JPG أو WEBP حتى {{ limits.image_mb }} ميجابايت.</p>
     </fieldset>
     <div class="row pf-run-row"><button type="button" class="btn" id="pf-build">توليد الملفات</button></div>

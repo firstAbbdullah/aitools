@@ -127,9 +127,32 @@ def palette(logo: bytes | None) -> branding.Palette:
     return branding.logo_palette(logo)
 
 
-def palette_json(logo: bytes | None) -> dict:
-    pal = palette(logo)
-    source = "neutral" if pal is NEUTRAL else "logo" if logo and pal.from_logo else "none"
+HEX = re.compile(r"#?([0-9A-Fa-f]{6})")
+
+
+def chosen_colors(raw) -> tuple[str, str | None] | None:
+    """The colours the teacher picked from the logo ({"primary": "#RRGGBB", "secondary": ...}); None: none picked."""
+    if not isinstance(raw, dict):
+        return None
+    found = [m.group(1).upper() if (m := HEX.fullmatch(str(raw.get(k) or "").strip())) else None
+             for k in ("primary", "secondary")]
+    return (found[0], found[1]) if found[0] else None
+
+
+def custom_palette(primary: str, secondary: str | None) -> branding.Palette:
+    """A palette from picked colours, kept readable the same way as a logo's: white text on the primary and the
+    accent on white at 4.5:1 or better (a pale pick is darkened just enough)."""
+    first = branding._readable(primary, 4.5, "FFFFFF")
+    soft, stripe = branding._mix(first, "FFFFFF", 0.88), branding._mix(first, "FFFFFF", 0.95)
+    second = branding._readable(secondary or branding._mix(first, "000000", 0.35), 4.5, "FFFFFF", soft, stripe)
+    dark = branding._readable(branding._mix(first, "000000", 0.3), 8, "FFFFFF")
+    return branding.Palette(first, second, dark, soft, stripe, True)
+
+
+def palette_json(logo: bytes | None, colors=None) -> dict:
+    picked = chosen_colors(colors)
+    pal = custom_palette(*picked) if picked else palette(logo)
+    source = "custom" if picked else "neutral" if pal is NEUTRAL else "logo" if logo and pal.from_logo else "none"
     return {"primary": pal.primary, "secondary": pal.secondary, "soft": pal.soft, "source": source}
 
 
@@ -737,6 +760,8 @@ def merge_attachments(data: bytes, attachments: list, pkg: Package, after: int |
                 w, h = page.rect.width, page.rect.height
                 m = 17 * mm
                 page.draw_line((m, h - 11 * mm), (w - m, h - 11 * mm), color=rgb(pkg.ident.palette.secondary), width=0.5)
+                # the identity's colour on these pages too: a thin band along the top edge (the document stays as it is)
+                page.draw_rect(pymupdf.Rect(0, 0, w, 2.2 * mm), color=None, fill=rgb(pkg.ident.palette.primary), overlay=True)
                 label = branding.ar(f"صفحة {i + 1} من {total}")
                 tw = amiri.text_length(label, fontsize=9)
                 page.insert_text((w / 2 - tw / 2, h - 6.5 * mm), label, fontname="amiri", fontfile=font, fontsize=9,
@@ -781,6 +806,9 @@ def build(state: dict, logo: bytes | None, profile: dict | None, wanted: list, b
     profile = profile or {}
     ident = brand(logo, f"ملف الإنجاز — {profile['full_name']}" if profile.get("full_name") else "ملف الإنجاز",
                   profile.get("organization") or "", profile.get("full_name") or "")
+    picked = chosen_colors(state.get("colors"))
+    if picked:  # colours the teacher picked from the logo win over the ones read from it
+        ident.palette = custom_palette(*picked)
     keys = [k for k, _ in SECTIONS if k in secs and k in wanted]
     out = []
 

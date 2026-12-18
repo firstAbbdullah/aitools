@@ -559,3 +559,64 @@ def test_schedule_conflicts_are_not_noted_in_the_portfolio():
         assert branding.ar("تعارض") not in "".join(p.get_text() for p in doc)
     res = REGISTRY["trainer_schedule"].export({"entries": entries}, "pdf", None)
     assert res.summary["warnings"], "the schedule tool on its own still warns about it"
+
+
+def _uses(page, hex_: str) -> bool:
+    want = tuple(int(hex_[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    near = lambda c: c and all(abs(a - b) < 0.01 for a, b in zip(c, want))  # noqa: E731
+    return any(near(d.get("fill")) or near(d.get("color")) for d in page.get_drawings())
+
+
+def test_picked_colours_run_through_every_page(guest):
+    """Colours picked with the eyedropper win over the logo's, on every page, the teacher's own documents too."""
+    r = guest.post("/portfolio/api/colors", json={"primary": "#7a1f5c", "secondary": "#d98e04"})
+    assert r.status_code == 200 and r.json()["source"] == "custom" and r.json()["primary"] == "7A1F5C"
+    pale = guest.post("/portfolio/api/colors", json={"primary": "#fff7a0"}).json()["primary"]
+    assert branding.contrast(pale, "FFFFFF") >= 4.5, "a pale pick is darkened so white text stays readable"
+    assert guest.post("/portfolio/api/colors", json={"primary": "red; }"}).status_code == 400
+    state = _demo_state(guest)
+    state["colors"] = {"primary": "#7a1f5c", "secondary": "#d98e04"}
+    out = build(guest, state, outputs=[], bundles=["pdf"])
+    pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        assert all(_uses(page, "7A1F5C") for page in doc), "the identity colour on every page"
+
+
+def test_bad_picked_colours_are_ignored(guest):
+    state = _demo_state(guest)
+    state["colors"] = {"primary": "javascript:alert(1)", "secondary": 5}
+    out = build(guest, state, outputs=[], bundles=["pdf"])
+    pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    assert _primary_in(pdf, branding.DEFAULT_PALETTE.primary)
+
+
+def test_a_visitor_who_signs_in_keeps_the_documents(guest):
+    """Uploaded as a visitor, then signed in: the same ids now belong to the account and reach the file."""
+    import db
+    from conftest import PASSWORD
+    doc = upload(guest, "السيرة الذاتية.pdf", _two_page_pdf(), role="personal").json()["file"]
+    name = "visitor_then_teacher"
+    db.create_user(name, PASSWORD, "أ. معلم")
+    assert guest.post("/auth/login", json={"username": name, "password": PASSWORD}).status_code == 200
+    page = guest.get("/portfolio")
+    guest.headers["X-CSRF-Token"] = re.search(r'name="csrf-token" content="([^"]+)"', page.text).group(1)
+    assert guest.post("/portfolio/api/files/check", json={"ids": [doc["id"]]}).json()["missing"] == []
+    state = portfolio.blank_state()
+    state["personal"] = [{**doc, "category": "cv", "title": "سيرتي"}]
+    out = build(guest, state, outputs=[], bundles=["pdf"])
+    assert not out["warnings"] or not any("لم يُضمَّن" in w for w in out["warnings"])
+    pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    with pymupdf.open(stream=pdf, filetype="pdf") as d:
+        assert "CV page 1" in "".join(p.get_text() for p in d)
+
+
+def test_a_document_no_longer_on_the_server_is_reported_not_dropped_silently(guest):
+    doc = upload(guest, "شهادة.pdf", _two_page_pdf(), role="personal").json()["file"]
+    gone = upload(guest, "السيرة الذاتية.pdf", _two_page_pdf(), role="personal").json()["file"]
+    assert guest.delete(f"/portfolio/api/files/{gone['id']}").status_code == 200  # as if it had expired
+    assert guest.post("/portfolio/api/files/check", json={"ids": [doc["id"], gone["id"]]}).json()["missing"] == [gone["id"]]
+    state = portfolio.blank_state()
+    state["personal"] = [{**doc, "category": "certificate", "title": "شهادتي"},
+                         {**gone, "category": "cv", "title": "سيرتي الذاتية"}]
+    out = build(guest, state, outputs=[], bundles=["pdf"])
+    assert any("سيرتي الذاتية" in w and "الخطوة 1" in w for w in out["warnings"])

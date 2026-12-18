@@ -294,6 +294,38 @@ def store(owner: Owner, role: str, filename: str, content_type: str, data: bytes
     return meta
 
 
+def adopt(guest: Owner, user: Owner) -> int:
+    """A visitor who signs in keeps the files uploaded before: they move to the account under the same ids (so
+    the steps that point at them still work). Stops quietly when the account's limit is reached; what is left
+    stays the visitor's until it expires. Returns how many moved."""
+    if guest.kind != "g" or user.kind != "u" or not GUEST_DIR.is_dir():
+        return 0
+    moved = 0
+    for side in sorted(GUEST_DIR.glob(f"{guest.key}_*.json")):
+        fid = side.name[len(guest.key) + 1:-5]
+        meta = info(guest, fid)
+        src = path_for(guest, fid, meta["ext"]) if meta else None
+        if not meta or not src or meta.get("role") not in ROLES:
+            continue
+        target = _user_dir(user) / f"{fid}.{meta['ext']}"
+        if not safety.contained(PORTFOLIO_DIR, target) or db.get_portfolio_file(user.uid, fid):
+            continue
+        try:
+            data = src.read_bytes()
+            db.add_portfolio_file(user.uid, fid, meta["role"], meta["name"], meta["ext"], len(data))
+        except (OSError, db.AccountError):
+            break
+        try:
+            tempfiles.write_atomic(target, data)
+        except Exception:
+            db.delete_portfolio_file(user.uid, fid)
+            raise
+        src.unlink(missing_ok=True)
+        side.unlink(missing_ok=True)
+        moved += 1
+    return moved
+
+
 def store_bytes(owner: Owner, role: str, filename: str, data: bytes) -> dict:
     """Files the platform itself adds (the demo): the same checks as an upload."""
     return store(owner, role, filename, "", data)

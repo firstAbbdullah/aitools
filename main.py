@@ -1931,7 +1931,12 @@ PF_UPLOAD_ERRORS = (portfolio_evidence.EvidenceError, db.AccountError)
 def _pf_owner(request: Request, user: dict | None = None) -> portfolio_evidence.Owner:
     user = user or auth.current_user(request)
     if user:
-        return portfolio_evidence.Owner.user(user["id"])
+        owner = portfolio_evidence.Owner.user(user["id"])
+        try:  # files uploaded as a visitor before signing in move to the account
+            portfolio_evidence.adopt(portfolio_evidence.Owner.guest(request.cookies.get(PF_COOKIE, "")), owner)
+        except portfolio_evidence.EvidenceError:
+            pass
+        return owner
     try:
         return portfolio_evidence.Owner.guest(request.cookies.get(PF_COOKIE, ""))
     except portfolio_evidence.EvidenceError as exc:
@@ -1993,6 +1998,16 @@ async def portfolio_upload(request: Request, file: UploadFile = File(...), role:
     return {"ok": True, "file": out}
 
 
+@app.post("/portfolio/api/files/check")
+async def portfolio_files_check(request: Request):
+    """Which of the listed files this owner no longer has (the page marks them so they are uploaded again)."""
+    owner = _pf_owner(request)
+    body = await _json_body(request)
+    ids = [i for i in body.get("ids") or [] if isinstance(i, str)][:200] if isinstance(body, dict) else []
+    missing = [i for i in ids if not await run_in_threadpool(portfolio_evidence.info, owner, i)]
+    return {"missing": missing}
+
+
 @app.get("/portfolio/api/files/{fid}")
 async def portfolio_file(fid: str, request: Request):
     owner = _pf_owner(request)
@@ -2009,6 +2024,15 @@ async def portfolio_file_delete(fid: str, request: Request):
     if not await run_in_threadpool(portfolio_evidence.delete, owner, fid):
         raise HTTPException(404, "الملف غير موجود")
     return {"ok": True}
+
+
+@app.post("/portfolio/api/colors")
+async def portfolio_colors(request: Request):
+    """The colours the files will really use for the picked ones (a pale pick is darkened to stay readable)."""
+    body = await _json_body(request)
+    if not portfolio_exporters.chosen_colors(body):
+        raise HTTPException(400, "اختر لونًا صحيحًا.")
+    return portfolio_exporters.palette_json(None, body)
 
 
 @app.post("/portfolio/api/run/{step}")
@@ -2042,6 +2066,10 @@ def _pf_build(owner, state, user, wanted, bundles):
     logo = portfolio.chosen_logo(state, owner) or _profile_logo(user)  # a logo chosen for this file, else the profile's
     outputs = portfolio_exporters.build(state, logo, profile, wanted, bundles, owner)
     warnings = []
+    gone = portfolio.missing_personal(state.get("personal"), owner)
+    if gone:
+        warnings.append("لم يُضمَّن في الملف: " + "، ".join(f"«{g}»" for g in gone) +
+                        "؛ لم يعد موجودًا على الخادم. ارفعه مرة أخرى في الخطوة 1 ثم ولّد الملف من جديد.")
     for o in outputs:
         o["saved"] = None
         if user and o["fmt"] in user_files.SAVED_FORMATS:  # each PDF also goes to «ملفاتي»

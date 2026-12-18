@@ -88,6 +88,17 @@ def personal(raw, owner: ev.Owner | None = None) -> list[dict]:
     return out
 
 
+def missing_personal(raw, owner: ev.Owner) -> list[str]:
+    """Titles of step-1 documents the page lists but the server no longer has for this owner (expired, removed,
+    or uploaded in another session): the teacher is told, never left wondering where they went."""
+    kept = {d["id"] for d in personal(raw, owner)}
+    out = []
+    for d in raw if isinstance(raw, list) else []:
+        if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"] not in kept:
+            out.append(t(d.get("title"), 160) or t(d.get("name"), 160) or "ملف")
+    return out[:MAX_PERSONAL]
+
+
 # ---------------------------------------------------------------- running the existing tools
 
 def _file(owner: ev.Owner, fid) -> tuple[str, bytes]:

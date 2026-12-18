@@ -1407,6 +1407,19 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pl-chip b{font-weight:700;color:var(--second)}
 .pl-arrow{color:var(--faint)}
 .pl-empty .muted{margin-top:0}
+.pf-doc.missing{border-color:var(--danger,#b42318);background:color-mix(in srgb,var(--danger,#b42318) 6%,transparent)}
+.pf-doc-gone{display:block;color:var(--danger,#b42318);font-size:.85rem;margin-top:4px}
+.pf-pick{margin-top:12px}
+.pf-pick summary{cursor:pointer;font-weight:600}
+.pf-pick-body{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
+.pf-pick-stage{border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:6px;flex:none}
+.pf-pick-stage canvas{display:block;max-width:100%;height:auto}
+.pf-pick-stage.picking{outline:3px solid var(--accent);outline-offset:2px}
+.pf-pick-stage.picking canvas{cursor:crosshair}
+.pf-pick-slots{display:grid;gap:10px;flex:1;min-width:220px;align-content:start}
+.pf-pick-slot input[type=color]{width:46px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:none}
+[data-dropper].active{outline:2px solid var(--accent)}
+.pf-pick-state{min-height:1.4em;margin:0;font-size:.9rem}
 .pf-logo-box{margin-top:14px}
 .pf-logo-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .pf-logo-preview{width:96px;height:64px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--radius);background:#fff;overflow:hidden;flex:none}
