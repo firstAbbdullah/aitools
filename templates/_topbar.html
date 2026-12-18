@@ -11,7 +11,6 @@
       <a href="/profile" {% if page == 'profile' %}aria-current="page"{% endif %}{% if not user %} data-login-next="/profile"{% endif %}>الملف الشخصي</a>
       <a href="/my-files"{% if not user %} data-login-next="/my-files"{% endif %}>ملفاتي</a>
       <a href="/pipelines" {% if page == 'pipelines' %}aria-current="page"{% endif %}{% if not user %} data-login-next="/pipelines"{% endif %}>مسارات العمل</a>
-      <a href="/portfolio" {% if page == 'portfolio' %}aria-current="page"{% endif %}>ملف الإنجاز</a>
       {% if is_admin %}<a href="/admin" {% if page == 'admin' %}aria-current="page"{% endif %}>لوحة التحكم</a>{% endif %}
     </nav>
     <div class="topbar-tools">
