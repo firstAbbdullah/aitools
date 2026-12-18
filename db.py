@@ -96,6 +96,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS audit_log_owner ON audit_log(user_id, id);
+CREATE TABLE IF NOT EXISTS portfolio_files (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    name TEXT NOT NULL,
+    ext TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS portfolio_files_owner ON portfolio_files(user_id);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -382,6 +392,7 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM user_folders WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM share_links WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM audit_log WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM portfolio_files WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
@@ -997,3 +1008,37 @@ def user_id_by_name(username: str) -> int | None:
     with connect() as conn:
         row = conn.execute("SELECT id FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
     return row["id"] if row else None
+
+
+# ---------- portfolio wizard ("مسار ملف الإنجاز"): the files its steps use, always scoped by user_id ----------
+
+MAX_PORTFOLIO_FILES = 120                   # source files kept for one account
+
+
+def add_portfolio_file(uid: int, fid: str, role: str, name: str, ext: str, size: int) -> None:
+    with connect() as conn:
+        n = conn.execute("SELECT COUNT(*) FROM portfolio_files WHERE user_id=?", (uid,)).fetchone()[0]
+        if n >= MAX_PORTFOLIO_FILES:
+            raise AccountError("وصلت إلى الحد الأقصى لملفات المسار؛ احذف ملفات لم تعد تحتاجها.")
+        conn.execute("INSERT INTO portfolio_files(id, user_id, role, name, ext, size, created_at) VALUES(?,?,?,?,?,?,?)",
+                     (fid, uid, role, name, ext, size, _now()))
+
+
+def get_portfolio_file(uid: int, fid: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM portfolio_files WHERE id=? AND user_id=?", (fid, uid)).fetchone()
+    return dict(row) if row else None
+
+
+def delete_portfolio_file(uid: int, fid: str) -> dict | None:
+    rec = get_portfolio_file(uid, fid)
+    if rec:
+        with connect() as conn:
+            conn.execute("DELETE FROM portfolio_files WHERE id=? AND user_id=?", (fid, uid))
+    return rec
+
+
+def portfolio_usage(uid: int) -> tuple[int, int]:
+    with connect() as conn:
+        n, size = conn.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM portfolio_files WHERE user_id=?", (uid,)).fetchone()
+    return n, size

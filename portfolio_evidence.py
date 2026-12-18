@@ -1,5 +1,5 @@
-"""Files used by the portfolio wizard ("مُعدّ ملف الإنجاز"): the source files of its steps, evidence images and
-PDFs, and an optional logo. Every file is checked (extension, declared type, magic bytes, a real decode), kept
+"""Files used by the portfolio wizard ("مسار ملف الإنجاز"): the source files of its steps (schedule, curriculum,
+supporting file). Every file is checked (extension, declared type, magic bytes, a real decode), kept
 under a random name, and reachable only by its owner:
 
 * signed-in users: STORAGE_DIR/portfolio/u<id>/<uuid>.<ext>, listed in db.portfolio_files (user_id scoped);
@@ -34,15 +34,12 @@ GUEST_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 IMAGE_EXT = ("png", "jpg", "jpeg")
 ROLES = {  # what each kind of file may be
     "source": ("pdf", "xlsx", "xls", "csv", "png", "jpg", "jpeg", "webp"),   # step 1: schedule, curriculum, supporting
-    "evidence": ("png", "jpg", "jpeg", "pdf"),                              # step 8: evidence and attachments
-    "logo": ("png", "jpg", "jpeg"),                                         # optional logo for the generated files
 }
 MAX_BYTES = {"image": 8 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "sheet": 10 * 1024 * 1024}
 MAX_OWNER_BYTES = 200 * 1024 * 1024       # all portfolio files of one account (or one visitor)
 MAX_GUEST_FILES = 80
 MAX_PDF_PAGES = 80
-MAX_IMAGE_SIDE = 2400                     # evidence images are re-encoded no larger than this (EXIF dropped)
-THUMB_SIDE = 360
+MAX_IMAGE_SIDE = 2400                     # images are re-encoded no larger than this (EXIF dropped)
 TYPES = {  # declared content types accepted for each extension (browsers sometimes send a generic one)
     "pdf": {"application/pdf"},
     "png": {"image/png"}, "jpg": {"image/jpeg", "image/pjpeg"}, "jpeg": {"image/jpeg", "image/pjpeg"},
@@ -247,10 +244,16 @@ def validate(role: str, filename: str, content_type: str, data: bytes) -> tuple[
     if ext == "pdf":
         _pdf(data)
     elif ext == "xlsx":
+        import zipfile
         try:
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:  # a real workbook: a readable archive with its parts
+                if "xl/workbook.xml" not in zf.namelist():
+                    raise EvidenceError("ملف Excel تالف أو غير مقروء.")
             safety.check_xlsx(data)
         except safety.UnsafeFile as exc:
             raise EvidenceError(str(exc))
+        except (zipfile.BadZipFile, OSError, ValueError):
+            raise EvidenceError("ملف Excel تالف أو غير مقروء.")
     return data, ext
 
 
@@ -258,7 +261,7 @@ def store(owner: Owner, role: str, filename: str, content_type: str, data: bytes
     content, ext = validate(role, filename, content_type, data)
     count, used = usage(owner)
     if used + len(content) > MAX_OWNER_BYTES:
-        raise EvidenceError("امتلأت المساحة المخصصة لملفات ملف الإنجاز؛ احذف بعض الشواهد ثم أعد المحاولة.")
+        raise EvidenceError("امتلأت المساحة المخصصة لملفات ملف الإنجاز؛ احذف بعض الملفات ثم أعد المحاولة.")
     if owner.kind == "g" and count >= MAX_GUEST_FILES:
         raise EvidenceError("وصلت إلى الحد الأقصى للملفات في هذه الجلسة.")
     fid = uuid.uuid4().hex  # random stored name; the original name is only displayed
@@ -306,38 +309,6 @@ def delete(owner: Owner, fid: str) -> bool:
     if path:
         path.unlink(missing_ok=True)
     return True
-
-
-def thumbnail(owner: Owner, fid: str, side: int = THUMB_SIDE) -> bytes | None:
-    """A small JPEG: an image scaled down, or the first page of a PDF (PyMuPDF)."""
-    got = read(owner, fid)
-    if not got:
-        return None
-    meta, data = got
-    from PIL import Image
-    if meta["ext"] == "pdf":
-        import pymupdf
-        try:
-            with pymupdf.open(stream=data, filetype="pdf") as doc:
-                page = doc[0]
-                zoom = min(2.0, side / max(page.rect.width, page.rect.height))
-                pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-                img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-        finally:
-            tempfiles.release_mupdf()
-    elif kind_of(meta["ext"]) == "image":
-        with Image.open(io.BytesIO(data)) as src:
-            src.load()
-            img = src.convert("RGB")
-    else:
-        return None
-    try:
-        img.thumbnail((side, side))
-        buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=80)
-        return buf.getvalue()
-    finally:
-        img.close()
 
 
 def remove_user_dir(uid: int) -> None:
