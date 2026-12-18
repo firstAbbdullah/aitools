@@ -1,0 +1,394 @@
+"""«مسار ملف الإنجاز»: the step-by-step wizard through the HTTP API (FastAPI TestClient)."""
+import colorsys
+import io
+import re
+import time
+import zipfile
+
+import pymupdf
+import pytest
+from PIL import Image, ImageDraw
+
+import branding
+import portfolio
+import portfolio_evidence as ev
+import portfolio_exporters as px
+import samples
+import storage
+import tempfiles
+
+ARABIC = re.compile(r"[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]")
+ALL_OUTPUTS = [k for k, _ in px.SECTIONS]
+
+
+# ---------------------------------------------------------------- helpers
+
+def png(size=(400, 300), color=(30, 120, 200), mode="RGB") -> bytes:
+    img = Image.new(mode, size, color)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def colored_logo() -> bytes:
+    """Orange ring around a purple square on a transparent background, with white and black details."""
+    img = Image.new("RGBA", (300, 300), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((10, 10, 290, 290), fill=(230, 120, 30, 255))
+    d.rectangle((90, 90, 210, 210), fill=(110, 40, 160, 255))
+    d.rectangle((130, 130, 170, 170), fill=(255, 255, 255, 255))
+    d.line((10, 295, 290, 295), fill=(0, 0, 0, 255), width=4)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def upload(c, name, data, role="source", ctype=None):
+    ctype = ctype or {"png": "image/png", "jpg": "image/jpeg", "pdf": "application/pdf", "csv": "text/csv",
+                      "xlsx": samples.XLSX}.get(name.rsplit(".", 1)[-1], "application/octet-stream")
+    return c.post("/portfolio/api/files", files={"file": (name, data, ctype)}, data={"role": role})
+
+
+def build(c, state, outputs=ALL_OUTPUTS, bundles=("pdf", "zip")):
+    r = c.post("/portfolio/api/build", json={"state": state, "outputs": list(outputs), "bundles": list(bundles)})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def check_pdf(data: bytes, min_pages=1) -> int:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        pages = doc.page_count
+        text = "".join(p.get_text() for p in doc)
+    assert pages >= min_pages
+    assert len(ARABIC.findall(text)) > 50, "the PDF carries Arabic text"
+    return pages
+
+
+def is_colour(hex_: str) -> bool:
+    r, g, b = (int(hex_[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return s > 0.25 and 0.08 < l < 0.92
+
+
+def _guest_owner(client):
+    return ev.Owner.guest(client.cookies.get("pf_guest"))
+
+
+# ---------------------------------------------------------------- the page
+
+def test_page_shows_six_numbered_steps(guest):
+    html = guest.get("/portfolio").text
+    assert [label for _, label in portfolio.STEPS] == ["الملفات الأساسية", "تقسيم الجدول", "توزيع المنهج",
+                                                       "معدّ الدروس", "أنشطة الصف", "المراجعة والتصدير"]
+    for n, (_, label) in enumerate(portfolio.STEPS, 1):
+        assert f'data-go="{n}"' in html and label in html
+        assert f'data-step="{n}"' in html
+    assert 'role="progressbar"' in html and 'id="pf-prev"' in html and 'id="pf-next"' in html
+    assert 'href="/portfolio"' in guest.get("/").text, "the path is reachable from the top bar"
+
+
+# ---------------------------------------------------------------- the full path
+
+def test_demo_full_path_guest(guest):
+    r = guest.post("/portfolio/api/demo")
+    assert r.status_code == 200, r.text
+    state = r.json()["state"]
+    assert state["step"] == len(portfolio.STEPS)
+    assert state["schedule"]["result"]["entries"]
+    assert state["curriculum"]["result"]["grid"] and state["curriculum"]["days"], "plan linked to the schedule's days"
+    assert state["lesson"]["pack"]["mcq"] and state["activities"]["pack"]["cards"]
+    # the linked plan only uses the teacher's days
+    days = set(state["curriculum"]["days"])
+    for week in state["curriculum"]["result"]["grid"]:
+        assert all(not cell for i, cell in enumerate(week) if i not in days)
+
+    out = build(guest, state)
+    assert out["guest"] is True
+    keys = {o["key"] for o in out["outputs"]}
+    assert keys == {f"{k}-pdf" for k in ALL_OUTPUTS} | {"all-pdf", "all-zip"}
+    files = {}
+    for o in out["outputs"]:
+        assert o["size"] > 0 and re.fullmatch(r"\d+(\.\d)? (KB|MB)", o["size_text"]) and o["saved"] is None
+        r = guest.get(f"/portfolio/api/build/{out['token']}/{o['key']}")
+        assert r.status_code == 200
+        files[o["key"]] = r.content
+        if o["fmt"] == "pdf":
+            assert check_pdf(r.content) == o["pages"]
+        # a visitor's copy is deleted once delivered
+        assert guest.get(f"/portfolio/api/build/{out['token']}/{o['key']}").status_code == 404
+
+    # the combined file: title page, contents with real page numbers, bookmarks, one page numbering
+    with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
+        toc = doc.get_toc()
+        titles = [t[1] for t in toc if t[0] == 1]
+        assert titles == [t for _, t in px.SECTIONS]
+        n = doc.page_count
+        cover, contents = doc[0].get_text(), doc[1].get_text()
+        footer = doc[n - 1].get_text()
+    assert ARABIC.search(cover) and "ﺻﻔﺤﺔ" not in cover, "no header or footer on the title page"
+    assert str(toc[0][2]) in contents
+    assert f"{n}" in footer and "ﻣﻦ" in footer, "page n of N on the last page"
+    with zipfile.ZipFile(io.BytesIO(files["all-zip"])) as z:
+        names = z.namelist()
+        assert sorted(names) == sorted(f"{px.FILE_NAMES[k]}.pdf" for k in ALL_OUTPUTS)
+        assert all(z.read(n).startswith(b"%PDF") for n in names)
+
+
+def test_steps_one_by_one_with_uploaded_files(guest):
+    """What a teacher does by hand: upload the files, then run each step on them."""
+    sched = upload(guest, "جدول.xlsx", samples.get("trainer_schedule")[2]).json()["file"]
+    book = upload(guest, "فهرس.pdf", samples.get("curriculum_planner")[2]).json()["file"]
+    lesson = upload(guest, "درس.pdf", portfolio.demo_lesson_pdf()).json()["file"]
+    assert {sched["kind"], book["kind"], lesson["kind"]} == {"sheet", "pdf"}
+
+    r = guest.post("/portfolio/api/run/schedule", json={"file": sched["id"]})
+    assert r.status_code == 200, r.text
+    entries = r.json()["result"]["entries"]
+    teacher = entries[0]["trainer"]
+    subject = entries[0]["subject"]
+    days = portfolio.teaching_days(entries, teacher, subject)
+    assert days
+
+    r = guest.post("/portfolio/api/run/curriculum", json={"file": book["id"], "weeks": 6, "days": days})
+    assert r.status_code == 200, r.text
+    plan = r.json()["result"]
+    assert plan["weeks"] == 6 and len(plan["grid"]) == 6 and plan["days"] == days and "source" not in plan
+
+    r = guest.post("/portfolio/api/run/lesson", json={"file": lesson["id"], "questions": 6, "slides": 4})
+    assert r.status_code == 200 and r.json()["pack"]["mcq"]
+    r = guest.post("/portfolio/api/run/activities", json={"file": lesson["id"], "mode": "teams"})
+    assert r.status_code == 200 and r.json()["pack"]["cards"]
+    r = guest.post("/portfolio/api/run/activities", json={"text": samples.LESSON})
+    assert r.status_code == 200 and r.json()["pack"]
+
+    assert guest.post("/portfolio/api/run/nothing", json={}).status_code == 404
+    r = guest.post("/portfolio/api/run/lesson", json={"file": "0" * 32})
+    assert r.status_code == 400 and "الخطوة الأولى" in r.json()["detail"]
+
+
+def test_distribution_follows_teaching_days():
+    titles = [f"الدرس {i}" for i in range(1, 8)]
+    grid, overflow = portfolio.distribute_on_days(titles, 4, [0, 3])
+    assert overflow == 0 and len(grid) == 4
+    flat = [cell for week in grid for i, cell in enumerate(week) if cell]
+    assert flat == titles
+    assert all(not week[i] for week in grid for i in (1, 2, 4))
+    grid, _ = portfolio.distribute_on_days(titles, 2, [1])  # more lessons than days: shared, none lost
+    assert sum(len(w[1].split("\n")) for w in grid) == 7
+    entries = [{"trainer": "أ", "subject": "علوم", "day": "الأحد"}, {"trainer": "أ", "subject": "علوم", "day": "الأربعاء"},
+               {"trainer": "أ", "subject": "رياضيات", "day": "الاثنين"}, {"trainer": "ب", "subject": "علوم", "day": "الخميس"}]
+    assert portfolio.teaching_days(entries, "أ", "علوم") == [0, 3]
+
+
+def test_disabled_tool_step_is_refused(guest):
+    settings = storage.load_settings()
+    storage.update_settings(disabled_tools=["lesson_builder"])
+    try:
+        f = upload(guest, "درس.pdf", portfolio.demo_lesson_pdf()).json()["file"]
+        r = guest.post("/portfolio/api/run/lesson", json={"file": f["id"]})
+        assert r.status_code == 403 and "تخطي" in r.json()["detail"]
+    finally:
+        storage.update_settings(disabled_tools=settings.get("disabled_tools", []))
+
+
+def test_preview(guest):
+    state = guest.post("/portfolio/api/demo").json()["state"]
+    out = build(guest, state, outputs=["schedule"], bundles=["pdf", "zip"])
+    r = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf/preview")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["kind"] == "pages" and body["pages"][0]["src"].startswith("data:image/jpeg;base64,")
+    assert guest.get(f"/portfolio/api/build/{out['token']}/all-zip/preview").status_code == 404
+
+
+def test_nothing_to_export(guest):
+    r = guest.post("/portfolio/api/build", json={"state": portfolio.blank_state(), "outputs": ALL_OUTPUTS, "bundles": ["pdf"]})
+    assert r.status_code == 400 and "خطوة واحدة" in r.json()["detail"]
+
+
+# ---------------------------------------------------------------- identity colours (from the profile's logo)
+
+def test_signed_in_build_uses_profile_logo_and_is_saved_in_my_files(make_user):
+    c, user = make_user()
+    r = c.post("/profile/logo", files={"file": ("logo.png", colored_logo(), "image/png")})
+    assert r.status_code == 200, r.text
+    logo = c.get("/profile/logo").content
+    pal = px.brand(logo, "", "", "").palette
+    assert pal.from_logo and is_colour(pal.primary) and is_colour(pal.secondary)
+    assert branding.contrast(pal.primary, "FFFFFF") >= 4.5
+
+    state = c.post("/portfolio/api/demo").json()["state"]
+    out = build(c, state)
+    assert out["guest"] is False
+    pdfs = [o for o in out["outputs"] if o["fmt"] == "pdf"]
+    assert all(o["saved"] for o in pdfs)
+    mine = c.get("/profile/files").json()["files"]
+    assert len(mine) == len(pdfs) and {f["fmt"] for f in mine} == {"pdf"}
+    # a signed-in user's copy stays downloadable (it is also in «ملفاتي»)
+    for _ in range(2):
+        r = c.get(f"/portfolio/api/build/{out['token']}/all-pdf")
+        assert r.status_code == 200
+    with pymupdf.open(stream=r.content, filetype="pdf") as doc:
+        cover = doc[0].get_text()
+        assert doc[0].get_images(), "the logo is on the title page"
+    assert branding.ar(user["full_name"]) in cover or "ﻣﻌﻠﻢ" in cover
+
+
+def test_no_logo_uses_platform_colours():
+    assert px.brand(None, "", "", "").palette == branding.DEFAULT_PALETTE
+
+
+@pytest.mark.parametrize("img", [
+    png((200, 200), (255, 255, 255)), png((200, 200), (0, 0, 0)), png((200, 200), (128, 128, 128)),
+    png((200, 200), (0, 0, 0, 0), "RGBA"), b"not an image",
+])
+def test_logo_without_clear_colour_falls_back(img):
+    assert px.brand(img, "", "", "").palette == branding.DEFAULT_PALETTE
+
+
+def test_mixed_text_reads_in_order():
+    """Arabic + numbers + English in one line keeps the numbers and the Latin words intact."""
+    shaped = branding.ar("الفصل الأول 1447هـ مع Excel")
+    assert "1447" in shaped and "Excel" in shaped
+
+
+# ---------------------------------------------------------------- uploads: refused formats, sizes, traversal
+
+@pytest.mark.parametrize("name,data,ctype,role", [
+    ("virus.exe", b"MZ" + b"\x00" * 100, "application/octet-stream", "source"),       # extension not allowed
+    ("page.html", b"<html></html>", "text/html", "source"),
+    ("fake.png", b"%PDF-1.4 not a png", "image/png", "source"),                       # magic bytes do not match
+    ("photo.png", png(), "application/pdf", "source"),                                 # declared type does not match
+    ("broken.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 200, "image/png", "source"),      # not decodable
+    ("doc.pdf", b"%PDF-1.4\n%garbage", "application/pdf", "source"),                 # unreadable PDF
+    ("sheet.xlsx", b"PK\x03\x04garbage", "application/octet-stream", "source"),       # not a real workbook
+    ("x.png", png(), "image/png", "evidence"),                                         # role not offered here
+])
+def test_refused_uploads(guest, name, data, ctype, role):
+    r = upload(guest, name, data, role=role, ctype=ctype)
+    assert r.status_code == 400, (name, r.status_code, r.text)
+
+
+def test_too_large_and_decompression_bomb(guest):
+    big = b"\x89PNG\r\n\x1a\n" + b"\x00" * (ev.MAX_BYTES["image"] + 10)
+    assert upload(guest, "big.png", big).status_code in (400, 413)
+    img = Image.new("1", (12000, 12000))  # a tiny file that declares a huge picture
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    assert len(buf.getvalue()) < 2 * 1024 * 1024
+    r = upload(guest, "bomb.png", buf.getvalue())
+    assert r.status_code == 400 and "كبيرة" in r.json()["detail"]
+    r = guest.post("/portfolio/api/files", content=b"x" * 10, headers={"Content-Length": str(200 * 1024 * 1024),
+                                                                       "Content-Type": "multipart/form-data; boundary=x"})
+    assert r.status_code == 413
+
+
+def test_file_count_limit(guest, monkeypatch):
+    monkeypatch.setattr(ev, "MAX_GUEST_FILES", 2)
+    for i in range(2):
+        assert upload(guest, f"e{i}.png", png()).status_code == 200
+    r = upload(guest, "e3.png", png())
+    assert r.status_code == 400 and "الحد الأقصى" in r.json()["detail"]
+
+
+def test_stored_names_are_random_and_inside_storage(make_user):
+    c, user = make_user()
+    r = upload(c, "../../../../etc/passwd.png", png())
+    assert r.status_code == 200
+    f = r.json()["file"]
+    assert re.fullmatch(r"[0-9a-f]{32}", f["id"]) and "/" not in f["name"] and ".." not in f["name"]
+    path = ev.path_for(ev.Owner.user(user["id"]), f["id"])
+    assert path.parent == (ev.PORTFOLIO_DIR / f"u{user['id']}").resolve() and path.name == f"{f['id']}.jpg"
+    with Image.open(path) as img:  # decoded and re-encoded: the original bytes (and EXIF) are gone
+        assert img.format == "JPEG"
+
+
+@pytest.mark.parametrize("fid", ["../../platform.db", "..%2F..%2Fplatform.db", "%2e%2e%2fsettings.json",
+                                 "0" * 31 + "/", "A" * 32, "0" * 32 + ".png"])
+def test_path_traversal_is_refused(guest, fid):
+    assert guest.get(f"/portfolio/api/files/{fid}").status_code == 404
+    assert guest.delete(f"/portfolio/api/files/{fid}").status_code in (404, 405)
+    assert ev.path_for(_guest_owner(guest), fid) is None
+    assert portfolio.build_output(_guest_owner(guest), "../" + "0" * 29, "all-pdf") is None
+    assert portfolio.build_output(_guest_owner(guest), "0" * 32, "../../x-pdf") is None
+
+
+def test_symlink_is_not_followed(make_user, tmp_path):
+    c, user = make_user()
+    f = upload(c, "a.png", png()).json()["file"]
+    real = ev.path_for(ev.Owner.user(user["id"]), f["id"])
+    secret = tmp_path / "secret.txt"
+    secret.write_text("secret")
+    real.unlink()
+    real.symlink_to(secret)
+    assert c.get(f"/portfolio/api/files/{f['id']}").status_code == 404
+
+
+# ---------------------------------------------------------------- IDOR
+
+def test_other_users_cannot_reach_files_or_builds(make_user, guest):
+    a, _ua = make_user()
+    b, _ub = make_user()
+    f = upload(a, "درس.pdf", portfolio.demo_lesson_pdf()).json()["file"]
+    state = a.post("/portfolio/api/demo").json()["state"]
+    out = build(a, state, outputs=["schedule"], bundles=[])
+    for other in (b, guest):
+        assert other.get(f"/portfolio/api/files/{f['id']}").status_code == 404
+        assert other.delete(f"/portfolio/api/files/{f['id']}").status_code == 404
+        assert other.get(f"/portfolio/api/build/{out['token']}/schedule-pdf").status_code == 404
+        assert other.get(f"/portfolio/api/build/{out['token']}/schedule-pdf/preview").status_code == 404
+        # running a step on someone else's file reads as missing
+        r = other.post("/portfolio/api/run/lesson", json={"file": f["id"]})
+        assert r.status_code == 400 and "الخطوة الأولى" in r.json()["detail"]
+    # the owner still has everything
+    assert a.get(f"/portfolio/api/files/{f['id']}").status_code == 200
+    assert a.get(f"/portfolio/api/build/{out['token']}/schedule-pdf").status_code == 200
+
+
+def test_guest_without_session_token(guest):
+    from fastapi.testclient import TestClient
+
+    import main
+    c = TestClient(main.app)
+    page = c.get("/")
+    c.headers["X-CSRF-Token"] = re.search(r'name="csrf-token" content="([^"]+)"', page.text).group(1)
+    assert upload(c, "a.png", png()).status_code == 400          # no visitor token: nothing stored
+    c.cookies.set("pf_guest", "guess", path="/portfolio")
+    assert upload(c, "a.png", png()).status_code == 400          # a malformed / guessable token is refused
+
+
+def test_csrf_is_required(guest):
+    guest.headers.pop("X-CSRF-Token")
+    assert upload(guest, "a.png", png()).status_code == 403
+    assert guest.post("/portfolio/api/demo").status_code == 403
+    assert guest.post("/portfolio/api/run/schedule", json={}).status_code == 403
+    assert guest.post("/portfolio/api/build", json={"state": {}}).status_code == 403
+
+
+# ---------------------------------------------------------------- temporary files
+
+def test_temp_files_are_cleaned(guest):
+    owner = _guest_owner(guest)
+    f = upload(guest, "a.png", png()).json()["file"]
+    assert ev.path_for(owner, f["id"]).is_file()
+    state = guest.post("/portfolio/api/demo").json()["state"]
+    out = build(guest, state, outputs=["schedule"], bundles=[])
+    assert len(list(portfolio.BUILD_DIR.glob(out["token"] + ".*"))) == 2  # json and the pdf
+    guest.get(f"/portfolio/api/build/{out['token']}/schedule-pdf")       # delivered to a visitor: removed
+    assert not (portfolio.BUILD_DIR / f"{out['token']}.schedule-pdf.pdf").exists()
+    later = time.time() + max(ev.GUEST_TTL, portfolio.BUILD_TTL) + 60
+    tempfiles.sweep(ev.GUEST_CACHE, now=later)
+    tempfiles.sweep(portfolio.BUILD_CACHE, now=later)
+    assert ev.path_for(owner, f["id"]) is None
+    assert not list(portfolio.BUILD_DIR.glob(out["token"] + ".*"))
+    assert not list(ev.GUEST_DIR.glob(owner.key + "_*"))
+    assert {"portfolio", "portfolio_builds"} <= set(tempfiles._caches)
+
+
+def test_deleting_an_account_removes_its_files(make_user):
+    c, user = make_user()
+    upload(c, "a.png", png())
+    folder = ev.PORTFOLIO_DIR / f"u{user['id']}"
+    assert any(folder.iterdir())
+    ev.remove_user_dir(user["id"])
+    assert not folder.exists()
