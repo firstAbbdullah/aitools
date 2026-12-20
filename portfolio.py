@@ -313,7 +313,7 @@ BUILD_DIR = storage.DATA_DIR / "cache" / "portfolio_builds"
 BUILD_TTL = 2 * 3600
 BUILD_CACHE = tempfiles.register("portfolio_builds", BUILD_DIR, BUILD_TTL, 1024 * 1024 * 1024, ("json",))
 BUILD_TOKEN = re.compile(r"^[0-9a-f]{32}$")
-OUT_KEY = re.compile(r"^[a-z]{2,12}-(pdf|zip)$")
+OUT_KEY = re.compile(r"^[a-z]{2,12}-(pdf|zip|docx)$")
 
 
 def _build_path(token: str, suffix: str) -> Path | None:

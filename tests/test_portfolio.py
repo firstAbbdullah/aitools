@@ -136,7 +136,8 @@ def test_demo_full_path_guest(guest):
     with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
         toc = doc.get_toc()
         titles = [t[1] for t in toc if t[0] == 1]
-        assert titles == [t for _, t in px.SECTIONS], "the teacher's documents first, then the tools' sections"
+        assert titles == [*portfolio.CATEGORIES.values(), *[t for k, t in px.SECTIONS if k != "personal"]], \
+            "a part for each kind of the teacher's documents first, then the tools' sections"
         n = doc.page_count
         cover, contents = doc[0].get_text(), doc[1].get_text()
         footer = doc[n - 1].get_text()
@@ -145,15 +146,18 @@ def test_demo_full_path_guest(guest):
     assert f"{n}" in footer and "ﻣﻦ" in footer, "page n of N on the last page"
     with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
         toc = doc.get_toc()
-        start = next(p for lvl, t, p in toc if lvl == 1 and t == px.TITLES["personal"])
-        after = next(p for lvl, t, p in toc if lvl == 1 and t == px.TITLES["schedule"])
-        assert start == 3, "right after the title page and the contents"
-        groups = [t for lvl, t, p in toc if lvl == 2 and start <= p < after]
-        assert groups == list(portfolio.CATEGORIES.values()), "grouped in the order of the kinds"
-        assert after == start + 3, "each demo document is one page, merged whole, then the schedule"
-        assert doc[after - 2].get_images(), "the certificate picture is drawn on its page"
-        assert f"{after} " in doc[after - 1].get_text() or str(after) in doc[after - 1].get_text(), \
-            "the pages after the documents carry on the numbering"
+        parts = [(t, p) for lvl, t, p in toc if lvl == 1]
+        assert parts[0][1] == 3, "right after the title page and the contents"
+        for (title, page), (_n, nxt) in zip(parts[:3], parts[1:4]):
+            assert nxt == page + 2, f"«{title}»: its divider page, then the one-page demo document"
+            docs = [t for lvl, t, p in toc if lvl == 2 and page < p < nxt]
+            assert len(docs) == 1
+        contents = doc[1].get_text()
+        assert all(str(p) in contents for _t, p in parts), "the contents shows where each part starts"
+        cert = parts[2][1] + 1
+        assert doc[cert - 1].get_images(full=True) or "ﺷﻬﺎﺩﺓ" in doc[cert - 1].get_text() or doc[cert - 1].get_drawings(), \
+            "the certificate is drawn on its page"
+        assert all("ﺻﻔﺤﺔ" in doc[i].get_text() for i in range(1, n)), "header and footer on every page, documents too"
     with zipfile.ZipFile(io.BytesIO(files["all-zip"])) as z:
         names = z.namelist()
         assert sorted(names) == sorted(f"{px.FILE_NAMES[k]}.pdf" for k in ALL_OUTPUTS)
@@ -266,17 +270,23 @@ def test_personal_documents_are_uploaded_together_and_appended(guest):
     out = build(guest, state, outputs=["personal"], bundles=["pdf"])
     single = guest.get(f"/portfolio/api/build/{out['token']}/personal-pdf").content
     combined = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
-    for data, label in ((single, "الملاحق"), (combined, px.TITLES["personal"])):
-        with pymupdf.open(stream=data, filetype="pdf") as doc:
-            toc = doc.get_toc()
-            n = doc.page_count
-            first = next(p for lvl, t, p in toc if t == label)
-            assert n == first - 1 + 4, "2 CV pages + 1 page per picture"
-            # kinds in their fixed order, whatever the upload order
-            assert [t for lvl, t, p in toc if lvl == 2 and p >= first] == ["المؤهل العلمي", "السيرة الذاتية", "الدورات والشهادات"]
-            assert "CV page 1" in doc[first].get_text() and "CV page 2" in doc[first + 1].get_text()
-            # one page numbering: the appended pages carry on the count
-            assert all(f"{n}" in doc[i].get_text() and "ﺻﻔﺤﺔ" in doc[i].get_text() for i in range(first - 1, n))
+    with pymupdf.open(stream=single, filetype="pdf") as doc:
+        toc = doc.get_toc()
+        n = doc.page_count
+        first = next(p for lvl, t, p in toc if t == "الملاحق")
+        assert n == first - 1 + 4, "2 CV pages + 1 page per picture"
+        # kinds in their fixed order, whatever the upload order
+        assert [t for lvl, t, p in toc if lvl == 2 and p >= first] == ["المؤهل العلمي", "السيرة الذاتية", "الدورات والشهادات"]
+        assert "CV page 1" in doc[first].get_text() and "CV page 2" in doc[first + 1].get_text()
+        # one page numbering: the documents' pages carry it on
+        assert all(f"{n}" in doc[i].get_text() and "ﺻﻔﺤﺔ" in doc[i].get_text() for i in range(first - 1, n))
+    with pymupdf.open(stream=combined, filetype="pdf") as doc:
+        toc = doc.get_toc()
+        parts = [(t, p) for lvl, t, p in toc if lvl == 1]
+        assert [t for t, _p in parts] == ["المؤهل العلمي", "السيرة الذاتية", "الدورات والشهادات"]
+        cv = dict(parts)["السيرة الذاتية"]
+        assert "CV page 1" in doc[cv].get_text() and "CV page 2" in doc[cv + 1].get_text(), "after its divider page"
+        assert doc.page_count == 2 + 3 + 4, "title, contents, three dividers, four pages of documents"
     with pymupdf.open(stream=single, filetype="pdf") as doc:
         assert "ﺍﻟﻤﺆﻫﻞ" in doc[0].get_text() or ARABIC.search(doc[0].get_text())
 
@@ -651,3 +661,34 @@ def test_colours_picked_in_the_profile_go_into_every_file(make_user):
     c.post("/profile/colors", json={"primary": "#7a1f5c"})
     assert c.post("/profile/logo", files={"file": ("logo.png", colored_logo(), "image/png")}).status_code == 200
     assert db.brand_colors(db.get_user(user["id"])) is None, "a new logo: its own colours again"
+
+
+def test_the_whole_portfolio_as_an_editable_word_file(guest):
+    """The Word file: the same parts in the same order, its colours in the theme (Accent 1 and 2, so Word's
+    Design > Colors recolours everything), real text for the tools, the teacher's documents as page pictures."""
+    state = _demo_state(guest)
+    state["colors"] = {"primary": "#7a1f5c", "secondary": "#d98e04"}
+    out = build(guest, state, outputs=[], bundles=["pdf", "docx", "zip"])
+    word = next(o for o in out["outputs"] if o["key"] == "all-docx")
+    assert word["fmt"] == "docx" and word["name"].endswith(".docx")
+    data = guest.get(f"/portfolio/api/build/{out['token']}/all-docx")
+    assert data.status_code == 200 and data.headers["content-type"].startswith(px.MEDIA["docx"])
+    assert guest.get(f"/portfolio/api/build/{out['token']}/all-docx/preview").status_code == 404, "no preview for Word"
+    with zipfile.ZipFile(io.BytesIO(data.content)) as z:
+        body = z.read("word/document.xml").decode()
+        theme = z.read("word/theme/theme1.xml").decode()
+        settings = z.read("word/settings.xml").decode()
+        pictures = [n for n in z.namelist() if n.startswith("word/media/")]
+    text = "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", body))
+    order = [*portfolio.CATEGORIES.values(), *[t for k, t in px.SECTIONS if k != "personal"]]
+    places = [text.find(t, text.find("ترتيب صفحات الملف") + 1) for t in order]
+    assert all(p > 0 for p in places)
+    assert re.search(r'<a:accent1>\s*<a:srgbClr val="7A1F5C"', theme), "the picked colour is the theme's Accent 1"
+    assert 'w:themeColor="accent1"' in body and 'w:themeFill="accent1"' in body and 'w:themeColor="accent2"' in body
+    assert body.count("PAGEREF part") == len(order) and 'w:updateFields w:val="true"' in settings
+    assert "<w:bidi/>" in body and "<w:bidiVisual/>" in body, "right to left, tables too"
+    assert len(pictures) >= 3, "the teacher's documents as pictures of their pages"
+    assert "دورة الماء" in text, "the tools' content is text that can be edited"
+    zipped = guest.get(f"/portfolio/api/build/{out['token']}/all-zip").content
+    with zipfile.ZipFile(io.BytesIO(zipped)) as z:
+        assert all(n.endswith(".pdf") for n in z.namelist())

@@ -34,7 +34,8 @@ SECTIONS = [  # key, title (in the order of the combined file)
 TITLES = dict(SECTIONS)
 FILE_NAMES = {"personal": "المؤهل-والسيرة-والشهادات", "schedule": "الجدول-الدراسي", "curriculum": "توزيع-المنهج", "lesson": "إعداد-الدرس",
               "activities": "أنشطة-الصف", "all": "ملف-الإنجاز-الكامل"}
-MEDIA = {"pdf": "application/pdf", "zip": "application/zip"}
+MEDIA = {"pdf": "application/pdf", "zip": "application/zip",
+         "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 IMAGE_MAX_SIDE = 1800          # a certificate photo drawn over an A4 page: ~200 dpi, still a small file
 MAX_APPENDIX_PAGES = 300       # all the appended documents of one file
 
@@ -87,6 +88,7 @@ class Package:
     sections: list
     key: str
     subtitle: str = ""
+    part_pages: list = field(default_factory=list)  # the combined file: the page each part starts on (after render_pdf)
 
 
 MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
@@ -479,10 +481,9 @@ def _pdf_blocks(sec: Section, width: float, pal, start_key: str) -> list:
     return out
 
 
-def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_pages: int = 0, insert_at: int | None = None):
-    """Header (logo at the top left, title and organisation) and footer (page n of N) on every page but the title
-    page. The teacher's documents are merged in afterwards (`extra_pages` of them), after page `insert_at` or at the
-    end: N counts them, and the pages after them are numbered past them, so one sequence runs through the file."""
+def _canvas(ident: branding.Identity, margin: float, has_cover: bool):
+    """Header (title on the right; logo and organisation on the left) and footer (page n of N) on every page but
+    the title page, the pages kept for the teacher's documents included."""
     from reportlab.lib import colors
     from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
@@ -507,7 +508,7 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_page
             self._startPage()
 
         def save(self):
-            total = len(self._saved) + extra_pages
+            total = len(self._saved)
             for state in self._saved:
                 self.__dict__.update(state)
                 if not (has_cover and self._pageNumber == 1):
@@ -518,16 +519,15 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_page
 
         def _decorate(self, total: int):
             w, h = self._pagesize
-            n = self._pageNumber
-            if insert_at is not None and n > insert_at:
-                n += extra_pages
             self.saveState()
             self.setStrokeColor(colors.HexColor("#" + pal.primary))
             self.setLineWidth(0.8)
             self.line(margin, h - 12 * mm, w - margin, h - 12 * mm)
+            self.setFont("Amiri-Bold", 9.5)
+            self.setFillColor(colors.HexColor("#" + pal.primary))
+            self.drawRightString(w - margin, h - 10.5 * mm, branding.ar(branding.clip(ident.title, 70)))
             self.setFont("Amiri", 9)
             self.setFillColor(colors.HexColor("#" + branding.MUTED))
-            self.drawRightString(w - margin, h - 10.5 * mm, branding.ar(branding.clip(ident.title, 70)))
             left = margin
             if mark:
                 img, iw, ih = mark
@@ -538,10 +538,60 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, extra_page
             self.setStrokeColor(colors.HexColor("#" + pal.secondary))
             self.setLineWidth(0.5)
             self.line(margin, 11 * mm, w - margin, 11 * mm)
-            self.drawCentredString(w / 2, 6.5 * mm, branding.ar(f"صفحة {n} من {total}"))
+            self.drawCentredString(w / 2, 6.5 * mm, branding.ar(f"صفحة {self._pageNumber} من {total}"))
             self.restoreState()
 
     return PortfolioCanvas
+
+
+SUBTITLE = "توثيق الأداء المهني للمعلم"
+ABOUT = {  # the line under each part's title, on its divider page and in the contents
+    "qualification": "صورة المؤهل الدراسي وما يعادله.",
+    "cv": "البيانات الشخصية والمؤهلات والخبرات العملية والمهارات.",
+    "certificate": "شهادات الدورات التدريبية وشهادات الشكر والتقدير.",
+    "schedule": "جدول الحصص الأسبوعي للمعلم.",
+    "curriculum": "توزيع دروس المقرر على أسابيع الفصل الدراسي.",
+    "lesson": "تحضير الدرس: الأهداف والاستراتيجيات والتقويم.",
+    "activities": "الأنشطة الصفية وأوراق العمل.",
+}
+
+
+@dataclass
+class Part:
+    """One numbered part of the combined file: a divider page, then a tool's pages or the teacher's documents."""
+    key: str
+    title: str
+    about: str
+    section: Section | None = None
+    documents: list = field(default_factory=list)  # (group, title, pdf bytes)
+
+
+def parts(pkg: Package) -> list[Part]:
+    """The parts in the order of the file: each kind of the teacher's documents (qualification, CV, certificates),
+    then the tools' sections."""
+    out = []
+    for sec in pkg.sections:
+        if sec.key == "personal":
+            for cat, group in portfolio.CATEGORIES.items():
+                docs = [a for a in sec.attachments if a[0] == group]
+                if docs:
+                    out.append(Part(cat, group, ABOUT[cat], None, docs))
+        else:
+            out.append(Part(sec.key, sec.title, ABOUT.get(sec.key, ""), sec))
+    return out
+
+
+class _Slot:
+    """A page kept for one page of a teacher's document (drawn into it afterwards, under the header and footer)."""
+
+    @staticmethod
+    def make(doc_index: int, page: int, toc=None):
+        from reportlab.platypus import Spacer
+        f = Spacer(1, 1)
+        f._slot = (doc_index, page)
+        if toc:
+            f._toc = toc
+        return f
 
 
 def _cover_flowables(pkg: Package, width: float, height: float) -> list:
@@ -555,87 +605,145 @@ def _cover_flowables(pkg: Package, width: float, height: float) -> list:
         sc = min(30 * mm / h, 70 * mm / w)
         pic = Image(lb, width=w * sc, height=h * sc)
         pic.hAlign = "LEFT"
-        out += [pic, Spacer(1, max(8 * mm, 40 * mm - h * sc))]
+        out += [pic, Spacer(1, max(10 * mm, 42 * mm - h * sc))]
     else:
-        out.append(Spacer(1, 22 * mm))
-    band = Table([[branding.pdf_paragraph(pkg.title, "Amiri-Bold", 28, 1, "FFFFFF", width - 20 * mm)],
-                  [branding.pdf_paragraph(pkg.subtitle, "Amiri", 13, 1, "FFFFFF", width - 20 * mm)]],
-                 colWidths=[width])
+        out.append(Spacer(1, 42 * mm))
+    band = Table([[branding.pdf_paragraph(pkg.title, "Amiri-Bold", 40, 1, "FFFFFF", width - 20 * mm)],
+                  [branding.pdf_paragraph(SUBTITLE, "Amiri", 15, 1, "FFFFFF", width - 20 * mm)]],
+                 colWidths=[width], rowHeights=[None, None])
     band.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#" + pal.primary)),
-                              ("TOPPADDING", (0, 0), (-1, 0), 14), ("BOTTOMPADDING", (0, -1), (-1, -1), 14),
-                              ("LINEBELOW", (0, -1), (-1, -1), 4, colors.HexColor("#" + pal.secondary))]))
-    out += [band, Spacer(1, 14 * mm)]
-    pairs = [("الاسم", cover.get("name")), ("الجهة", cover.get("organization"))]
+                              ("TOPPADDING", (0, 0), (-1, 0), 26), ("BOTTOMPADDING", (0, -1), (-1, -1), 26),
+                              ("LINEBELOW", (0, -1), (-1, -1), 5, colors.HexColor("#" + pal.secondary))]))
+    out += [band, Spacer(1, 22 * mm)]
+    pairs = [("اسم المعلم", cover.get("name")), ("الجهة", cover.get("organization"))]
     rows = [[k, v] for k, v in pairs if v]
     if rows:
-        t = _pdf_table(rows, [0.3, 0.7], width * 0.8, pal, header=False, font_size=13)
-        t.hAlign = "CENTER"
-        t.setStyle(TableStyle([("BACKGROUND", (1, 0), (1, -1), colors.HexColor("#" + pal.soft))]))
+        cells = [[branding.pdf_paragraph(v, "Amiri", 13, 2, branding.INK, width * 0.7 - 12),
+                  branding.pdf_paragraph(k, "Amiri-Bold", 13, 2, pal.primary, width * 0.3 - 12)] for k, v in rows]
+        t = Table(cells, colWidths=[width * 0.7, width * 0.3])
+        t.setStyle(TableStyle([("BACKGROUND", (1, 0), (1, -1), colors.HexColor("#" + pal.soft)),
+                               ("LINEBELOW", (0, 0), (0, -1), 0.8, colors.HexColor("#" + pal.secondary)),
+                               ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 6),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 8), ("LINEABOVE", (0, 1), (-1, -1), 4, colors.white)]))
         out.append(t)
-    out += [Spacer(1, 18 * mm), branding.pdf_paragraph(f"تاريخ الإصدار: {arabic_date(date.today())}", "Amiri", 10, 1,
+    out += [Spacer(1, 16 * mm), branding.pdf_paragraph(f"تاريخ الإصدار: {arabic_date(date.today())}", "Amiri", 10, 1,
                                                        branding.MUTED, width), PageBreak()]
     return out
 
 
-def _contents(entries: list, width: float, pal) -> list:
-    """The contents page: every level-1 heading with its page number."""
+def _contents(items: list, width: float, pal) -> list:
+    """The contents page: the numbered parts, each with its line and the page its divider is on."""
+    from reportlab.lib import colors
     from reportlab.lib.units import mm
-    from reportlab.platypus import PageBreak, Spacer
-    rows = [[("— " if lvl > 0 else "") + text, str(page)] for text, lvl, page in entries]
-    out = [branding.pdf_paragraph("المحتويات", "Amiri-Bold", 18, 2, pal.primary, width), Spacer(1, 4 * mm)]
+    from reportlab.platypus import PageBreak, Spacer, Table, TableStyle
+    out = [branding.pdf_paragraph("المحتويات", "Amiri-Bold", 26, 2, pal.primary, width),
+           branding.pdf_paragraph("ترتيب صفحات الملف", "Amiri", 11, 2, branding.MUTED, width)]
+    rule = Table([[""]], colWidths=[width], rowHeights=[2])
+    rule.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 1.6, colors.HexColor("#" + pal.secondary))]))
+    out += [rule, Spacer(1, 7 * mm)]
+    num_w, page_w = 16 * mm, 18 * mm
+    text_w = width - num_w - page_w
+    rows, style = [], [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 7),
+                       ("BOTTOMPADDING", (0, 0), (-1, -1), 9), ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                       ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                       ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#" + pal.primary))]
+    for i, (title, about, page) in enumerate(items):
+        rows.append([branding.pdf_paragraph(str(page or ""), "Amiri-Bold", 14, 1, pal.secondary, page_w - 12),
+                     [branding.pdf_paragraph(title, "Amiri-Bold", 13.5, 2, branding.INK, text_w - 14),
+                      branding.pdf_paragraph(about, "Amiri", 9.5, 2, branding.MUTED, text_w - 14)],
+                     branding.pdf_paragraph(f"{i + 1:02d}", "Amiri-Bold", 15, 1, "FFFFFF", num_w - 12)])
+        if i % 2 == 0:
+            style.append(("BACKGROUND", (0, i), (1, i), colors.HexColor("#" + pal.soft)))
     if rows:
-        out.append(_pdf_table([["العنوان", "الصفحة"], *rows], [0.85, 0.15], width, pal))
+        t = Table(rows, colWidths=[page_w, text_w, num_w])
+        t.setStyle(TableStyle(style))
+        out.append(t)
     out.append(PageBreak())
     return out
 
 
-def _story(pkg: Package, width: float, height: float, entries: list | None, sections: list) -> list:
+def _divider(n: int, part: Part, width: float, pal) -> list:
+    """The page that opens a part: its number, its title and its line."""
+    from reportlab.lib import colors
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Spacer, Table, TableStyle
+    title = branding.pdf_paragraph(part.title, "Amiri-Bold", 30, 2, pal.primary, width)
+    bar = Table([[title]], colWidths=[width])
+    bar.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 2, colors.HexColor("#" + pal.secondary)),
+                             ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                             ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    out = [Spacer(1, 45 * mm), branding.pdf_paragraph(f"{n:02d}", "Amiri-Bold", 72, 2, pal.secondary, width),
+           Spacer(1, 4 * mm), _Heading.mark(bar, part.title, 0, f"p{n}"), Spacer(1, 4 * mm),
+           branding.pdf_paragraph(part.about, "Amiri", 13, 2, branding.MUTED, width)]
+    if part.documents:
+        out.append(Spacer(1, 10 * mm))
+        for _g, doc_title, pdf in part.documents:
+            out.append(branding.pdf_paragraph(f"• {doc_title} ({branding.pages_text(_pages(pdf))})", "Amiri", 12, 2,
+                                              branding.INK, width - 6 * mm))
+    return out
+
+
+def _slots(documents: list, first_index: int, level: int) -> list:
+    """Pages kept for the documents, one per page, each document a contents entry at `level`."""
+    from reportlab.platypus import PageBreak
+    out = []
+    for k, (_g, title, pdf) in enumerate(documents):
+        for j in range(_pages(pdf)):
+            out += [PageBreak(), _Slot.make(first_index + k, j, (title, level, f"d{first_index + k}") if j == 0 else None)]
+    return out
+
+
+def _story(pkg: Package, width: float, height: float, pages: list | None) -> list:
+    """The pages before the documents are drawn in: `pages` are the parts' first pages (None: not known yet)."""
     from reportlab.platypus import PageBreak
     story = []
-    if pkg.cover is not None:
+    if pkg.cover is not None:  # the combined file: title page, contents, then each part after its divider page
+        found = parts(pkg)
         story += _cover_flowables(pkg, width, height)
-    else:
-        story += branding.pdf_letterhead(pkg.ident, width, pkg.title)
-    multi = len(pkg.sections) > 1 or pkg.cover is not None
-    if multi:
-        story += _contents(entries or [(TITLES.get(s.key, s.title), 0, 0) for s in pkg.sections] + _appendix_entries(pkg, 0),
-                           width, pkg.ident.palette)
-    for n, sec in enumerate(sections):
-        if multi:
-            if n:
+        story += _contents([(p.title, p.about, pages[i] if pages else 0) for i, p in enumerate(found)], width,
+                           pkg.ident.palette)
+        index = 0
+        for n, part in enumerate(found, 1):
+            if n > 1:
                 story.append(PageBreak())
-            head = branding.pdf_paragraph(sec.title, "Amiri-Bold", 20, 2, pkg.ident.palette.primary, width - 8)
-            story.append(_Heading.mark(head, sec.title, 0, f"s{n}"))
-        story += _pdf_blocks(sec, width, pkg.ident.palette, f"s{n}")
+            story += _divider(n, part, width, pkg.ident.palette)
+            if part.documents:
+                story += _slots(part.documents, index, 1)
+                index += len(part.documents)
+            else:
+                story.append(PageBreak())
+                story += _pdf_blocks(part.section, width, pkg.ident.palette, f"s{n}")
+        return story
+    # a single output: its letterhead and its content; the teacher's documents (step 1 alone) at the end
+    story += branding.pdf_letterhead(pkg.ident, width, pkg.title)
+    for sec in pkg.sections:
+        story += _pdf_blocks(sec, width, pkg.ident.palette, sec.key)
+    atts = _attachments(pkg)
+    if atts:
+        from reportlab.platypus import Spacer
+        head = Spacer(1, 1)
+        head._toc = ("الملاحق", 0, "appendix")
+        index = 0
+        for group in portfolio.CATEGORIES.values():
+            docs = [a for a in atts if a[0] == group]
+            if docs:  # each kind starts on the page of its first document: [break, (appendix), kind, slot, ...]
+                slots = _slots(docs, index, 2)
+                marks = ([head] if index == 0 else []) + [_Heading.mark(Spacer(1, 1), group, 1, f"g{index}")]
+                story += slots[:1] + marks + slots[1:]
+                index += len(docs)
     return story
 
 
 def _attachments(pkg: Package) -> list:
-    return [a for sec in pkg.sections for a in sec.attachments]
-
-
-def _front(pkg: Package) -> bool:
-    """In the combined file the teacher's documents come first, right after the contents (the order of
-    SECTIONS); a file of step 1 alone lists them and then appends them."""
-    return (len(pkg.sections) > 1 or pkg.cover is not None) and bool(_attachments(pkg))
-
-
-def _appendix_entries(pkg: Package, first_page: int) -> list:
-    """Contents lines of the teacher's documents, once the page where they start is known (0 while it is not)."""
-    out, page = [], first_page
-    atts = _attachments(pkg)
-    if atts:
-        out.append((TITLES["personal"] if _front(pkg) else "الملاحق", 0, page))
-    for group, title, pdf in atts:
-        out.append((f"{group}: {title}", 1, page))
-        if first_page:
-            page += _pages(pdf)
-    return out
+    """The teacher's documents in the order of the file (by kind, in the order of CATEGORIES)."""
+    groups = list(portfolio.CATEGORIES.values())
+    return sorted([a for sec in pkg.sections for a in sec.attachments], key=lambda a: groups.index(a[0]))
 
 
 def render_pdf(pkg: Package) -> tuple[bytes, int]:
-    """The package as a PDF, with its bookmarks and the teacher's documents merged in whole: right after the
-    contents in the combined file, at the end otherwise. Returns (bytes, page count)."""
+    """The package as a PDF with its bookmarks. The teacher's documents get pages of their own in the flow (so
+    the contents and the page numbers count them), and are drawn into those pages at the end, under the same
+    header and footer. Returns (bytes, page count)."""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate
@@ -643,19 +751,19 @@ def render_pdf(pkg: Package) -> tuple[bytes, int]:
     margin = 17 * mm
     width, height = A4[0] - 2 * margin, A4[1]
     attachments = _attachments(pkg)
-    extra = sum(_pages(pdf) for _g, _t, pdf in attachments)
-    if extra > MAX_APPENDIX_PAGES:
+    if sum(_pages(pdf) for _g, _t, pdf in attachments) > MAX_APPENDIX_PAGES:
         raise ExportError(f"الملفات المرفقة أطول من {MAX_APPENDIX_PAGES} صفحة؛ احذف بعضها أو ارفع نسخًا أقصر.")
-    front = _front(pkg)
-    drawn = [s for s in pkg.sections if not (front and s.key == "personal")]  # documents only, nothing to draw
 
     class Doc(SimpleDocTemplate):
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
-            self.found = []
+            self.found, self.slots = [], []
             self.depth = -1
 
         def afterFlowable(self, flowable):
+            slot = getattr(flowable, "_slot", None)
+            if slot:
+                self.slots.append((slot, self.page))
             mark = getattr(flowable, "_toc", None)
             if mark:
                 text, level, key = mark
@@ -663,43 +771,22 @@ def render_pdf(pkg: Package) -> tuple[bytes, int]:
                 self.depth = level
                 self.found.append((text, level, self.page))
 
-    def build(entries, insert_at):
+    def build(pages):
         buf = io.BytesIO()
         doc = Doc(buf, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=18 * mm, bottomMargin=17 * mm,
                   title=pkg.ident.title or pkg.title, author=pkg.ident.author or pkg.ident.organization or branding.PLATFORM,
                   subject=pkg.title, creator=branding.PLATFORM, producer=branding.PLATFORM, lang="ar")
-        doc.build(_story(pkg, width, height, entries, drawn),
-                  canvasmaker=_canvas(pkg.ident, margin, pkg.cover is not None, extra, insert_at))
-        return buf.getvalue(), doc.found
+        doc.build(_story(pkg, width, height, pages), canvasmaker=_canvas(pkg.ident, margin, pkg.cover is not None))
+        return buf.getvalue(), doc
 
-    def insert_point(data, found):  # the page the documents follow: the last page before the first drawn section
-        firsts = [p for _t, lvl, p in found if lvl == 0]
-        return (min(firsts) - 1) if firsts else _pages(data)
-
-    def shifted(found, at):
-        return [(t, lvl, p + extra if p > at else p) for t, lvl, p in found]
-
-    multi = len(pkg.sections) > 1 or pkg.cover is not None
-    at = 2 if front else None  # first guess: the title page and one contents page
-    data, found = build(None, at)
-    if multi:  # more passes: the contents page with the real page numbers
-        for _ in range(3):
-            own = _pages(data)
-            if front:
-                at = insert_point(data, found)
-                entries = _appendix_entries(pkg, at + 1) + shifted(found, at)
-            else:
-                entries = found + _appendix_entries(pkg, own + 1)
-            data, found = build(entries, at)
-            if _pages(data) == own and (not front or insert_point(data, found) == at):
-                break
-    if front:
-        data, pages = finish_pdf(data, found, pkg)  # bookmarks on the drawn pages; the merge moves them on
-        return merge_attachments(data, attachments, pkg, at), pages + extra
-    data, pages = finish_pdf(data, [f for f in found if f[0] != "الملاحق"], pkg)
+    data, doc = build(None)
+    if pkg.cover is not None:  # again, with the parts' real pages in the contents (one contents page: same pages)
+        firsts = [p for _t, lvl, p in doc.found if lvl == 0]
+        data, doc = build(firsts)
+        pkg.part_pages = firsts
+    data, pages = finish_pdf(data, doc.found, pkg)
     if attachments:
-        data = merge_attachments(data, attachments, pkg)
-        pages += extra
+        data = place_documents(data, attachments, doc.slots, pkg)
     return data, pages
 
 
@@ -716,52 +803,23 @@ def finish_pdf(data: bytes, found: list, pkg: Package) -> tuple[bytes, int]:
 
 # ---------------------------------------------------------------- the outputs
 
-def merge_attachments(data: bytes, attachments: list, pkg: Package, after: int | None = None) -> bytes:
-    """The teacher's documents merged in whole (PyMuPDF): after page `after` (the contents) or at the end, each
-    with a bookmark, and stamped with the same footer and page numbers as the pages around them."""
+def place_documents(data: bytes, attachments: list, slots: list, pkg: Package) -> bytes:
+    """The teacher's documents drawn into the pages kept for them (PyMuPDF), each page whole and as large as fits
+    between the header and the footer, which stay on top: the identity runs through every page."""
     import pymupdf
     from reportlab.lib.units import mm
-    font = str(branding.FONT_DIR / "Amiri-Regular.ttf")
-    amiri = pymupdf.Font(fontfile=font)
-    rgb = lambda hx: tuple(int(hx[i:i + 2], 16) / 255 for i in (0, 2, 4))  # noqa: E731
     try:
         with pymupdf.open(stream=data, filetype="pdf") as out:
-            toc = out.get_toc(simple=True)
-            at = out.page_count if after is None else after  # pages before the documents
-            for toc_row in toc:
-                if toc_row[2] > at:
-                    toc_row[2] += sum(_pages(pdf) for _g, _t, pdf in attachments)
-            starts, pos = [], at
-            for group, title, pdf in attachments:
-                with pymupdf.open(stream=pdf, filetype="pdf") as src:
-                    starts.append((group, title, pos + 1))
-                    out.insert_pdf(src, start_at=pos)
-                    pos += src.page_count
-            total = out.page_count
-            for i in range(at, pos):
-                page = out[i]
-                w, h = page.rect.width, page.rect.height
-                m = 17 * mm
-                page.draw_line((m, h - 11 * mm), (w - m, h - 11 * mm), color=rgb(pkg.ident.palette.secondary), width=0.5)
-                # the identity's colour on these pages too: a thin band along the top edge (the document stays as it is)
-                page.draw_rect(pymupdf.Rect(0, 0, w, 2.2 * mm), color=None, fill=rgb(pkg.ident.palette.primary), overlay=True)
-                label = branding.ar(f"صفحة {i + 1} من {total}")
-                tw = amiri.text_length(label, fontsize=9)
-                page.insert_text((w / 2 - tw / 2, h - 6.5 * mm), label, fontname="amiri", fontfile=font, fontsize=9,
-                                 color=rgb(branding.MUTED))
-            rows = [[1, TITLES["personal"] if after is not None else "الملاحق", at + 1]]
-            groups = []
-            for group, title, p in starts:
-                if group not in groups:
-                    groups.append(group)
-                    rows.append([2, group, p])
-                rows.append([3, title, p])
-            if after is None:
-                toc += rows
-            else:  # first in the outline too, after the entries of the pages before them (none in the outline)
-                before = [r for r in toc if r[2] <= at]
-                toc = before + rows + [r for r in toc if r[2] > at]
-            out.set_toc(toc)
+            sources = [pymupdf.open(stream=pdf, filetype="pdf") for _g, _t, pdf in attachments]
+            try:
+                for (k, j), page_no in slots:
+                    page = out[page_no - 1]
+                    w, h = page.rect.width, page.rect.height
+                    box = pymupdf.Rect(12 * mm, 14 * mm, w - 12 * mm, h - 13 * mm)
+                    page.show_pdf_page(box, sources[k], j, keep_proportion=True, overlay=False)
+            finally:
+                for s in sources:
+                    s.close()
             branding.mupdf_metadata(out, pkg.ident.title or pkg.title, pkg.ident.author, pkg.title)
             return out.tobytes(garbage=3, deflate=True)
     finally:
@@ -802,11 +860,18 @@ def build(state: dict, logo: bytes | None, profile: dict | None, wanted: list, b
     for key in keys:
         data, pages = render_pdf(package(key, secs, profile, ident))
         add(key, "pdf", data, pages, TITLES[key])
+    whole = package("all", secs, profile, ident) if {"pdf", "docx"} & set(bundles) else None
     if "pdf" in bundles:
-        data, pages = render_pdf(package("all", secs, profile, ident))
+        data, pages = render_pdf(whole)
         add("all", "pdf", data, pages, "ملف الإنجاز الكامل (PDF واحد)")
+    if "docx" in bundles:
+        import portfolio_word
+        if not whole.part_pages:
+            render_pdf(whole)  # the parts' pages, shown in the contents until Word counts its own
+        data = portfolio_word.render_docx(whole, whole.part_pages)
+        add("all", "docx", data, None, "ملف الإنجاز الكامل (Word قابل للتعديل)")
     if "zip" in bundles:
-        singles = [o for o in out if o["key"] != "all-pdf"]
+        singles = [o for o in out if o["fmt"] == "pdf" and o["key"] != "all-pdf"]
         if not singles:  # a ZIP alone: every output
             for key in [k for k, _ in SECTIONS if k in secs]:
                 data, _pages = render_pdf(package(key, secs, profile, ident))

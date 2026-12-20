@@ -16,7 +16,7 @@
   const CATS = {qualification: 'المؤهل العلمي', cv: 'السيرة الذاتية', certificate: 'الدورات والشهادات'};
   const OUTPUTS = [['personal', 'المؤهل العلمي والسيرة الذاتية والشهادات'], ['schedule', 'الجدول الدراسي'], ['curriculum', 'خطة توزيع المنهج'], ['lesson', 'إعداد الدرس'],
     ['activities', 'أنشطة الصف']];
-  const FMT = {pdf: 'PDF', zip: 'ZIP'};
+  const FMT = {pdf: 'PDF', zip: 'ZIP', docx: 'Word'};
 
   const blank = () => ({version: 1, step: 1, personal: [], files: {}, logo: null, colors: null, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
     lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'},
@@ -491,7 +491,7 @@
         <span class="muted">${o.pages ? `${o.pages} ${o.pages === 1 ? 'صفحة' : o.pages === 2 ? 'صفحتان' : 'صفحات'}` : '—'}</span>
         <span class="muted">${esc(o.size_text)}</span>
         ${o.saved ? '<span class="badge ok">محفوظ في «ملفاتي»</span>' : ''}
-        <span class="row pf-out-actions">${o.fmt !== 'zip' ? `<button type="button" class="btn secondary sm" data-preview="${esc(o.key)}">معاينة</button>` : ''}
+        <span class="row pf-out-actions">${o.fmt === 'pdf' ? `<button type="button" class="btn secondary sm" data-preview="${esc(o.key)}">معاينة</button>` : ''}
         <a class="btn sm" href="/portfolio/api/build/${esc(lastBuild.token)}/${esc(o.key)}" download="${esc(o.name)}" data-dl="${esc(o.key)}">تنزيل</a></span></li>`).join('');
     box.innerHTML = `<h3>الملفات الجاهزة</h3>${(lastBuild.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('')}
       ${lastBuild.guest ? '<p class="muted">تُحذف نسخة كل ملف من الخادم بعد تنزيله، وتنتهي صلاحية الملفات بعد ساعتين.</p>' : ''}<ul class="pf-out-list">${rows}</ul>`;
