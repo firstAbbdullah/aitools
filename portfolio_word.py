@@ -294,8 +294,9 @@ def divider(d: _Doc, n: int, part):
     run(d, p, part.title, 32, True, "primary")
     bookmark(d, p, f"part{n}")
     run(d, para(d, doc, after=18), part.about, 13, False, "muted")
-    for _g, title, pdf in part.documents:
-        run(d, para(d, doc, after=4), f"• {title} ({branding.pages_text(px._pages(pdf))})", 12)
+    if part.documents:
+        for line in px.divider_lines(part):
+            run(d, para(d, doc, after=4), line, 12)
 
 
 def document_pages(d: _Doc, documents: list):
@@ -472,11 +473,11 @@ def render_docx(pkg: px.Package, pages: list | None = None) -> bytes:
     contents(d, found, pages or [])
     for n, part in enumerate(found, 1):
         divider(d, n, part)
-        if part.documents:
-            document_pages(d, part.documents)
-        else:
+        if part.section is not None:
             para(d, d.doc, page_break=True, after=0)
             blocks(d, part.section)
+        if part.documents:
+            document_pages(d, part.documents)
     buf = io.BytesIO()
     d.doc.save(buf)
     return _theme(buf.getvalue(), pkg.ident.palette)

@@ -4,7 +4,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const CFG = JSON.parse($('pf-data').textContent);
-  const STEPS = 6;
+  const STEPS = 8;
   const SS_STATE = 'pf-state';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const toast = (html, kind) => (window.platformToast ? window.platformToast(html, kind) : null);
@@ -15,11 +15,11 @@
   const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
   const CATS = {qualification: 'المؤهل العلمي', cv: 'السيرة الذاتية', certificate: 'الدورات والشهادات'};
   const OUTPUTS = [['personal', 'المؤهل العلمي والسيرة الذاتية والشهادات'], ['schedule', 'الجدول الدراسي'], ['curriculum', 'خطة توزيع المنهج'], ['lesson', 'إعداد الدرس'],
-    ['activities', 'أنشطة الصف']];
+    ['activities', 'أنشطة الصف'], ['decks', 'عروض الدروس'], ['remedial', 'حالات الضعف وعلاجها']];
   const FMT = {pdf: 'PDF', zip: 'ZIP', docx: 'Word'};
 
   const blank = () => ({version: 1, step: 1, personal: [], files: {}, logo: null, colors: null, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
-    lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'},
+    lesson: {questions: 12, slides: 8}, activities: {mode: 'groups'}, decks: [], remedial: {cases: [], evidence: []},
     export: {outputs: OUTPUTS.map(o => o[0]), bundles: ['pdf']}});
   let S = blank();
   let lastBuild = null;
@@ -68,7 +68,9 @@
     3: () => !!(S.curriculum && S.curriculum.result),
     4: () => !!(S.lesson && S.lesson.pack),
     5: () => !!(S.activities && S.activities.pack),
-    6: () => !!lastBuild,
+    6: () => !!(S.decks && S.decks.length),
+    7: () => !!(S.remedial && (S.remedial.cases.length || S.remedial.evidence.length)),
+    8: () => !!lastBuild,
   };
   function renderProgress() {
     let n = 0;
@@ -334,11 +336,129 @@
       `<ul class="pf-preview-list">${(p.activities || []).map(a => `<li><strong>${esc(a.name)}</strong> — ${esc(a.objective || '')}</li>`).join('')}</ul>`;
   }
 
-  // ---------------------------------------------------------------- step 6: export
+  // ---------------------------------------------------------------- steps 6 and 7: uploaded lists (decks, evidence)
+  // A list of uploaded files the teacher can title, reorder and remove; `opts`: {list, empty, label}
+  function renderFileList(arr, opts) {
+    const list = $(opts.list);
+    if (opts.empty) $(opts.empty).hidden = arr.length > 0;
+    list.innerHTML = '';
+    arr.forEach((d, i) => {
+      const li = document.createElement('li');
+      li.className = 'pf-doc pf-doc3' + (d.missing ? ' missing' : '');
+      const view = d.missing ? '' : ` <a class="btn ghost sm" href="/portfolio/api/files/${encodeURIComponent(d.id)}" target="_blank" rel="noopener">عرض</a>`;
+      li.innerHTML = `<span class="pf-doc-file"><span class="pf-num-sm">${i + 1}</span> <span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span>${view}${d.missing ? '<span class="pf-doc-gone" role="alert">لم يعد هذا الملف على الخادم؛ احذفه وارفعه مرة أخرى.</span>' : ''}</span>
+        <label class="field pf-doc-title">${opts.label}<input type="text" maxlength="160" data-k="title" value="${esc(d.title || '')}"></label>
+        <span class="row pf-doc-tools"><button type="button" class="btn ghost sm" data-up aria-label="نقل «${esc(d.title || d.name)}» للأعلى"${i ? '' : ' disabled'}>▲</button><button type="button" class="btn ghost sm" data-down aria-label="نقل «${esc(d.title || d.name)}» للأسفل"${i < arr.length - 1 ? '' : ' disabled'}>▼</button><button type="button" class="btn ghost sm" data-del aria-label="حذف «${esc(d.title || d.name)}»">حذف</button></span>`;
+      li.querySelector('[data-k]').addEventListener('input', e => { d.title = e.target.value; touch(); });
+      const move = to => { arr.splice(to, 0, arr.splice(i, 1)[0]); touch(); renderFileList(arr, opts); list.children[to].querySelector(to < i ? '[data-up]' : '[data-down]').focus(); };
+      li.querySelector('[data-up]').onclick = () => move(i - 1);
+      li.querySelector('[data-down]').onclick = () => move(i + 1);
+      li.querySelector('[data-del]').onclick = async () => {
+        if (!await confirmBox(`حذف «${d.title || d.name}» من ملف الإنجاز؟`, {ok: 'حذف', danger: true})) return;
+        forget(d); arr.splice(i, 1); touch(); renderFileList(arr, opts); if (opts.after) opts.after();
+      };
+      list.appendChild(li);
+    });
+    if (opts.after) opts.after();
+  }
+  async function addFiles(files, arr, role, max, drop, render, noun, skipped) {
+    const room = max - arr.length;
+    if (room <= 0) { msg(`وصلت إلى الحد الأقصى (${max} ${noun}).`, 'error'); return; }
+    const errors = [...(skipped || [])];
+    let added = 0;
+    drop.classList.add('busy');
+    for (const file of files.slice(0, room)) {  // one by one: each file is checked on its own
+      try {
+        const f = await upload(file, role);
+        arr.push({...f, title: stem(f.name)});
+        added++; touch(); render();
+      } catch (err) { errors.push(`«${file.name}»: ${err.message}`); }
+    }
+    drop.classList.remove('busy');
+    if (files.length > room) errors.push(`أُضيف ${room} فقط؛ الحد الأقصى ${max} ${noun}.`);
+    if (errors.length) msg((added ? `أُضيف ${added} من ${files.length}. ` : '') + errors.join(' · '), 'error');
+    else msg(added === 1 ? 'تمت إضافة الملف. راجع عنوانه.' : `تمت إضافة ${added} ملفات. راجع عناوينها وترتيبها.`, 'ok');
+  }
+  function wireDrop(inputId, dropId, handler) {
+    $(inputId).addEventListener('change', e => {
+      const files = [...e.target.files];
+      e.target.value = '';
+      if (files.length) handler(files);
+    });
+    dropHandlers.set($(dropId), handler);
+  }
+
+  // step 6: the lessons' presentations (the server keeps the first page of each)
+  function renderDecks() {
+    renderFileList(S.decks, {list: 'pf-decks', empty: 'pf-decks-empty', label: 'اسم الدرس في ملف الإنجاز',
+      after: () => { $('pf-decks-count').textContent = S.decks.length ? `${S.decks.length} من ${CFG.limits.decks} عرضًا · صفحة واحدة لكل درس في ملف الإنجاز` : ''; }});
+  }
+  wireDrop('pf-decks-file', 'pf-decks-drop', files => {
+    const pdfs = files.filter(f => /\.pdf$/i.test(f.name));
+    const skipped = files.filter(f => !/\.pdf$/i.test(f.name)).map(f => `«${f.name}»: احفظ العرض PDF من PowerPoint («ملف ← حفظ باسم ← PDF») ثم ارفعه.`);
+    if (!pdfs.length) { msg(skipped.join(' · '), 'error'); return; }
+    addFiles(pdfs, S.decks, 'deck', CFG.limits.decks, $('pf-decks-drop'), renderDecks, 'عرضًا', skipped);
+  });
+
+  // step 7: the students followed up for a weakness, and the evidence of the remedies
+  const CASE_FIELDS = [['student', 'اسم الطالب', 120], ['grade', 'الصف / الفصل', 60], ['subject', 'المادة', 80],
+    ['weakness', 'موطن الضعف (المهارة)', 300], ['cause', 'سبب الضعف', 300], ['period', 'مدة العلاج', 80]];
+  function renderRemedial() { renderCases(); renderEvidence(); }
+  function renderCases() {
+    const box = $('pf-cases'), cases = S.remedial.cases;
+    $('pf-cases-empty').hidden = cases.length > 0;
+    $('pf-cases-count').textContent = cases.length ? `${cases.length} من ${CFG.limits.cases} حالة` : '';
+    $('pf-case-add').disabled = cases.length >= CFG.limits.cases;
+    box.innerHTML = '';
+    cases.forEach((c, i) => {
+      c.remedies = Array.isArray(c.remedies) ? c.remedies : [];
+      const fs = document.createElement('fieldset');
+      fs.className = 'pf-case';
+      const id = `pf-case-${i}`;
+      fs.innerHTML = `<legend>الحالة ${i + 1}${c.student ? ` — ${esc(c.student)}` : ''}</legend>
+        <div class="pf-case-grid">${CASE_FIELDS.map(([k, l, max]) => `<label class="field pf-cf-${k}">${l}<input type="text" maxlength="${max}" data-k="${k}" value="${esc(c[k] || '')}"></label>`).join('')}
+          <label class="field pf-cf-result">النتيجة<select data-k="result"><option value="">—</option>${CFG.results.map(r => `<option${c.result === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></label></div>
+        <fieldset class="pf-remedies"><legend>الإجراءات العلاجية <small class="muted">(اختر ما ينطبق)</small></legend>
+          <div class="pf-remedy-list">${CFG.remedies.map((r, k) => `<label class="pf-check"><input type="checkbox" value="${esc(r)}" id="${id}-r${k}"${c.remedies.includes(r) ? ' checked' : ''}> ${esc(r)}</label>`).join('')}</div>
+          <label class="field">إجراء آخر (اختياري)<input type="text" maxlength="200" data-k="other" value="${esc(c.other || '')}"></label></fieldset>
+        <div class="row pf-case-tools"><button type="button" class="btn ghost sm" data-del>حذف الحالة</button></div>`;
+      fs.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+        c[el.dataset.k] = el.value; touch();
+        if (el.dataset.k === 'student') fs.querySelector('legend').textContent = `الحالة ${i + 1}${c.student ? ` — ${c.student}` : ''}`;
+      }));
+      fs.querySelectorAll('.pf-remedy-list input').forEach(cb => cb.addEventListener('change', () => {
+        c.remedies = CFG.remedies.filter(r => fs.querySelector(`.pf-remedy-list input[value="${CSS.escape(r)}"]`).checked);
+        touch();
+      }));
+      fs.querySelector('[data-del]').onclick = async () => {
+        if ((c.student || c.weakness) && !await confirmBox(`حذف الحالة ${i + 1}${c.student ? ` (${c.student})` : ''}؟`, {ok: 'حذف', danger: true})) return;
+        cases.splice(i, 1); touch(); renderCases();
+      };
+      box.appendChild(fs);
+    });
+  }
+  $('pf-case-add').onclick = () => {
+    const cases = S.remedial.cases;
+    if (cases.length >= CFG.limits.cases) return;
+    const prev = cases[cases.length - 1] || {};
+    cases.push({student: '', grade: prev.grade || '', subject: prev.subject || '', weakness: '', cause: '', remedies: [], other: '', period: '', result: ''});
+    touch(); renderCases();
+    const inputs = $('pf-cases').querySelectorAll('.pf-case:last-child [data-k="student"]');
+    if (inputs.length) inputs[0].focus();
+  };
+  function renderEvidence() {
+    renderFileList(S.remedial.evidence, {list: 'pf-evidence', label: 'عنوان الشاهد في ملف الإنجاز'});
+  }
+  wireDrop('pf-evidence-file', 'pf-evidence-drop', files => addFiles(files, S.remedial.evidence, 'evidence', CFG.limits.evidence,
+    $('pf-evidence-drop'), renderEvidence, 'ملفًا'));
+
+  // ---------------------------------------------------------------- step 8: export
   const hasContent = {
     personal: () => !!(S.personal && S.personal.length),
     schedule: () => !!(S.schedule && S.schedule.result), curriculum: () => !!(S.curriculum && S.curriculum.result),
     lesson: () => !!(S.lesson && S.lesson.pack), activities: () => !!(S.activities && S.activities.pack),
+    decks: () => !!(S.decks && S.decks.length),
+    remedial: () => !!(S.remedial && (S.remedial.cases.some(c => c.student || c.weakness) || S.remedial.evidence.length)),
   };
   function renderExport() {
     const ex = S.export = S.export || {outputs: OUTPUTS.map(o => o[0]), bundles: ['pdf']};
@@ -351,7 +471,7 @@
     renderSummary();
   }
 
-  // ---------------------------------------------------------------- step 6: the logo and its colours
+  // ---------------------------------------------------------------- step 8: the logo and its colours
   const SOURCE_NOTE = {
     logo: 'تأخذ الملفات ألوان هذا الشعار.',
     custom: 'ألوان اخترتها بنفسك.',
@@ -540,17 +660,27 @@
     if (n === 3) renderCurriculum();
     if (n === 4) renderLesson();
     if (n === 5) renderActivities();
-    if (n === 6) renderExport();
+    if (n === 6) renderDecks();
+    if (n === 7) renderRemedial();
+    if (n === 8) renderExport();
   }
 
   // files the page remembers but the server no longer has (expired, or the site was restarted): marked, never
   // silently left out of the portfolio
   async function checkFiles() {
-    const ids = [...S.personal.map(d => d.id), ...Object.values(S.files).map(f => f.id), ...(S.logo ? [S.logo.id] : [])].filter(Boolean);
+    const ids = [...S.personal.map(d => d.id), ...Object.values(S.files).map(f => f.id), ...(S.logo ? [S.logo.id] : []),
+      ...S.decks.map(d => d.id), ...S.remedial.evidence.map(d => d.id)].filter(Boolean);
     if (!ids.length) return;
     let missing;
     try { missing = new Set((await api('/portfolio/api/files/check', {method: 'POST', json: {ids}})).missing); } catch (_) { return; }
     S.personal.forEach(d => { d.missing = missing.has(d.id) || undefined; });
+    [...S.decks, ...S.remedial.evidence].forEach(d => { d.missing = missing.has(d.id) || undefined; });
+    const lost = [...S.decks, ...S.remedial.evidence].filter(d => d.missing).length;
+    if (lost) { renderDecks(); renderEvidence(); }
+    if (lost && !S.personal.some(d => d.missing)) {
+      msg('بعض عروض الدروس أو شواهد العلاج لم تعد موجودة على الخادم (انتهت مدة حفظها أو أُعيد تشغيل الموقع). احذفها من خطوتها وارفعها مرة أخرى لتظهر في ملف الإنجاز.', 'error');
+      touch();
+    }
     for (const [slot, f] of Object.entries(S.files)) if (missing.has(f.id)) delete S.files[slot];
     if (S.logo && missing.has(S.logo.id)) S.logo = null;
     const gone = S.personal.filter(d => d.missing).length;
@@ -566,6 +696,11 @@
     S.step = Math.max(1, Math.min(STEPS, +S.step || 1));
     for (const k of ['schedule', 'curriculum', 'lesson', 'activities', 'export']) S[k] = Object.assign(blank()[k], S[k] || {});
     if (!Array.isArray(S.personal)) S.personal = [];
+    if (!Array.isArray(S.decks)) S.decks = [];
+    if (!S.remedial || typeof S.remedial !== 'object') S.remedial = {};
+    if (!Array.isArray(S.remedial.cases)) S.remedial.cases = [];
+    if (!Array.isArray(S.remedial.evidence)) S.remedial.evidence = [];
+    S.remedial.cases = S.remedial.cases.filter(c => c && typeof c === 'object');
     if (!S.files || typeof S.files !== 'object') S.files = {};
     if (!S.logo || typeof S.logo !== 'object' || !S.logo.id) S.logo = null;
     checkFiles();
@@ -584,7 +719,7 @@
   };
 
   $('pf-demo').onclick = async () => {
-    if ((Object.keys(S.files).length || S.personal.length) &&
+    if ((Object.keys(S.files).length || S.personal.length || S.decks.length || S.remedial.cases.length) &&
         !await confirmBox('تعبئة المسار ببيانات تجريبية تستبدل ما في الصفحة الآن. متابعة؟', {ok: 'تعبئة'})) return;
     const btn = $('pf-demo');
     busy(btn, true, 'جارٍ تجهيز البيانات…');

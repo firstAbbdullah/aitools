@@ -35,11 +35,15 @@ IMAGE_EXT = ("png", "jpg", "jpeg")
 ROLES = {  # what each kind of file may be
     "personal": ("pdf", "png", "jpg", "jpeg"),                              # step 1: qualification, CV, certificates
     "source": ("pdf", "xlsx", "xls", "csv", "png", "jpg", "jpeg", "webp"),   # steps 2-5: schedule, curriculum, lesson
-    "logo": ("png", "jpg", "jpeg", "webp"),                                  # step 6: the logo of this portfolio
+    "deck": ("pdf",),                                                       # step 6: a lesson's slides (PDF)
+    "evidence": ("pdf", "png", "jpg", "jpeg"),                              # step 7: evidence of the remedial work
+    "logo": ("png", "jpg", "jpeg", "webp"),                                  # step 8: the logo of this portfolio
 }
-MAX_BYTES = {"image": 8 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "sheet": 10 * 1024 * 1024}
+MAX_BYTES = {"image": 8 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "sheet": 10 * 1024 * 1024,
+             "deck": 50 * 1024 * 1024}  # a whole presentation saved as PDF; only its first page is kept
+MAX_DECK_PAGES = 1000
 MAX_OWNER_BYTES = 200 * 1024 * 1024       # all portfolio files of one account (or one visitor)
-MAX_GUEST_FILES = 80
+MAX_GUEST_FILES = 160
 MAX_PDF_PAGES = 80
 MAX_IMAGE_SIDE = 2400                     # images are re-encoded no larger than this (EXIF dropped)
 TYPES = {  # declared content types accepted for each extension (browsers sometimes send a generic one)
@@ -223,6 +227,28 @@ def _pdf(data: bytes) -> None:
         tempfiles.release_mupdf()
 
 
+def _first_page(data: bytes) -> bytes:
+    """A lesson's presentation: only its first page is kept (a one-page PDF), whatever the length of the deck."""
+    import pymupdf
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            if doc.needs_pass:
+                raise EvidenceError("ملف PDF محمي بكلمة مرور؛ ارفع نسخة غير محمية.")
+            if doc.page_count < 1:
+                raise EvidenceError("ملف PDF لا يحتوي على صفحات.")
+            if doc.page_count > MAX_DECK_PAGES:
+                raise EvidenceError(f"ملف PDF أطول من {MAX_DECK_PAGES} صفحة.")
+            with pymupdf.open() as out:
+                out.insert_pdf(doc, from_page=0, to_page=0)
+                return out.tobytes(garbage=3, deflate=True)
+    except EvidenceError:
+        raise
+    except Exception:
+        raise EvidenceError("ملف PDF تالف أو غير مقروء.")
+    finally:
+        tempfiles.release_mupdf()
+
+
 def validate(role: str, filename: str, content_type: str, data: bytes) -> tuple[bytes, str]:
     """Returns the bytes to keep and their extension (images are re-encoded). Raises EvidenceError."""
     if role not in ROLES:
@@ -236,13 +262,15 @@ def validate(role: str, filename: str, content_type: str, data: bytes) -> tuple[
         raise EvidenceError("نوع المحتوى المُرسَل لا يطابق امتداد الملف.")
     if not data:
         raise EvidenceError("الملف فارغ.")
-    limit = MAX_BYTES[kind_of(ext)]
+    limit = MAX_BYTES["deck" if role == "deck" else kind_of(ext)]
     if len(data) > limit:
         raise EvidenceError(f"حجم الملف أكبر من {limit // (1024 * 1024)} ميجابايت.")
     if not safety.signature_ok(f"x.{ext}", data):
         raise EvidenceError(safety.signature_message(clean_name(filename)))
     if ext in IMAGE_EXT or ext == "webp":
         return _image(data, ext)
+    if role == "deck":
+        return _first_page(data), "pdf"
     if ext == "pdf":
         _pdf(data)
     elif ext == "xlsx":

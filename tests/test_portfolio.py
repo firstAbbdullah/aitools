@@ -77,10 +77,11 @@ def _guest_owner(client):
 
 # ---------------------------------------------------------------- the page
 
-def test_page_shows_six_numbered_steps(guest):
+def test_page_shows_eight_numbered_steps(guest):
     html = guest.get("/portfolio").text
     assert [label for _, label in portfolio.STEPS] == ["الملفات الشخصية", "تقسيم الجدول", "توزيع المنهج",
-                                                       "معدّ الدروس", "أنشطة الصف", "المراجعة والتصدير"]
+                                                       "معدّ الدروس", "أنشطة الصف", "عروض الدروس",
+                                                       "حالات الضعف وعلاجها", "المراجعة والتصدير"]
     for n, (_, label) in enumerate(portfolio.STEPS, 1):
         assert f'data-go="{n}"' in html and label in html
         assert f'data-step="{n}"' in html
@@ -419,7 +420,8 @@ def test_mixed_text_reads_in_order():
     ("broken.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 200, "image/png", "source"),      # not decodable
     ("doc.pdf", b"%PDF-1.4\n%garbage", "application/pdf", "source"),                 # unreadable PDF
     ("sheet.xlsx", b"PK\x03\x04garbage", "application/octet-stream", "source"),       # not a real workbook
-    ("x.png", png(), "image/png", "evidence"),                                         # role not offered here
+    ("x.png", png(), "image/png", "nonsense"),                                         # role not offered here
+    ("x.png", png(), "image/png", "deck"),                                             # presentations: PDF only
     ("table.xlsx", samples.get("trainer_schedule")[2], samples.XLSX, "personal"),      # not a personal document
 ])
 def test_refused_uploads(guest, name, data, ctype, role):
@@ -692,3 +694,81 @@ def test_the_whole_portfolio_as_an_editable_word_file(guest):
     zipped = guest.get(f"/portfolio/api/build/{out['token']}/all-zip").content
     with zipfile.ZipFile(io.BytesIO(zipped)) as z:
         assert all(n.endswith(".pdf") for n in z.namelist())
+
+
+# ---------------------------------------------------------------- steps 6 and 7: presentations, weaknesses
+
+def _deck(pages: int, label: str = "Deck") -> bytes:
+    with pymupdf.open() as doc:
+        for i in range(pages):
+            doc.new_page(width=842, height=595).insert_text((72, 120), f"{label} slide {i + 1}", fontsize=30)
+        return doc.tobytes()
+
+
+def test_only_the_first_page_of_each_presentation_is_kept_and_placed_in_order(guest):
+    decks = []
+    for name, pages in (("الكسور.pdf", 30), ("القواسم.pdf", 2)):
+        r = upload(guest, name, _deck(pages, name[:3] == "الك" and "Fractions" or "Factors"), role="deck")
+        assert r.status_code == 200, r.text
+        f = r.json()["file"]
+        assert f["role"] == "deck" and f["ext"] == "pdf"
+        meta, data = ev.read(_guest_owner(guest), f["id"])
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            assert doc.page_count == 1, "only the first page is stored"
+            assert "slide 1" in doc[0].get_text()
+        decks.append({**f, "title": name[:-4]})
+    assert upload(guest, "notes.png", png(), role="deck").status_code == 400, "PDF only"
+    state = portfolio.blank_state()
+    state["decks"] = decks[::-1]  # the teacher's order
+    out = build(guest, state, outputs=["decks"], bundles=["pdf", "docx"])
+    combined = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    with pymupdf.open(stream=combined, filetype="pdf") as doc:
+        toc = doc.get_toc()
+        assert [t for lvl, t, p in toc if lvl == 2] == ["القواسم", "الكسور"]
+        pages = {t: p for lvl, t, p in toc if lvl == 2}
+        assert "Factors slide 1" in doc[pages["القواسم"] - 1].get_text()
+        assert "Fractions slide 1" in doc[pages["الكسور"] - 1].get_text()
+        assert "slide 2" not in "".join(p.get_text() for p in doc)
+        assert doc.page_count == 2 + 1 + 2, "title, contents, divider, one page per lesson"
+    docx = guest.get(f"/portfolio/api/build/{out['token']}/all-docx").content
+    with zipfile.ZipFile(io.BytesIO(docx)) as z:
+        assert len([n for n in z.namelist() if n.startswith("word/media/")]) == 2
+
+
+def test_weaknesses_and_their_remedies_as_a_table_with_evidence(guest):
+    r = upload(guest, "ورقة علاجية.png", png((800, 1000), (240, 240, 230)), role="evidence")
+    assert r.status_code == 200, r.text
+    evidence = r.json()["file"]
+    state = portfolio.blank_state()
+    state["remedial"] = {"cases": [
+        {"student": "خالد", "grade": "الخامس", "subject": "الرياضيات", "weakness": "جمع الكسور العشرية",
+         "cause": "القيمة المنزلية", "remedies": ["دروس تقوية", "علاج مخترع"], "other": "بطاقات يومية",
+         "period": "أسبوعان", "result": "تحسّن"},
+        {"student": "سعد", "weakness": "القسمة الطويلة", "result": "قيد المتابعة"},
+        {"student": "", "weakness": ""},  # an empty row is left out
+        {"student": "x" * 500, "result": "نتيجة مخترعة"},
+    ], "evidence": [{**evidence, "title": "ورقة عمل علاجية"}]}
+    clean = portfolio.remedial(state["remedial"], _guest_owner(guest))
+    assert len(clean["cases"]) == 3
+    assert clean["cases"][0]["remedies"] == ["دروس تقوية"], "only remedies from the list (plus the free one)"
+    assert len(clean["cases"][2]["student"]) == 120 and clean["cases"][2]["result"] == ""
+    out = build(guest, state, outputs=["remedial"], bundles=["pdf", "docx"])
+    single = guest.get(f"/portfolio/api/build/{out['token']}/remedial-pdf").content
+    with pymupdf.open(stream=single, filetype="pdf") as doc:
+        text = "".join(p.get_text() for p in doc)
+        assert any(t == "شواهد العلاج" for lvl, t, p in doc.get_toc())
+        assert doc.page_count == 2, "the table, then the evidence"
+    for word in ("ﺧﺎﻟﺪ", "ﺳﻌﺪ", "ﺃﺳﺒﻮﻋﺎﻥ"):
+        assert word in text or word.replace("ﺃ", "ﺍ") in text
+    assert out["warnings"] == []
+
+
+def test_a_presentation_or_evidence_no_longer_on_the_server_is_reported(guest):
+    state = portfolio.blank_state()
+    state["decks"] = [{"id": "0" * 32, "name": "درس.pdf", "title": "درس قديم"}]
+    state["remedial"] = {"cases": [{"student": "خالد", "weakness": "القراءة"}],
+                         "evidence": [{"id": "1" * 32, "name": "ورقة.pdf", "title": "ورقة قديمة"}]}
+    out = build(guest, state, outputs=["remedial"], bundles=["pdf"])
+    text = " ".join(out["warnings"])
+    assert "«درس قديم»" in text and "الخطوة 6" in text
+    assert "«ورقة قديمة»" in text and "الخطوة 7" in text

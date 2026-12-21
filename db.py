@@ -1031,7 +1031,7 @@ def user_id_by_name(username: str) -> int | None:
 
 # ---------- portfolio wizard ("مسار ملف الإنجاز"): the files its steps use, always scoped by user_id ----------
 
-MAX_PORTFOLIO_FILES = 120                   # source files kept for one account
+MAX_PORTFOLIO_FILES = 160                   # source files kept for one account
 
 
 def add_portfolio_file(uid: int, fid: str, role: str, name: str, ext: str, size: int) -> None:

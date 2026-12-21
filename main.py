@@ -2031,7 +2031,10 @@ async def portfolio_page(request: Request):
         "steps": portfolio.STEPS,
         "limits": {"personal": portfolio.MAX_PERSONAL, "image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
                    "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024),
-                   "sheet_mb": portfolio_evidence.MAX_BYTES["sheet"] // (1024 * 1024)},
+                   "sheet_mb": portfolio_evidence.MAX_BYTES["sheet"] // (1024 * 1024),
+                   "deck_mb": portfolio_evidence.MAX_BYTES["deck"] // (1024 * 1024), "decks": portfolio.MAX_DECKS,
+                   "cases": portfolio.MAX_CASES, "evidence": portfolio.MAX_EVIDENCE},
+        "remedies": portfolio.REMEDIES, "results": portfolio.RESULTS,
         "tools_off": [s for s, t in portfolio.TOOL_OF.items() if not get_enabled(t)],
         "profile_colors": await run_in_threadpool(_pf_profile_colors, user)})
     response.headers["Cache-Control"] = "no-store"
@@ -2140,6 +2143,10 @@ def _pf_build(owner, state, user, wanted, bundles):
     if gone:
         warnings.append("لم يُضمَّن في الملف: " + "، ".join(f"«{g}»" for g in gone) +
                         "؛ لم يعد موجودًا على الخادم. ارفعه مرة أخرى في الخطوة 1 ثم ولّد الملف من جديد.")
+    for step, titles in portfolio.missing_files(state, owner):
+        warnings.append("لم يُضمَّن في الملف: " + "، ".join(f"«{g}»" for g in titles[:8]) +
+                        (f" و{len(titles) - 8} غيرها" if len(titles) > 8 else "") +
+                        f"؛ لم يعد موجودًا على الخادم. ارفعه مرة أخرى في {step} ثم ولّد الملف من جديد.")
     for o in outputs:
         o["saved"] = None
         if user and o["fmt"] in user_files.SAVED_FORMATS:  # each PDF also goes to «ملفاتي»

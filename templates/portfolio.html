@@ -5,7 +5,7 @@
     <div>
       <p class="kicker">الأداة 01 · مسار متكامل للمعلم والمدرب</p>
       <h1>ملف الإنجاز</h1>
-      <p class="muted pf-lead">ست خطوات متتالية: ارفع مؤهلك العلمي وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، واحصل على ملف إنجاز واحد بصيغة PDF بهوية شعارك.</p>
+      <p class="muted pf-lead">ثماني خطوات متتالية: ارفع مؤهلك العلمي وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك، ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصيغة PDF أو Word بهوية شعارك.</p>
     </div>
     <div class="row pf-head-actions">
       <button type="button" class="btn secondary sm" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
@@ -122,9 +122,41 @@
     <div class="pf-result" id="pf-r-activities"></div>
   </section>
 
-  {# ---------------- 6. export ---------------- #}
+  {# ---------------- 6. the lessons' presentations ---------------- #}
   <section class="card pf-panel" data-step="6" aria-labelledby="pf-t6" hidden>
-    <h2 id="pf-t6"><span class="pf-badge">6</span> المراجعة والتصدير</h2>
+    <h2 id="pf-t6"><span class="pf-badge">6</span> عروض الدروس</h2>
+    <p class="muted">ارفع عروض دروس الفصل كلها، عرضًا لكل درس. تدخل ملف الإنجاز <strong>الصفحة الأولى فقط</strong> من كل عرض، صفحة لكل درس، بالترتيب الذي تختاره هنا.</p>
+    <div class="alert pf-how">احفظ العرض بصيغة PDF أولًا: في PowerPoint اختر «ملف ← حفظ باسم» ثم نوع الملف «PDF»، وارفع الملف الناتج.</div>
+    <label class="pf-drop pf-drop-big" id="pf-decks-drop">
+      <input type="file" accept=".pdf" multiple id="pf-decks-file">
+      <span class="pf-drop-text">{{ icon("file", 26) }}<strong>اسحب عروض الدروس وأفلتها هنا</strong><span>أو اضغط لاختيارها من جهازك</span></span>
+      <span class="muted pf-drop-hint">ملفات PDF · حتى {{ limits.deck_mb }} ميجابايت للعرض · حتى {{ limits.decks }} عرضًا</span>
+    </label>
+    <p class="muted pf-count" id="pf-decks-count" aria-live="polite"></p>
+    <ul class="pf-docs" id="pf-decks" aria-label="عروض الدروس"></ul>
+    <p class="muted" id="pf-decks-empty">لم تُرفع عروض بعد. هذه الخطوة اختيارية.</p>
+  </section>
+
+  {# ---------------- 7. weaknesses and their remedies ---------------- #}
+  <section class="card pf-panel" data-step="7" aria-labelledby="pf-t7" hidden>
+    <h2 id="pf-t7"><span class="pf-badge">7</span> حالات الضعف وعلاجها</h2>
+    <p class="muted">سجّل كل طالب لاحظت عنده ضعفًا: موطن الضعف وسببه، والإجراءات العلاجية التي اتخذتها، ومدتها، والنتيجة. تظهر الحالات في ملف الإنجاز جدولًا مع ملخص للنتائج، ثم الشواهد.</p>
+    <div class="pf-cases" id="pf-cases"></div>
+    <p class="muted" id="pf-cases-empty">لم تُضف حالات بعد. هذه الخطوة اختيارية.</p>
+    <div class="row pf-run-row"><button type="button" class="btn" id="pf-case-add">+ إضافة حالة</button><span class="muted pf-count" id="pf-cases-count" aria-live="polite"></span></div>
+    <h3 class="pf-sub">شواهد العلاج</h3>
+    <p class="muted">أوراق العمل العلاجية، أو الاختبار قبل العلاج وبعده، أو صور من الحصص. تُضاف بعد الجدول في ملف الإنجاز.</p>
+    <label class="pf-drop" id="pf-evidence-drop">
+      <input type="file" accept=".pdf,.png,.jpg,.jpeg" multiple id="pf-evidence-file">
+      <span>{{ icon("file", 20) }} ارفع الشواهد (اسحبها هنا أو اخترها)</span>
+    </label>
+    <span class="muted pf-upload-hint">PDF أو صور JPG و PNG · حتى {{ limits.pdf_mb }} ميجابايت لملف PDF و{{ limits.image_mb }} للصورة · حتى {{ limits.evidence }} ملفًا</span>
+    <ul class="pf-docs" id="pf-evidence" aria-label="شواهد العلاج"></ul>
+  </section>
+
+  {# ---------------- 8. export ---------------- #}
+  <section class="card pf-panel" data-step="8" aria-labelledby="pf-t8" hidden>
+    <h2 id="pf-t8"><span class="pf-badge">8</span> المراجعة والتصدير</h2>
     <p class="muted">اختر ما تريد تصديره، ثم ولّد الملفات. {% if user %}يُحفظ كل ملف PDF أيضًا في «ملفاتي».{% else %}بصفتك زائرًا تُنزَّل الملفات مباشرة وتُحذف نسختها المؤقتة من الخادم بعد التنزيل.{% endif %}</p>
     <div class="pf-two">
       <fieldset class="pf-fieldset"><legend>كل ملف منفردًا (PDF)</legend><div class="pf-outputs" id="pf-outputs"></div></fieldset>
@@ -177,6 +209,6 @@
       <div class="row"><button type="button" class="btn secondary sm" id="pf-preview-more" hidden>صفحات أخرى</button></div></div>
   </dialog>
 
-  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off, "profile_colors": profile_colors, "profile_logo": profile.logo_url if profile else none} | tojson }}</script>
+  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off, "profile_colors": profile_colors, "profile_logo": profile.logo_url if profile else none, "remedies": remedies, "results": results} | tojson }}</script>
   <script src="/static/js/portfolio.js" defer></script>
 {% endblock %}

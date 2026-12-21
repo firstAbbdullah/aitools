@@ -30,10 +30,17 @@ SECTIONS = [  # key, title (in the order of the combined file)
     ("curriculum", "خطة توزيع المنهج"),
     ("lesson", "إعداد الدرس"),
     ("activities", "أنشطة الصف"),
+    ("decks", "عروض الدروس"),
+    ("remedial", "حالات الضعف وعلاجها"),
 ]
 TITLES = dict(SECTIONS)
 FILE_NAMES = {"personal": "المؤهل-والسيرة-والشهادات", "schedule": "الجدول-الدراسي", "curriculum": "توزيع-المنهج", "lesson": "إعداد-الدرس",
-              "activities": "أنشطة-الصف", "all": "ملف-الإنجاز-الكامل"}
+              "activities": "أنشطة-الصف", "decks": "عروض-الدروس", "remedial": "حالات-الضعف-وعلاجها",
+              "all": "ملف-الإنجاز-الكامل"}
+DECK_GROUP = "عروض الدروس"
+EVIDENCE_GROUP = "شواهد العلاج"
+GROUP_ORDER = [*portfolio.CATEGORIES.values(), DECK_GROUP, EVIDENCE_GROUP]  # the order of the drawn-in documents
+DIVIDER_LIST = 12  # a part with more documents than this names how many on its divider page, not each one
 MEDIA = {"pdf": "application/pdf", "zip": "application/zip",
          "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
 IMAGE_MAX_SIDE = 1800          # a certificate photo drawn over an A4 page: ~200 dpi, still a small file
@@ -372,15 +379,67 @@ def section_activities(state: dict) -> Section:
     return sec
 
 
+def section_decks(state: dict, owner: ev.Owner | None) -> Section:
+    """Step 6: the first page of each lesson's presentation, one page per lesson, in the teacher's order."""
+    sec = Section("decks", TITLES["decks"])
+    if owner is None:
+        return sec
+    rows = []
+    for d in portfolio.decks(state.get("decks"), owner):
+        got = ev.read(owner, d["id"])
+        if not got:
+            continue
+        sec.attachments.append((DECK_GROUP, d["title"], got[1]))
+        rows.append([str(len(rows) + 1), d["title"]])
+    if rows:
+        sec.p("الصفحة الأولى من عرض كل درس، بالترتيب نفسه.")
+        sec.table(["م", "الدرس"], rows, [0.1, 0.9])
+    return sec
+
+
+def section_remedial(state: dict, owner: ev.Owner | None) -> Section:
+    """Step 7: the students followed up for a weakness (a table), a count of the results, then the evidence."""
+    sec = Section("remedial", TITLES["remedial"])
+    rem = portfolio.remedial(state.get("remedial"), owner)
+    cases = rem["cases"]
+    if cases:
+        counts = [(r, sum(1 for c in cases if c["result"] == r)) for r in portfolio.RESULTS]
+        sec.kv([("عدد الحالات", str(len(cases))), *[(r, str(n)) for r, n in counts if n]])
+        rows = []
+        for i, c in enumerate(cases, 1):
+            remedies = "\n".join(f"• {r}" for r in [*c["remedies"], *([c["other"]] if c["other"] else [])])
+            rows.append([str(i), "\n".join(filter(None, [c["student"], c["grade"]])),
+                         "\n".join(filter(None, [c["subject"], c["weakness"]])), c["cause"], remedies, c["period"], c["result"]])
+        sec.table(["م", "الطالب والصف", "المادة وموطن الضعف", "السبب", "الإجراءات العلاجية", "المدة", "النتيجة"], rows,
+                  [0.05, 0.15, 0.19, 0.16, 0.25, 0.09, 0.11])
+    if owner is not None:
+        for d in rem["evidence"]:
+            got = ev.read(owner, d["id"])
+            if not got:
+                continue
+            meta, data = got
+            try:
+                pdf = data if meta["ext"] == "pdf" else _image_page(d["title"], data)
+                _pages(pdf)
+            except Exception:  # a file that cannot be drawn is listed, never fatal
+                sec.p(f"تعذّر إرفاق «{d['title']}».", True)
+                continue
+            sec.attachments.append((EVIDENCE_GROUP, d["title"], pdf))
+        if sec.attachments and not cases:
+            sec.p("شواهد العلاج في الصفحات التالية.")
+    return sec
+
+
 BUILDERS = {"schedule": section_schedule, "curriculum": section_curriculum, "lesson": section_lesson,
             "activities": section_activities}
+WITH_FILES = {"personal": section_personal, "decks": section_decks, "remedial": section_remedial}
 
 
 def sections(state: dict, owner: ev.Owner | None = None) -> dict:
     """Every output that has content, by key."""
     out = {}
     for key, _title in SECTIONS:
-        sec = section_personal(state, owner) if key == "personal" else BUILDERS[key](state)
+        sec = WITH_FILES[key](state, owner) if key in WITH_FILES else BUILDERS[key](state)
         if sec.blocks:
             out[key] = sec
     return out
@@ -553,6 +612,8 @@ ABOUT = {  # the line under each part's title, on its divider page and in the co
     "curriculum": "توزيع دروس المقرر على أسابيع الفصل الدراسي.",
     "lesson": "تحضير الدرس: الأهداف والاستراتيجيات والتقويم.",
     "activities": "الأنشطة الصفية وأوراق العمل.",
+    "decks": "الصفحة الأولى من عرض كل درس من دروس الفصل.",
+    "remedial": "الطلاب ذوو الضعف، وأسبابه، والإجراءات العلاجية ونتائجها، وشواهدها.",
 }
 
 
@@ -576,8 +637,10 @@ def parts(pkg: Package) -> list[Part]:
                 docs = [a for a in sec.attachments if a[0] == group]
                 if docs:
                     out.append(Part(cat, group, ABOUT[cat], None, docs))
-        else:
-            out.append(Part(sec.key, sec.title, ABOUT.get(sec.key, ""), sec))
+        elif sec.key == "decks":  # the pages themselves; the divider names the lessons
+            out.append(Part(sec.key, sec.title, ABOUT[sec.key], None, sec.attachments))
+        else:  # a tool's content; the remedial work is followed by its evidence
+            out.append(Part(sec.key, sec.title, ABOUT.get(sec.key, ""), sec, sec.attachments))
     return out
 
 
@@ -677,10 +740,22 @@ def _divider(n: int, part: Part, width: float, pal) -> list:
            branding.pdf_paragraph(part.about, "Amiri", 13, 2, branding.MUTED, width)]
     if part.documents:
         out.append(Spacer(1, 10 * mm))
-        for _g, doc_title, pdf in part.documents:
-            out.append(branding.pdf_paragraph(f"• {doc_title} ({branding.pages_text(_pages(pdf))})", "Amiri", 12, 2,
-                                              branding.INK, width - 6 * mm))
+        for line in divider_lines(part):
+            out.append(branding.pdf_paragraph(line, "Amiri", 12, 2, branding.INK, width - 6 * mm))
     return out
+
+
+def divider_lines(part: Part) -> list[str]:
+    """What the divider page lists under the title: each document, or how many when there are many."""
+    docs = part.documents
+    if part.section is not None:  # the evidence after a table: named once, not one by one
+        return [f"يليها: {EVIDENCE_GROUP} ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})"]
+    if len(docs) > DIVIDER_LIST:
+        return [f"{len(docs)} درسًا، صفحة لكل درس." if part.key == "decks" else
+                f"{len(docs)} ملفًا ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})."]
+    if part.key == "decks":  # one page each: the lessons' names are enough
+        return [f"• {t}" for _g, t, _pdf in docs]
+    return [f"• {t} ({branding.pages_text(_pages(pdf))})" for _g, t, pdf in docs]
 
 
 def _slots(documents: list, first_index: int, level: int) -> list:
@@ -707,12 +782,12 @@ def _story(pkg: Package, width: float, height: float, pages: list | None) -> lis
             if n > 1:
                 story.append(PageBreak())
             story += _divider(n, part, width, pkg.ident.palette)
+            if part.section is not None:
+                story.append(PageBreak())
+                story += _pdf_blocks(part.section, width, pkg.ident.palette, f"s{n}")
             if part.documents:
                 story += _slots(part.documents, index, 1)
                 index += len(part.documents)
-            else:
-                story.append(PageBreak())
-                story += _pdf_blocks(part.section, width, pkg.ident.palette, f"s{n}")
         return story
     # a single output: its letterhead and its content; the teacher's documents (step 1 alone) at the end
     story += branding.pdf_letterhead(pkg.ident, width, pkg.title)
@@ -724,20 +799,20 @@ def _story(pkg: Package, width: float, height: float, pages: list | None) -> lis
         head = Spacer(1, 1)
         head._toc = ("الملاحق", 0, "appendix")
         index = 0
-        for group in portfolio.CATEGORIES.values():
+        for group in GROUP_ORDER:
             docs = [a for a in atts if a[0] == group]
             if docs:  # each kind starts on the page of its first document: [break, (appendix), kind, slot, ...]
                 slots = _slots(docs, index, 2)
-                marks = ([head] if index == 0 else []) + [_Heading.mark(Spacer(1, 1), group, 1, f"g{index}")]
+                marks = ([head] if index == 0 and pkg.key == "personal" else []) + \
+                    [_Heading.mark(Spacer(1, 1), group, 1, f"g{index}")]
                 story += slots[:1] + marks + slots[1:]
                 index += len(docs)
     return story
 
 
 def _attachments(pkg: Package) -> list:
-    """The teacher's documents in the order of the file (by kind, in the order of CATEGORIES)."""
-    groups = list(portfolio.CATEGORIES.values())
-    return sorted([a for sec in pkg.sections for a in sec.attachments], key=lambda a: groups.index(a[0]))
+    """The documents drawn into the file, in its order (by kind, in the order of GROUP_ORDER)."""
+    return sorted([a for sec in pkg.sections for a in sec.attachments], key=lambda a: GROUP_ORDER.index(a[0]))
 
 
 def render_pdf(pkg: Package) -> tuple[bytes, int]:

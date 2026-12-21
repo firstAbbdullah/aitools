@@ -29,6 +29,8 @@ STEPS = [
     ("curriculum", "توزيع المنهج"),
     ("lesson", "معدّ الدروس"),
     ("activities", "أنشطة الصف"),
+    ("decks", "عروض الدروس"),
+    ("remedial", "حالات الضعف وعلاجها"),
     ("export", "المراجعة والتصدير"),
 ]
 TOOL_OF = {"schedule": "trainer_schedule", "curriculum": "curriculum_planner", "lesson": "lesson_builder",
@@ -39,6 +41,20 @@ CATEGORIES = {  # the teacher's own documents (step 1), in the order of the appe
     "certificate": "الدورات والشهادات",
 }
 MAX_PERSONAL = 20
+MAX_DECKS = 60          # a term's lessons: one presentation each, of which the first page goes in the file
+MAX_CASES = 60          # students followed up for a weakness
+MAX_EVIDENCE = 20       # evidence of the remedial work (worksheets, tests before and after...)
+REMEDIES = [            # the remedies the teacher ticks for each case (a free one can be added)
+    "إعادة شرح المهارة بطريقة مختلفة",
+    "دروس تقوية",
+    "أوراق عمل علاجية",
+    "التعلم بالأقران",
+    "التعلم باللعب والوسائل المحسوسة",
+    "تكليفات منزلية قصيرة",
+    "التواصل مع ولي الأمر",
+    "إحالة إلى الموجه الطلابي",
+]
+RESULTS = ["تحسّن", "تحسّن جزئيًا", "لم يتحسّن", "قيد المتابعة"]
 _GUESS = [  # a first guess of a document's kind from its name; the teacher can change it
     ("cv", re.compile(r"(سيرة|cv|resume|résumé|curriculum[ _-]?vitae)", re.I)),
     ("qualification", re.compile(r"(مؤهل|بكالوريوس|بكالريوس|ماجستير|دكتوراه|دبلوم|وثيقة التخرج|تخرج|degree|bachelor|master|diploma|phd)", re.I)),
@@ -61,7 +77,7 @@ def para(value, limit: int = 3000) -> str:
 
 def blank_state() -> dict:
     return {"version": 1, "step": 1, "personal": [], "files": {}, "schedule": {}, "curriculum": {}, "lesson": {},
-            "activities": {}}
+            "activities": {}, "decks": [], "remedial": {"cases": [], "evidence": []}}
 
 
 def guess_category(filename: str) -> str:
@@ -97,6 +113,63 @@ def missing_personal(raw, owner: ev.Owner) -> list[str]:
         if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"] not in kept:
             out.append(t(d.get("title"), 160) or t(d.get("name"), 160) or "ملف")
     return out[:MAX_PERSONAL]
+
+
+def _owned(raw, owner: ev.Owner | None, role: str, limit: int) -> list[dict]:
+    """Uploaded files listed by the page, in its order, with a title: (with an owner) only files that are really
+    theirs and of that role; anything else is dropped, never read."""
+    out, seen = [], set()
+    for d in raw if isinstance(raw, list) else []:
+        if not isinstance(d, dict) or not isinstance(d.get("id"), str) or d["id"] in seen:
+            continue
+        meta = ev.info(owner, d["id"]) if owner is not None else None
+        if owner is not None and (not meta or meta["role"] != role):
+            continue
+        seen.add(d["id"])
+        title = t(d.get("title"), 160) or t(re.sub(r"\.[A-Za-z0-9]{2,5}$", "", str(d.get("name") or "")), 160) or "ملف"
+        out.append({"id": d["id"], "title": title, "ext": (meta or d).get("ext", "")})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def decks(raw, owner: ev.Owner | None = None) -> list[dict]:
+    """Step 6: the lessons' presentations (the first page of each is kept), in the teacher's order."""
+    return _owned(raw, owner, "deck", MAX_DECKS)
+
+
+def remedial(raw, owner: ev.Owner | None = None) -> dict:
+    """Step 7: the students followed up for a weakness, each with its remedies and result, and the evidence."""
+    raw = raw if isinstance(raw, dict) else {}
+    cases = []
+    for c in raw.get("cases") if isinstance(raw.get("cases"), list) else []:
+        if not isinstance(c, dict):
+            continue
+        ticked = c.get("remedies") if isinstance(c.get("remedies"), list) else []
+        case = {"student": t(c.get("student"), 120), "grade": t(c.get("grade"), 60), "subject": t(c.get("subject"), 80),
+                "weakness": t(c.get("weakness"), 300), "cause": t(c.get("cause"), 300),
+                "remedies": [r for r in REMEDIES if r in ticked], "other": t(c.get("other"), 200),
+                "period": t(c.get("period"), 80), "result": c.get("result") if c.get("result") in RESULTS else ""}
+        if case["student"] or case["weakness"]:
+            cases.append(case)
+        if len(cases) >= MAX_CASES:
+            break
+    return {"cases": cases, "evidence": _owned(raw.get("evidence"), owner, "evidence", MAX_EVIDENCE)}
+
+
+def missing_files(state: dict, owner: ev.Owner) -> list[tuple[str, list[str]]]:
+    """For each step, the titles of files the page lists that the server no longer has for this owner."""
+    state = state if isinstance(state, dict) else {}
+    rem = state.get("remedial") if isinstance(state.get("remedial"), dict) else {}
+    out = []
+    for step, raw, role, limit in (("الخطوة 6", state.get("decks"), "deck", MAX_DECKS),
+                                   ("الخطوة 7", rem.get("evidence"), "evidence", MAX_EVIDENCE)):
+        kept = {d["id"] for d in _owned(raw, owner, role, limit)}
+        gone = [t(d.get("title"), 160) or t(d.get("name"), 160) or "ملف" for d in (raw if isinstance(raw, list) else [])
+                if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"] not in kept][:limit]
+        if gone:
+            out.append((step, gone))
+    return out
 
 
 # ---------------------------------------------------------------- running the existing tools
@@ -273,6 +346,49 @@ def _demo_certificate() -> bytes:
     return buf.getvalue()
 
 
+DEMO_DECKS = ["دورة الماء في الطبيعة", "حالات المادة الثلاث", "الطاقة الشمسية واستخداماتها"]
+DEMO_CASES = [
+    {"student": "طالب (أ)", "grade": "الأول المتوسط / 2", "subject": "العلوم", "weakness": "التمييز بين التبخر والتكاثف",
+     "cause": "خلط بين المفهومين وضعف في قراءة الرسوم التوضيحية",
+     "remedies": ["إعادة شرح المهارة بطريقة مختلفة", "أوراق عمل علاجية"], "period": "أسبوعان", "result": "تحسّن"},
+    {"student": "طالب (ب)", "grade": "الأول المتوسط / 1", "subject": "العلوم", "weakness": "حل مسائل تحويل الوحدات",
+     "cause": "ضعف في مهارات الضرب والقسمة", "remedies": ["دروس تقوية", "التعلم بالأقران", "التواصل مع ولي الأمر"],
+     "period": "ثلاثة أسابيع", "result": "تحسّن جزئيًا"},
+    {"student": "طالب (ج)", "grade": "الأول المتوسط / 2", "subject": "العلوم", "weakness": "كتابة خطوات التجربة العلمية بترتيبها",
+     "cause": "قلة المشاركة في العمل المخبري", "remedies": ["التعلم باللعب والوسائل المحسوسة", "تكليفات منزلية قصيرة"],
+     "period": "أسبوعان", "result": "قيد المتابعة"},
+]
+
+
+def _demo_deck(title: str) -> bytes:
+    """A sample presentation saved as PDF: a title slide and a second slide (only the first is kept)."""
+    import io
+
+    from reportlab.lib.pagesizes import landscape, A4
+    from reportlab.pdfgen.canvas import Canvas
+
+    import branding
+    branding.register_fonts()
+    buf = io.BytesIO()
+    w, h = landscape(A4)
+    c = Canvas(buf, pagesize=(w, h))
+    c.setFillColorRGB(0.07, 0.31, 0.24)
+    c.rect(0, 0, w, h, fill=1, stroke=0)
+    c.setFillColorRGB(0.66, 0.45, 0.12)
+    c.rect(0, h * 0.36, w, 8, fill=1, stroke=0)
+    c.setFillColorRGB(1, 1, 1)
+    c.setFont("Amiri-Bold", 46)
+    c.drawCentredString(w / 2, h * 0.55, branding.ar(title))
+    c.setFont("Amiri", 22)
+    c.drawCentredString(w / 2, h * 0.44, branding.ar("العلوم · الأول المتوسط"))
+    c.showPage()
+    c.setFont("Amiri-Bold", 30)
+    c.drawCentredString(w / 2, h * 0.8, branding.ar("أهداف الدرس"))
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def demo(owner: ev.Owner) -> dict:
     """A complete state with invented content: sample personal documents, and the sample schedule, book pages and
     lesson run through the real tools."""
@@ -304,6 +420,15 @@ def demo(owner: ev.Owner) -> dict:
     state["lesson"] = {"file": files["lesson"]["id"], "pack": lesson, "title": "درس دورة الماء"}
     acts = run_step("activities", owner, {"file": files["lesson"]["id"], "mode": "groups"})["pack"]
     state["activities"] = {"file": files["lesson"]["id"], "pack": acts}
+    for title in DEMO_DECKS:
+        meta = ev.public(ev.store_bytes(owner, "deck", f"{title}.pdf", _demo_deck(title)))
+        state["decks"].append({**meta, "title": title})
+    sheet = _demo_pdf("ورقة عمل علاجية", ["ورقة عمل علاجية: التبخر والتكاثف (عينة تجريبية)",
+                                         "1. اكتب تعريف التبخر بأسلوبك.", "2. اكتب تعريف التكاثف بأسلوبك.",
+                                         "3. صنّف المواقف التالية إلى تبخر أو تكاثف: جفاف الملابس، قطرات الماء على كأس بارد."])
+    meta = ev.public(ev.store_bytes(owner, "evidence", "ورقة عمل علاجية.pdf", sheet))
+    state["remedial"] = {"cases": [dict(c) for c in DEMO_CASES],
+                         "evidence": [{**meta, "title": "ورقة عمل علاجية: التبخر والتكاثف"}]}
     state["step"] = len(STEPS)
     return state
 
