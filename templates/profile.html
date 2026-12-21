@@ -33,7 +33,7 @@
           <button type="button" class="btn red sm {% if not profile.logo_url %}hidden{% endif %}" id="pf-logo-del">حذف</button>
         </div>
         <input type="file" id="pf-logo-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
-        <p class="muted" style="font-size:.82rem">PNG أو JPG بحد أقصى 2 ميجابايت.</p>
+        <p class="muted" style="font-size:.82rem">PNG أو JPG بحد أقصى 5 ميجابايت.</p>
         <div id="pf-logo-msg"></div>
         <div class="brand-colors" id="pf-colors" aria-live="polite"
              data-primary="{{ brand_colors.primary }}" data-secondary="{{ brand_colors.secondary }}"
@@ -418,7 +418,7 @@
     $('pf-logo-file').value = '';
     if (!file) return;
     if (!/\.(png|jpe?g)$/i.test(file.name)) return msg('pf-logo-msg', 'صيغة الشعار غير مدعومة، استخدم PNG أو JPG.', true);
-    if (file.size > 2 * 1024 * 1024) return msg('pf-logo-msg', 'حجم الشعار يتجاوز 2 ميجابايت.', true);
+    if (file.size > 5 * 1024 * 1024) return msg('pf-logo-msg', 'حجم الشعار يتجاوز 5 ميجابايت.', true);
     if ($('pf-logo').getAttribute('src') && !await ask(`سيُستبدل الشعار الحالي بالملف «${file.name}».`,
       {title: 'استبدال الشعار؟', ok: 'استبدال الشعار'})) return;
     const fd = new FormData();

@@ -46,7 +46,8 @@
     const out = {file, ext, kind, name: file.name, size: file.size};
     if (!kind) return {...out, error: `الصيغة ${ext ? `«${esc(ext)}»` : 'غير المعروفة'} لا تعمل في أي أداة. الصيغ المقبولة: PDF وExcel وCSV والصور (PNG/JPG/WEBP).`};
     if (!file.size) return {...out, error: 'الملف فارغ.'};
-    const limit = kind === 'image' ? maxImgMb : maxMb;
+    // a tool may take larger files (the PDF splitter): the largest limit among the tools for this format
+    const limit = kind === 'image' ? maxImgMb : Math.max(maxMb, ...TOOLS.filter(t => (t.accept || []).includes(ext)).map(t => t.max_mb || maxMb));
     if (file.size > limit * 1048576) return {...out, error: `حجمه ${size(file.size)} وهو أكبر من الحد المسموح (${limit} م.ب).`};
     let head;
     try { head = new Uint8Array(await file.slice(0, 1024).arrayBuffer()); } catch (_) { return {...out, error: 'تعذّرت قراءة الملف.'}; }
@@ -75,7 +76,8 @@
   const openNow = () => ws.querySelector('.tool-panel:not(.hidden)')?.id?.replace(/^panel-/, '') || document.querySelector('[data-tool-tab][aria-selected=true]')?.dataset.toolTab;
   function suggest(items) {
     const multiple = id => PlatformWork.inputOf(id)?.multiple;
-    const fits = TOOLS.filter(t => items.every(i => (t.accept || []).includes(i.ext))
+    const fits = TOOLS.filter(t => items.every(i => (t.accept || []).includes(i.ext)
+        && (i.kind === 'image' || i.size <= (t.max_mb || maxMb) * 1048576))  // too large for this tool: not offered
       && (items.length === 1 || (multiple(t.id) && items.length <= (t.max_files > 1 ? t.max_files : 10))));  // one file per request: the tool runs them as a batch
     const names = items.map(i => i.name).join(' ');
     const current = openNow();

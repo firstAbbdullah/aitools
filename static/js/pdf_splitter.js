@@ -71,7 +71,8 @@
     if (!f) return;
     if (!/\.pdf$/i.test(f.name) || (f.type && f.type !== 'application/pdf' && f.type !== 'application/x-pdf'))
       return showError('يرجى اختيار ملف بصيغة PDF فقط.');
-    if (f.size > MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${MAX_MB} ميجابايت.`);
+    const maxMb = Number(drop.dataset.maxMb) || MAX_MB;
+    if (f.size > maxMb * 1048576) return showError(`حجم الملف يتجاوز ${maxMb} ميجابايت.`);
     if (!f.size) return showError('الملف فارغ.');
     const fd = new FormData();
     fd.append('files', f);

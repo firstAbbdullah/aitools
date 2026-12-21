@@ -1,10 +1,10 @@
 <div class="card no-print" id="ps-upload">
   <h2>مُقسِّم ملفات PDF</h2>
   <p class="muted">ارفع ملف PDF، واختر صفحاته بالنقر على المصغّرات أو بكتابة أرقامها، ثم ادمجها في ملف واحد بالترتيب الذي تريده أو قسّمها إلى ملفات مستقلة، وعاين الناتج قبل تنزيله.</p>
-  <div class="dropzone" id="ps-drop" tabindex="0" role="button" aria-label="اختيار ملف PDF">
+  <div class="dropzone" id="ps-drop" tabindex="0" role="button" aria-label="اختيار ملف PDF" data-max-mb="{{ split_max_mb }}">
     <div class="big">{{ icon("pdf_splitter", 34) }}</div>
     <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
-    <div class="muted">ملف واحد بصيغة PDF بحد أقصى {{ max_mb }} ميجابايت وحتى {{ split_max_pages }} صفحة</div>
+    <div class="muted">ملف واحد بصيغة PDF بحد أقصى {{ split_max_mb }} ميجابايت وحتى {{ split_max_pages }} صفحة</div>
     <input type="file" id="ps-file" accept=".pdf,application/pdf" hidden>
   </div>
   <div id="ps-error"></div>

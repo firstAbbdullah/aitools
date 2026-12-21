@@ -13,7 +13,7 @@ import tempfiles
 # Root for user uploads and saved outputs; point STORAGE_DIR at a persistent disk in production.
 STORAGE_DIR = Path(os.getenv("STORAGE_DIR") or storage.DATA_DIR / "uploads")
 LOGO_DIR = STORAGE_DIR / "logos"
-MAX_LOGO_BYTES = 2 * 1024 * 1024
+MAX_LOGO_BYTES = 5 * 1024 * 1024
 MAX_LOGO_SIDE = 600
 _NAME_RE = re.compile(r"^u\d+-[0-9a-f]{16}\.png$")
 log = logging.getLogger("platform.uploads")
@@ -28,7 +28,7 @@ def save_logo(uid: int, data: bytes) -> str:
     if not data:
         raise UploadError("الملف فارغ.")
     if len(data) > MAX_LOGO_BYTES:
-        raise UploadError("حجم الشعار يتجاوز 2 ميجابايت.")
+        raise UploadError("حجم الشعار يتجاوز 5 ميجابايت.")
     from PIL import Image, UnidentifiedImageError
     try:
         with Image.open(io.BytesIO(data)) as probe:

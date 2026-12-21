@@ -666,7 +666,7 @@ def _tool_step(token: str, meta: dict, step: dict, st: dict, ctx) -> None:
     label = TOOL_FILE_LABEL[t][fmt] if isinstance(TOOL_FILE_LABEL[t], dict) else TOOL_FILE_LABEL[t]
     ext = res.filename.rsplit(".", 1)[-1]
     summary = {"facts": facts, "warnings": list((res.summary or {}).get("warnings") or [])}
-    rec = ctx.save(ext, f"{_stem(meta)} - {label}.{ext}", res.content, {"title": _stem(meta)}, None, summary,
+    rec = ctx.save(ext, f"{_stem(meta)} - {label}.{ext}", res.data(), {"title": _stem(meta)}, None, summary,
                    tool=(tool.id, tool.name))
     st["facts"] = facts
     if summary["warnings"]:

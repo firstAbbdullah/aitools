@@ -285,7 +285,7 @@
   $('dc-logo').onchange = () => {
     const f = $('dc-logo').files[0];
     if (!f) return;
-    if (f.size > 2 * 1048576) return alert('حجم الشعار يجب ألا يتجاوز 2 ميجابايت');
+    if (f.size > 5 * 1048576) return alert('حجم الشعار يجب ألا يتجاوز 5 ميجابايت');
     const r = new FileReader();
     r.onload = () => setLogo(r.result);
     r.readAsDataURL(f);

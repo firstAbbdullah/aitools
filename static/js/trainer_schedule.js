@@ -31,7 +31,7 @@
   $('ts-logo').onchange = () => {
     const f = $('ts-logo').files[0];
     if (!f) return;
-    if (f.size > 2 * 1048576) { showError('حجم الشعار يجب ألا يتجاوز 2 ميجابايت'); return; }
+    if (f.size > 5 * 1048576) { showError('حجم الشعار يجب ألا يتجاوز 5 ميجابايت'); return; }
     const r = new FileReader();
     r.onload = () => { state.logo = r.result; $('ts-logo-preview').src = r.result; toggleLogo(true); if (state.data) render(); };
     r.readAsDataURL(f);

@@ -297,7 +297,7 @@
   $('cp-logo').onchange = () => {
     const f = $('cp-logo').files[0];
     if (!f) return;
-    if (f.size > 2 * 1048576) return alert('حجم الشعار يجب ألا يتجاوز 2 ميجابايت');
+    if (f.size > 5 * 1048576) return alert('حجم الشعار يجب ألا يتجاوز 5 ميجابايت');
     const r = new FileReader();
     r.onload = () => { state.logo = r.result; $('cp-logo-preview').src = r.result; toggleLogo(true); };
     r.readAsDataURL(f);

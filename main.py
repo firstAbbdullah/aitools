@@ -41,7 +41,7 @@ from tools import REGISTRY, enabled_tools, get_enabled
 BASE = Path(__file__).parent
 MAX_FILE_MB = 20
 MAX_FILES = 10
-MAX_LOGO_MB = 2
+MAX_LOGO_MB = 5
 MAX_IMAGE_MB = 10
 MAX_JSON_MB = 16  # exports carry the page data plus an optional 2 MB logo as base64
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
@@ -62,7 +62,8 @@ templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.globals["csrf_token"] = lambda request: getattr(getattr(request, "state", None), "csrf", "")
 templates.env.globals["password_policy"] = passwords.policy
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description, "accept": t.accept,
-                                                "max_files": min(MAX_FILES, t.max_files), "sample": samples.info(t.id)}
+                                                "max_files": min(MAX_FILES, t.max_files), "sample": samples.info(t.id),
+                                                "max_mb": t.max_mb or MAX_FILE_MB}
                                                for t in enabled_tools()]
 storage.check_secret_key()
 auth.admin_passcode_ready()  # creates the database and seeds the admin passcode hash on first run
@@ -81,7 +82,8 @@ class BodyLimit:
         parts = path.strip("/").split("/")
         if len(parts) == 3 and parts[0] == "tools" and parts[2] == "process":
             tool = REGISTRY.get(parts[1])
-            return max(1, min(MAX_FILES, tool.max_files if tool else 1)) * MAX_FILE_MB * mb + mb
+            per_file = (tool.max_mb if tool and tool.max_mb else MAX_FILE_MB) * mb
+            return max(1, min(MAX_FILES, tool.max_files if tool else 1)) * per_file + mb
         if len(parts) == 4 and parts[:2] == ["profile", "pipelines"] and parts[3] == "run":
             return MAX_FILE_MB * mb + mb  # one file, like a tool upload
         if path == "/profile/logo":
@@ -787,7 +789,7 @@ def _regenerate(user: dict, rec: dict, recipe: dict) -> bytes:
     res = tool.export(body, fmt, use)
     if res.parts or res.filename.rsplit(".", 1)[-1].lower() != rec["fmt"]:
         raise HTTPException(400, "لا يمكن إعادة توليد هذا الملف بصيغته.")
-    return res.content
+    return res.data()
 
 
 @app.post("/profile/files/{file_id}/rebrand")
@@ -1439,6 +1441,29 @@ async def tool_sample(tool_id: str):
                                                      "X-Content-Type-Options": "nosniff"})
 
 
+async def _spool_upload(f: UploadFile, name: str, limit_mb: int, folder: Path, accept: list) -> Path:
+    """Copy an upload to `folder` in 1 MB chunks, checking its size and its first bytes on the way."""
+    path = folder / f".upload-{secrets.token_hex(8)}.part"  # a hidden ".part": swept if ever left behind
+    size, head = 0, b""
+    try:
+        with path.open("wb") as out:
+            while chunk := await f.read(1024 * 1024):
+                if not head:
+                    head = chunk[:4096]
+                    if accept and not safety.signature_ok(name, head):
+                        raise HTTPException(400, safety.signature_message(name))
+                size += len(chunk)
+                if size > limit_mb * 1024 * 1024:
+                    raise HTTPException(400, f"حجم الملف «{name}» يتجاوز {limit_mb} ميجابايت")
+                out.write(chunk)
+        if not size:
+            raise HTTPException(400, f"الملف «{name}» فارغ")
+        return path
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
 @app.post("/tools/{tool_id}/process")
 async def process(tool_id: str, request: Request, files: list[UploadFile] = File(...)):
     tool = get_enabled(tool_id)
@@ -1451,12 +1476,19 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     form = await request.form()
     options = {k: str(v)[:100] for k, v in form.items() if isinstance(v, str)}
     payload = []
+    spooled = []
     try:
         for f in files:
             name = Path(f.filename or "file").name
             if tool.accept and not name.lower().endswith(tuple(tool.accept)):
                 raise HTTPException(400, f"صيغة الملف «{name}» غير مدعومة")
-            limit = MAX_IMAGE_MB if name.lower().endswith(IMAGE_EXT) else MAX_FILE_MB
+            limit = MAX_IMAGE_MB if name.lower().endswith(IMAGE_EXT) else (tool.max_mb or MAX_FILE_MB)
+            spool = tool.spool_dir()
+            if spool is not None:  # a large file goes to disk chunk by chunk, never whole into memory
+                path = await _spool_upload(f, name, limit, spool, tool.accept)
+                spooled.append(path)
+                payload.append((name, path))
+                continue
             data = await f.read(limit * 1024 * 1024 + 1)
             if len(data) > limit * 1024 * 1024:
                 raise HTTPException(400, f"حجم الملف «{name}» يتجاوز {limit} ميجابايت")
@@ -1470,6 +1502,8 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
         raise HTTPException(422, _safe_detail(exc, f"process {tool.id}"))
     finally:
         await _close(files)
+        for path in spooled:  # taken over by the tool when it succeeded; otherwise removed here
+            path.unlink(missing_ok=True)
     storage.track("process", tool.id)
     storage.track("files", tool.id, len(payload))
     return result
@@ -1525,7 +1559,9 @@ async def _run_export(tool, fmt: str, body: dict, user: dict | None, request: Re
     storage.track(f"export_{fmt}", tool.id)
     headers = {"Content-Disposition": _disposition("attachment", res.filename), "X-Saved-File": "guest",
                "X-Export-Tool": tool.id}
-    facts = await run_in_threadpool(branding.describe, res.content, res.filename.rsplit(".", 1)[-1].lower(), res.summary)
+    # a file on disk (the PDF splitter's large outputs) is described from the tool's own facts, never read whole
+    facts = await run_in_threadpool(branding.describe, b"" if res.path else res.content,
+                                    "" if res.path else res.filename.rsplit(".", 1)[-1].lower(), res.summary)
     headers["X-Export-Summary"] = quote(json.dumps(facts, ensure_ascii=False))
     if user:  # signed-in users also get a copy in "ملفاتي وتنزيلاتي"
         try:
@@ -1536,8 +1572,8 @@ async def _run_export(tool, fmt: str, body: dict, user: dict | None, request: Re
                     recs.append(await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, name, content, part_body))
                 rec = next((r for r in recs if r), None)
             else:
-                rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename, res.content, body,
-                                              recipe, settings)
+                rec = await run_in_threadpool(user_files.save, user, tool.id, tool.name, fmt, res.filename,
+                                              res.path or res.content, body, recipe, settings)
             headers["X-Saved-File"] = str(rec["id"]) if rec else "skipped"
         except user_files.FileError as exc:
             headers["X-Saved-File"] = "full"
@@ -1549,12 +1585,14 @@ async def _run_export(tool, fmt: str, body: dict, user: dict | None, request: Re
         source = unquote(request.headers.get("x-batch-source") or "")[:200]
         try:
             suffix = unquote(request.headers.get("x-batch-suffix") or "")[:60]
-            item = await run_in_threadpool(batch.add, batch_token, user["id"] if user else 0, res.filename, res.content,
+            item = await run_in_threadpool(batch.add, batch_token, user["id"] if user else 0, res.filename, res.data(),
                                            source, facts.get("facts") if isinstance(facts, dict) else None, suffix)
         except batch.BatchError as exc:
             raise HTTPException(409, str(exc))
         return JSONResponse({"ok": True, "item": item, "filename": res.filename, "saved": headers["X-Saved-File"],
                              "summary": facts}, headers={"X-Export-Tool": tool.id, "X-Saved-File": headers["X-Saved-File"]})
+    if res.path:  # sent from disk in chunks
+        return FileResponse(res.path, media_type=res.media_type, headers=headers)
     return Response(res.content, media_type=res.media_type, headers=headers)
 
 
@@ -1585,10 +1623,11 @@ async def export_preview(tool_id: str, fmt: str, request: Request):
         storage.log_error(f"preview {tool.id}/{fmt}", exc)
         raise HTTPException(400, TOO_TALL)
     ext = res.filename.rsplit(".", 1)[-1].lower()
-    summary = await run_in_threadpool(branding.describe, res.content, ext, res.summary)
+    content = await run_in_threadpool(res.data)
+    summary = await run_in_threadpool(branding.describe, content, ext, res.summary)
     # the file is kept for a while: the dialog reads its later pages from it instead of making it again
-    token = await run_in_threadpool(batch.keep_preview, user["id"] if user else 0, res.content, ext, res.filename, summary)
-    out = await run_in_threadpool(previews.render, res.content, ext)
+    token = await run_in_threadpool(batch.keep_preview, user["id"] if user else 0, content, ext, res.filename, summary)
+    out = await run_in_threadpool(previews.render, content, ext)
     out.update(filename=res.filename, summary=summary, token=token)
     storage.track("preview", tool.id)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
@@ -1680,8 +1719,10 @@ async def tool_preview(tool_id: str, request: Request):
         res = await run_in_threadpool(tool.preview, body)
     except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
         raise HTTPException(400, _safe_detail(exc, f"preview {tool.id}"))
-    return Response(res.content, media_type=res.media_type,
-                    headers={"Content-Disposition": _disposition("inline", res.filename), "Cache-Control": "no-store"})
+    headers = {"Content-Disposition": _disposition("inline", res.filename), "Cache-Control": "no-store"}
+    if res.path:
+        return FileResponse(res.path, media_type=res.media_type, headers=headers)
+    return Response(res.content, media_type=res.media_type, headers=headers)
 
 
 @app.post("/tools/{tool_id}/action/{name}")

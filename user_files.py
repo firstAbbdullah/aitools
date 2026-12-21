@@ -1,11 +1,13 @@
 """Saved copies of the files signed-in users generate ("ملفاتي وتنزيلاتي"): storage, ZIP and merge."""
 import io
 import logging
+import os
 import re
 import secrets
 import shutil
 import zipfile
 from copy import copy
+from pathlib import Path
 
 import db
 import safety
@@ -87,24 +89,31 @@ def _path(stored: str, uid: int | None = None):
     return safety.contained(FILES_DIR, FILES_DIR / stored)
 
 
-def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: str, content: bytes, payload: dict,
+def save(user: dict, tool_id: str, tool_name: str, export_fmt: str, filename: str, content, payload: dict,
          recipe: dict | None = None, settings: dict | None = None) -> dict | None:
-    """Store a copy of an export for a signed-in user. Returns the record, or None when not saved."""
+    """Store a copy of an export for a signed-in user. Returns the record, or None when not saved. `content`:
+    bytes, or a Path to a large file on disk, copied from there without being read into memory."""
     ext = filename.rsplit(".", 1)[-1].lower()
     if ext not in SAVED_FORMATS:
         return None
+    size = content.stat().st_size if isinstance(content, Path) else len(content)
     count, used = db.count_files(user["id"])
-    if count >= MAX_FILES_PER_USER or used + len(content) > MAX_BYTES_PER_USER:
+    if count >= MAX_FILES_PER_USER or used + size > MAX_BYTES_PER_USER:
         raise FileError("امتلأت مساحة «ملفاتي»؛ احذف بعض الملفات القديمة ليُحفظ الجديد.")
     stored = f"u{int(user['id'])}/{secrets.token_hex(10)}.{ext}"
     path = FILES_DIR / stored
     if not safety.contained(FILES_DIR, path):
         raise FileError("تعذر حفظ نسخة من الملف.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tempfiles.write_atomic(path, content)
+    if isinstance(content, Path):
+        tmp = path.with_name(f".{path.name}.part")
+        shutil.copyfile(content, tmp)
+        os.replace(tmp, path)
+    else:
+        tempfiles.write_atomic(path, content)
     try:
         return db.add_file(user["id"], display_name(tool_id, tool_name, export_fmt, payload), tool_id, tool_name, ext,
-                           stored, len(content), recipe, settings)
+                           stored, size, recipe, settings)
     except Exception:
         path.unlink(missing_ok=True)
         raise

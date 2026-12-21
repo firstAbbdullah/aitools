@@ -13,10 +13,16 @@ class PdfSplitterTool(Tool):
             accept=[".pdf"],
             template="tools/pdf_splitter.html",
             max_files=1,
+            max_mb=pdf_splitter.MAX_MB,
         )
 
     def context(self):
-        return {"split_max_pages": pdf_splitter.MAX_PAGES, "split_max_outputs": pdf_splitter.MAX_OUTPUTS}
+        return {"split_max_pages": pdf_splitter.MAX_PAGES, "split_max_outputs": pdf_splitter.MAX_OUTPUTS,
+                "split_max_mb": pdf_splitter.MAX_MB}
+
+    def spool_dir(self):
+        pdf_splitter.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        return pdf_splitter.CACHE_DIR
 
     def process(self, files, options):
         return pdf_splitter.start(files, options)
@@ -29,14 +35,15 @@ class PdfSplitterTool(Tool):
         raise ValueError("الإجراء غير مدعوم")
 
     def preview(self, payload):
-        data, name = pdf_splitter.output(payload)
-        return ToolResult(data, name, "application/pdf")
+        path, name = pdf_splitter.output(payload)
+        return ToolResult(b"", name, "application/pdf", path=path)
 
     def export(self, payload, fmt, logo):
-        if fmt == "pdf":
-            data, name = pdf_splitter.output(payload)
-            return ToolResult(data, name, "application/pdf", summary=pdf_splitter.summary(payload))
+        if fmt == "pdf":  # large files: sent and saved from disk
+            path, name = pdf_splitter.output(payload)
+            return ToolResult(b"", name, "application/pdf", summary=pdf_splitter.summary(payload), path=path)
         if fmt == "zip":
-            data, name, files = pdf_splitter.zip_all(payload)
-            return ToolResult(data, name, "application/zip", parts=files, summary=pdf_splitter.summary(payload, True))
+            path, name, files = pdf_splitter.zip_all(payload)
+            return ToolResult(b"", name, "application/zip", parts=files, summary=pdf_splitter.summary(payload, True),
+                              path=path)
         raise ValueError("صيغة غير مدعومة؛ التنزيل بصيغة PDF أو حزمة ZIP لعدة ملفات.")

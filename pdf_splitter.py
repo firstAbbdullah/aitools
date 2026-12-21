@@ -5,9 +5,9 @@ files prepared for preview. Downloads hand out exactly the prepared files, so wh
 they get. Every PyMuPDF document is closed as soon as the step that opened it ends.
 """
 import base64
-import io
 import json
 import logging
+import os
 import re
 import secrets
 import zipfile
@@ -22,13 +22,14 @@ from analyzer import AnalysisError
 log = logging.getLogger("platform.pdf_splitter")
 
 MAX_PAGES = 1000                     # pages in an uploaded file
+MAX_MB = 200                         # size of an uploaded file: read from disk, never held whole in memory
 MAX_OUTPUT_PAGES = 2000              # pages over all prepared files (a page may be picked in several files)
 MAX_OUTPUTS = 200                    # separate files in one split
 THUMB_BATCH = 24                     # thumbnails per request
 THUMB_WIDTH = 150                    # px: light and quick, still readable as a page
 THUMB_MAX_PIXELS = 150 * 260         # a very tall page is scaled down to this area
 CACHE_TTL = 2 * 3600
-CACHE_MAX_BYTES = 600 * 1024 * 1024
+CACHE_MAX_BYTES = 1200 * 1024 * 1024  # room for a few large uploads and the files made from them
 CACHE_DIR = storage.DATA_DIR / "cache" / "pdf_splitter"
 EXPIRED_MSG = "انتهت صلاحية الملف المرفوع على الخادم؛ ارفعه مرة أخرى."
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
@@ -74,14 +75,14 @@ def _save_meta(token: str, meta: dict) -> None:
     tempfiles.write_atomic(_path(token, "json"), json.dumps(meta, ensure_ascii=False))
 
 
-def _source(token) -> bytes:
+def _source(token) -> Path:
+    """The uploaded file on disk (opened from there: a large file is never read whole into memory)."""
+    path = _path(token, "pdf")
     try:
-        path = _path(token, "pdf")
-        data = path.read_bytes()
+        os.utime(path)
     except OSError:
         raise ValueError(EXPIRED_MSG)
-    path.touch()
-    return data
+    return path
 
 
 def _out_path(token, index) -> Path:
@@ -92,12 +93,18 @@ def _out_path(token, index) -> Path:
 
 # ---------------------------------------------------------------- PDF helpers
 
-def _open(data: bytes):
+def _open(src):
+    """A PDF from bytes or from a file on disk (a Path)."""
     import pymupdf
-    if b"%PDF" not in data[:1024]:
+    try:
+        head = src[:1024] if isinstance(src, (bytes, bytearray)) else src.open("rb").read(1024)
+    except OSError:
+        raise ValueError(EXPIRED_MSG)
+    if b"%PDF" not in head:
         raise AnalysisError("الملف المرفوع ليس ملف PDF صالحًا.")
     try:
-        doc = pymupdf.open(stream=data, filetype="pdf")
+        doc = (pymupdf.open(stream=src, filetype="pdf") if isinstance(src, (bytes, bytearray))
+               else pymupdf.open(str(src), filetype="pdf"))
     except Exception as exc:
         log.warning("cannot open PDF: %s", exc)
         raise AnalysisError("تعذّر فتح ملف PDF؛ قد يكون تالفًا. جرّب حفظه من جديد ثم ارفعه.")
@@ -173,7 +180,7 @@ def _file_label(pages: list[int]) -> str:
 def start(files: list[tuple[str, bytes]], options: dict) -> dict:
     if len(files) != 1 or not files[0][0].lower().endswith(".pdf"):
         raise AnalysisError("يرجى رفع ملف PDF واحد.")
-    name, data = files[0]
+    name, data = files[0]  # bytes, or a Path: the upload already written to disk (see main.process)
     doc = _open(data)
     try:
         total = doc.page_count
@@ -188,11 +195,16 @@ def start(files: list[tuple[str, bytes]], options: dict) -> dict:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     _clean_cache()
     token = secrets.token_urlsafe(24)
-    tempfiles.write_atomic(_path(token, "pdf"), data)
-    meta = {"name": Path(name).name[:200], "stem": stem(name), "pages": total, "size": len(data), "outputs": []}
+    if isinstance(data, Path):
+        os.replace(data, _path(token, "pdf"))  # same folder: a rename, no copy
+        size = _path(token, "pdf").stat().st_size
+    else:
+        tempfiles.write_atomic(_path(token, "pdf"), data)
+        size = len(data)
+    meta = {"name": Path(name).name[:200], "stem": stem(name), "pages": total, "size": size, "outputs": []}
     _save_meta(token, meta)
-    log.info("upload pages=%d bytes=%d", total, len(data))
-    return {"token": token, "name": meta["name"], "pages": total, "size": len(data), "sizes": sizes,
+    log.info("upload pages=%d bytes=%d", total, size)
+    return {"token": token, "name": meta["name"], "pages": total, "size": size, "sizes": sizes,
             "batch": THUMB_BATCH, "max_outputs": MAX_OUTPUTS}
 
 
@@ -254,7 +266,8 @@ def _groups(payload: dict, total: int) -> tuple[str, list[list[int]]]:
     return mode, groups
 
 
-def _build(src, pages: list[int], title: str = "") -> bytes:
+def _build(src, pages: list[int], title: str, path: Path) -> int:
+    """The picked pages saved straight to `path` (no copy of a large file in memory); returns its size."""
     import pymupdf
     out = pymupdf.open()
     try:
@@ -266,7 +279,10 @@ def _build(src, pages: list[int], title: str = "") -> bytes:
             out.insert_pdf(src, from_page=pages[i] - 1, to_page=pages[j] - 1)
             i = j + 1
         branding.mupdf_metadata(out, title, creator="مُقسِّم ملفات PDF")
-        return out.tobytes(garbage=3, deflate=True)
+        tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.part")  # swept if left behind
+        out.save(str(tmp), garbage=3, deflate=True)
+        os.replace(tmp, path)
+        return path.stat().st_size
     finally:
         out.close()
 
@@ -286,9 +302,8 @@ def prepare(payload: dict) -> dict:
         for i, pages in enumerate(groups):
             name = (f"{meta['stem']} - مختارة" if mode == "merge" and len(groups) == 1
                     else f"{meta['stem']} - صفحات {_file_label(pages)}") + ".pdf"
-            data = _build(src, pages, name[:-4])
-            tempfiles.write_atomic(_out_path(token, i), data)
-            outputs.append({"index": i, "name": name, "pages": pages, "count": len(pages), "size": len(data),
+            size = _build(src, pages, name[:-4], _out_path(token, i))
+            outputs.append({"index": i, "name": name, "pages": pages, "count": len(pages), "size": size,
                             "label": label(pages)})
         done = True
     except AnalysisError:
@@ -320,26 +335,26 @@ def _prepared(payload: dict) -> tuple[dict, list[dict]]:
     return meta, outputs
 
 
-def output(payload: dict) -> tuple[bytes, str]:
+def output(payload: dict) -> tuple[Path, str]:
+    """The prepared file on disk (sent and saved from there: a large file is never read whole into memory)."""
     meta, outputs = _prepared(payload)
     index = payload.get("index", 0)
     if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(outputs):
         raise ValueError("الملف المطلوب غير موجود؛ جهّز المعاينة مرة أخرى.")
-    try:
-        data = _out_path(payload["token"], index).read_bytes()
-    except OSError:
+    path = _out_path(payload["token"], index)
+    if not path.is_file():
         raise ValueError(EXPIRED_MSG)
-    return data, outputs[index]["name"]
+    return path, outputs[index]["name"]
 
 
-def parts(payload: dict) -> list[tuple[str, bytes]]:
+def parts(payload: dict) -> list[tuple[str, Path]]:
     _, outputs = _prepared(payload)
     out = []
     for o in outputs:
-        try:
-            out.append((o["name"], _out_path(payload["token"], o["index"]).read_bytes()))
-        except OSError:
+        path = _out_path(payload["token"], o["index"])
+        if not path.is_file():
             raise ValueError(EXPIRED_MSG)
+        out.append((o["name"], path))
     return out
 
 
@@ -355,16 +370,22 @@ def summary(payload: dict, every: bool = False) -> dict:
     return {"facts": facts, "warnings": []}
 
 
-def zip_all(payload: dict) -> tuple[bytes, str, list[tuple[str, bytes]]]:
+def zip_all(payload: dict) -> tuple[Path, str, list[tuple[str, Path]]]:
+    """Every prepared file in one ZIP written to disk (PDFs are already compressed: stored as they are)."""
     meta, _ = _prepared(payload)
     files = parts(payload)
-    buf = io.BytesIO()
+    path = _path(payload["token"], "zip")
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.part")
     used = set()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, data in files:
-            unique, k = name, 2
-            while unique in used:
-                unique, k = f"{name[:-4]} ({k}).pdf", k + 1
-            used.add(unique)
-            z.writestr(unique, data)
-    return buf.getvalue(), f"{meta['stem']} - ملفات مقسمة.zip", files
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
+            for name, src in files:
+                unique, k = name, 2
+                while unique in used:
+                    unique, k = f"{name[:-4]} ({k}).pdf", k + 1
+                used.add(unique)
+                z.write(src, unique)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return path, f"{meta['stem']} - ملفات مقسمة.zip", files
