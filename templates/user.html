@@ -3,24 +3,28 @@
 {% block content %}
 {%- set first_name = ((user.full_name or user.username) | replace("أ. ", "") | replace("د. ", "")).split(" ")[0] if user else "" -%}
 {%- set tool_kits = {
-  "trainer_schedule": {"shape": "table", "hue": "accent", "kind": "جدول لكل مدرب", "out": ["Excel", "PDF"]},
-  "lesson_builder": {"shape": "slides", "hue": "second", "kind": "عرض وبنك أسئلة", "out": ["PowerPoint", "PDF", "Kahoot", "Quizizz"]},
-  "curriculum_planner": {"shape": "weeks", "hue": "accent", "kind": "خطة فصلية", "out": ["Excel", "PDF"]},
-  "class_activities": {"shape": "cards", "hue": "third", "kind": "بطاقات أنشطة", "out": ["PDF", "Excel"]},
-  "data_cleaner": {"shape": "clean", "hue": "second", "kind": "تنظيف بيانات", "out": ["Excel", "CSV"]},
-  "grade_calculator": {"shape": "calc", "hue": "accent", "kind": "درجات ومعدل", "out": ["Excel", "PDF"]},
-  "study_timer": {"shape": "timer", "hue": "third", "kind": "تركيز واستراحات", "out": ["Excel", "PDF"]},
-  "study_planner": {"shape": "planner", "hue": "second", "kind": "اختبارات ومهام", "out": ["Excel", "PDF"]},
-  "pdf_ocr": {"shape": "ocr", "hue": "accent", "kind": "تعرّف ضوئي", "out": ["PDF", "TXT"]},
-  "pdf_splitter": {"shape": "file", "hue": "third", "kind": "دمج وتقسيم صفحات", "out": ["PDF", "ZIP"]},
-  "_default": {"shape": "file", "hue": "accent", "kind": "أداة", "out": []},
+  "trainer_schedule": {"shape": "table", "kind": "جدول لكل مدرب", "out": ["Excel", "PDF"]},
+  "lesson_builder": {"shape": "slides", "kind": "عرض وبنك أسئلة", "out": ["PowerPoint", "PDF", "Kahoot", "Quizizz"]},
+  "curriculum_planner": {"shape": "weeks", "kind": "خطة فصلية", "out": ["Excel", "PDF"]},
+  "class_activities": {"shape": "cards", "kind": "بطاقات أنشطة", "out": ["PDF", "Excel"]},
+  "data_cleaner": {"shape": "clean", "kind": "تنظيف بيانات", "out": ["Excel", "CSV"]},
+  "grade_calculator": {"shape": "calc", "kind": "درجات ومعدل", "out": ["Excel", "PDF"]},
+  "study_timer": {"shape": "timer", "kind": "تركيز واستراحات", "out": ["Excel", "PDF"]},
+  "study_planner": {"shape": "planner", "kind": "اختبارات ومهام", "out": ["Excel", "PDF"]},
+  "pdf_ocr": {"shape": "ocr", "kind": "تعرّف ضوئي", "out": ["PDF", "TXT"]},
+  "pdf_splitter": {"shape": "file", "kind": "دمج وتقسيم صفحات", "out": ["PDF", "ZIP"]},
+  "_default": {"shape": "file", "kind": "أداة", "out": []},
 } -%}
+{#- Card colours follow the card's place, not the tool: each row of two shares one colour and the rows take the
+    three identity colours in turn, so a new tool falls into the pattern by itself. Card 1 is the portfolio. -#}
+{%- set row_hues = ["accent", "second", "third"] -%}
+{%- macro hue_at(pos) %}{{ row_hues[((pos - 1) // 2) % 3] }}{% endmacro -%}
 {%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV"} -%}
 <section class="masthead no-print" aria-labelledby="mast-title">
   <div class="mast-main">
     <p class="kicker" id="today-line">مكتب العمل اليومي</p>
     <h1 id="mast-title">{% if user %}أهلًا {{ first_name }}، ماذا ننجز اليوم؟{% else %}من الملف الخام إلى ورقة جاهزة للطباعة.{% endif %}</h1>
-    <p class="lead">جداول المدربين، وبنوك الأسئلة والعروض، وتوزيع المنهج على أسابيع الفصل، وأنشطة الصف — ترفع ملفك، تراجع النتيجة وتعدّلها، ثم تحمّلها PDF أو Excel.</p>
+    <p class="lead">اختر أداة، ارفع ملفك، راجع النتيجة، ثم حمّلها PDF أو Excel أو Word.</p>
     <button type="button" class="quick-search" data-open-palette>
       {{ icon("search", 20) }}<span>ابحث عن أداة أو صفحة وانتقل إليها مباشرة</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
     </button>
@@ -64,7 +68,7 @@
   {% if tools %}
   <ol class="tool-grid" id="toolList">
     {# 01: the portfolio, a page of its own that chains the other tools #}
-    <li class="tc tc-portfolio" style="--tc:var(--accent)">
+    <li class="tc tc-portfolio" style="--tc:var(--{{ hue_at(1) }})">
       <a class="tool-card" href="/portfolio">
         <span class="tc-head">
           <span class="tool-ico">{{ icon("portfolio", 28) }}</span>
@@ -81,7 +85,7 @@
       </a>
     </li>
     {% for t in tools %}{% set kit = tool_kits.get(t.id, tool_kits._default) %}
-    <li class="tc tc-{{ kit.shape }}" style="--tc:var(--{{ kit.hue }})">
+    <li class="tc tc-{{ kit.shape }}" style="--tc:var(--{{ hue_at(loop.index + 1) }})">
       <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}">
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
@@ -113,7 +117,7 @@
 
 <section class="workspace hidden" id="workspace" aria-label="مساحة العمل">
   <div class="ws-tabs no-print" role="tablist" aria-label="التبديل بين الأدوات">
-    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}"><span class="ws-ico" style="--tc:var(--{{ tool_kits.get(t.id, tool_kits._default).hue }})">{{ icon(t.id, 18) }}</span><span>{{ t.name }}</span></button>{% endfor %}
+    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}"><span class="ws-ico" style="--tc:var(--{{ hue_at(loop.index + 1) }})">{{ icon(t.id, 18) }}</span><span>{{ t.name }}</span></button>{% endfor %}
     <button type="button" class="ws-close" id="ws-close" title="العودة إلى قائمة الأدوات">{{ icon("close", 16) }}<span>إغلاق</span></button>
   </div>
   {% for t in tools %}

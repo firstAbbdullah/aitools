@@ -40,7 +40,7 @@
           <legend>${o.label}</legend>
           <div class="pref-options" role="radiogroup" aria-label="${o.label}">
             ${o.items.map(([v, l]) => `<button type="button" role="radio" class="pref-opt" data-pref="${key}" data-value="${v}"
-              aria-checked="${cur[key] === v}">${key === 'accent' ? `<span class="swatch sw-${v}" aria-hidden="true"></span>` : ''}${key === 'size' ? `<span class="size-glyph size-${v}" aria-hidden="true">أ</span>` : ''}<span>${l}</span></button>`).join('')}
+              aria-checked="${cur[key] === v}"${key === 'accent' ? ` aria-label="${l}" title="${l}"` : ''}>${key === 'accent' ? `<span class="swatch sw-${v}" aria-hidden="true"></span>` : ''}${key === 'size' ? `<span class="size-glyph size-${v}" aria-hidden="true">أ</span>` : ''}${key === 'accent' ? '' : `<span>${l}</span>`}</button>`).join('')}
           </div>
         </fieldset>`).join('') + '<p class="prefs-saved" aria-live="polite"></p>';
     });

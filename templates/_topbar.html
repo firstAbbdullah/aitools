@@ -3,12 +3,11 @@
   <div class="wrap topbar-inner">
     <a class="brand" href="/" aria-label="منصة أدوات الإنتاجية اليومية — الرئيسية">
       <span class="brand-mark" aria-hidden="true">م</span>
-      <span class="brand-text"><span class="brand-name">منصة أدوات الإنتاجية اليومية</span><span class="brand-sub">مكتب عمل المعلم والمدرب</span></span>
+      <span class="brand-text"><span class="brand-name">منصة أدوات الإنتاجية اليومية</span><span class="brand-sub">أدواتك اليومية في مكان واحد</span></span>
     </a>
     <nav class="mainnav" aria-label="التنقل الرئيسي">
       <a href="/" {% if page == 'home' %}aria-current="page"{% endif %}>الأدوات</a>
-      {# shown to everyone; visitors are taken to sign-in first, then straight to the page they asked for #}
-      <a href="/profile" {% if page == 'profile' %}aria-current="page"{% endif %}{% if not user %} data-login-next="/profile"{% endif %}>الملف الشخصي</a>
+      {# visitors are taken to sign-in first, then straight to the page they asked for; the profile lives in the account menu #}
       <a href="/my-files"{% if not user %} data-login-next="/my-files"{% endif %}>ملفاتي</a>
       <a href="/pipelines" {% if page == 'pipelines' %}aria-current="page"{% endif %}{% if not user %} data-login-next="/pipelines"{% endif %}>مسارات العمل</a>
       {% if is_admin %}<a href="/admin" {% if page == 'admin' %}aria-current="page"{% endif %}>لوحة التحكم</a>{% endif %}
