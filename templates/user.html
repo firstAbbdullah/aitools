@@ -15,10 +15,10 @@
   "pdf_splitter": {"shape": "file", "kind": "دمج وتقسيم صفحات", "out": ["PDF", "ZIP"]},
   "_default": {"shape": "file", "kind": "أداة", "out": []},
 } -%}
-{#- Card colours follow the card's place, not the tool: each row of two shares one colour and the rows take the
-    three identity colours in turn, so a new tool falls into the pattern by itself. Card 1 is the portfolio. -#}
-{%- set row_hues = ["accent", "second", "third"] -%}
-{%- macro hue_at(pos) %}{{ row_hues[((pos - 1) // 2) % 3] }}{% endmacro -%}
+{#- Card colours follow the card's place, not the tool: cards take the three identity colours in turn (1, 2, 3,
+    then 4 like 1), so a new tool falls into the pattern by itself. Card 1 is the portfolio. -#}
+{%- set card_hues = ["accent", "second", "third"] -%}
+{%- macro hue_at(pos) %}{{ card_hues[(pos - 1) % 3] }}{% endmacro -%}
 {%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV"} -%}
 <section class="masthead no-print" aria-labelledby="mast-title">
   <div class="mast-main">
