@@ -30,14 +30,14 @@ SECTIONS = [  # key, title (in the order of the combined file)
     ("curriculum", "خطة توزيع المنهج"),
     ("lesson", "إعداد الدرس"),
     ("activities", "أنشطة الصف"),
-    ("decks", "عروض الدروس"),
+    ("decks", "عروض الدروس والاختبارات"),
     ("remedial", "حالات الضعف وعلاجها"),
 ]
 TITLES = dict(SECTIONS)
 FILE_NAMES = {"personal": "المؤهل-والسيرة-والشهادات", "schedule": "الجدول-الدراسي", "curriculum": "توزيع-المنهج", "lesson": "إعداد-الدرس",
-              "activities": "أنشطة-الصف", "decks": "عروض-الدروس", "remedial": "حالات-الضعف-وعلاجها",
+              "activities": "أنشطة-الصف", "decks": "عروض-الدروس-والاختبارات", "remedial": "حالات-الضعف-وعلاجها",
               "all": "ملف-الإنجاز-الكامل"}
-DECK_GROUP = "عروض الدروس"
+DECK_GROUP = "عروض الدروس والاختبارات"  # one group: the teacher's own order, presentations and exams mixed
 EVIDENCE_GROUP = "شواهد العلاج"
 GROUP_ORDER = [*portfolio.CATEGORIES.values(), DECK_GROUP, EVIDENCE_GROUP]  # the order of the drawn-in documents
 DIVIDER_LIST = 12  # a part with more documents than this names how many on its divider page, not each one
@@ -380,7 +380,7 @@ def section_activities(state: dict) -> Section:
 
 
 def section_decks(state: dict, owner: ev.Owner | None) -> Section:
-    """Step 6: the first page of each lesson's presentation, one page per lesson, in the teacher's order."""
+    """Step 6: the first page of each lesson's presentation and the exam papers (whole), in the teacher's order."""
     sec = Section("decks", TITLES["decks"])
     if owner is None:
         return sec
@@ -389,11 +389,17 @@ def section_decks(state: dict, owner: ev.Owner | None) -> Section:
         got = ev.read(owner, d["id"])
         if not got:
             continue
+        try:
+            pages = _pages(got[1])
+        except Exception:  # a file that cannot be read is listed, never fatal
+            sec.p(f"تعذّر إرفاق «{d['title']}».", True)
+            continue
         sec.attachments.append((DECK_GROUP, d["title"], got[1]))
-        rows.append([str(len(rows) + 1), d["title"]])
+        kind = "عرض درس (الصفحة الأولى)" if d["kind"] == "deck" else portfolio.EXAM_KINDS[d["kind"]]
+        rows.append([str(len(rows) + 1), d["title"], kind, str(pages)])
     if rows:
-        sec.p("الصفحة الأولى من عرض كل درس، بالترتيب نفسه.")
-        sec.table(["م", "الدرس"], rows, [0.1, 0.9])
+        sec.p("بالترتيب نفسه في الصفحات التالية.")
+        sec.table(["م", "العنوان", "النوع", "الصفحات"], rows, [0.07, 0.55, 0.26, 0.12])
     return sec
 
 
@@ -612,7 +618,7 @@ ABOUT = {  # the line under each part's title, on its divider page and in the co
     "curriculum": "توزيع دروس المقرر على أسابيع الفصل الدراسي.",
     "lesson": "تحضير الدرس: الأهداف والاستراتيجيات والتقويم.",
     "activities": "الأنشطة الصفية وأوراق العمل.",
-    "decks": "الصفحة الأولى من عرض كل درس من دروس الفصل.",
+    "decks": "الصفحة الأولى من عرض كل درس، ونسخ أسئلة الاختبارات.",
     "remedial": "الطلاب ذوو الضعف، وأسبابه، والإجراءات العلاجية ونتائجها، وشواهدها.",
 }
 
@@ -751,10 +757,9 @@ def divider_lines(part: Part) -> list[str]:
     if part.section is not None:  # the evidence after a table: named once, not one by one
         return [f"يليها: {EVIDENCE_GROUP} ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})"]
     if len(docs) > DIVIDER_LIST:
-        return [f"{len(docs)} درسًا، صفحة لكل درس." if part.key == "decks" else
-                f"{len(docs)} ملفًا ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})."]
-    if part.key == "decks":  # one page each: the lessons' names are enough
-        return [f"• {t}" for _g, t, _pdf in docs]
+        return [f"{len(docs)} ملفًا ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})."]
+    if part.key == "decks":  # a lesson's presentation is one page: its name is enough
+        return [f"• {t}" if _pages(pdf) == 1 else f"• {t} ({branding.pages_text(_pages(pdf))})" for _g, t, pdf in docs]
     return [f"• {t} ({branding.pages_text(_pages(pdf))})" for _g, t, pdf in docs]
 
 

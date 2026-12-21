@@ -15,7 +15,7 @@
   const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
   const CATS = {qualification: 'المؤهل العلمي', cv: 'السيرة الذاتية', certificate: 'الدورات والشهادات'};
   const OUTPUTS = [['personal', 'المؤهل العلمي والسيرة الذاتية والشهادات'], ['schedule', 'الجدول الدراسي'], ['curriculum', 'خطة توزيع المنهج'], ['lesson', 'إعداد الدرس'],
-    ['activities', 'أنشطة الصف'], ['decks', 'عروض الدروس'], ['remedial', 'حالات الضعف وعلاجها']];
+    ['activities', 'أنشطة الصف'], ['decks', 'عروض الدروس والاختبارات'], ['remedial', 'حالات الضعف وعلاجها']];
   const FMT = {pdf: 'PDF', zip: 'ZIP', docx: 'Word'};
 
   const blank = () => ({version: 1, step: 1, personal: [], files: {}, logo: null, colors: null, schedule: {}, curriculum: {weeks: 10, linked: true, header: {calendar: 'gregorian'}},
@@ -345,11 +345,14 @@
     arr.forEach((d, i) => {
       const li = document.createElement('li');
       li.className = 'pf-doc pf-doc3' + (d.missing ? ' missing' : '');
-      const view = d.missing ? '' : ` <a class="btn ghost sm" href="/portfolio/api/files/${encodeURIComponent(d.id)}" target="_blank" rel="noopener">عرض</a>`;
+      const view = d.missing ? '' : ` <a class="btn ghost sm" href="/portfolio/api/files/${encodeURIComponent(d.id)}" target="_blank" rel="noopener">فتح</a>`;
       li.innerHTML = `<span class="pf-doc-file"><span class="pf-num-sm">${i + 1}</span> <span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span>${view}${d.missing ? '<span class="pf-doc-gone" role="alert">لم يعد هذا الملف على الخادم؛ احذفه وارفعه مرة أخرى.</span>' : ''}</span>
-        <label class="field pf-doc-title">${opts.label}<input type="text" maxlength="160" data-k="title" value="${esc(d.title || '')}"></label>
+        <span class="pf-doc-meta">${opts.kinds ? (d.kind && d.kind !== 'deck'
+          ? `<label class="field">النوع<select data-k="kind">${Object.entries(CFG.exam_kinds).map(([k, l]) => `<option value="${k}"${d.kind === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`
+          : '<span class="badge">عرض درس · الصفحة الأولى</span>') : ''}
+        <label class="field pf-doc-title">${opts.label}<input type="text" maxlength="160" data-k="title" value="${esc(d.title || '')}"></label></span>
         <span class="row pf-doc-tools"><button type="button" class="btn ghost sm" data-up aria-label="نقل «${esc(d.title || d.name)}» للأعلى"${i ? '' : ' disabled'}>▲</button><button type="button" class="btn ghost sm" data-down aria-label="نقل «${esc(d.title || d.name)}» للأسفل"${i < arr.length - 1 ? '' : ' disabled'}>▼</button><button type="button" class="btn ghost sm" data-del aria-label="حذف «${esc(d.title || d.name)}»">حذف</button></span>`;
-      li.querySelector('[data-k]').addEventListener('input', e => { d.title = e.target.value; touch(); });
+      li.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { d[el.dataset.k] = el.value; touch(); }));
       const move = to => { arr.splice(to, 0, arr.splice(i, 1)[0]); touch(); renderFileList(arr, opts); list.children[to].querySelector(to < i ? '[data-up]' : '[data-down]').focus(); };
       li.querySelector('[data-up]').onclick = () => move(i - 1);
       li.querySelector('[data-down]').onclick = () => move(i + 1);
@@ -361,7 +364,7 @@
     });
     if (opts.after) opts.after();
   }
-  async function addFiles(files, arr, role, max, drop, render, noun, skipped) {
+  async function addFiles(files, arr, role, max, drop, render, noun, skipped, extra) {
     const room = max - arr.length;
     if (room <= 0) { msg(`وصلت إلى الحد الأقصى (${max} ${noun}).`, 'error'); return; }
     const errors = [...(skipped || [])];
@@ -370,7 +373,7 @@
     for (const file of files.slice(0, room)) {  // one by one: each file is checked on its own
       try {
         const f = await upload(file, role);
-        arr.push({...f, title: stem(f.name)});
+        arr.push({...f, title: stem(f.name), ...(extra ? extra(f) : {})});
         added++; touch(); render();
       } catch (err) { errors.push(`«${file.name}»: ${err.message}`); }
     }
@@ -390,14 +393,24 @@
 
   // step 6: the lessons' presentations (the server keeps the first page of each)
   function renderDecks() {
-    renderFileList(S.decks, {list: 'pf-decks', empty: 'pf-decks-empty', label: 'اسم الدرس في ملف الإنجاز',
-      after: () => { $('pf-decks-count').textContent = S.decks.length ? `${S.decks.length} من ${CFG.limits.decks} عرضًا · صفحة واحدة لكل درس في ملف الإنجاز` : ''; }});
+    renderFileList(S.decks, {list: 'pf-decks', empty: 'pf-decks-empty', label: 'العنوان في ملف الإنجاز', kinds: true,
+      after: () => {
+        const n = S.decks.filter(d => d.kind === 'deck' || !d.kind).length, x = S.decks.length - n;
+        $('pf-decks-count').textContent = S.decks.length ? `${n} عرضًا و${x} اختبارًا (${S.decks.length} من ${CFG.limits.decks} ملفًا)` : '';
+      }});
   }
+  const examKind = f => ({kind: /نهائي|نهائى|final/i.test(f.name) ? 'final' : 'midterm'});
+  wireDrop('pf-exams-file', 'pf-exams-drop', files => {
+    const pdfs = files.filter(f => /\.pdf$/i.test(f.name));
+    const skipped = files.filter(f => !/\.pdf$/i.test(f.name)).map(f => `«${f.name}»: ارفع الاختبار بصيغة PDF.`);
+    if (!pdfs.length) { msg(skipped.join(' · '), 'error'); return; }
+    addFiles(pdfs, S.decks, 'exam', CFG.limits.decks, $('pf-exams-drop'), renderDecks, 'ملفًا', skipped, examKind);
+  });
   wireDrop('pf-decks-file', 'pf-decks-drop', files => {
     const pdfs = files.filter(f => /\.pdf$/i.test(f.name));
     const skipped = files.filter(f => !/\.pdf$/i.test(f.name)).map(f => `«${f.name}»: احفظ العرض PDF من PowerPoint («ملف ← حفظ باسم ← PDF») ثم ارفعه.`);
     if (!pdfs.length) { msg(skipped.join(' · '), 'error'); return; }
-    addFiles(pdfs, S.decks, 'deck', CFG.limits.decks, $('pf-decks-drop'), renderDecks, 'عرضًا', skipped);
+    addFiles(pdfs, S.decks, 'deck', CFG.limits.decks, $('pf-decks-drop'), renderDecks, 'ملفًا', skipped, () => ({kind: 'deck'}));
   });
 
   // step 7: the students followed up for a weakness, and the evidence of the remedies

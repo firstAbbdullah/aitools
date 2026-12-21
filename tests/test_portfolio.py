@@ -80,7 +80,7 @@ def _guest_owner(client):
 def test_page_shows_eight_numbered_steps(guest):
     html = guest.get("/portfolio").text
     assert [label for _, label in portfolio.STEPS] == ["الملفات الشخصية", "تقسيم الجدول", "توزيع المنهج",
-                                                       "معدّ الدروس", "أنشطة الصف", "عروض الدروس",
+                                                       "معدّ الدروس", "أنشطة الصف", "العروض والاختبارات",
                                                        "حالات الضعف وعلاجها", "المراجعة والتصدير"]
     for n, (_, label) in enumerate(portfolio.STEPS, 1):
         assert f'data-go="{n}"' in html and label in html
@@ -772,3 +772,29 @@ def test_a_presentation_or_evidence_no_longer_on_the_server_is_reported(guest):
     text = " ".join(out["warnings"])
     assert "«درس قديم»" in text and "الخطوة 6" in text
     assert "«ورقة قديمة»" in text and "الخطوة 7" in text
+
+
+def test_exams_go_in_whole_mixed_with_the_presentations_in_the_teachers_order(guest):
+    deck = upload(guest, "الكسور.pdf", _deck(5, "Fractions"), role="deck").json()["file"]
+    r = upload(guest, "اختبار نهائي.pdf", _deck(3, "Final exam"), role="exam")
+    assert r.status_code == 200, r.text
+    exam = r.json()["file"]
+    meta, data = ev.read(_guest_owner(guest), exam["id"])
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        assert doc.page_count == 3, "an exam is kept whole"
+    state = portfolio.blank_state()
+    state["decks"] = [{**exam, "title": "الاختبار النهائي", "kind": "final"}, {**deck, "title": "الكسور", "kind": "deck"},
+                      {**exam, "title": "مكرر"}]  # the same file twice: kept once
+    assert [d["kind"] for d in portfolio.decks(state["decks"], _guest_owner(guest))] == ["final", "deck"]
+    out = build(guest, state, outputs=["decks"], bundles=["pdf"])
+    combined = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    with pymupdf.open(stream=combined, filetype="pdf") as doc:
+        toc = doc.get_toc()
+        assert [t for lvl, t, p in toc if lvl == 2] == ["الاختبار النهائي", "الكسور"], "the teacher's order"
+        first = dict((t, p) for lvl, t, p in toc if lvl == 2)
+        assert "Final exam slide 3" in doc[first["الاختبار النهائي"] + 1].get_text()
+        assert "Fractions slide 1" in doc[first["الكسور"] - 1].get_text()
+        assert doc.page_count == 2 + 1 + 3 + 1
+    single = guest.get(f"/portfolio/api/build/{out['token']}/decks-pdf").content
+    with pymupdf.open(stream=single, filetype="pdf") as doc:
+        assert doc.page_count >= 1 + 3 + 1

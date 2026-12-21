@@ -27,7 +27,7 @@
       saveTimer = setTimeout(() => fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(prefs)}).then(r => { if (r.ok) flash('حُفظ المظهر في حسابك'); }).catch(() => {}), 350);
     }
-    cmds.push({group: 'صفحات', kind: 'page', title: 'ملف الإنجاز', hint: 'خطوات متتالية: المؤهل والسيرة والشهادات، ثم الجدول والمنهج والدرس والأنشطة، وعروض الدروس، وحالات الضعف وعلاجها، وملف PDF أو Word واحد', run: () => go('/portfolio')});
+    cmds.push({group: 'صفحات', kind: 'page', title: 'ملف الإنجاز', hint: 'خطوات متتالية: المؤهل والسيرة والشهادات، ثم الجدول والمنهج والدرس والأنشطة، وعروض الدروس وأسئلة الاختبارات، وحالات الضعف وعلاجها، وملف PDF أو Word واحد', run: () => go('/portfolio')});
   }
   function flash(text) {
     document.querySelectorAll('.prefs-saved').forEach(el => { el.textContent = text; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1600); });

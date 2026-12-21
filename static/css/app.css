@@ -1829,7 +1829,9 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pf-upload-hint{font-size:.82rem}
 .pf-file{margin-top:6px}
 @media (max-width:900px){.pf-doc{grid-template-columns:1fr 1fr}.pf-doc-file,.pf-doc-title{grid-column:1/-1}}
-.pf-doc.pf-doc3{grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) auto}
+.pf-doc.pf-doc3{grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) auto}
+.pf-doc-meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:end;min-width:0}
+.pf-doc-meta>.badge{align-self:center;white-space:nowrap}
 .pf-num-sm{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:.8rem}
 .pf-how{margin:6px 0 12px}
 .pf-count{margin:6px 0 0}
@@ -1845,5 +1847,5 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pf-remedies legend{font-weight:600;padding:0 4px}
 .pf-remedy-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 14px;margin-bottom:8px}
 .pf-case-tools{justify-content:flex-end;margin-top:8px}
-@media (max-width:900px){.pf-doc.pf-doc3{grid-template-columns:1fr 1fr}.pf-case-grid{grid-template-columns:1fr 1fr}.pf-cf-student,.pf-cf-grade,.pf-cf-subject,.pf-cf-weakness,.pf-cf-cause,.pf-cf-period,.pf-cf-result{grid-column:auto}.pf-cf-weakness,.pf-cf-cause{grid-column:1/-1}}
+@media (max-width:900px){.pf-doc.pf-doc3{grid-template-columns:1fr 1fr}.pf-doc-meta{grid-column:1/-1}.pf-case-grid{grid-template-columns:1fr 1fr}.pf-cf-student,.pf-cf-grade,.pf-cf-subject,.pf-cf-weakness,.pf-cf-cause,.pf-cf-period,.pf-cf-result{grid-column:auto}.pf-cf-weakness,.pf-cf-cause{grid-column:1/-1}}
 @media (max-width:560px){.pf-doc{grid-template-columns:1fr}}

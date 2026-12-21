@@ -36,6 +36,7 @@ ROLES = {  # what each kind of file may be
     "personal": ("pdf", "png", "jpg", "jpeg"),                              # step 1: qualification, CV, certificates
     "source": ("pdf", "xlsx", "xls", "csv", "png", "jpg", "jpeg", "webp"),   # steps 2-5: schedule, curriculum, lesson
     "deck": ("pdf",),                                                       # step 6: a lesson's slides (PDF)
+    "exam": ("pdf",),                                                       # step 6: an exam paper (whole PDF)
     "evidence": ("pdf", "png", "jpg", "jpeg"),                              # step 7: evidence of the remedial work
     "logo": ("png", "jpg", "jpeg", "webp"),                                  # step 8: the logo of this portfolio
 }

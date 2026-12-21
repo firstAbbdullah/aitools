@@ -2033,8 +2033,9 @@ async def portfolio_page(request: Request):
                    "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024),
                    "sheet_mb": portfolio_evidence.MAX_BYTES["sheet"] // (1024 * 1024),
                    "deck_mb": portfolio_evidence.MAX_BYTES["deck"] // (1024 * 1024), "decks": portfolio.MAX_DECKS,
-                   "cases": portfolio.MAX_CASES, "evidence": portfolio.MAX_EVIDENCE},
-        "remedies": portfolio.REMEDIES, "results": portfolio.RESULTS,
+                   "cases": portfolio.MAX_CASES, "evidence": portfolio.MAX_EVIDENCE,
+                   "exam_pages": portfolio_evidence.MAX_PDF_PAGES},
+        "remedies": portfolio.REMEDIES, "results": portfolio.RESULTS, "exam_kinds": portfolio.EXAM_KINDS,
         "tools_off": [s for s, t in portfolio.TOOL_OF.items() if not get_enabled(t)],
         "profile_colors": await run_in_threadpool(_pf_profile_colors, user)})
     response.headers["Cache-Control"] = "no-store"

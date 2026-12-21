@@ -29,7 +29,7 @@ STEPS = [
     ("curriculum", "توزيع المنهج"),
     ("lesson", "معدّ الدروس"),
     ("activities", "أنشطة الصف"),
-    ("decks", "عروض الدروس"),
+    ("decks", "العروض والاختبارات"),
     ("remedial", "حالات الضعف وعلاجها"),
     ("export", "المراجعة والتصدير"),
 ]
@@ -41,7 +41,8 @@ CATEGORIES = {  # the teacher's own documents (step 1), in the order of the appe
     "certificate": "الدورات والشهادات",
 }
 MAX_PERSONAL = 20
-MAX_DECKS = 60          # a term's lessons: one presentation each, of which the first page goes in the file
+MAX_DECKS = 70          # a term's lessons (one presentation each, of which the first page goes in the file) and exams
+EXAM_KINDS = {"midterm": "اختبار نصفي", "final": "اختبار نهائي"}  # exam papers go in whole
 MAX_CASES = 60          # students followed up for a weakness
 MAX_EVIDENCE = 20       # evidence of the remedial work (worksheets, tests before and after...)
 REMEDIES = [            # the remedies the teacher ticks for each case (a free one can be added)
@@ -115,7 +116,7 @@ def missing_personal(raw, owner: ev.Owner) -> list[str]:
     return out[:MAX_PERSONAL]
 
 
-def _owned(raw, owner: ev.Owner | None, role: str, limit: int) -> list[dict]:
+def _owned(raw, owner: ev.Owner | None, role, limit: int) -> list[dict]:
     """Uploaded files listed by the page, in its order, with a title: (with an owner) only files that are really
     theirs and of that role; anything else is dropped, never read."""
     out, seen = [], set()
@@ -123,19 +124,26 @@ def _owned(raw, owner: ev.Owner | None, role: str, limit: int) -> list[dict]:
         if not isinstance(d, dict) or not isinstance(d.get("id"), str) or d["id"] in seen:
             continue
         meta = ev.info(owner, d["id"]) if owner is not None else None
-        if owner is not None and (not meta or meta["role"] != role):
+        roles = role if isinstance(role, tuple) else (role,)
+        if owner is not None and (not meta or meta["role"] not in roles):
             continue
         seen.add(d["id"])
         title = t(d.get("title"), 160) or t(re.sub(r"\.[A-Za-z0-9]{2,5}$", "", str(d.get("name") or "")), 160) or "ملف"
-        out.append({"id": d["id"], "title": title, "ext": (meta or d).get("ext", "")})
+        out.append({"id": d["id"], "title": title, "ext": (meta or d).get("ext", ""),
+                    "role": (meta or {}).get("role") or d.get("role") or roles[0], "kind": d.get("kind")})
         if len(out) >= limit:
             break
     return out
 
 
 def decks(raw, owner: ev.Owner | None = None) -> list[dict]:
-    """Step 6: the lessons' presentations (the first page of each is kept), in the teacher's order."""
-    return _owned(raw, owner, "deck", MAX_DECKS)
+    """Step 6: the lessons' presentations (the first page of each is kept) and the exam papers (whole), in the
+    teacher's order. `kind`: "deck", or the kind of exam."""
+    out = []
+    for d in _owned(raw, owner, ("deck", "exam"), MAX_DECKS):
+        d["kind"] = "deck" if d["role"] == "deck" else d["kind"] if d["kind"] in EXAM_KINDS else "midterm"
+        out.append(d)
+    return out
 
 
 def remedial(raw, owner: ev.Owner | None = None) -> dict:
@@ -162,7 +170,7 @@ def missing_files(state: dict, owner: ev.Owner) -> list[tuple[str, list[str]]]:
     state = state if isinstance(state, dict) else {}
     rem = state.get("remedial") if isinstance(state.get("remedial"), dict) else {}
     out = []
-    for step, raw, role, limit in (("الخطوة 6", state.get("decks"), "deck", MAX_DECKS),
+    for step, raw, role, limit in (("الخطوة 6", state.get("decks"), ("deck", "exam"), MAX_DECKS),
                                    ("الخطوة 7", rem.get("evidence"), "evidence", MAX_EVIDENCE)):
         kept = {d["id"] for d in _owned(raw, owner, role, limit)}
         gone = [t(d.get("title"), 160) or t(d.get("name"), 160) or "ملف" for d in (raw if isinstance(raw, list) else [])
@@ -422,7 +430,16 @@ def demo(owner: ev.Owner) -> dict:
     state["activities"] = {"file": files["lesson"]["id"], "pack": acts}
     for title in DEMO_DECKS:
         meta = ev.public(ev.store_bytes(owner, "deck", f"{title}.pdf", _demo_deck(title)))
-        state["decks"].append({**meta, "title": title})
+        state["decks"].append({**meta, "title": title, "kind": "deck"})
+    for kind in EXAM_KINDS:
+        term = "منتصف الفصل" if kind == "midterm" else "نهاية الفصل"
+        title = "أسئلة الاختبار النصفي" if kind == "midterm" else "أسئلة الاختبار النهائي"
+        paper = _demo_pdf(title, [f"{title} — العلوم — الأول المتوسط (عينة تجريبية)", f"اختبار {term}، الزمن: ساعة واحدة.",
+                                  "السؤال الأول: اختر الإجابة الصحيحة: يتحول الماء من سائل إلى غاز بعملية (التبخر / التكاثف / التجمد).",
+                                  "السؤال الثاني: ضع علامة صح أو خطأ: تتكون السحب من تكاثف بخار الماء.",
+                                  "السؤال الثالث: اشرح بأسلوبك مراحل دورة الماء في الطبيعة."])
+        meta = ev.public(ev.store_bytes(owner, "exam", f"{title}.pdf", paper))
+        state["decks"].append({**meta, "title": title, "kind": kind})
     sheet = _demo_pdf("ورقة عمل علاجية", ["ورقة عمل علاجية: التبخر والتكاثف (عينة تجريبية)",
                                          "1. اكتب تعريف التبخر بأسلوبك.", "2. اكتب تعريف التكاثف بأسلوبك.",
                                          "3. صنّف المواقف التالية إلى تبخر أو تكاثف: جفاف الملابس، قطرات الماء على كأس بارد."])

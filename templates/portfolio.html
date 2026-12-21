@@ -5,7 +5,7 @@
     <div>
       <p class="kicker">الأداة 01 · مسار متكامل للمعلم والمدرب</p>
       <h1>ملف الإنجاز</h1>
-      <p class="muted pf-lead">ثماني خطوات متتالية: ارفع مؤهلك العلمي وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك، ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصيغة PDF أو Word بهوية شعارك.</p>
+      <p class="muted pf-lead">ثماني خطوات متتالية: ارفع مؤهلك العلمي وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك وأسئلة اختباراتك، ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصيغة PDF أو Word بهوية شعارك.</p>
     </div>
     <div class="row pf-head-actions">
       <button type="button" class="btn secondary sm" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
@@ -124,17 +124,22 @@
 
   {# ---------------- 6. the lessons' presentations ---------------- #}
   <section class="card pf-panel" data-step="6" aria-labelledby="pf-t6" hidden>
-    <h2 id="pf-t6"><span class="pf-badge">6</span> عروض الدروس</h2>
-    <p class="muted">ارفع عروض دروس الفصل كلها، عرضًا لكل درس. تدخل ملف الإنجاز <strong>الصفحة الأولى فقط</strong> من كل عرض، صفحة لكل درس، بالترتيب الذي تختاره هنا.</p>
+    <h2 id="pf-t6"><span class="pf-badge">6</span> العروض والاختبارات</h2>
+    <p class="muted">ارفع عروض دروس الفصل كلها، عرضًا لكل درس، وأسئلة الاختبار النصفي والنهائي. يدخل ملف الإنجاز من كل عرض <strong>الصفحة الأولى فقط</strong>، ومن كل اختبار نسخته كاملة. رتّب الملفات بالسهمين كما تريد، فتظهر في ملف الإنجاز بالترتيب نفسه.</p>
     <div class="alert pf-how">احفظ العرض بصيغة PDF أولًا: في PowerPoint اختر «ملف ← حفظ باسم» ثم نوع الملف «PDF»، وارفع الملف الناتج.</div>
     <label class="pf-drop pf-drop-big" id="pf-decks-drop">
       <input type="file" accept=".pdf" multiple id="pf-decks-file">
       <span class="pf-drop-text">{{ icon("file", 26) }}<strong>اسحب عروض الدروس وأفلتها هنا</strong><span>أو اضغط لاختيارها من جهازك</span></span>
-      <span class="muted pf-drop-hint">ملفات PDF · حتى {{ limits.deck_mb }} ميجابايت للعرض · حتى {{ limits.decks }} عرضًا</span>
+      <span class="muted pf-drop-hint">ملفات PDF · حتى {{ limits.deck_mb }} ميجابايت للعرض</span>
     </label>
+    <label class="pf-drop" id="pf-exams-drop">
+      <input type="file" accept=".pdf" multiple id="pf-exams-file">
+      <span>{{ icon("file", 20) }} ارفع أسئلة الاختبارات: النصفي والنهائي (اسحبها هنا أو اخترها)</span>
+    </label>
+    <span class="muted pf-upload-hint">ملف PDF لكل اختبار، يدخل كاملًا · حتى {{ limits.pdf_mb }} ميجابايت و{{ limits.exam_pages }} صفحة · حتى {{ limits.decks }} ملفًا في هذه الخطوة كلها</span>
     <p class="muted pf-count" id="pf-decks-count" aria-live="polite"></p>
     <ul class="pf-docs" id="pf-decks" aria-label="عروض الدروس"></ul>
-    <p class="muted" id="pf-decks-empty">لم تُرفع عروض بعد. هذه الخطوة اختيارية.</p>
+    <p class="muted" id="pf-decks-empty">لم تُرفع عروض أو اختبارات بعد. هذه الخطوة اختيارية.</p>
   </section>
 
   {# ---------------- 7. weaknesses and their remedies ---------------- #}
@@ -209,6 +214,6 @@
       <div class="row"><button type="button" class="btn secondary sm" id="pf-preview-more" hidden>صفحات أخرى</button></div></div>
   </dialog>
 
-  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off, "profile_colors": profile_colors, "profile_logo": profile.logo_url if profile else none, "remedies": remedies, "results": results} | tojson }}</script>
+  <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off, "profile_colors": profile_colors, "profile_logo": profile.logo_url if profile else none, "remedies": remedies, "results": results, "exam_kinds": exam_kinds} | tojson }}</script>
   <script src="/static/js/portfolio.js" defer></script>
 {% endblock %}
