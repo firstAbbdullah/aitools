@@ -77,19 +77,20 @@ python -m pytest tests -q
 لحفظ الإعدادات والإحصائيات بين عمليات النشر أضف Disk واربطه بالمسار `/app/data`.
 محليًا بدون Docker: ثبّت Tesseract مع اللغة العربية (`apt install tesseract-ocr tesseract-ocr-ara`)، وإلا تعمل الأداة على الصفحات النصية فقط.
 
-## النشر على خادم خاص (Oracle Cloud في جدة أو الرياض، أو أي خادم Linux)
+## النشر على خادم خاص (Hetzner Cloud، أو أي خادم Linux)
 
-الملفات في `deploy/server/`: `docker-compose.yml` (الموقع خلف Caddy الذي يصدر شهادة HTTPS ويجددها وحده)، و`Caddyfile`، و`.env.example`، و`update.sh`. البيانات كلها في المجلد `deploy/server/data` على قرص الخادم، فلا تُمسح مع التحديث. الصورة تُبنى على معالجات ARM (Oracle Ampere) وx86 دون تعديل.
+الملفات في `deploy/server/`: `docker-compose.yml` (الموقع خلف Caddy الذي يصدر شهادة HTTPS ويجددها وحده)، و`Caddyfile`، و`.env.example`، و`update.sh`. البيانات كلها في المجلد `deploy/server/data` على قرص الخادم، فلا تُمسح مع التحديث. الصورة تُبنى على x86 وARM دون تعديل.
 
-1. **الحساب:** في Oracle Cloud اختر المنطقة الرئيسية (Home Region) جدة `me-jeddah-1` أو الرياض `me-riyadh-1` عند التسجيل؛ لا تتغير بعده، والخادم المجاني يُنشأ فيها فقط. يُستحسن ترقية الحساب إلى Pay As You Go (يبقى مجانيًا ما دام داخل حدود الخطة المجانية) حتى لا تُستعاد الأجهزة الخاملة، وأضف تنبيه ميزانية بمبلغ صغير.
-2. **الخادم:** Compute ← Instances ← Create: الصورة Ubuntu 24.04، والشكل `VM.Standard.A1.Flex` بمعالجين و12 جيجا ذاكرة، وقرص إقلاع 100 جيجا أو أكثر (حتى 200 مجانًا)، وأضف مفتاح SSH. إن ظهرت رسالة «Out of capacity» فأعد المحاولة لاحقًا.
-3. **المنافذ:** في الشبكة (VCN ← Security List) أضف قواعد دخول TCP للمنفذين 80 و443 من `0.0.0.0/0`. وعلى الخادم نفسه (صور Ubuntu في Oracle تغلقها افتراضيًا):
-   `sudo iptables -I INPUT 6 -p tcp -m multiport --dports 80,443 -j ACCEPT && sudo netfilter-persistent save`
-4. **الدومين:** سجل `A` يشير إلى عنوان IP العام للخادم.
-5. **التشغيل:** ثبّت Docker (`curl -fsSL https://get.docker.com | sh`)، وانسخ المستودع (بمفتاح نشر للقراءة فقط إذا كان خاصًا)، ثم في `deploy/server`: انسخ `.env.example` إلى `.env` واملأ الدومين و`SECRET_KEY` و`ADMIN_PASSCODE`، وشغّل `sudo docker compose up -d --build`.
+1. **الحساب:** سجّل في Hetzner (`accounts.hetzner.com`) ثم افتح Hetzner Cloud Console وأنشئ مشروعًا.
+2. **الخادم:** Add Server: الموقع Falkenstein أو Nuremberg (ألمانيا) أو Helsinki، والصورة Ubuntu 24.04، والنوع CX23 (2 معالج، 4 جيجا ذاكرة، 40 جيجا قرص) أو أكبر، وأضف مفتاح SSH، وفعّل Backups.
+3. **الجدار الناري:** Firewalls ← Create: اسمح بالدخول على TCP 22 و80 و443 فقط، واربطه بالخادم.
+4. **الدومين:** سجل `A` يشير إلى عنوان IPv4 للخادم.
+5. **التشغيل:** على الخادم ثبّت Docker (`curl -fsSL https://get.docker.com | sh`)، وانسخ المستودع (بمفتاح نشر للقراءة فقط إذا كان خاصًا)، ثم في `deploy/server`: انسخ `.env.example` إلى `.env` واملأ الدومين و`SECRET_KEY` و`ADMIN_PASSCODE`، وشغّل `docker compose up -d --build`.
 6. **نقل الحسابات من Render:** نزّل نسخة احتياطية من لوحة المشرف (ملف `.db`)، وانسخها إلى الخادم باسم `deploy/server/data/platform.db` قبل التشغيل الأول. النسخة تحمل قاعدة البيانات فقط، لا الملفات المحفوظة في «ملفاتي» (وهذه تُمسح أصلًا مع كل نشر على Render المجاني).
 7. **التحديث بعد كل دمج في main:** `./update.sh` على الخادم.
-8. **النسخ الاحتياطي:** فعّل في لوحة المشرف النسخ الاحتياطي التلقائي لقاعدة البيانات، وانسخ مجلد `data` دوريًا خارج الخادم (أو فعّل Backup Policy لقرص الإقلاع في Oracle).
+8. **النسخ الاحتياطي:** Backups في Hetzner تحفظ نسخة يومية من الخادم كله (آخر سبع نسخ)، ومعها النسخ الاحتياطي التلقائي لقاعدة البيانات من لوحة المشرف.
+
+على Oracle Cloud المجاني (جدة أو الرياض) الخطوات نفسها، مع فتح المنفذين 80 و443 في Security List وفي `iptables` على الخادم.
 
 ## البنية
 
