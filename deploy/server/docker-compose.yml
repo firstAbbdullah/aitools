@@ -12,7 +12,7 @@ services:
       FORWARDED_ALLOW_IPS: "*"   # only Caddy can reach the app: its port is not published
     volumes:
       - ./data:/app/data
-    mem_limit: 3g
+    mem_limit: 6g   # Oracle A1 free: 12 GB in all
     expose:
       - "8000"
 
