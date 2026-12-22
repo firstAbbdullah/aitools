@@ -26,7 +26,8 @@ class UnsafeFile(ValueError):
 
 # ---------- file structure (magic bytes) and stored paths ----------
 
-_KINDS = {"pdf": "PDF", "xlsx": "Excel", "xls": "Excel", "csv": "CSV", "png": "PNG", "jpg": "JPG", "jpeg": "JPG", "webp": "WEBP"}
+_KINDS = {"pdf": "PDF", "xlsx": "Excel", "xls": "Excel", "csv": "CSV", "png": "PNG", "jpg": "JPG", "jpeg": "JPG", "webp": "WEBP",
+          "docx": "Word", "doc": "Word"}
 
 
 def signature_ok(name: str, data: bytes) -> bool:
@@ -43,6 +44,8 @@ def signature_ok(name: str, data: bytes) -> bool:
         "jpeg": lambda: head.startswith(b"\xff\xd8\xff"),
         "webp": lambda: head[:4] == b"RIFF" and head[8:12] == b"WEBP",
         "csv": lambda: _text_like(data[:65536]),
+        "docx": lambda: head.startswith(b"PK\x03\x04"),
+        "doc": lambda: head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
     }
     check = checks.get(ext)
     return bool(check and check())

@@ -200,7 +200,7 @@ def _split(chars: list[dict], h: float, spaced: bool) -> list[list[dict]]:
         small = gaps[len(gaps) // 3] if gaps else 0.0
         limit = max(0.3 * h, 1.7 * small + 0.08 * h)
     else:
-        limit = 0.28 * h
+        limit = 0.15 * h  # gaps inside a word are ~0; a space drawn as a gap (LibreOffice, Word) is ~0.27 h
     words: list[list[dict]] = [[]]
     prev = None
     spaces = sorted(((c["x0"] + c["x1"]) / 2) for c in chars if c["c"].isspace())
@@ -314,17 +314,20 @@ def _join_pieces(lines: list[dict]) -> list[dict]:
     for ln in sorted(lines, key=lambda l: (box(l)[2], box(l)[0])):
         x0, x1, cy = box(ln)
         h = ln["h"] or 10
-        for prev in reversed(out[-6:]):
+        cur = dict(ln, chars=list(ln["chars"]), _box=(x0, x1, cy))
+        # a piece can bridge several earlier ones (a long run between brackets drawn as separate pieces): every
+        # piece it reaches becomes part of the same line
+        for prev in reversed(out[-8:]):
             px0, px1, pcy = prev["_box"]
             ph = prev["h"] or 10
+            x0, x1, _ = cur["_box"]
             gap = max(x0 - px1, px0 - x1)
             if abs(cy - pcy) < 0.3 * max(h, ph) and gap < 1.0 * max(h, ph):
-                prev["chars"] += ln["chars"]
-                prev["h"] = max(ph, h)
-                prev["_box"] = (min(px0, x0), max(px1, x1), pcy)
-                break
-        else:
-            out.append(dict(ln, chars=list(ln["chars"]), _box=(x0, x1, cy)))
+                out.remove(prev)
+                first = min(prev, cur, key=lambda l: l["key"])
+                cur = dict(first, chars=prev["chars"] + cur["chars"], h=max(ph, cur["h"] or 10),
+                           _box=(min(px0, x0), max(px1, x1), pcy))
+        out.append(cur)
     for ln in out:
         ln.pop("_box", None)
     return sorted(out, key=lambda l: l["key"])

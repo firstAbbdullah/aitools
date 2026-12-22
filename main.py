@@ -62,7 +62,7 @@ templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.globals["csrf_token"] = lambda request: getattr(getattr(request, "state", None), "csrf", "")
 templates.env.globals["password_policy"] = passwords.policy
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description, "accept": t.accept,
-                                                "max_files": min(MAX_FILES, t.max_files), "sample": samples.info(t.id),
+                                                "max_files": t.max_files, "sample": samples.info(t.id),
                                                 "max_mb": t.max_mb or MAX_FILE_MB}
                                                for t in enabled_tools()]
 storage.check_secret_key()
@@ -83,7 +83,7 @@ class BodyLimit:
         if len(parts) == 3 and parts[0] == "tools" and parts[2] == "process":
             tool = REGISTRY.get(parts[1])
             per_file = (tool.max_mb if tool and tool.max_mb else MAX_FILE_MB) * mb
-            return max(1, min(MAX_FILES, tool.max_files if tool else 1)) * per_file + mb
+            return max(1, tool.max_files if tool else 1) * per_file + mb
         if len(parts) == 4 and parts[:2] == ["profile", "pipelines"] and parts[3] == "run":
             return MAX_FILE_MB * mb + mb  # one file, like a tool upload
         if path == "/profile/logo":
@@ -1469,7 +1469,7 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     tool = get_enabled(tool_id)
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
-    limit_files = min(MAX_FILES, tool.max_files)
+    limit_files = tool.max_files  # each tool sets its own count (10 by default)
     if not files or len(files) > limit_files:
         await _close(files)
         raise HTTPException(400, "يمكن رفع ملف واحد فقط" if limit_files == 1 else f"يمكن رفع من 1 إلى {limit_files} ملفات")

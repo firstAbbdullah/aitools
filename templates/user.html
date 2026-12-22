@@ -13,13 +13,15 @@
   "study_planner": {"shape": "planner", "kind": "اختبارات ومهام", "out": ["Excel", "PDF"]},
   "pdf_ocr": {"shape": "ocr", "kind": "تعرّف ضوئي", "out": ["PDF", "TXT"]},
   "pdf_splitter": {"shape": "file", "kind": "دمج وتقسيم صفحات", "out": ["PDF", "ZIP"]},
+  "doc_convert": {"shape": "file", "kind": "Word ⇄ PDF", "out": ["PDF", "Word"]},
+  "images_pdf": {"shape": "file", "kind": "صور في ملف واحد", "out": ["PDF"]},
   "_default": {"shape": "file", "kind": "أداة", "out": []},
 } -%}
 {#- Card colours follow the card's place, not the tool: cards take the three identity colours in turn (1, 2, 3,
     then 4 like 1), so a new tool falls into the pattern by itself. Card 1 is the portfolio. -#}
 {%- set card_hues = ["accent", "second", "third"] -%}
 {%- macro hue_at(pos) %}{{ card_hues[(pos - 1) % 3] }}{% endmacro -%}
-{%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV"} -%}
+{%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV", ".docx": "Word", ".doc": "Word"} -%}
 <section class="masthead no-print" aria-labelledby="mast-title">
   <div class="mast-main">
     <p class="kicker" id="today-line">مكتب العمل اليومي</p>

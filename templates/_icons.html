@@ -9,6 +9,8 @@
 {%- elif name == "study_planner" -%}<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13.5h3M7.5 17h3M14 14.5l1.5 1.5 2.5-3"/>
 {%- elif name == "pdf_ocr" -%}<path d="M6.5 3.5h7l4 4v4.5"/><path d="M13.5 3.5v4h4M6.5 3.5v17h5M9 11h5M9 14.5h3"/><circle cx="16.5" cy="16.5" r="3.2"/><path d="M18.8 18.8l2.2 2.2"/>
 {%- elif name == "pdf_splitter" -%}<path d="M5.5 3.5h6l3 3v5"/><path d="M11.5 3.5v3h3M5.5 3.5v8"/><path d="M3.5 13.5h17" stroke-dasharray="2 2"/><path d="M5.5 15.5v5h9v-5"/><circle cx="18" cy="8" r="1.8"/><circle cx="18" cy="18" r="1.8"/>
+{%- elif name == "doc_convert" -%}<path d="M4.5 3.5h6l3 3v6h-9z"/><path d="M10.5 3.5v3h3"/><path d="M10.5 11.5h6l3 3v6h-9z" /><path d="M16.5 11.5v3h3"/><path d="M6.5 16.5h2.5l-1.2-1.2M17.5 7.5H15l1.2 1.2"/>
+{%- elif name == "images_pdf" -%}<rect x="3.5" y="4.5" width="11" height="9" rx="1.2"/><circle cx="7" cy="7.8" r="1.1"/><path d="M3.8 12.5l3.4-3 2.6 2.2 1.8-1.4 2.8 2.4"/><path d="M14 9.5h3.5l3 3v8h-10v-4"/><path d="M17.5 9.5v3h3M13.5 16.5h4"/>
 {%- elif name == "study_timer" -%}<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.8h4M12 2.8v3.2M18.2 6.6l1.4-1.4"/>
 {%- elif name == "grade_calculator" -%}<rect x="5" y="3.5" width="14" height="17" rx="2"/><rect x="7.8" y="6.3" width="8.4" height="3.6" rx=".8"/><path d="M8.5 13.2h.01M12 13.2h.01M15.5 13.2h.01M8.5 16.7h.01M12 16.7h.01M15.5 16.7h.01"/>
 {%- elif name == "sun" -%}<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>
@@ -113,6 +115,22 @@
 <rect class="a-card" x="152" y="6" width="34" height="46" rx="4"/><path class="a-line" d="M178 20h-18M178 30h-12"/>
 <rect class="a-card" x="112" y="60" width="34" height="46" rx="4"/><path class="a-line" d="M138 74h-18M138 84h-16"/>
 <rect class="a-mark" x="152" y="60" width="34" height="46" rx="4"/>
+{%- elif name == "doc_convert" -%}
+<rect class="a-sheet" x="12" y="8" width="66" height="92" rx="5"/>
+<rect class="a-fill" x="12" y="8" width="66" height="18" rx="5"/><rect class="a-fill" x="12" y="20" width="66" height="6"/>
+<path class="a-line" d="M68 40H22M68 52H28M68 64H22M68 76H32"/>
+<path d="M88 46h22l-6-6M110 62H88l6 6" style="fill:none;stroke:var(--tc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round"/>
+<rect class="a-card" x="120" y="8" width="66" height="92" rx="5"/>
+<rect class="a-mark" x="130" y="18" width="24" height="10" rx="2.5"/>
+<path class="a-cut" d="M176 40h-46M176 52h-38M176 64h-46M176 76h-30"/>
+{%- elif name == "images_pdf" -%}
+<rect class="a-back" x="10" y="20" width="56" height="44" rx="4"/>
+<rect class="a-card" x="20" y="34" width="56" height="44" rx="4"/><circle class="a-soft" cx="34" cy="48" r="5"/><path class="a-arc" d="M22 74l16-14 12 10 8-6 16 12"/>
+<rect class="a-card" x="30" y="58" width="56" height="44" rx="4"/><circle class="a-soft" cx="44" cy="72" r="5"/><path class="a-arc" d="M32 98l16-14 12 10 8-6 16 12"/>
+<path d="M96 62h18l-5-5M114 62l-5 5" style="fill:none;stroke:var(--tc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round"/>
+<rect class="a-sheet" x="124" y="8" width="64" height="94" rx="5"/>
+<rect class="a-mark" x="134" y="18" width="44" height="34" rx="3"/>
+<path class="a-line" d="M178 64h-44M178 76h-34M178 88h-40"/>
 {%- elif name == "study_timer" -%}
 <circle class="a-soft" cx="62" cy="62" r="44"/><circle class="a-ring" cx="62" cy="62" r="36"/><path class="a-arc" d="M62 26a36 36 0 1 1-34.2 47.1"/>
 <rect class="a-fill" x="54" y="8" width="16" height="8" rx="2.5"/>

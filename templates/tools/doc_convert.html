@@ -1,0 +1,40 @@
+<div class="card no-print" id="wp-upload">
+  <h2>تحويل Word و PDF</h2>
+  <p class="muted">ارفع ملفات Word لتحويلها إلى PDF بتنسيقها كما هو، أو ارفع ملف PDF لتحويله إلى مستند Word تعدّل نصه وجداوله. يُعرف الاتجاه من نوع الملف تلقائيًا.</p>
+  <div class="wp-ways" aria-hidden="true">
+    <div class="wp-way"><b>Word ← PDF</b><span>نص عربي قابل للتعديل مع الجداول والصور</span></div>
+    <div class="wp-way"><b>PDF ← Word</b><span>الصفحات بتنسيقها وخطوطها كما تظهر في Word</span></div>
+  </div>
+  <div class="dropzone" id="wp-drop" tabindex="0" role="button" aria-label="اختيار ملفات Word أو PDF" data-max-mb="{{ dc_max_mb }}" data-max-files="{{ dc_max_files }}">
+    <div class="big">{{ icon("doc_convert", 34) }}</div>
+    <div><b>اسحب ملفات Word أو PDF هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">حتى {{ dc_max_files }} ملفات من نوع واحد، بحد أقصى {{ dc_max_mb }} ميجابايت للملف، وحتى {{ dc_max_pages }} صفحة لملف PDF</div>
+    <input type="file" id="wp-file" accept=".docx,.doc,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" multiple hidden>
+  </div>
+  {% if not dc_word_ready %}<p class="hint">التحويل من Word إلى PDF غير متاح على هذا الخادم حاليًا؛ التحويل من PDF إلى Word يعمل.</p>{% endif %}
+  <div id="wp-error"></div>
+</div>
+
+<div class="card hidden" id="wp-result">
+  <div class="row between ps-head">
+    <div>
+      <h3 class="ps-file-name" id="wp-title"></h3>
+      <p class="muted" id="wp-info"></p>
+    </div>
+    <div class="row">
+      <button class="btn dl" id="wp-download" type="button">تنزيل</button>
+      <button class="btn secondary hidden" id="wp-zip" type="button">تنزيل الكل (ZIP)</button>
+      <button class="btn secondary" id="wp-new" type="button">ملفات أخرى</button>
+    </div>
+  </div>
+  <div id="wp-notes"></div>
+  <div class="ps-outputs" id="wp-outputs" role="list"></div>
+  <div class="ps-viewer">
+    <div class="row between ps-viewer-head"><b id="wp-viewer-title"></b><span class="muted" id="wp-viewer-meta"></span></div>
+    <p class="hint hidden" id="wp-word-hint">هذه معاينة لمستند Word كما سيظهر عند فتحه. النص قابل للتعديل، وقد يختلف توزيع الصفحة قليلًا عن ملف PDF الأصلي.</p>
+    <div class="wp-wait hidden" id="wp-wait"><span class="spinner"></span> جارٍ تجهيز المعاينة…</div>
+    <iframe id="wp-frame" title="معاينة الملف الناتج" class="ps-frame"></iframe>
+  </div>
+  <div id="wp-result-error"></div>
+</div>
+<script src="/static/js/doc_convert.js" defer></script>

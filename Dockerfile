@@ -15,6 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils fontconfig \
+        libreoffice-writer-nogui fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core \
     && (apt-get install -y --no-install-recommends fonts-hosny-amiri || echo "Amiri package unavailable, using bundled font") \
     && rm -rf /var/lib/apt/lists/*
 
@@ -23,12 +24,13 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
+RUN cp deploy/fonts-arabic.conf /etc/fonts/conf.d/60-arabic-aliases.conf && fc-cache -f >/dev/null
 RUN mkdir -p "$DATA_DIR" static/fonts \
     && for f in Amiri-Regular Amiri-Bold; do \
          [ -f "static/fonts/$f.ttf" ] || cp "$(fc-list | grep -m1 "$f" | cut -d: -f1)" "static/fonts/$f.ttf"; \
        done \
     && tesseract --list-langs | grep -q ara \
-    && python -c "import main, db, safety, uploads, user_files, lesson_builder, pdf_text, curriculum_planner, class_activities, data_cleaner, grade_calc, study_timer, study_planner, pdf_ocr, pdf_embedded, pdf_splitter, hijridate, pymupdf, pytesseract, openpyxl, pptx; import exporters; exporters._register_fonts()"
+    && python -c "import main, db, safety, uploads, user_files, lesson_builder, pdf_text, curriculum_planner, class_activities, data_cleaner, grade_calc, study_timer, study_planner, pdf_ocr, pdf_embedded, pdf_splitter, doc_convert, images_pdf, hijridate, pymupdf, pytesseract, openpyxl, pptx; import exporters; exporters._register_fonts(); assert doc_convert.word_available()"
 
 EXPOSE 8000
 # FORWARDED_ALLOW_IPS: set it to your proxy's address when known, so clients cannot spoof X-Forwarded-For

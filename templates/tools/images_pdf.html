@@ -1,0 +1,80 @@
+<div class="card no-print" id="ip-upload">
+  <h2>تحويل الصور إلى PDF</h2>
+  <p class="muted">اختر الصور أو الصفحات المصوّرة، ورتّبها، وأدر ما يحتاج منها، ثم أنشئ منها ملف PDF واحدًا: كل صورة في صفحة.</p>
+  <div class="dropzone" id="ip-drop" tabindex="0" role="button" aria-label="اختيار الصور" data-max-files="{{ ip_max_images }}">
+    <div class="big">{{ icon("images_pdf", 34) }}</div>
+    <div><b>اسحب الصور هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">حتى {{ ip_max_images }} صورة بصيغة JPG أو PNG أو WEBP، بحد أقصى {{ max_image_mb }} ميجابايت للصورة</div>
+    <input type="file" id="ip-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple hidden>
+  </div>
+  <div id="ip-error"></div>
+</div>
+
+<div id="ip-work" class="hidden">
+  <div class="card no-print">
+    <div class="row between ps-head">
+      <div>
+        <h3 class="ps-file-name">ترتيب الصفحات</h3>
+        <p class="muted" id="ip-count"></p>
+      </div>
+      <div class="row">
+        <button class="btn secondary" id="ip-add" type="button">إضافة صور</button>
+        <button class="btn secondary" id="ip-clear" type="button">البدء من جديد</button>
+      </div>
+    </div>
+    <p class="hint">اسحب الصورة لتغيير مكانها، أو استخدم السهمين. زر التدوير يدير الصورة ربع دورة.</p>
+    <ol class="ip-grid" id="ip-grid" aria-label="الصور بترتيبها في الملف"></ol>
+  </div>
+
+  <div class="card no-print">
+    <h3>إعدادات الصفحة</h3>
+    <div class="ip-opts">
+      <fieldset class="po-group"><legend>مقاس الصفحة</legend>
+        <div class="seg" role="radiogroup" aria-label="مقاس الصفحة">
+          <button type="button" role="radio" class="seg-btn active" data-ip="size" data-v="a4" aria-checked="true">A4</button>
+          <button type="button" role="radio" class="seg-btn" data-ip="size" data-v="letter" aria-checked="false">Letter</button>
+          <button type="button" role="radio" class="seg-btn" data-ip="size" data-v="fit" aria-checked="false">بمقاس الصورة</button>
+        </div>
+      </fieldset>
+      <fieldset class="po-group" id="ip-orient-box"><legend>اتجاه الصفحة</legend>
+        <div class="seg" role="radiogroup" aria-label="اتجاه الصفحة">
+          <button type="button" role="radio" class="seg-btn active" data-ip="orient" data-v="auto" aria-checked="true">حسب الصورة</button>
+          <button type="button" role="radio" class="seg-btn" data-ip="orient" data-v="portrait" aria-checked="false">طولي</button>
+          <button type="button" role="radio" class="seg-btn" data-ip="orient" data-v="landscape" aria-checked="false">عرضي</button>
+        </div>
+      </fieldset>
+      <fieldset class="po-group"><legend>الهوامش</legend>
+        <div class="seg" role="radiogroup" aria-label="الهوامش">
+          <button type="button" role="radio" class="seg-btn" data-ip="margin" data-v="none" aria-checked="false">بلا هوامش</button>
+          <button type="button" role="radio" class="seg-btn active" data-ip="margin" data-v="small" aria-checked="true">صغيرة</button>
+          <button type="button" role="radio" class="seg-btn" data-ip="margin" data-v="normal" aria-checked="false">عادية</button>
+        </div>
+      </fieldset>
+      <fieldset class="po-group"><legend>حجم الملف</legend>
+        <div class="seg" role="radiogroup" aria-label="حجم الملف">
+          <button type="button" role="radio" class="seg-btn active" data-ip="quality" data-v="original" aria-checked="true">الجودة الأصلية</button>
+          <button type="button" role="radio" class="seg-btn" data-ip="quality" data-v="small" aria-checked="false">ملف أصغر</button>
+        </div>
+      </fieldset>
+      <label class="field">اسم الملف
+        <input type="text" id="ip-title" maxlength="80" placeholder="صور" autocomplete="off">
+      </label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="ip-make" type="button">إنشاء PDF</button>
+      <span class="muted" id="ip-status" aria-live="polite"></span>
+    </div>
+    <div id="ip-make-error"></div>
+  </div>
+
+  <div class="card hidden" id="ip-result">
+    <div class="row between">
+      <h3 style="margin:0">المعاينة قبل التنزيل</h3>
+      <button class="btn dl" id="ip-download" type="button">تنزيل PDF</button>
+    </div>
+    <p class="muted" id="ip-summary"></p>
+    <iframe id="ip-frame" title="معاينة ملف PDF الناتج" class="ps-frame"></iframe>
+  </div>
+</div>
+<script>const IP_MAX_IMAGES = {{ ip_max_images }};</script>
+<script src="/static/js/images_pdf.js" defer></script>
