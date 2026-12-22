@@ -43,7 +43,8 @@ ROLES = {  # what each kind of file may be
 MAX_BYTES = {"image": 8 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "sheet": 10 * 1024 * 1024,
              "deck": 50 * 1024 * 1024}  # a whole presentation saved as PDF; only its first page is kept
 MAX_DECK_PAGES = 1000
-MAX_OWNER_BYTES = 200 * 1024 * 1024       # all portfolio files of one account (or one visitor)
+MAX_OWNER_BYTES = 100 * 1024 * 1024       # all portfolio files of one account (the free quota)
+MAX_GUEST_BYTES = 50 * 1024 * 1024        # all portfolio files of one visitor
 MAX_GUEST_FILES = 160
 MAX_PDF_PAGES = 80
 MAX_IMAGE_SIDE = 2400                     # images are re-encoded no larger than this (EXIF dropped)
@@ -291,8 +292,9 @@ def validate(role: str, filename: str, content_type: str, data: bytes) -> tuple[
 def store(owner: Owner, role: str, filename: str, content_type: str, data: bytes) -> dict:
     content, ext = validate(role, filename, content_type, data)
     count, used = usage(owner)
-    if used + len(content) > MAX_OWNER_BYTES:
-        raise EvidenceError("امتلأت المساحة المخصصة لملفات ملف الإنجاز؛ احذف بعض الملفات ثم أعد المحاولة.")
+    if used + len(content) > (MAX_GUEST_BYTES if owner.kind == "g" else MAX_OWNER_BYTES):
+        hint = "" if owner.kind != "g" else " أو سجّل الدخول لتحصل على مساحة أكبر"
+        raise EvidenceError(f"امتلأت المساحة المخصصة لملفات ملف الإنجاز؛ احذف بعض الملفات{hint} ثم أعد المحاولة.")
     if owner.kind == "g" and count >= MAX_GUEST_FILES:
         raise EvidenceError("وصلت إلى الحد الأقصى للملفات في هذه الجلسة.")
     fid = uuid.uuid4().hex  # random stored name; the original name is only displayed

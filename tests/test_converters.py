@@ -165,3 +165,11 @@ def test_more_than_ten_pictures_in_one_go_and_broken_ones_refused():
     assert r.status_code == 400
     r = c.post("/tools/images_pdf/process", files=[("files", ("x.jpg", b"\xff\xd8\xff not really a jpeg"))])
     assert r.status_code == 422
+
+
+def test_free_storage_quotas():
+    import portfolio_evidence
+    import user_files
+    assert user_files.MAX_BYTES_PER_USER == 50 * 1024 * 1024
+    assert portfolio_evidence.MAX_OWNER_BYTES == 100 * 1024 * 1024
+    assert portfolio_evidence.MAX_GUEST_BYTES == 50 * 1024 * 1024

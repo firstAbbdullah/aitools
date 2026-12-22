@@ -1,0 +1,35 @@
+# The platform on one server: the app (built from this repository) behind Caddy, which gets and renews the
+# HTTPS certificate by itself. Data (database, users' files, settings) lives in ./data on the server's disk.
+services:
+  app:
+    build: ../..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      STORAGE_DIR: /app/data/uploads
+      COOKIE_SECURE: "1"
+      FORWARDED_ALLOW_IPS: "*"   # only Caddy can reach the app: its port is not published
+    volumes:
+      - ./data:/app/data
+    mem_limit: 3g
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

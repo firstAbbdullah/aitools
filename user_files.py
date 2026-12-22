@@ -24,7 +24,7 @@ MEDIA = {
 }
 FORMAT_LABEL = {"pdf": "PDF", "xlsx": "Excel", "pptx": "PowerPoint", "csv": "CSV"}
 MAX_FILES_PER_USER = 300
-MAX_BYTES_PER_USER = 300 * 1024 * 1024
+MAX_BYTES_PER_USER = 50 * 1024 * 1024  # the free quota; a subscription will raise it
 MAX_BULK = 50
 _STORED_RE = re.compile(r"^u(\d+)/[0-9a-f]{20}\.(pdf|xlsx|pptx|csv)$")
 log = logging.getLogger("platform.user_files")
