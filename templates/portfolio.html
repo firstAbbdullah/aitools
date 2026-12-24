@@ -171,6 +171,18 @@
         <label class="pf-check"><input type="checkbox" name="pf-bundle" value="zip"> مجموعة الملفات في ZIP</label>
       </fieldset>
     </div>
+    <fieldset class="pf-fieldset pf-cover-box"><legend>بيانات صفحة الغلاف</legend>
+      <p class="muted">تظهر في غلاف ملف الإنجاز (PDF واحد). ما تتركه فارغًا لا يظهر{% if user %}، والاسم والمدرسة من ملفك الشخصي إن تركتهما{% endif %}.</p>
+      <div class="pf-cover-grid">
+        <label class="field">اسم المعلم<input type="text" maxlength="90" data-bind="cover.name" placeholder="{{ (user.full_name if user else '') or 'الاسم الكامل' }}" autocomplete="name"></label>
+        <label class="field">التخصص<input type="text" maxlength="90" data-bind="cover.specialty" placeholder="مثال: العلوم"></label>
+        <label class="field">المدرسة<input type="text" maxlength="90" data-bind="cover.school" placeholder="{{ (user.organization if user else '') or 'اسم المدرسة' }}" autocomplete="organization"></label>
+        <label class="field">المرحلة الدراسية<input type="text" maxlength="90" data-bind="cover.stage" placeholder="مثال: المتوسطة"></label>
+        <label class="field">إدارة التعليم<input type="text" maxlength="90" data-bind="cover.office" placeholder="مثال: إدارة تعليم المدينة المنورة"></label>
+        <label class="field">العام الدراسي<input type="text" maxlength="24" data-bind="cover.year" placeholder="مثال: 1448هـ"></label>
+        <label class="field pf-cover-wide">العبارة أسفل الغلاف<input type="text" maxlength="90" data-bind="cover.motto" placeholder="«التعليم رسالة… والإنجاز أثر يبقى»"></label>
+      </div>
+    </fieldset>
     <fieldset class="pf-fieldset pf-logo-box"><legend>الشعار والألوان</legend>
       <div class="pf-logo-row">
         <div class="pf-logo-preview" id="pf-logo-preview" aria-hidden="true"></div>
@@ -196,7 +208,7 @@
           </div>
         </div>
       </details>
-      <p class="muted pf-upload-hint">يظهر الشعار أعلى يسار صفحة العنوان وكل صفحة، وتأخذ العناوين والجداول ألوانه. PNG أو JPG أو WEBP حتى {{ limits.image_mb }} ميجابايت.</p>
+      <p class="muted pf-upload-hint">يظهر الشعار أعلى يسار صفحة الغلاف وكل صفحة. ألوان التصميم كحلي وفيروزي، وإن رفعت شعارًا أخذت العناوين والجداول ألوانه. PNG أو JPG أو WEBP حتى {{ limits.image_mb }} ميجابايت.</p>
     </fieldset>
     <div class="row pf-run-row"><button type="button" class="btn" id="pf-build">توليد الملفات</button></div>
     <div id="pf-summary" class="pf-summary" aria-live="polite"></div>

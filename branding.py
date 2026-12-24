@@ -298,6 +298,12 @@ def register_fonts() -> None:
     from reportlab.pdfbase.ttfonts import TTFont
     pdfmetrics.registerFont(TTFont("Amiri", str(FONT_DIR / "Amiri-Regular.ttf")))
     pdfmetrics.registerFont(TTFont("Amiri-Bold", str(FONT_DIR / "Amiri-Bold.ttf")))
+    # Tajawal, the portfolio's design font (deploy/fonts/make_tajawal.py adds the joined letter forms ReportLab draws)
+    for name, weight in (("Tajawal", "Regular"), ("Tajawal-Medium", "Medium"), ("Tajawal-Bold", "Bold"),
+                         ("Tajawal-XBold", "ExtraBold")):
+        path = FONT_DIR / f"TajawalPrint-{weight}.ttf"
+        pdfmetrics.registerFont(TTFont(name, str(path if path.is_file() else FONT_DIR / (
+            "Amiri-Bold.ttf" if weight in ("Bold", "ExtraBold") else "Amiri-Regular.ttf"))))
     _fonts_ready = True
 
 

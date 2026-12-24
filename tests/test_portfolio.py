@@ -142,9 +142,9 @@ def test_demo_full_path_guest(guest):
         n = doc.page_count
         cover, contents = doc[0].get_text(), doc[1].get_text()
         footer = doc[n - 1].get_text()
-    assert ARABIC.search(cover) and "ﺻﻔﺤﺔ" not in cover, "no header or footer on the title page"
-    assert str(toc[0][2]) in contents
-    assert f"{n}" in footer and "ﻣﻦ" in footer, "page n of N on the last page"
+    assert ARABIC.search(cover) and px.eastern(1) not in cover, "no header or footer on the title page"
+    assert _num(toc[0][2], contents)
+    assert _num(n, footer) and "ﻣﻠﻒ" in footer, "the page number and «ملف الإنجاز» on the last page"
     with pymupdf.open(stream=files["all-pdf"], filetype="pdf") as doc:
         toc = doc.get_toc()
         parts = [(t, p) for lvl, t, p in toc if lvl == 1]
@@ -154,11 +154,12 @@ def test_demo_full_path_guest(guest):
             docs = [t for lvl, t, p in toc if lvl == 2 and page < p < nxt]
             assert len(docs) == 1
         contents = doc[1].get_text()
-        assert all(str(p) in contents for _t, p in parts), "the contents shows where each part starts"
+        assert all(_num(p, contents) for _t, p in parts), "the contents shows where each part starts"
         cert = parts[2][1] + 1
         assert doc[cert - 1].get_images(full=True) or "ﺷﻬﺎﺩﺓ" in doc[cert - 1].get_text() or doc[cert - 1].get_drawings(), \
             "the certificate is drawn on its page"
-        assert all("ﺻﻔﺤﺔ" in doc[i].get_text() for i in range(1, n)), "header and footer on every page, documents too"
+        assert all(_num(i + 1, doc[i].get_text()) and "ﻣﻠﻒ" in doc[i].get_text() for i in range(1, n)), \
+            "the footer on every page, documents too"
     with zipfile.ZipFile(io.BytesIO(files["all-zip"])) as z:
         names = z.namelist()
         assert sorted(names) == sorted(f"{px.FILE_NAMES[k]}.pdf" for k in ALL_OUTPUTS)
@@ -280,7 +281,7 @@ def test_personal_documents_are_uploaded_together_and_appended(guest):
         assert [t for lvl, t, p in toc if lvl == 2 and p >= first] == ["المؤهل العلمي", "السيرة الذاتية", "الدورات والشهادات"]
         assert "CV page 1" in doc[first].get_text() and "CV page 2" in doc[first + 1].get_text()
         # one page numbering: the documents' pages carry it on
-        assert all(f"{n}" in doc[i].get_text() and "ﺻﻔﺤﺔ" in doc[i].get_text() for i in range(first - 1, n))
+        assert all(_num(i + 1, doc[i].get_text()) and "ﻣﻠﻒ" in doc[i].get_text() for i in range(first - 1, n))
     with pymupdf.open(stream=combined, filetype="pdf") as doc:
         toc = doc.get_toc()
         parts = [(t, p) for lvl, t, p in toc if lvl == 1]
@@ -340,8 +341,14 @@ def test_signed_in_build_uses_profile_logo_and_is_saved_in_my_files(make_user):
     assert branding.ar(user["full_name"]) in cover or "ﻣﻌﻠﻢ" in cover
 
 
-def test_no_logo_uses_platform_colours():
-    assert px.brand(None, "", "", "").palette == branding.DEFAULT_PALETTE
+def _num(n, text: str) -> bool:
+    """A page number in the design's digits (٢٦); text extraction may give a right-to-left run of them reversed."""
+    e = px.eastern(n)
+    return e in text or e[::-1] in text
+
+
+def test_no_logo_uses_the_designs_colours():
+    assert px.brand(None, "", "", "").palette == px.DESIGN
 
 
 @pytest.mark.parametrize("img", [
@@ -351,7 +358,7 @@ def test_no_logo_uses_platform_colours():
 def test_logo_without_clear_colour_falls_back(img):
     """A black, white or grey logo gets neutral greys (the platform's green would not match it); an unreadable
     file gets the platform's colours."""
-    want = branding.DEFAULT_PALETTE if img == b"not an image" else px.NEUTRAL
+    want = px.DESIGN if img == b"not an image" else px.NEUTRAL
     assert px.brand(img, "", "", "").palette == want
 
 
@@ -400,7 +407,7 @@ def test_someone_elses_logo_or_another_kind_is_never_used(make_user, guest):
         state["logo"] = {"id": fid}
         out = build(guest, state, outputs=[], bundles=["pdf"])
         pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
-        assert _primary_in(pdf, branding.DEFAULT_PALETTE.primary), "no logo read: the platform's colours"
+        assert _primary_in(pdf, px.DESIGN.primary), "no logo read: the design's colours"
     assert upload(guest, "شعار.pdf", _two_page_pdf(), role="logo").status_code == 400
 
 
@@ -599,7 +606,7 @@ def test_bad_picked_colours_are_ignored(guest):
     state["colors"] = {"primary": "javascript:alert(1)", "secondary": 5}
     out = build(guest, state, outputs=[], bundles=["pdf"])
     pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
-    assert _primary_in(pdf, branding.DEFAULT_PALETTE.primary)
+    assert _primary_in(pdf, px.DESIGN.primary)
 
 
 def test_a_visitor_who_signs_in_keeps_the_documents(guest):
@@ -798,3 +805,26 @@ def test_exams_go_in_whole_mixed_with_the_presentations_in_the_teachers_order(gu
     single = guest.get(f"/portfolio/api/build/{out['token']}/decks-pdf").content
     with pymupdf.open(stream=single, filetype="pdf") as doc:
         assert doc.page_count >= 1 + 3 + 1
+
+
+def test_the_cover_of_the_design_shows_what_the_teacher_wrote(guest):
+    """«النموذج 1»: the cover's details from the export step, the motto at the foot, Tajawal throughout, the
+    sections opening with their band (number in the design's digits) on the same page as their content."""
+    state = _demo_state(guest)
+    state["cover"] = {"name": "سالم الحربي", "specialty": "العلوم", "school": "", "stage": "المتوسطة",
+                      "office": "إدارة تعليم المدينة", "year": "1448هـ", "motto": "<b>رسالة</b>" * 40}
+    out = build(guest, state, outputs=[], bundles=["pdf"])
+    pdf = guest.get(f"/portfolio/api/build/{out['token']}/all-pdf").content
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        cover = doc[0].get_text()
+        for word in ("ﺍﻟﻌﻠﻮﻡ", "ﺍﻟﻤﺘﻮﺳﻄﺔ", "1448", "ﺍﻟﺤﺮﺑﻲ", "ﺍﻟﺘﺨﺼﺺ"):
+            assert word in cover, word
+        assert "ﺍﻟﻤﺪﺭﺳﺔ" not in cover, "an empty detail is left out (a visitor has no profile to fill it)"
+        assert "b>" in cover and len(cover) < 900, "the motto drawn as plain text, cut to fit"
+        fonts = {f[3] for p in doc for f in p.get_fonts()}
+        assert any("Tajawal" in f for f in fonts)
+        toc = doc.get_toc()
+        first = next(p for lvl, t, p in toc if lvl == 1 and t == "الجدول الدراسي")
+        page = doc[first - 1].get_text()
+        assert "ﺍﻟﻘﺴﻢ" in page and "ﺍﻟﺨﻤﻴﺲ" in page, "the band and the schedule itself on one page"
+    assert px._cover({"full_name": "أ. مها", "organization": "مدرسة النور"}, {})["school"] == "مدرسة النور"

@@ -490,7 +490,7 @@
     custom: 'ألوان اخترتها بنفسك.',
     profile: 'ألوان اخترتها في ملفك الشخصي.',
     neutral: 'ألوان الشعار أسود ورمادي، فتُستخدم درجات رمادية تناسبه.',
-    none: 'تعذّر استخراج ألوان من الشعار؛ تُستخدم ألوان المنصة.',
+    none: 'تعذّر استخراج ألوان من الشعار؛ تُستخدم ألوان التصميم (كحلي وفيروزي).',
   };
   function swatches(c) {
     if (!c) return '';
@@ -504,7 +504,7 @@
     const colors = S.colors && S.colors.palette ? S.colors.palette : own ? own.colors : prof ? CFG.profile_colors : null;
     $('pf-logo-note').innerHTML = own ? `شعار هذا الملف: «${esc(own.name)}». ${SOURCE_NOTE[(own.colors || {}).source] || ''}`
       : prof ? `يُستخدم شعار <a href="/profile#identity">ملفك الشخصي</a>. ${SOURCE_NOTE[CFG.profile_colors.source] || ''}`
-      : 'لا يوجد شعار بعد، فتُستخدم ألوان المنصة. ارفع شعار جهتك لتظهر هويتها في الملف.';
+      : 'لا يوجد شعار بعد، فتُستخدم ألوان التصميم (كحلي وفيروزي). ارفع شعار جهتك لتظهر هويتها في الملف.';
     if (S.colors) $('pf-logo-note').innerHTML += ' ' + SOURCE_NOTE.custom;
     $('pf-logo-colors').innerHTML = swatches(colors);
     renderPicker(src, colors);
@@ -717,6 +717,7 @@
     if (!S.files || typeof S.files !== 'object') S.files = {};
     if (!S.logo || typeof S.logo !== 'object' || !S.logo.id) S.logo = null;
     checkFiles();
+    if (!S.cover || typeof S.cover !== 'object') S.cover = {};
     if (!S.colors || typeof S.colors !== 'object' || !/^#[0-9a-f]{6}$/i.test(S.colors.primary || '')) S.colors = null;
     S.curriculum.header = Object.assign({calendar: 'gregorian'}, S.curriculum.header || {});
     lastBuild = null;

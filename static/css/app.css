@@ -1965,3 +1965,5 @@ html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"
 .sg-x{position:absolute;top:-13px;inset-inline-end:-13px;width:24px;height:24px;border-radius:50%;border:0;background:var(--warn);color:#fff;font-size:.7rem;cursor:pointer;display:grid;place-items:center;opacity:.9}
 .sg-resize{position:absolute;bottom:-8px;right:-8px;width:16px;height:16px;border-radius:4px;background:var(--accent);border:2px solid #fff;cursor:nwse-resize}
 @media (max-width:900px){.sg-layout{grid-template-columns:1fr}.sg-stage{order:-1}}
+.pf-cover-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 14px}
+.pf-cover-grid .pf-cover-wide{grid-column:1/-1}
