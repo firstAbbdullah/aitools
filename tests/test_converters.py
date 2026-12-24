@@ -229,3 +229,20 @@ def test_pdf_to_word_keeps_bold_colour_size_and_table_shading(tmp_path):
     assert head is not None and head.get(qn("w:fill")) == "D9E2F3"
     last = [c.text for c in table.rows[2].cells]
     assert last[1] == "" and "اختبار" in last and "الاثنين" in last  # the empty cell stays empty
+
+
+def test_compact_arabic_fonts_keep_words_line_height():
+    """Arabic text in Times New Roman, Arial or Tahoma is drawn with compact copies of Amiri and Noto Sans Arabic:
+    the free fonts' own lines (1.7 to 2.1 of the size) push the text of fixed boxes and table rows onto the next."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    conf = (root / "deploy" / "fonts-arabic.conf").read_text()
+    for family, file in (("Naskh Compact", "NaskhCompact-Regular.ttf"), ("Naskh Compact", "NaskhCompact-Bold.ttf"),
+                         ("Sans Arabic Compact", "SansArabicCompact-Regular.ttf"), ("Sans Arabic Compact", "SansArabicCompact-Bold.ttf")):
+        font = pymupdf.Font(fontfile=str(root / "deploy" / "fonts" / file))
+        assert font.name.startswith(family.replace(" ", "")) or family in font.name
+        assert font.ascender - font.descender <= 1.35 and font.has_glyph(ord("ع"))
+        assert f"<family>{family}</family>" in conf
+    for word_font in ("Times New Roman", "Arial", "Tahoma", "Calibri"):
+        assert f"<family>{word_font}</family>" in conf
+    assert "bookworm-backports" in (root / "Dockerfile").read_text()

@@ -12,19 +12,32 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OCR_TIMEOUT=18 \
     OMP_THREAD_LIMIT=1
 
-RUN apt-get update \
+# LibreOffice from bookworm-backports (25.x): Debian 12's own 7.4 misplaces boxes and shapes of right-to-left Word
+# documents; if the backport cannot be installed, the stable one is used so the image still builds
+RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/sources.list.d/backports.list \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils fontconfig \
-        libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core \
+        fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core \
+    && (apt-get install -y --no-install-recommends -t bookworm-backports \
+            libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui \
+        || apt-get install -y --no-install-recommends \
+            libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui) \
     && (apt-get install -y --no-install-recommends fonts-hosny-amiri || echo "Amiri package unavailable, using bundled font") \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && (soffice --version || true)
 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
-RUN cp deploy/fonts-arabic.conf /etc/fonts/conf.d/60-arabic-aliases.conf && fc-cache -f >/dev/null
+# Arabic fonts for Word documents: compact copies with Word's line height (deploy/fonts), Amiri, and the aliases
+RUN mkdir -p /usr/share/fonts/truetype/platform \
+    && cp deploy/fonts/*.ttf /usr/share/fonts/truetype/platform/ \
+    && (fc-list | grep -qi "Amiri" || cp static/fonts/Amiri-*.ttf /usr/share/fonts/truetype/platform/) \
+    && cp deploy/fonts-arabic.conf /etc/fonts/conf.d/60-arabic-aliases.conf && fc-cache -f >/dev/null \
+    && fc-list | grep -q "Naskh Compact"
 RUN mkdir -p "$DATA_DIR" static/fonts \
     && for f in Amiri-Regular Amiri-Bold; do \
          [ -f "static/fonts/$f.ttf" ] || cp "$(fc-list | grep -m1 "$f" | cut -d: -f1)" "static/fonts/$f.ttf"; \
