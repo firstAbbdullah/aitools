@@ -1061,3 +1061,13 @@ def portfolio_usage(uid: int) -> tuple[int, int]:
     with connect() as conn:
         n, size = conn.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM portfolio_files WHERE user_id=?", (uid,)).fetchone()
     return n, size
+
+
+def accounts_near_quota(table: str, limit: int, share: float = 0.9) -> int:
+    """How many accounts use at least `share` of `limit` bytes in `table` (user_files or portfolio_files)."""
+    if table not in ("user_files", "portfolio_files"):
+        raise ValueError(table)
+    with connect() as conn:
+        row = conn.execute(f"SELECT COUNT(*) FROM (SELECT user_id FROM {table} GROUP BY user_id "
+                           "HAVING COALESCE(SUM(size), 0) >= ?)", (int(limit * share),)).fetchone()
+    return int(row[0])

@@ -15,13 +15,19 @@
   "pdf_splitter": {"shape": "file", "kind": "دمج وتقسيم صفحات", "out": ["PDF", "ZIP"]},
   "doc_convert": {"shape": "file", "kind": "Word ⇄ PDF", "out": ["PDF", "Word"]},
   "images_pdf": {"shape": "file", "kind": "صور في ملف واحد", "out": ["PDF"]},
+  "pdf_merge": {"shape": "file", "kind": "عدة ملفات في ملف", "out": ["PDF"]},
+  "pdf_compress": {"shape": "file", "kind": "حجم أصغر", "out": ["PDF"]},
+  "pdf_stamp": {"shape": "file", "kind": "أرقام وعلامة مائية", "out": ["PDF"]},
+  "pdf_images": {"shape": "file", "kind": "صفحات إلى صور", "out": ["PNG", "JPG"]},
+  "office_pdf": {"shape": "file", "kind": "PowerPoint و Excel", "out": ["PDF"]},
+  "pdf_tables": {"shape": "file", "kind": "جداول إلى Excel", "out": ["Excel"]},
   "_default": {"shape": "file", "kind": "أداة", "out": []},
 } -%}
 {#- Card colours follow the card's place, not the tool: cards take the three identity colours in turn (1, 2, 3,
     then 4 like 1), so a new tool falls into the pattern by itself. Card 1 is the portfolio. -#}
 {%- set card_hues = ["accent", "second", "third"] -%}
 {%- macro hue_at(pos) %}{{ card_hues[(pos - 1) % 3] }}{% endmacro -%}
-{%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV", ".docx": "Word", ".doc": "Word"} -%}
+{%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV", ".docx": "Word", ".doc": "Word", ".pptx": "PowerPoint", ".ppt": "PowerPoint"} -%}
 <section class="masthead no-print" aria-labelledby="mast-title">
   <div class="mast-main">
     <p class="kicker" id="today-line">مكتب العمل اليومي</p>

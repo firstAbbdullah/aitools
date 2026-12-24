@@ -688,6 +688,7 @@ section[id],div[id$=-setup]{scroll-margin-top:84px}
 .btn:hover{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--on-accent)}
 .btn:active{transform:translateY(1px)}
 .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.dl-locked{opacity:.65;cursor:progress}
 .btn.secondary{background:var(--surface);color:var(--ink);border-color:var(--line-2)}
 .btn.secondary:hover{background:var(--paper-2);border-color:var(--rule);color:var(--ink)}
 .btn.green{background:var(--ok);border-color:var(--ok)}
@@ -733,6 +734,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;hei
 .badge{display:inline-block;border-radius:5px;padding:1px 8px;font-size:.76rem;font-weight:600;background:var(--sunk);color:var(--ink-2)}
 .badge.ok{background:var(--ok-bg);color:var(--ok)}
 .badge.no{background:var(--warn-bg);color:var(--warn)}
+.badge.warn{background:var(--amber-bg);color:var(--amber-ink)}
 .alert{border-radius:var(--radius-sm);padding:10px 14px;margin:8px 0;background:var(--amber-bg);border:1px solid var(--amber-line);border-inline-start:3px solid var(--amber);color:var(--amber-ink);font-size:.92rem}
 .alert.ok{background:var(--ok-bg);border-color:var(--ok-line);border-inline-start-color:var(--ok);color:var(--ok-ink)}
 .alert.error{background:var(--warn-bg);border-color:var(--warn-line);border-inline-start-color:var(--warn);color:var(--warn-ink)}
@@ -1870,3 +1872,33 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pf-case-tools{justify-content:flex-end;margin-top:8px}
 @media (max-width:900px){.pf-doc.pf-doc3{grid-template-columns:1fr 1fr}.pf-doc-meta{grid-column:1/-1}.pf-case-grid{grid-template-columns:1fr 1fr}.pf-cf-student,.pf-cf-grade,.pf-cf-subject,.pf-cf-weakness,.pf-cf-cause,.pf-cf-period,.pf-cf-result{grid-column:auto}.pf-cf-weakness,.pf-cf-cause{grid-column:1/-1}}
 @media (max-width:560px){.pf-doc{grid-template-columns:1fr}}
+/* ---------- admin: storage ---------- */
+.storage-meter{height:10px;border-radius:6px;background:var(--sunk);overflow:hidden;margin:12px 0 6px}
+.storage-meter span{display:block;height:100%;background:var(--ok);transition:width .3s}
+.storage-meter span[data-level="warn"]{background:var(--amber)}
+.storage-meter span[data-level="critical"]{background:var(--warn)}
+/* ---------- PDF toolbox ---------- */
+.pt-files-head{margin-top:16px}
+.pt-files{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pt-file{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:6px 10px;background:var(--paper-2)}
+.pt-file-n{min-width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--sunk);font-weight:700;font-size:.85rem}
+.pt-file-name{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.pt-file .icon-btn{width:32px;height:32px}
+.pt-file .icon-btn:disabled{opacity:.35;cursor:default}
+.pt-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:14px;align-items:start}
+.pt-opts>.check-row,.pt-opts>.hint,.pt-opts>.field{grid-column:1/-1}
+.pt-sub{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;padding-inline-start:12px;border-inline-start:3px solid var(--line)}
+.pt-sub>.check-row,.pt-sub>.pt-range{grid-column:1/-1}
+.pt-range{display:flex;gap:10px;flex-wrap:wrap}
+.pt-range .field{flex:1 1 120px;min-width:0}
+.pt-facts{display:flex;flex-wrap:wrap;gap:8px 20px;margin:8px 0}
+.pt-facts div{display:flex;gap:6px}
+.pt-facts dt{color:var(--muted)}
+.pt-facts dd{margin:0;font-weight:700}
+.pt-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pt-pic{margin:0;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);padding:6px;display:flex;flex-direction:column;gap:4px}
+.pt-pic img{width:100%;aspect-ratio:3/4;object-fit:contain;background:var(--sunk)}
+.pt-pic figcaption{font-size:.78rem;overflow-wrap:anywhere}
+.pt-table{margin-bottom:14px}
+.pt-table th{background:var(--sunk)}
+.pt-opts .seg{flex-wrap:wrap}

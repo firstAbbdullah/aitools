@@ -31,6 +31,7 @@ import portfolio_evidence
 import portfolio_exporters
 import samples
 import storage
+import storage_health
 import tempfiles
 import uploads
 import user_files
@@ -1822,6 +1823,7 @@ async def admin_overview():
         "errors": storage.errors(100),
         "default_password": auth.using_default(),
         "users": {"count": db.count_users(), "recent": db.list_users()},
+        "storage": await run_in_threadpool(storage_health.report),
     }
 
 

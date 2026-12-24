@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils fontconfig \
-        libreoffice-writer-nogui fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core \
+        libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core \
     && (apt-get install -y --no-install-recommends fonts-hosny-amiri || echo "Amiri package unavailable, using bundled font") \
     && rm -rf /var/lib/apt/lists/*
 

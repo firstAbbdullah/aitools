@@ -43,6 +43,9 @@ LABELS = {
     ("pdf_splitter", "pdf"): "صفحات PDF", ("pdf_splitter", "zip"): "صفحات PDF",
     ("doc_convert", "pdf"): "ملف محوّل إلى PDF", ("doc_convert", "zip"): "ملفات محوّلة",
     ("images_pdf", "pdf"): "صور في ملف PDF",
+    ("pdf_merge", "pdf"): "ملف PDF مدموج", ("pdf_compress", "pdf"): "ملف PDF مضغوط",
+    ("pdf_stamp", "pdf"): "ملف PDF مرقّم", ("office_pdf", "pdf"): "عرض أو جدول بصيغة PDF",
+    ("office_pdf", "zip"): "ملفات محوّلة إلى PDF", ("pdf_tables", "xlsx"): "جداول من PDF",
 }
 
 

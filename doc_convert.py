@@ -160,16 +160,23 @@ def soffice_convert(sources: list[Path], outdir: Path, target: str = "pdf", time
 _EXTERNAL = re.compile(rb'<Relationship\b[^>]*\bTargetMode="External"[^>]*/>')
 
 
+OOXML_MAIN = {".docx": ("word/document.xml", "مستند Word صالحًا (docx)", "Word"),
+              ".pptx": ("ppt/presentation.xml", "عرض PowerPoint صالحًا (pptx)", "PowerPoint"),
+              ".xlsx": ("xl/workbook.xml", "مصنف Excel صالحًا (xlsx)", "Excel")}
+
+
 def _safe_docx(src: Path, dest: Path) -> None:
-    """A copy of a .docx without relationships to outside files (linked pictures, remote templates, embedded
-    frames): hyperlinks stay clickable. Refuses archives that would unpack to an unreasonable size."""
+    """A copy of an Office file (.docx, .pptx, .xlsx) without relationships to outside files (linked pictures,
+    remote templates, linked workbooks, embedded frames): hyperlinks stay clickable. Refuses archives that would
+    unpack to an unreasonable size."""
+    main, valid, kind = OOXML_MAIN.get(dest.suffix.lower(), OOXML_MAIN[".docx"])
     try:
         with zipfile.ZipFile(src) as z:
             infos = z.infolist()
             if len(infos) > 20000 or sum(i.file_size for i in infos) > DOCX_MAX_UNZIPPED:
-                raise AnalysisError(f"ملف Word «{src.name}» كبير جدًا بعد فك ضغطه.")
-            if "word/document.xml" not in z.namelist():
-                raise AnalysisError("الملف ليس مستند Word صالحًا (docx).")
+                raise AnalysisError(f"ملف {kind} «{src.name}» كبير جدًا بعد فك ضغطه.")
+            if main not in z.namelist():
+                raise AnalysisError(f"الملف ليس {valid}.")
             with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as out:
                 for info in infos:
                     data = z.read(info)
@@ -177,7 +184,7 @@ def _safe_docx(src: Path, dest: Path) -> None:
                         data = _EXTERNAL.sub(lambda m: m.group(0) if b"/hyperlink" in m.group(0) else b"", data)
                     out.writestr(info, data)
     except zipfile.BadZipFile:
-        raise AnalysisError("تعذّر فتح ملف Word؛ قد يكون تالفًا. احفظه من جديد ثم ارفعه.")
+        raise AnalysisError(f"تعذّر فتح ملف {kind}؛ قد يكون تالفًا. احفظه من جديد ثم ارفعه.")
 
 
 def _page_count(path: Path) -> int:
@@ -195,7 +202,7 @@ def word_to_pdf(sources: list[tuple[str, Path]], outputs: list[Path]) -> list[di
         for i, (name, src) in enumerate(sources):
             dest = work / f"f{i}{Path(name).suffix.lower()}"
             try:
-                if dest.suffix == ".docx":
+                if dest.suffix in OOXML_MAIN:
                     _safe_docx(src, dest)
                 else:
                     shutil.copyfile(src, dest)

@@ -1,0 +1,128 @@
+{%- set pt_op = t.op -%}{%- set pt_tool = t.id -%}{%- set pt_name = t.name -%}{%- set pt_accept = t.accept | join(",") -%}
+{%- set pt_max_files = t.max_files -%}{%- set pt_max_mb = t.max_mb -%}
+{%- set pt_texts = {
+  "merge": {"lead": "اختر ملفات PDF ورتّبها كما تريدها في الملف الناتج، ثم ادمجها في ملف واحد.", "drop": "اسحب ملفات PDF هنا",
+            "limit": "من ملفين إلى " ~ pt_max_files ~ " ملفًا، بحد أقصى " ~ pt_max_mb ~ " ميجابايت للملف، وحتى " ~ pt_limits.merge_pages ~ " صفحة في الملف الناتج",
+            "go": "دمج الملفات"},
+  "compress": {"lead": "ارفع ملف PDF واختر مستوى الضغط، ثم قارن الحجم قبل وبعد وعاين الملف قبل التنزيل.", "drop": "اسحب ملف PDF هنا",
+               "limit": "ملف واحد حتى " ~ pt_max_mb ~ " ميجابايت و" ~ pt_max_pages ~ " صفحة", "go": "ضغط الملف"},
+  "stamp": {"lead": "أضف أرقام الصفحات أو علامة مائية نصية أو الاثنين معًا إلى كل صفحات ملف PDF.", "drop": "اسحب ملف PDF هنا",
+            "limit": "ملف واحد حتى " ~ pt_max_mb ~ " ميجابايت و" ~ pt_max_pages ~ " صفحة", "go": "تطبيق على الملف"},
+  "images": {"lead": "حوّل صفحات ملف PDF إلى صور، صورة لكل صفحة، واختر الصيغة والدقة والصفحات.", "drop": "اسحب ملف PDF هنا",
+             "limit": "ملف واحد حتى " ~ pt_max_mb ~ " ميجابايت، وحتى " ~ pt_limits.images_pages ~ " صفحة في المرة", "go": "تحويل إلى صور"},
+  "office": {"lead": "ارفع عروض PowerPoint أو جداول Excel لتحويلها إلى PDF بتنسيقها كما هو.", "drop": "اسحب ملفات PowerPoint أو Excel هنا",
+             "limit": "حتى " ~ pt_max_files ~ " ملفات بصيغة pptx أو ppt أو xlsx أو xls، بحد أقصى " ~ pt_max_mb ~ " ميجابايت للملف", "go": "تحويل إلى PDF"},
+  "tables": {"lead": "ارفع ملف PDF فيه جداول، وتنتقل إلى ملف Excel: جدول في كل ورقة، والأرقام أرقام تُجمع وتُحسب.", "drop": "اسحب ملف PDF هنا",
+             "limit": "ملف واحد حتى " ~ pt_max_mb ~ " ميجابايت، ويُفحص حتى " ~ pt_limits.tables_pages ~ " صفحة في المرة", "go": "استخراج الجداول"},
+} -%}
+{%- set tx = pt_texts[pt_op] -%}
+{%- macro seg(key, label, items, active) -%}
+<fieldset class="po-group"><legend>{{ label }}</legend>
+  <div class="seg" role="radiogroup" aria-label="{{ label }}">
+    {%- for v, text in items %}
+    <button type="button" role="radio" class="seg-btn{% if v == active %} active{% endif %}" data-pt="{{ key }}" data-v="{{ v }}" aria-checked="{{ 'true' if v == active else 'false' }}">{{ text }}</button>
+    {%- endfor %}
+  </div>
+</fieldset>
+{%- endmacro -%}
+{%- macro pages_range() -%}
+<fieldset class="po-group"><legend>الصفحات</legend>
+  <div class="pt-range">
+    <label class="field">من صفحة<input type="number" min="1" inputmode="numeric" data-pt-input="from" placeholder="1"></label>
+    <label class="field">إلى صفحة<input type="number" min="1" inputmode="numeric" data-pt-input="to" placeholder="الأخيرة"></label>
+  </div>
+</fieldset>
+{%- endmacro -%}
+
+<div class="card no-print pt-root" id="{{ pt_tool }}-upload" data-op="{{ pt_op }}" data-tool="{{ pt_tool }}">
+  <h2>{{ pt_name }}</h2>
+  <p class="muted">{{ tx.lead }}</p>
+  <div class="dropzone" id="{{ pt_tool }}-drop" tabindex="0" role="button" aria-label="اختيار الملفات" data-max-mb="{{ pt_max_mb }}" data-max-files="{{ pt_max_files }}" data-accept="{{ pt_accept }}">
+    <div class="big">{{ icon(pt_tool, 34) }}</div>
+    <div><b>{{ tx.drop }}</b> أو اضغط للاختيار</div>
+    <div class="muted">{{ tx.limit }}</div>
+    <input type="file" id="{{ pt_tool }}-file" accept="{{ pt_accept }}" {% if pt_max_files > 1 %}multiple{% endif %} hidden>
+  </div>
+  <div id="{{ pt_tool }}-error"></div>
+
+  <div id="{{ pt_tool }}-setup" class="hidden">
+    <div class="row between pt-files-head">
+      <h3 style="margin:0" id="{{ pt_tool }}-files-title">الملفات</h3>
+      <div class="row">
+        {% if pt_max_files > 1 %}<button class="btn secondary sm" id="{{ pt_tool }}-add" type="button">إضافة ملفات</button>{% endif %}
+        <button class="btn secondary sm" id="{{ pt_tool }}-clear" type="button">البدء من جديد</button>
+      </div>
+    </div>
+    {% if pt_op == "merge" %}<p class="hint">رتّب الملفات بالسهمين: الملف الأول في القائمة يأتي أولًا في الملف المدموج.</p>{% endif %}
+    <ol class="pt-files" id="{{ pt_tool }}-files" aria-label="الملفات المختارة"></ol>
+
+    <div class="pt-opts">
+      {% if pt_op == "merge" %}
+        <label class="check-row"><input type="checkbox" data-pt-check="bookmarks" checked> فهرس جانبي باسم كل ملف (يظهر في قارئ PDF)</label>
+        <label class="field">اسم الملف الناتج<input type="text" data-pt-input="title" maxlength="80" placeholder="ملف مدموج" autocomplete="off"></label>
+      {% elif pt_op == "compress" %}
+        {{ seg("level", "مستوى الضغط", [("light", "خفيف: الجودة كما هي"), ("balanced", "متوازن (مقترح)"), ("strong", "قوي: أصغر حجم")], "balanced") }}
+        <p class="hint">الضغط يصغّر الصور داخل الملف أساسًا؛ الملف النصي بلا صور يصغر قليلًا فقط.</p>
+      {% elif pt_op == "stamp" %}
+        <label class="check-row"><input type="checkbox" data-pt-check="numbers" checked> ترقيم الصفحات</label>
+        <div class="pt-sub" data-show-when="numbers">
+          {{ seg("pos", "موضع الرقم", [("bottom-center", "أسفل الوسط"), ("bottom-right", "أسفل اليمين"), ("bottom-left", "أسفل اليسار"), ("top-center", "أعلى الوسط"), ("top-right", "أعلى اليمين"), ("top-left", "أعلى اليسار")], "bottom-center") }}
+          {{ seg("style", "شكل الرقم", [("n", "3"), ("n_of", "3 / 12"), ("page_of", "صفحة 3 من 12")], "n") }}
+          {{ seg("digits", "الأرقام", [("latin", "1 2 3"), ("arabic", "١ ٢ ٣")], "latin") }}
+          {{ seg("size", "حجم الرقم", [("s", "صغير"), ("m", "متوسط"), ("l", "كبير")], "m") }}
+          <div class="pt-range">
+            <label class="field">يبدأ الترقيم من<input type="number" min="0" max="9999" inputmode="numeric" data-pt-input="start" value="1"></label>
+          </div>
+          <label class="check-row"><input type="checkbox" data-pt-check="skip_first"> بلا رقم على الصفحة الأولى (الغلاف)</label>
+        </div>
+        <label class="field">نص العلامة المائية (اختياري)<input type="text" data-pt-input="wm_text" maxlength="60" placeholder="مثال: سري، أو مسودة، أو اسم الجهة" autocomplete="off"></label>
+        <div class="pt-sub" data-show-when="wm_text">
+          {{ seg("wm_style", "اتجاه العلامة", [("diagonal", "مائلة"), ("horizontal", "أفقية")], "diagonal") }}
+          {{ seg("wm_alpha", "وضوح العلامة", [("light", "خفيفة"), ("medium", "متوسطة"), ("strong", "واضحة")], "medium") }}
+          {{ seg("wm_color", "لون العلامة", [("gray", "رمادي"), ("red", "أحمر"), ("blue", "أزرق")], "gray") }}
+        </div>
+      {% elif pt_op == "images" %}
+        {{ seg("format", "صيغة الصور", [("png", "PNG (أوضح)"), ("jpg", "JPG (أصغر حجمًا)")], "png") }}
+        {{ seg("quality", "الدقة", [("low", "عادية"), ("medium", "جيدة (مقترحة)"), ("high", "عالية للطباعة")], "medium") }}
+        {{ pages_range() }}
+      {% elif pt_op == "office" %}
+        <label class="check-row"><input type="checkbox" data-pt-check="one_page"> كل ورقة Excel في صفحة واحدة (للجداول العريضة)</label>
+      {% elif pt_op == "tables" %}
+        {{ pages_range() }}
+        <label class="check-row"><input type="checkbox" data-pt-check="one_sheet"> كل الجداول في ورقة واحدة بدل ورقة لكل جدول</label>
+      {% endif %}
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="{{ pt_tool }}-go" type="button">{{ tx.go }}</button>
+      <span class="muted" id="{{ pt_tool }}-status" aria-live="polite"></span>
+    </div>
+    <div id="{{ pt_tool }}-go-error"></div>
+  </div>
+</div>
+
+<div class="card hidden" id="{{ pt_tool }}-result">
+  <div class="row between ps-head">
+    <div>
+      <h3 class="ps-file-name" id="{{ pt_tool }}-title"></h3>
+      <p class="muted" id="{{ pt_tool }}-info"></p>
+    </div>
+    <div class="row">
+      <button class="btn dl" id="{{ pt_tool }}-download" type="button">تنزيل</button>
+      <button class="btn secondary hidden" id="{{ pt_tool }}-zip" type="button">تنزيل الكل (ZIP)</button>
+      <button class="btn secondary" id="{{ pt_tool }}-again" type="button">تعديل الإعدادات</button>
+      <button class="btn secondary" id="{{ pt_tool }}-new" type="button">ملف آخر</button>
+    </div>
+  </div>
+  <dl class="pt-facts" id="{{ pt_tool }}-facts"></dl>
+  <div id="{{ pt_tool }}-notes"></div>
+  <div class="ps-outputs" id="{{ pt_tool }}-outputs" role="list"></div>
+  <div class="ps-viewer" id="{{ pt_tool }}-viewer">
+    <div class="row between ps-viewer-head"><b id="{{ pt_tool }}-viewer-title"></b><span class="muted" id="{{ pt_tool }}-viewer-meta"></span></div>
+    <div class="wp-wait hidden" id="{{ pt_tool }}-wait"><span class="spinner"></span> جارٍ تجهيز المعاينة…</div>
+    <iframe id="{{ pt_tool }}-frame" title="معاينة الملف الناتج" class="ps-frame hidden"></iframe>
+    <div class="pt-pics hidden" id="{{ pt_tool }}-pics"></div>
+    <div class="pt-tables hidden" id="{{ pt_tool }}-tables"></div>
+  </div>
+  <div id="{{ pt_tool }}-result-error"></div>
+</div>
+<script src="/static/js/pdf_tools.js" defer></script>

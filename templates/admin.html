@@ -23,12 +23,13 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-users">المستخدمون</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-users">المستخدمون</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
   </header>
   <div id="pw-warn"></div>
+  <div id="storage-warn"></div>
 
   <section class="card" id="sec-users">
     <div class="row between"><h2>حسابات المستخدمين</h2><span class="badge" id="users-count">0</span></div>
@@ -64,6 +65,14 @@
   <section class="card" id="sec-tools">
     <h2>الأدوات المتاحة للمستخدمين</h2>
     <table class="list"><thead><tr><th>الأداة</th><th>الوصف</th><th>الحالة</th></tr></thead><tbody id="tools-body"></tbody></table>
+  </section>
+
+  <section class="card" id="sec-storage">
+    <div class="row between"><h2>مساحة التخزين</h2><span class="badge" id="storage-badge"></span></div>
+    <div class="meter storage-meter" aria-hidden="true"><span id="storage-bar"></span></div>
+    <p class="muted" id="storage-line"></p>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المحتوى</th><th>الحجم</th></tr></thead><tbody id="storage-body"></tbody></table></div>
+    <p class="muted" id="storage-quota"></p>
   </section>
 
   <section class="card" id="sec-stats">
@@ -156,6 +165,24 @@ const api = async (url, opts = {}) => {
 const msg = (el, text, err) => $(el).innerHTML = `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>`;
 const SRC = {admin: ['محفوظ من لوحة التحكم', 'ok'], env: ['مقروء من متغير البيئة', 'ok'], none: ['غير مُعد', 'no']};
 
+const bytes = n => n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' جيجا' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' ميجا' : Math.max(1, Math.round(n / 1024)) + ' كيلو';
+function renderStorage(s) {
+  if (!s) return;
+  const LV = {ok: ['سليم', 'ok'], warn: ['قارب الامتلاء', 'warn'], critical: ['ممتلئ تقريبًا', 'no']};
+  const [label, cls] = LV[s.level] || LV.ok;
+  $('storage-badge').className = 'badge ' + cls;
+  $('storage-badge').textContent = `${label} · ${s.percent}%`;
+  $('storage-bar').style.width = Math.min(100, s.percent) + '%';
+  $('storage-bar').dataset.level = s.level;
+  $('storage-line').textContent = `المستخدم ${bytes(s.used)} من ${bytes(s.used + s.free)}، والمتبقي ${bytes(s.free)}. يظهر تنبيه عند ${s.warn_at}% وتنبيه عاجل عند ${s.critical_at}%.`;
+  $('storage-body').innerHTML = s.folders.map(f => `<tr><td>${esc(f.label)}</td><td>${bytes(f.bytes)}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">لا توجد بيانات بعد</td></tr>';
+  const q = s.near_quota;
+  $('storage-quota').textContent = `حسابات استهلكت 90% أو أكثر من حصتها: ملفاتي ${q.files}، ملف الإنجاز ${q.portfolio}.`;
+  $('storage-warn').innerHTML = s.level === 'ok' ? '' : `<div class="alert${s.level === 'critical' ? ' error' : ''}" role="alert">
+    ${s.level === 'critical' ? 'تنبيه عاجل: ' : 'تنبيه: '}قرص الخادم مستخدم بنسبة ${s.percent}% والمتبقي ${bytes(s.free)} فقط.
+    احذف النسخ الاحتياطية القديمة، أو كبّر قرص الخادم، قبل أن يتعذر على المستخدمين الحفظ. <a href="#sec-storage">التفاصيل</a></div>`;
+}
+
 async function load() {
   const d = await api('/admin/api/overview');
   $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">تستخدم رمز الأدمن الافتراضي للتطوير. غيّره الآن من قسم «تغيير رمز الأدمن» أدناه.</div>' : '';
@@ -175,6 +202,8 @@ async function load() {
   $('users-count').textContent = d.users.count;
   USERS = d.users.recent;
   renderUsers();
+
+  renderStorage(d.storage);
 
   const T = d.stats.totals || {};
   const cards = [['visits', 'زيارات صفحة المستخدم'], ['process', 'عمليات تنظيم'], ['files', 'ملفات مرفوعة'],
