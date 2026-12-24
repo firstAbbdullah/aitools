@@ -71,12 +71,21 @@
   <header class="section-head">
     <h2 id="tools-title">الأدوات</h2>
     {%- set n_tools = tools | length + 1 %}
-    <span class="section-note">{{ n_tools }} {{ "أدوات" if n_tools <= 10 else "أداة" }} · اختر واحدة لتبدأ</span>
+    <span class="section-note" id="tools-note">{{ n_tools }} {{ "أدوات" if n_tools <= 10 else "أداة" }} · اختر واحدة لتبدأ</span>
   </header>
+  <div class="aud-bar" id="aud-bar">
+    <span class="aud-q" id="aud-q">لمن تستخدم المنصة؟ اختر لتظهر أدواتك أولًا</span>
+    <div class="seg aud-seg" role="radiogroup" aria-labelledby="aud-q">
+      {%- for k, label in audiences %}
+      <button type="button" role="radio" class="seg-btn" data-aud-pick="{{ k }}" aria-checked="false">{{ label }}</button>
+      {%- endfor %}
+      <button type="button" role="radio" class="seg-btn" data-aud-pick="all" aria-checked="false">كل الأدوات</button>
+    </div>
+  </div>
   {% if tools %}
   <ol class="tool-grid" id="toolList">
     {# 01: the portfolio, a page of its own that chains the other tools #}
-    <li class="tc tc-portfolio" style="--tc:var(--{{ hue_at(1) }})">
+    <li class="tc tc-portfolio" data-aud="{{ aud_of('portfolio') }}" style="--tc:var(--{{ hue_at(1) }})">
       <a class="tool-card" href="/portfolio">
         <span class="tc-head">
           <span class="tool-ico">{{ icon("portfolio", 28) }}</span>
@@ -93,7 +102,7 @@
       </a>
     </li>
     {% for t in tools %}{% set kit = tool_kits.get(t.id, tool_kits._default) %}
-    <li class="tc tc-{{ kit.shape }}" style="--tc:var(--{{ hue_at(loop.index + 1) }})">
+    <li class="tc tc-{{ kit.shape }}" data-aud="{{ aud_of(t.id) }}" style="--tc:var(--{{ hue_at(loop.index + 1) }})">
       <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}">
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
@@ -111,6 +120,7 @@
     </li>
     {% endfor %}
   </ol>
+  <p class="aud-more hidden" id="aud-more"><button type="button" class="btn secondary" id="aud-show-all"></button></p>
   {% else %}
   <div class="alert">لا توجد أدوات متاحة حاليًا، يرجى المحاولة لاحقًا.</div>
   {% endif %}
@@ -125,7 +135,7 @@
 
 <section class="workspace hidden" id="workspace" aria-label="مساحة العمل">
   <div class="ws-tabs no-print" role="tablist" aria-label="التبديل بين الأدوات">
-    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}"><span class="ws-ico" style="--tc:var(--{{ hue_at(loop.index + 1) }})">{{ icon(t.id, 18) }}</span><span>{{ t.name }}</span></button>{% endfor %}
+    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-aud="{{ aud_of(t.id) }}" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}"><span class="ws-ico" style="--tc:var(--{{ hue_at(loop.index + 1) }})">{{ icon(t.id, 18) }}</span><span>{{ t.name }}</span></button>{% endfor %}
     <button type="button" class="ws-close" id="ws-close" title="العودة إلى قائمة الأدوات">{{ icon("close", 16) }}<span>إغلاق</span></button>
   </div>
   {% for t in tools %}

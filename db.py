@@ -879,7 +879,8 @@ def delete_user_files(uid: int) -> list[str]:
 
 # ---------- interface preferences ----------
 
-UI_PREFS = {"theme": ("light", "dark"), "accent": ("green", "teal", "ink", "clay"), "density": ("comfortable", "compact"), "size": ("s", "m", "l")}
+UI_PREFS = {"theme": ("light", "dark"), "accent": ("green", "teal", "ink", "clay"), "density": ("comfortable", "compact"), "size": ("s", "m", "l"),
+            "audience": ("teacher", "student", "staff", "all")}
 
 
 def clean_prefs(raw) -> dict:
@@ -899,9 +900,15 @@ def get_prefs(user: dict | None) -> dict:
 
 
 def set_prefs(uid: int, prefs: dict) -> dict:
+    """Merge the given preferences into the saved ones (appearance and the kind of use are saved apart)."""
     import json
-    prefs = clean_prefs(prefs)
     with connect() as conn:
+        row = conn.execute("SELECT ui_prefs FROM users WHERE id=?", (uid,)).fetchone()
+        try:
+            saved = clean_prefs(json.loads(row["ui_prefs"])) if row and row["ui_prefs"] else {}
+        except ValueError:
+            saved = {}
+        prefs = {**saved, **clean_prefs(prefs)}
         conn.execute("UPDATE users SET ui_prefs=? WHERE id=?", (json.dumps(prefs), uid))
     return prefs
 

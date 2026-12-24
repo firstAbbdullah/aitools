@@ -32,6 +32,7 @@ import portfolio_exporters
 import samples
 import storage
 import storage_health
+import audience
 import tempfiles
 import uploads
 import user_files
@@ -326,6 +327,7 @@ async def user_page(request: Request):
     tools = enabled_tools()
     user = auth.current_user(request)
     ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB, "page": "home",
+           "aud_of": audience.of, "audiences": audience.AUDIENCES,
            "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request),
            "files_count": (await run_in_threadpool(db.count_files, user["id"]))[0] if user else 0}
     for t in tools:
@@ -378,6 +380,8 @@ async def user_register(request: Request):
         auth._record(request, "register", False)
         raise HTTPException(400, str(exc))
     auth.record_register(request)
+    if body.get("audience") in audience.CHOICES:  # asked once at sign-up; changed later from the profile
+        user = dict(user, prefs=await run_in_threadpool(db.set_prefs, user["id"], {"audience": body["audience"]}))
     storage.track("user_register")
     await run_in_threadpool(activity.record, request, user["id"], "register")
     response = JSONResponse({"ok": True, "user": _user_json(user)})

@@ -273,6 +273,16 @@
     <p class="muted">لون التمييز وكثافة العرض وحجم الخط. يُطبَّق التغيير فورًا ويُحفظ في حسابك.</p>
     <div data-prefs-panel></div>
   </section>
+
+  <section class="card" id="audience">
+    <h2>الأدوات المعروضة</h2>
+    <p class="muted">تظهر في الصفحة الرئيسية أدوات نوع استخدامك أولًا، وتبقى بقية الأدوات متاحة من «عرض كل الأدوات» ومن البحث السريع (Ctrl+K).</p>
+    <div class="seg aud-seg" role="radiogroup" aria-label="نوع الاستخدام" id="aud-profile">
+      {%- for k, label in [("teacher", "معلم أو مدرب"), ("student", "طالب"), ("staff", "موظف أو إداري"), ("all", "كل الأدوات")] %}
+      <button type="button" role="radio" class="seg-btn{% if user.prefs.audience == k %} active{% endif %}" data-aud-set="{{ k }}" aria-checked="{{ 'true' if user.prefs.audience == k else 'false' }}">{{ label }}</button>
+      {%- endfor %}
+    </div>
+  </section>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/security_center.js" defer></script>
@@ -281,6 +291,15 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const toast = (text, kind) => window.platformToast ? window.platformToast(esc(text), kind || 'ok') : alert(text);
+  document.querySelectorAll('[data-aud-set]').forEach(b => b.onclick = async () => {
+    const r = await fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({audience: b.dataset.audSet})}).catch(() => null);
+    if (!r || !r.ok) return toast('تعذّر الحفظ؛ أعد المحاولة.', 'error');
+    try { localStorage.setItem('audience', b.dataset.audSet); } catch (e) { /* private mode */ }
+    document.documentElement.dataset.aud = b.dataset.audSet;
+    document.querySelectorAll('[data-aud-set]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-checked', String(x === b)); });
+    toast('حُفظ نوع الاستخدام');
+  });
   const ask = (text, opts) => window.platformConfirm ? window.platformConfirm(text, opts) : Promise.resolve(confirm(text));
   const msg = (el, text, err) => $(el).innerHTML = text ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>` : '';
   const call = async (url, opts) => {

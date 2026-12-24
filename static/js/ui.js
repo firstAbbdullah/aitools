@@ -27,7 +27,6 @@
       saveTimer = setTimeout(() => fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(prefs)}).then(r => { if (r.ok) flash('حُفظ المظهر في حسابك'); }).catch(() => {}), 350);
     }
-    cmds.push({group: 'صفحات', kind: 'page', title: 'ملف الإنجاز', hint: 'خطوات متتالية: المؤهل والسيرة والشهادات، ثم الجدول والمنهج والدرس والأنشطة، وعروض الدروس وأسئلة الاختبارات، وحالات الضعف وعلاجها، وملف PDF أو Word واحد', run: () => go('/portfolio')});
   }
   function flash(text) {
     document.querySelectorAll('.prefs-saved').forEach(el => { el.textContent = text; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1600); });
@@ -123,6 +122,43 @@
     if (opts.scroll !== false) document.querySelector('.tool-index')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
   window.openTool = openTool;
+
+  // ---------- tools by kind of use: the chosen kind's tools show, the rest wait behind «عرض كل الأدوات» ----------
+  const audBar = $('aud-bar');
+  if (audBar) {
+    const AUD = {teacher: 'معلم أو مدرب', student: 'طالب', staff: 'موظف أو إداري', all: 'كل الأدوات'};
+    const toolsWord = n => n === 1 ? 'أداة واحدة' : n === 2 ? 'أداتان' : n >= 3 && n <= 10 ? `${n} أدوات` : `${n} أداة`;
+    const cards = [...document.querySelectorAll('#toolList > .tc')];
+    function syncAud() {
+      const aud = root.dataset.aud, all = 'showAll' in root.dataset;
+      audBar.querySelectorAll('[data-aud-pick]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.audPick === aud)));
+      audBar.querySelectorAll('[data-aud-pick]').forEach(b => b.classList.toggle('active', b.dataset.audPick === aud));
+      $('aud-q').textContent = aud ? 'الأدوات المعروضة:' : 'لمن تستخدم المنصة؟ اختر لتظهر أدواتك أولًا';
+      const filtering = aud && aud !== 'all';
+      const shown = cards.filter(c => !filtering || all || (c.dataset.aud || '').split(' ').includes(aud));
+      shown.forEach((c, i) => { const idx = c.querySelector('.idx'); if (idx) idx.textContent = String(i + 1).padStart(2, '0'); });
+      const hidden = cards.length - shown.length;
+      $('tools-note').textContent = `${toolsWord(shown.length)} · اختر واحدة لتبدأ`;
+      const more = $('aud-more');
+      more.classList.toggle('hidden', !filtering || (!hidden && !all));
+      $('aud-show-all').textContent = all ? `أدوات «${AUD[aud]}» فقط` : `عرض كل الأدوات (${toolsWord(hidden)} أخرى)`;
+    }
+    audBar.addEventListener('click', e => {
+      const b = e.target.closest('[data-aud-pick]');
+      if (!b) return;
+      root.dataset.aud = b.dataset.audPick;
+      delete root.dataset.showAll;
+      try { localStorage.setItem('audience', b.dataset.audPick); } catch (err) { /* private mode */ }
+      if (NAV.signed_in) fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({audience: b.dataset.audPick})}).catch(() => {});
+      syncAud();
+    });
+    $('aud-show-all').addEventListener('click', () => {
+      if ('showAll' in root.dataset) delete root.dataset.showAll; else root.dataset.showAll = '';
+      syncAud();
+    });
+    syncAud();
+  }
   document.querySelectorAll('.tool-card[data-tool]').forEach(card => card.addEventListener('click', () => openTool(card.dataset.tool)));
   document.querySelectorAll('[data-tool-tab]').forEach(tab => tab.addEventListener('click', () => openTool(tab.dataset.toolTab, {scroll: false})));
   $('ws-close')?.addEventListener('click', () => closeTool());
@@ -158,6 +194,7 @@
     const cmds = NAV.tools.map(t => ({group: 'الأدوات', kind: 'tool', title: t.name, hint: t.description,
       run: () => (onHome ? openTool(t.id) : go('/#' + t.id))}));
     cmds.push({group: 'صفحات', kind: 'page', title: 'الصفحة الرئيسية', hint: 'قائمة الأدوات وحالة الحساب', run: () => (onHome ? closeTool() : go('/'))});
+    cmds.push({group: 'صفحات', kind: 'page', title: 'ملف الإنجاز', hint: 'خطوات متتالية: المؤهل والسيرة والشهادات، ثم الجدول والمنهج والدرس والأنشطة، وعروض الدروس وأسئلة الاختبارات، وحالات الضعف وعلاجها، وملف PDF أو Word واحد', run: () => go('/portfolio')});
     if (NAV.signed_in) {
       cmds.push({group: 'صفحات', kind: 'page', title: 'الملف', hint: 'الاسم والجهة والشعار', run: () => go('/profile#identity')});
       cmds.push({group: 'صفحات', kind: 'page', title: 'ملفاتي وتنزيلاتي', hint: 'الملفات المحفوظة، الضغط والدمج', run: () => go('/profile#my-files')});

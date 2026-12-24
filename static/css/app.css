@@ -1902,3 +1902,12 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pt-table{margin-bottom:14px}
 .pt-table th{background:var(--sunk)}
 .pt-opts .seg{flex-wrap:wrap}
+/* ---------- tools by kind of use (hidden, never blocked) ---------- */
+.aud-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 14px}
+.aud-q{font-weight:700;color:var(--ink-2)}
+html[data-aud] .aud-q{font-weight:500;color:var(--muted)}
+.aud-seg{flex-wrap:wrap}
+.aud-more{text-align:center;margin:16px 0 0}
+html[data-aud="teacher"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="teacher"]),html[data-aud="teacher"]:not([data-show-all]) .ws-tab[data-aud]:not([data-aud~="teacher"]):not(.active){display:none}
+html[data-aud="student"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="student"]),html[data-aud="student"]:not([data-show-all]) .ws-tab[data-aud]:not([data-aud~="student"]):not(.active){display:none}
+html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"]),html[data-aud="staff"]:not([data-show-all]) .ws-tab[data-aud]:not([data-aud~="staff"]):not(.active){display:none}

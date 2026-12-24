@@ -10,6 +10,15 @@
       <form id="user-form" class="grid" autocomplete="on">
         <label class="field">اسم المستخدم<input type="text" name="username" required minlength="3" maxlength="32" autocomplete="username" dir="auto"></label>
         <label class="field register-only hidden">الاسم الكامل (اختياري)<input type="text" name="full_name" maxlength="80" autocomplete="name"></label>
+        <label class="field register-only hidden">أستخدم المنصة بصفتي
+          <select name="audience">
+            <option value="">اختر (يمكن تغييره لاحقًا من الملف)</option>
+            <option value="teacher">معلم أو مدرب</option>
+            <option value="student">طالب</option>
+            <option value="staff">موظف أو إداري</option>
+            <option value="all">أعرض كل الأدوات</option>
+          </select>
+        </label>
         <label class="field">كلمة المرور<input type="password" name="password" id="user-password" required maxlength="128" autocomplete="current-password"></label>
         <div class="register-only hidden" id="reg-pw-rules"></div>
         <label class="field register-only hidden">تأكيد كلمة المرور<input type="password" name="confirm" maxlength="128" autocomplete="new-password"></label>
