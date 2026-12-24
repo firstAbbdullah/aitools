@@ -140,9 +140,21 @@ class HeavyToolUser(HttpUser):
     @tag("heavy")
     @task(1)
     def ocr(self):
+        """Upload, then read each page the way the tool's page does: one request a page (the slow part)."""
         s = _sample(self.client, "pdf_ocr")
-        if s:
-            _run(self.client, "pdf_ocr", "scan.pdf", s[1], "application/pdf", "tool: OCR")
+        if not s:
+            return
+        with self.client.post("/tools/pdf_ocr/process", files=[("files", ("scan.pdf", s[1], "application/pdf"))],
+                              name="tool: OCR upload", catch_response=True) as r:
+            if r.status_code != 200:
+                r.failure(f"{r.status_code} {r.text[:120]}")
+                return
+            meta = r.json()
+        for p in meta.get("pages", []):
+            with self.client.post("/tools/pdf_ocr/action/page", json={"token": meta["token"], "page": p["n"]},
+                                  name="tool: OCR page", catch_response=True) as r:
+                if r.status_code != 200:
+                    r.failure(f"{r.status_code} {r.text[:120]}")
 
 
 @events.quitting.add_listener
