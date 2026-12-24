@@ -92,6 +92,16 @@ python -m pytest tests -q
 
 على Oracle Cloud المجاني (جدة أو الرياض) الخطوات نفسها، مع فتح المنفذين 80 و443 في Security List وفي `iptables` على الخادم.
 
+## اختبار الضغط
+
+السكربت `loadtest/locustfile.py` (بأداة Locust) يحاكي زوارًا يتصفحون، وآخرين يستخدمون أداة خفيفة (منظم البيانات)، وقلة يستخدمون الأدوات الثقيلة (تحويل Word وPDF والتعرف الضوئي). شغّله من جهازك لا من الخادم، في وقت قليل الزوار:
+
+1. ثبّت Python من python.org (فعّل «Add python.exe to PATH» أثناء التثبيت)، ثم: `pip install locust`
+2. في مجلد المستودع: `locust -f loadtest/locustfile.py --host https://monjazy.com`
+3. افتح `http://localhost:8089`، واختر عدد المستخدمين (ابدأ بـ 10 ثم 50 ثم 100) وسرعة دخولهم، واضغط Start. وعلى الخادم راقب `docker stats`.
+
+لتشغيل محدد بلا واجهة مع تقرير: `locust -f loadtest/locustfile.py --host https://monjazy.com --headless -u 50 -r 5 -t 5m --html report.html`. ولاستبعاد الأدوات الثقيلة: `--exclude-tags heavy`.
+
 ## البنية
 
 | الملف | الدور |
