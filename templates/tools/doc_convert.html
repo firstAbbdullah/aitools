@@ -2,7 +2,7 @@
   <h2>تحويل Word و PDF</h2>
   <p class="muted">ارفع ملفات Word لتحويلها إلى PDF بتنسيقها كما هو، أو ارفع ملف PDF لتحويله إلى مستند Word تعدّل نصه وجداوله. يُعرف الاتجاه من نوع الملف تلقائيًا.</p>
   <div class="wp-ways" aria-hidden="true">
-    <div class="wp-way"><b>Word ← PDF</b><span>نص عربي قابل للتعديل مع الجداول والصور</span></div>
+    <div class="wp-way"><b>Word ← PDF</b><span>نص قابل للتعديل بخطوطه وألوانه، مع الجداول وتظليلها والصور</span></div>
     <div class="wp-way"><b>PDF ← Word</b><span>الصفحات بتنسيقها وخطوطها كما تظهر في Word</span></div>
   </div>
   <div class="dropzone" id="wp-drop" tabindex="0" role="button" aria-label="اختيار ملفات Word أو PDF" data-max-mb="{{ dc_max_mb }}" data-max-files="{{ dc_max_files }}">
@@ -31,7 +31,7 @@
   <div class="ps-outputs" id="wp-outputs" role="list"></div>
   <div class="ps-viewer">
     <div class="row between ps-viewer-head"><b id="wp-viewer-title"></b><span class="muted" id="wp-viewer-meta"></span></div>
-    <p class="hint hidden" id="wp-word-hint">هذه معاينة لمستند Word كما سيظهر عند فتحه. النص قابل للتعديل، وقد يختلف توزيع الصفحة قليلًا عن ملف PDF الأصلي.</p>
+    <p class="hint hidden" id="wp-word-hint">هذه معاينة لمستند Word كما سيظهر عند فتحه. النص قابل للتعديل ويحتفظ بالخط العريض والألوان والأحجام وتظليل الجداول، وقد يختلف توزيع الصفحة قليلًا عن ملف PDF الأصلي. للحصول على نسخة مطابقة تمامًا في الشكل، افتح ملف PDF مباشرةً في برنامج Word على جهازك.</p>
     <div class="wp-wait hidden" id="wp-wait"><span class="spinner"></span> جارٍ تجهيز المعاينة…</div>
     <iframe id="wp-frame" title="معاينة الملف الناتج" class="ps-frame"></iframe>
   </div>

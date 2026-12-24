@@ -173,3 +173,59 @@ def test_free_storage_quotas():
     assert user_files.MAX_BYTES_PER_USER == 50 * 1024 * 1024
     assert portfolio_evidence.MAX_OWNER_BYTES == 100 * 1024 * 1024
     assert portfolio_evidence.MAX_GUEST_BYTES == 50 * 1024 * 1024
+
+
+@needs_soffice
+def test_pdf_to_word_keeps_bold_colour_size_and_table_shading(tmp_path):
+    """Formatting drawn in the PDF reaches Word: bold words inside a sentence, colours, sizes, the shading
+    of table cells, and a row with empty cells keeps each text in its own column."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt, RGBColor
+
+    def cs(run, size=None, bold=False):
+        rpr = run._r.get_or_add_rPr()
+        if bold:
+            run.bold = True
+            rpr.append(OxmlElement("w:bCs"))
+        if size:
+            run.font.size = Pt(size)
+            el = OxmlElement("w:szCs")
+            el.set(qn("w:val"), str(size * 2))
+            rpr.append(el)
+    d = Document()
+    h = d.add_paragraph()
+    h.paragraph_format.bidi = True
+    r = h.add_run("خطة الأسبوع الأول")
+    cs(r, 20, bold=True)
+    r.font.color.rgb = RGBColor(0x1F, 0x4E, 0x79)
+    p = d.add_paragraph()
+    p.paragraph_format.bidi = True
+    for text, bold in (("يهدف الدرس إلى ", False), ("فهم دورة الماء", True), (" في الطبيعة", False)):
+        cs(p.add_run(text), 13, bold=bold)
+    t = d.add_table(rows=3, cols=3)
+    t.style = d.styles["Table Grid"]
+    for i, row in enumerate([["اليوم", "الدرس", "ملاحظات"], ["الأحد", "الماء", "مراجعة"], ["الاثنين", "", "اختبار"]]):
+        for j, v in enumerate(row):
+            c = t.cell(i, j)
+            c.text = v
+            if i == 0:
+                shd = OxmlElement("w:shd")
+                shd.set(qn("w:val"), "clear")
+                shd.set(qn("w:fill"), "D9E2F3")
+                c._tc.get_or_add_tcPr().append(shd)
+    src = tmp_path / "src.docx"
+    d.save(str(src))
+    doc_convert.soffice_convert([src], tmp_path)
+    doc_convert.pdf_to_docx(tmp_path / "src.pdf", tmp_path / "back.docx", "src", [0], [0])
+    out = Document(str(tmp_path / "back.docx"))
+    paras = [p for p in out.paragraphs if p.text.strip()]
+    title = paras[0].runs[0]
+    assert title.bold and str(title.font.color.rgb) == "1F4E79" and title.font.size.pt == 20
+    runs = {r.text.strip(): r for r in paras[1].runs if r.text.strip()}
+    assert runs["فهم دورة الماء"].bold and not runs["يهدف الدرس إلى"].bold
+    table = out.tables[0]
+    head = table.rows[0].cells[0]._tc.tcPr.find(qn("w:shd"))
+    assert head is not None and head.get(qn("w:fill")) == "D9E2F3"
+    last = [c.text for c in table.rows[2].cells]
+    assert last[1] == "" and "اختبار" in last and "الاثنين" in last  # the empty cell stays empty

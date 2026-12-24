@@ -260,14 +260,72 @@ def _rows(page) -> list[dict] | None:
         ws = [w for c in r["cells"] for w in c]
         if not ws:
             continue
-        cells = [_cell_text(c, pdf_ocr._fix_parens) for c in r["cells"]]
-        cells = [c for c in cells if c]
-        if not cells:
+        kept = [(c, _cell_text(c, pdf_ocr._fix_parens)) for c in r["cells"]]
+        kept = [(c, t) for c, t in kept if t]
+        if not kept:
             continue
-        out.append({"cells": cells, "rtl": r["rtl"], "y0": min(w["y0"] for w in ws), "y1": max(w["y1"] for w in ws),
+        sizes = [w["st"][4] for w in ws if w.get("st") and w["st"][4] > 0]
+        out.append({"cells": [t for _, t in kept], "rtl": r["rtl"],
+                    "runs": [_cell_runs(c, pdf_ocr._fix_parens) for c, _ in kept],
+                    "boxes": [(min(w["x0"] for w in c), min(w["y0"] for w in c), max(w["x1"] for w in c),
+                               max(w["y1"] for w in c)) for c, _ in kept],
+                    "y0": min(w["y0"] for w in ws), "y1": max(w["y1"] for w in ws),
                     "x0": min(w["x0"] for w in ws), "x1": max(w["x1"] for w in ws),
-                    "h": pdf_ocr._median([w["y1"] - w["y0"] for w in ws], 10)})
+                    "h": pdf_ocr._median([w["y1"] - w["y0"] for w in ws], 10),
+                    "pt": pdf_ocr._median(sizes, 0) if sizes else 0})
     return out or None
+
+
+def _page_marks(page) -> dict:
+    """The page's filled boxes (cell shading) and drawn lines (borders), in displayed coordinates."""
+    fills, lines = [], []
+    if page.rotation % 360:
+        return {"fills": fills, "lines": lines}
+    area = abs(page.rect)
+    try:
+        drawings = page.get_drawings()
+    except Exception:
+        drawings = []
+    for d in drawings[:4000]:
+        r = d.get("rect")
+        if r is None:
+            continue
+        fill = d.get("fill")
+        if fill and d.get("fill_opacity", 1) > 0.3:
+            rgb = "".join(f"{max(0, min(255, round(v * 255))):02X}" for v in fill[:3])
+            boxes = [it[1] for it in d.get("items", [])[:200] if it[0] == "re"] or [r]
+            for q in boxes:  # one path can hold many boxes (every shaded row of a table)
+                if rgb != "FFFFFF" and abs(q) < 0.6 * area and q.width > 4 and q.height > 4:
+                    fills.append((q.x0, q.y0, q.x1, q.y1, rgb))
+        if d.get("color") is not None or (fill and (r.width <= 3 or r.height <= 3)):
+            for it in d.get("items", [])[:200]:
+                if it[0] == "l":
+                    a, b = it[1], it[2]
+                    lines.append((min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y)))
+                elif it[0] == "re":
+                    q = it[1]
+                    if q.width <= 3 or q.height <= 3:  # a thin filled box drawn as a line
+                        lines.append((q.x0, q.y0, q.x1, q.y1))
+                    else:
+                        lines += [(q.x0, q.y0, q.x1, q.y0), (q.x0, q.y1, q.x1, q.y1),
+                                  (q.x0, q.y0, q.x0, q.y1), (q.x1, q.y0, q.x1, q.y1)]
+    return {"fills": fills, "lines": lines}
+
+
+def _shade(box, fills) -> str | None:
+    """The colour of the smallest filled box behind a cell's text."""
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    best = None
+    for x0, y0, x1, y1, rgb in fills:
+        if x0 <= cx <= x1 and y0 <= cy <= y1 and (best is None or (x1 - x0) * (y1 - y0) < best[0]):
+            best = ((x1 - x0) * (y1 - y0), rgb)
+    return best[1] if best else None
+
+
+def _ruled_box(x0, y0, x1, y1, lines) -> bool:
+    """Lines drawn around or through a table's area: the table keeps its borders."""
+    pad = 6
+    return any(lx0 < x1 + pad and lx1 > x0 - pad and ly0 < y1 + pad and ly1 > y0 - pad for lx0, ly0, lx1, ly1 in lines)
 
 
 _ENDS = (".", "؟", "?", ":", "!", "…", "؛", "»")
@@ -300,6 +358,52 @@ def _cell_text(words: list[dict], fix) -> str:
             out += " " if soft else "\n"
         out += text
     return out.strip()
+
+
+def _cell_runs(words: list[dict], fix) -> list[list]:
+    """The words of one cell as runs of one style each: [[text, style]], style from the PDF's fonts (None when
+    the words bring none). Lines join as in _cell_text."""
+    lines: list[list[dict]] = []
+    for w in words:
+        if lines:
+            last = lines[-1][-1]
+            h = max(last["y1"] - last["y0"], 1)
+            if abs((w["y0"] + w["y1"]) / 2 - (last["y0"] + last["y1"]) / 2) > 0.5 * h:
+                lines.append([w])
+                continue
+            lines[-1].append(w)
+        else:
+            lines.append([w])
+    widths = [max(w["x1"] for w in ln) - min(w["x0"] for w in ln) for ln in lines]
+    widest = max(widths) or 1
+    runs: list[list] = []
+
+    def put(text, st):
+        if not text:
+            return
+        if runs and runs[-1][1] == st:
+            runs[-1][0] += text
+        else:
+            runs.append([text, st])
+    for i, ln in enumerate(lines):
+        groups: list[list[dict]] = []
+        for w in ln:
+            if groups and groups[-1][-1].get("st") == w.get("st"):
+                groups[-1].append(w)
+            else:
+                groups.append([w])
+        first = fix(" ".join(w["l"] for w in groups[0])).strip()
+        if i:
+            prev = "".join(r[0] for r in runs).rstrip()
+            soft = widths[i - 1] >= 0.75 * widest and not prev.endswith(_ENDS) and not _BULLET.match(first)
+            put(" " if soft else "\n", runs[-1][1] if runs else None)
+        for k, g in enumerate(groups):
+            text = first if k == 0 else fix(" ".join(w["l"] for w in g)).strip()
+            put((" " if k else "") + text, g[0].get("st"))
+    if runs:
+        runs[0][0] = runs[0][0].lstrip()
+        runs[-1][0] = runs[-1][0].rstrip()
+    return [r for r in runs if r[0]]
 
 
 def _plain_rows(text: str) -> list[dict]:
@@ -435,16 +539,32 @@ class _Writer:
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER  # otherwise the paragraph starts on its own side (right in Arabic)
         return p
 
-    def _run(self, p, text: str, rtl: bool, size: float | None = None, bold: bool = False):
-        """One run; its properties written in the order the Word schema requires (Word refuses others)."""
+    def _run(self, p, text: str, rtl: bool, size: float | None = None, bold: bool = False, style: tuple | None = None,
+             keep_white: bool = False):
+        """One run; its properties written in the order the Word schema requires (Word refuses others).
+        style: (family, bold, italic, RRGGBB, size) from the PDF, which wins over size and bold."""
         from docx.enum.text import WD_BREAK
         r = p.add_run()
         rpr = r._r.get_or_add_rPr()
         for child in list(rpr):
             rpr.remove(child)
+        italic, color, font = False, None, None
+        if style:
+            font, sbold, italic, color, ssize = style
+            bold = bold or sbold
+            size = ssize if 4 <= ssize <= 96 else size
+            if color in ("000000", "") or (not keep_white and _light(color)):
+                color = None  # black is the default; white text belongs on a shading Word does not have here
+        if font:
+            rpr.append(self._el("w:rFonts", ascii=font, hAnsi=font, cs=font, eastAsia=font))
         if bold:
             rpr.append(self._el("w:b"))
             rpr.append(self._el("w:bCs"))
+        if italic:
+            rpr.append(self._el("w:i"))
+            rpr.append(self._el("w:iCs"))
+        if color:
+            rpr.append(self._el("w:color", val=color))
         if size:
             half = int(round(size * 2))
             rpr.append(self._el("w:sz", val=half))
@@ -457,25 +577,50 @@ class _Writer:
             r.add_text(part)
         return r
 
+    def _runs(self, p, runs: list, rtl: bool, size: float, bold: bool = False, keep_white: bool = False):
+        for text, st in runs:
+            self._run(p, text, rtl or bool(_ARABIC.search(text)), size, bold, st, keep_white)
+
     def page_break(self):
         from docx.enum.text import WD_BREAK
         if self.started:
             p = self.doc.add_paragraph()
             p.add_run().add_break(WD_BREAK.PAGE)
 
-    def paragraph(self, text: str, rtl: bool, size: float, bold: bool = False, align: str = "start"):
+    def paragraph(self, text: str, rtl: bool, size: float, bold: bool = False, align: str = "start",
+                  runs: list | None = None, before: float = 0, shade: str | None = None):
+        from docx.shared import Pt
         p = self._para(self.doc, rtl, align)
-        self._run(p, text, rtl, size, bold)
+        if before > 0:
+            p.paragraph_format.space_before = Pt(round(min(before, 36)))
+        if shade:  # the coloured band behind a title; shd comes after bidi and before jc in the schema
+            ppr = p._p.get_or_add_pPr()
+            el = self._el("w:shd", val="clear", color="auto", fill=shade)
+            jc = ppr.find(self._q("w:jc"))
+            (jc.addprevious if jc is not None else ppr.append)(el)
+        self._runs(p, runs or [[text, None]], rtl, size, bold, keep_white=bool(shade) and not _light(shade))
         self.started = True
 
-    def table(self, rows: list[list[str]], rtl: bool, size: float):
+    def table(self, rows: list[list[str]], rtl: bool, size: float, runs: list | None = None,
+              widths: list[float] | None = None, shades: list | None = None, borders: bool = True):
+        from docx.shared import Pt
         cols = max(len(r) for r in rows)
         t = self.doc.add_table(rows=len(rows), cols=cols)
-        t.style = self.doc.styles["Table Grid"]
+        t.style = self.doc.styles["Table Grid" if borders else "Normal Table"]
+        tblpr = t._tbl.tblPr
         if rtl:  # the first column on the right; bidiVisual comes right after the table style in the schema
-            tblpr = t._tbl.tblPr
             style = tblpr.find(self._q("w:tblStyle"))
             (style.addnext if style is not None else lambda el: tblpr.insert(0, el))(self._el("w:bidiVisual"))
+        if widths and len(widths) == cols:
+            total = sum(widths) or 1
+            twips = [max(360, int(self.text_width * 20 * w / total)) for w in widths]
+            t.autofit = False
+            grid = t._tbl.tblGrid
+            for gc, tw in zip(grid.findall(self._q("w:gridCol")), twips):
+                gc.set(self._q("w:w"), str(tw))
+            for row in t.rows:
+                for cell, tw in zip(row.cells, twips):
+                    cell.width = Pt(tw / 20)
         for i, row in enumerate(rows):
             cells = row + [""] * (cols - len(row))
             for j, text in enumerate(cells):
@@ -483,7 +628,13 @@ class _Writer:
                 p = cell.paragraphs[0]
                 if rtl or _ARABIC.search(text):
                     p._p.get_or_add_pPr().append(self._el("w:bidi"))
-                self._run(p, text, bool(_ARABIC.search(text)) or rtl, size)
+                shade = shades[i][j] if shades and i < len(shades) and j < len(shades[i]) else None
+                if shade:
+                    tcpr = cell._tc.get_or_add_tcPr()
+                    tcpr.append(self._el("w:shd", val="clear", color="auto", fill=shade))
+                cell_runs = runs[i][j] if runs and i < len(runs) and j < len(runs[i]) else None
+                self._runs(p, cell_runs or [[text, None]], bool(_ARABIC.search(text)) or rtl, size,
+                           keep_white=bool(shade) and not _light(shade))
         self.doc.add_paragraph()
         self.tables += 1
         self.started = True
@@ -499,38 +650,139 @@ class _Writer:
         self.started = True
 
 
+def _light(rgb: str | None) -> bool:
+    if not rgb or len(rgb) != 6:
+        return False
+    r, g, b = (int(rgb[k:k + 2], 16) for k in (0, 2, 4))
+    return 0.299 * r + 0.587 * g + 0.114 * b > 225
+
+
+def _full_spans(table: dict) -> list[tuple[float, float]] | None:
+    cols = max(len(r) for r in table["rows"])
+    full = [b for b in table["boxes"] if len(b) == cols and all(b)]
+    if not full:
+        return None
+    return [(min(r[j][0] for r in full), max(r[j][2] for r in full)) for j in range(cols)]
+
+
+def _column(table: dict, box) -> int | None:
+    """The column (reading order) whose text sits where this box sits."""
+    spans = _full_spans(table)
+    if not spans:
+        return None
+    cx = (box[0] + box[2]) / 2
+    best = min(range(len(spans)), key=lambda j: 0 if spans[j][0] - 4 <= cx <= spans[j][1] + 4
+               else min(abs(cx - spans[j][0]), abs(cx - spans[j][1])))
+    return best
+
+
+def _inside_grid(table: dict, row: dict, lines: list) -> bool:
+    """A vertical line of the table runs past this row: the grid goes on."""
+    spans = _full_spans(table)
+    if not spans or not lines:
+        return False
+    x0, x1 = min(a for a, _ in spans) - 20, max(b for _, b in spans) + 20
+    if not (x0 <= row["x0"] and row["x1"] <= x1):
+        return False
+    return any(lx1 - lx0 <= 3 and x0 <= lx0 <= x1 and ly0 <= row["y0"] + 1 and ly1 >= row["y1"] - 1
+               for lx0, ly0, lx1, ly1 in lines)
+
+
+def _widths(boxes_rows: list[list[tuple]], cols: int, lines: list | None = None) -> list[float] | None:
+    """Column widths in reading order. From the table's own vertical lines when they divide it into exactly
+    its columns; otherwise from where each column's text sits (a column reaches halfway to the next one).
+    Rows with fewer cells do not count."""
+    full = [b for b in boxes_rows if len(b) == cols and all(b)]
+    if not full or cols < 2:
+        return None
+    spans = [(min(r[j][0] for r in full), max(r[j][2] for r in full)) for j in range(cols)]
+    order = sorted(range(cols), key=lambda j: spans[j][0])  # left to right on the page
+    y0, y1 = min(b[1] for r in full for b in r), max(b[3] for r in full for b in r)
+    xs: list[float] = []
+    for lx0, ly0, lx1, ly1 in lines or []:
+        if lx1 - lx0 <= 3 and ly1 - ly0 > 4 and ly0 < y1 and ly1 > y0:
+            x = (lx0 + lx1) / 2
+            if all(abs(x - v) > 3 for v in xs):
+                xs.append(x)
+    xs.sort()
+    inside = [x for x in xs if spans[order[0]][0] - 40 < x < spans[order[-1]][1] + 40]
+    if len(inside) == cols + 1 and all(inside[k] <= spans[order[k]][0] + 2 and spans[order[k]][1] <= inside[k + 1] + 2
+                                       for k in range(cols)):
+        edges = inside
+    else:
+        edges = [spans[order[0]][0] - 4]
+        for a, b in zip(order, order[1:]):
+            edges.append((spans[a][1] + spans[b][0]) / 2)
+        edges.append(spans[order[-1]][1] + 4)
+    width = {j: max(edges[k + 1] - edges[k], 10) for k, j in enumerate(order)}
+    return [width[j] for j in range(cols)]
+
+
 def _size(h: float) -> float:
     """Font size (points) from the height of a line's glyph boxes."""
     return max(8.0, min(30.0, round(h / 1.25 * 2) / 2))
 
 
-def _write_page(w: _Writer, items: list[dict], page_width: float) -> None:
+def _write_page(w: _Writer, items: list[dict], page_width: float, marks: dict | None = None) -> None:
+    marks = marks or {"fills": [], "lines": []}
     rows = [i for i in items if i["kind"] == "row"]
     body_h = sorted(r["h"] for r in rows)[len(rows) // 2] if rows else 10
     left = min((r["x0"] for r in rows if not r.get("plain")), default=0)
     right = max((r["x1"] for r in rows if not r.get("plain")), default=page_width)
     span = max(right - left, 1)
+    styled = any(st for r in rows for cell in r.get("runs") or [] for _, st in cell)
     blocks: list[dict] = []
+    prev_y1 = None
     for it in items:
         last = blocks[-1] if blocks else None
+        gap = it["y0"] - prev_y1 if prev_y1 is not None and not it.get("plain") else 0
+        prev_y1 = it.get("y1", prev_y1)
         if it["kind"] == "image":
             blocks.append(it)
             continue
-        if len(it["cells"]) > 1:
-            if last and last["kind"] == "table" and it["y0"] - last["y1"] < 2.5 * it["h"]:
-                last["rows"].append(it["cells"])
+        runs = it.get("runs") or [[[c, None]] for c in it["cells"]]
+        near = last and last["kind"] == "table" and it["y0"] - last["y1"] < 2.5 * it["h"]
+        if near and len(it["cells"]) == 1 and not (it.get("boxes") and _inside_grid(last, it, marks["lines"])):
+            near = False
+        if near and len(it["cells"]) > 1:
+            widths_now = {len(r) for r in last["rows"]}
+            if len(last["rows"]) >= 2 and len(widths_now) == 1 and len(it["cells"]) not in widths_now \
+                    and abs(len(it["cells"]) - next(iter(widths_now))) >= 2 and len(it["cells"]) > next(iter(widths_now)):
+                near = False  # another, wider table starts right under this one
+        if near:
+            width = max(len(r) for r in last["rows"])
+            cells, cell_runs, boxes = it["cells"], runs, it.get("boxes") or []
+            if len(cells) < width and len(boxes) == len(cells):
+                # a row with empty cells: each text goes to the column it sits in, not just the next free one
+                cols = [_column(last, b) for b in boxes]
+                if None not in cols and len(set(cols)) == len(cols):
+                    placed, placed_runs, placed_boxes = [""] * width, [[] for _ in range(width)], [None] * width
+                    for k, c in enumerate(cols):
+                        placed[c], placed_runs[c], placed_boxes[c] = cells[k], runs[k], boxes[k]
+                    cells, cell_runs, boxes = placed, placed_runs, placed_boxes
+            if len(cells) > 1 or len(it["cells"]) == 1:
+                last["rows"].append(cells)
+                last["runs"].append(cell_runs)
+                last["boxes"].append(boxes)
+                last["ys"].append((it["y0"], it["y1"]))
                 last["y1"] = it["y1"]
-            else:
-                blocks.append({"kind": "table", "rows": [it["cells"]], "rtl": it["rtl"], "h": it["h"], "y1": it["y1"]})
+                continue
+        if len(it["cells"]) > 1:
+            blocks.append({"kind": "table", "rows": [it["cells"]], "runs": [runs], "boxes": [it.get("boxes") or []],
+                           "ys": [(it["y0"], it["y1"])], "rtl": it["rtl"], "h": it["h"], "y0": it["y0"],
+                           "y1": it["y1"], "x0": it["x0"], "x1": it["x1"], "gap": gap})
             continue
         text = it["cells"][0]
         if last and last["kind"] == "para" and not last["heading"]:
-            gap = it["y0"] - last["y1"]
             full = last["width"] >= 0.8 * span or last.get("plain")
-            same = abs(it["h"] - last["h"]) <= 0.18 * max(it["h"], last["h"])
-            if full and same and gap < (0.2 if it.get("plain") else 0.9) * it["h"] + (10 if it.get("plain") else 0) \
+            same = abs(it["h"] - last["h"]) <= 0.18 * max(it["h"], last["h"]) and it["rtl"] == last["rtl"] \
+                and not (it.get("pt") and last.get("pt") and abs(it["pt"] - last["pt"]) > 1)
+            if full and same and it["y0"] - last["y1"] < (0.2 if it.get("plain") else 0.9) * it["h"] + (10 if it.get("plain") else 0) \
                     and not _BULLET.match(text) and not last["text"].rstrip().endswith((":", "：")):
                 last["text"] += " " + text
+                tail = runs[0]
+                last["runs"].append([" ", tail[0][1] if tail else None])
+                last["runs"].extend([list(r) for r in tail])
                 last["y1"], last["width"] = it["y1"], it["x1"] - it["x0"]
                 last["lines"] += 1
                 continue
@@ -538,21 +790,45 @@ def _write_page(w: _Writer, items: list[dict], page_width: float) -> None:
         center = not it.get("plain") and abs((it["x0"] + it["x1"]) / 2 - (left + right) / 2) < 0.05 * span \
             and width < 0.7 * span
         heading = it["h"] >= 1.25 * body_h and len(text) <= 140
-        blocks.append({"kind": "para", "text": text, "rtl": it["rtl"], "h": it["h"], "y1": it["y1"], "width": width,
-                       "center": center, "heading": heading, "lines": 1, "plain": it.get("plain")})
+        blocks.append({"kind": "para", "text": text, "runs": [list(r) for r in runs[0]], "rtl": it["rtl"], "h": it["h"],
+                       "shade": _shade((it["x0"], it["y0"], it["x1"], it["y1"]), marks["fills"]) if not it.get("plain") else None,
+                       "y1": it["y1"], "width": width, "center": center, "heading": heading, "lines": 1,
+                       "plain": it.get("plain"), "gap": gap, "pt": it.get("pt", 0)})
     for b in blocks:
         if b["kind"] == "table" and len(b["rows"]) == 1:  # one line in columns (a header, "name: ...") is not a table
-            b = {"kind": "para", "text": "\t".join(b["rows"][0]), "rtl": b["rtl"], "h": b["h"], "center": False,
-                 "heading": False, "lines": 1}
+            joined = []
+            for k, cell in enumerate(b["runs"][0]):
+                if k:
+                    joined.append(["\t", None])
+                joined.extend(cell)
+            b = {"kind": "para", "text": "\t".join(b["rows"][0]), "runs": joined, "rtl": b["rtl"], "h": b["h"],
+                 "center": False, "heading": False, "lines": 1, "gap": b.get("gap", 0)}
+        before = max(0.0, b.get("gap", 0) - 0.9 * b.get("h", 10)) if styled else 0
         if b["kind"] == "image":
             w.image(b["data"], b["w"])
         elif b["kind"] == "table":
-            w.table(b["rows"], b["rtl"], _size(b["h"]))
+            cols = max(len(r) for r in b["rows"])
+            shades = None
+            if marks["fills"]:
+                spans = _full_spans(b)
+                shades = []
+                for row, (ry0, ry1) in zip(b["boxes"], b["ys"]):
+                    line = []
+                    for j in range(cols):
+                        box = row[j] if j < len(row) else None
+                        if box is None and spans and j < len(spans):  # an empty cell: where its column crosses the row
+                            box = (spans[j][0], ry0, spans[j][1], ry1)
+                        line.append(_shade(box, marks["fills"]) if box else None)
+                    shades.append(line)
+            borders = _ruled_box(b["x0"], b["y0"], b["x1"], b["y1"], marks["lines"]) if styled else True
+            w.table(b["rows"], b["rtl"], _size(b["h"]), runs=b["runs"], widths=_widths(b["boxes"], cols, marks["lines"]),
+                    shades=shades, borders=borders)
         else:
-            # a heading is a short line in a larger size; a paragraph that wrapped is never one
-            heading = b["heading"] and b["lines"] == 1
+            # a heading is a short line in a larger size; a paragraph that wrapped is never one. When the PDF
+            # gives its own fonts, its bold is used as it is
+            heading = b["heading"] and b["lines"] == 1 and not styled
             w.paragraph(b["text"], b["rtl"], _size(b["h"]), bold=heading,
-                        align="center" if b["center"] else "start")
+                        align="center" if b["center"] else "start", runs=b["runs"], before=before, shade=b.get("shade"))
 
 
 def _running_key(row: dict) -> str:
@@ -627,7 +903,7 @@ def pdf_to_docx(src: Path, dest: Path, title: str, ocr_left: list, time_left: li
                 stats["empty"] += 1
                 continue
             items.sort(key=lambda it: it["y0"])
-            _write_page(w, items, page.rect.width)
+            _write_page(w, items, page.rect.width, _page_marks(page))
         props = w.doc.core_properties
         props.title, props.author, props.comments = title[:200], "", "منصة أدوات الإنتاجية اليومية"
         stats["tables"], stats["images"] = w.tables, w.images

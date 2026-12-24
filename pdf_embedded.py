@@ -269,11 +269,62 @@ def words_from_lines(lines: list[dict]) -> tuple[list[dict], dict]:
             info["lamalef"] += fixed
             words.append({"t": text, "x0": min(c["x0"] for c in group), "y0": min(c["y0"] for c in group),
                           "x1": max(c["x1"] for c in group), "y1": max(c["y1"] for c in group), "c": 100,
-                          "line": (ln["key"][0], 0, ln["key"][1]), "pdf": True})
+                          "line": (ln["key"][0], 0, ln["key"][1]), "pdf": True, "st": word_style(group)})
     return words, info
 
 
 # ---------------------------------------------------------------- sources
+
+_SUBSET = re.compile(r"^[A-Z]{6}\+")
+_WEIGHT = re.compile(r"[-,_ ]?(Bold|Black|Heavy|Semibold|SemiBold|Demi|ExtraBold|Medium|Light|Regular|Book|"
+                     r"Italic|Oblique|BoldItalic|BoldOblique|Condensed|MT|PS|PSMT)+$", re.I)
+
+
+# family names as Word knows them (keys: lower case, no spaces); LibreOffice's look-alike fonts go back to the
+# Microsoft fonts they stand in for, which Word has
+_FAMILIES = {k.replace(" ", "").lower(): v for k, v in {
+    "Times New Roman": "Times New Roman", "Times": "Times New Roman", "Times Roman": "Times New Roman",
+    "Liberation Serif": "Times New Roman", "Tinos": "Times New Roman",
+    "Arial": "Arial", "Liberation Sans": "Arial", "Arimo": "Arial", "Helvetica": "Arial",
+    "Courier New": "Courier New", "Liberation Mono": "Courier New", "Cousine": "Courier New",
+    "Calibri": "Calibri", "Carlito": "Calibri", "Cambria": "Cambria", "Caladea": "Cambria",
+    "Traditional Arabic": "Traditional Arabic", "Simplified Arabic": "Simplified Arabic",
+    "Sakkal Majalla": "Sakkal Majalla", "Arabic Typesetting": "Arabic Typesetting", "Tahoma": "Tahoma",
+    "Segoe UI": "Segoe UI", "Verdana": "Verdana", "Georgia": "Georgia", "Aldhabi": "Aldhabi",
+    "Andalus": "Andalus", "Amiri": "Amiri", "Cairo": "Cairo", "Tajawal": "Tajawal", "Almarai": "Almarai",
+    "Noto Naskh Arabic": "Noto Naskh Arabic", "Noto Sans Arabic": "Noto Sans Arabic", "Noto Sans": "Noto Sans",
+    "DejaVu Sans": "DejaVu Sans", "DejaVu Serif": "DejaVu Serif", "IBM Plex Sans Arabic": "IBM Plex Sans Arabic",
+    "Dubai": "Dubai", "Lotus Linotype": "Lotus Linotype", "Symbol": "Symbol", "Wingdings": "Wingdings",
+}.items()}
+
+
+def font_family(name: str) -> str:
+    """The family a PDF font belongs to, as Word names it: "ABCDEF+TimesNewRomanPS-BoldMT" -> "Times New Roman"."""
+    name = _SUBSET.sub("", name or "")
+    for _ in range(3):
+        name = _WEIGHT.sub("", name)
+    name = re.sub(r"\s+", " ", name.replace("-", " ").replace(",", " ")).strip()
+    return _FAMILIES.get(name.replace(" ", "").lower(), name)[:60]
+
+
+def span_style(span: dict) -> tuple:
+    """(family, bold, italic, colour as RRGGBB, size in points) of a MuPDF text span."""
+    font = span.get("font", "") or ""
+    flags = span.get("flags", 0) or 0
+    bold = bool(flags & 16) or bool(re.search(r"Bold|Black|Heavy|Semibold|Demi", font, re.I))
+    italic = bool(flags & 2) or bool(re.search(r"Italic|Oblique", font, re.I))
+    return (font_family(font), bold, italic, f"{(span.get('color', 0) or 0) & 0xFFFFFF:06X}",
+            round(float(span.get("size", 0) or 0) * 2) / 2)
+
+
+def word_style(chars: list[dict]) -> tuple | None:
+    """The style most of a word's letters carry (None when the letters bring none)."""
+    seen: dict[tuple, int] = {}
+    for c in chars:
+        if c.get("st") and not c["c"].isspace():
+            seen[c["st"]] = seen.get(c["st"], 0) + 1
+    return max(seen, key=seen.get) if seen else None
+
 
 def lines_mupdf(page, displayed: bool = True) -> list[dict]:
     """Glyphs of every horizontal line, in the page's displayed (rotated) coordinates, or in its own unrotated
@@ -294,9 +345,10 @@ def lines_mupdf(page, displayed: bool = True) -> list[dict]:
             chars, sizes = [], []
             for span in line.get("spans", []):
                 sizes.append(span.get("size", 0))
+                st = span_style(span)
                 for ch in span.get("chars", []):
                     r = pymupdf.Rect(ch["bbox"]) * m
-                    chars.append({"c": ch["c"], "x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1})
+                    chars.append({"c": ch["c"], "x0": r.x0, "y0": r.y0, "x1": r.x1, "y1": r.y1, "st": st})
             if chars:
                 lines.append({"key": (b, li), "chars": chars, "h": max(sizes) if sizes else 0})
     return _join_pieces(lines)
