@@ -1930,3 +1930,38 @@ html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"
 .aud-card:has(input:focus-visible){outline:2px solid var(--tc);outline-offset:2px}
 .aud-hint{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
 @media (max-width:420px){.aud-cards{grid-template-columns:1fr}}
+/* signature and stamp on a PDF */
+.sg-layout{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:20px;align-items:start;margin-top:12px}
+.sg-side{display:flex;flex-direction:column;gap:14px}
+.sg-box{border:1px solid var(--line);border-radius:var(--radius);padding:14px;background:var(--paper-2);display:flex;flex-direction:column;gap:10px}
+.sg-box h4{margin:0;font-size:1rem}
+.sg-tabs{width:100%}.sg-tabs .seg-btn{flex:1}
+.sg-pad-wrap{position:relative}
+.sg-pad{display:block;width:100%;height:150px;background:#fff;border:1.5px dashed var(--line-2);border-radius:var(--radius-sm);touch-action:none;cursor:crosshair}
+.sg-pad-wrap::after{content:"";position:absolute;inset-inline:18px;bottom:34px;border-bottom:1px solid #D6CFC3;pointer-events:none}
+.sg-pad-hint{position:absolute;inset:0;display:grid;place-items:center;color:#9A9286;pointer-events:none;font-size:.9rem}
+.sg-pad-tools{gap:8px}
+.sg-ink{width:26px;height:26px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line-2);cursor:pointer;background:var(--ink-c,#1F1D1A)}
+.sg-ink[data-ink="#1D4E89"]{--ink-c:#1D4E89}
+.sg-ink.active{box-shadow:0 0 0 2.5px var(--accent)}
+.sg-pick{align-self:flex-start;cursor:pointer}
+.sg-thumb{max-height:90px;max-width:100%;align-self:center;background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);padding:6px}
+.sg-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sg-item{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:6px 8px}
+.sg-item img{width:44px;height:30px;object-fit:contain;background:#fff;border-radius:4px}
+.sg-item-text{display:flex;flex-direction:column;flex:1;min-width:0;font-size:.85rem}
+.sg-item .check-row{font-size:.78rem;margin:0;white-space:nowrap}
+.sg-item .icon-btn{width:30px;height:30px}
+.sg-stage{min-width:0}
+.sg-nav{gap:8px;margin-bottom:6px}
+.sg-pageno input{width:64px;text-align:center;margin:0 4px}
+.sg-page{position:relative;max-width:720px;margin:0 auto;background:#fff;border:1px solid var(--line-2);box-shadow:0 2px 10px rgba(0,0,0,.08);user-select:none;touch-action:none}
+.sg-page>img{display:block;width:100%;height:100%;pointer-events:none}
+.sg-page .wp-wait{position:absolute;inset:0;display:grid;place-items:center;background:rgba(255,255,255,.7)}
+.sg-mark{position:absolute;cursor:move;outline:1.5px dashed color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:2px;touch-action:none}
+.sg-mark.sg-stamp{outline-color:color-mix(in srgb,var(--third) 70%,transparent)}
+.sg-mark:focus-visible,.sg-mark:hover{outline-style:solid;outline-width:2px}
+.sg-mark img{width:100%;height:100%;display:block;pointer-events:none}
+.sg-x{position:absolute;top:-13px;inset-inline-end:-13px;width:24px;height:24px;border-radius:50%;border:0;background:var(--warn);color:#fff;font-size:.7rem;cursor:pointer;display:grid;place-items:center;opacity:.9}
+.sg-resize{position:absolute;bottom:-8px;right:-8px;width:16px;height:16px;border-radius:4px;background:var(--accent);border:2px solid #fff;cursor:nwse-resize}
+@media (max-width:900px){.sg-layout{grid-template-columns:1fr}.sg-stage{order:-1}}

@@ -7,7 +7,7 @@ LABELS = dict(AUDIENCES) | {"all": "كل الأدوات"}
 
 _EVERYONE = {k for k, _ in AUDIENCES}
 _FILES = {"pdf_ocr", "pdf_splitter", "doc_convert", "images_pdf", "pdf_merge", "pdf_compress", "pdf_stamp",
-          "pdf_images", "office_pdf", "pdf_tables"}
+          "pdf_images", "office_pdf", "pdf_tables", "pdf_sign"}
 
 TOOLS: dict[str, set[str]] = {
     "portfolio": {"teacher"},

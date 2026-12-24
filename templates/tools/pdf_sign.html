@@ -1,0 +1,109 @@
+<div class="card no-print" id="ps2-upload">
+  <h2>{{ t.name }}</h2>
+  <p class="muted">ارفع ملف PDF، ثم ارسم توقيعك أو ارفع صورته وأضف الختم، واسحبهما إلى مكانهما في الصفحة.</p>
+  <div class="dropzone" id="ps2-drop" tabindex="0" role="button" aria-label="اختيار ملف PDF" data-max-mb="{{ sign_max_mb }}">
+    <div class="big">{{ icon("pdf_sign", 34) }}</div>
+    <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
+    <div class="muted">ملف واحد حتى {{ sign_max_mb }} ميجابايت و{{ sign_max_pages }} صفحة</div>
+    <input type="file" id="ps2-file" accept=".pdf,application/pdf" hidden>
+  </div>
+  <div id="ps2-upload-error"></div>
+</div>
+
+<div class="card hidden" id="ps2-editor">
+  <div class="row between ps-head">
+    <div>
+      <h3 class="ps-file-name" id="ps2-name"></h3>
+      <p class="muted" id="ps2-info"></p>
+    </div>
+    <div class="row"><button class="btn secondary" id="ps2-other" type="button">ملف آخر</button></div>
+  </div>
+
+  <div class="sg-layout">
+    <aside class="sg-side">
+      <section class="sg-box" aria-labelledby="ps2-sign-h">
+        <h4 id="ps2-sign-h">التوقيع</h4>
+        <div class="seg sg-tabs" role="tablist" aria-label="طريقة التوقيع">
+          <button type="button" role="tab" class="seg-btn active" data-sg-tab="draw" aria-selected="true">ارسم توقيعك</button>
+          <button type="button" role="tab" class="seg-btn" data-sg-tab="image" aria-selected="false">صورة التوقيع</button>
+        </div>
+        <div data-sg-pane="draw">
+          <div class="sg-pad-wrap">
+            <canvas id="ps2-pad" class="sg-pad" aria-label="مساحة رسم التوقيع: ارسم بالفأرة أو بإصبعك"></canvas>
+            <span class="sg-pad-hint" id="ps2-pad-hint" aria-hidden="true">ارسم توقيعك هنا</span>
+          </div>
+          <div class="row between sg-pad-tools">
+            <div class="row" role="radiogroup" aria-label="لون الحبر">
+              <button type="button" class="sg-ink active" data-ink="#1F1D1A" role="radio" aria-checked="true" aria-label="حبر أسود"></button>
+              <button type="button" class="sg-ink" data-ink="#1D4E89" role="radio" aria-checked="false" aria-label="حبر أزرق"></button>
+            </div>
+            <div class="row">
+              <button type="button" class="btn secondary sm" id="ps2-undo">تراجع</button>
+              <button type="button" class="btn secondary sm" id="ps2-clear-pad">مسح</button>
+            </div>
+          </div>
+        </div>
+        <div data-sg-pane="image" class="hidden">
+          <label class="btn secondary sg-pick">اختر صورة التوقيع<input type="file" id="ps2-sign-file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden></label>
+          <img id="ps2-sign-img" class="sg-thumb hidden" alt="صورة التوقيع المختارة">
+          <p class="hint">صورة واضحة للتوقيع على ورق أبيض؛ تُزال الخلفية البيضاء.</p>
+        </div>
+        <label class="check-row"><input type="checkbox" id="ps2-remember"> احفظ توقيعي في هذا المتصفح لاستخدامه لاحقًا</label>
+        <button type="button" class="btn secondary sm hidden" id="ps2-use-saved">استخدم توقيعي المحفوظ</button>
+        <button type="button" class="btn" id="ps2-add-sign">ضع التوقيع على الصفحة</button>
+      </section>
+
+      <section class="sg-box" aria-labelledby="ps2-stamp-h">
+        <h4 id="ps2-stamp-h">الختم</h4>
+        <label class="btn secondary sg-pick">اختر صورة الختم<input type="file" id="ps2-stamp-file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden></label>
+        <img id="ps2-stamp-img" class="sg-thumb hidden" alt="صورة الختم المختارة">
+        <label class="check-row"><input type="checkbox" id="ps2-stamp-clean" checked> إزالة الخلفية البيضاء من الختم</label>
+        <button type="button" class="btn" id="ps2-add-stamp" disabled>ضع الختم على الصفحة</button>
+      </section>
+
+      <section class="sg-box">
+        <h4>ما وُضع على الملف</h4>
+        <ul class="sg-list" id="ps2-list"><li class="muted">لا شيء بعد؛ ضع توقيعًا أو ختمًا.</li></ul>
+      </section>
+    </aside>
+
+    <div class="sg-stage">
+      <div class="row between sg-nav">
+        <button type="button" class="btn secondary sm" id="ps2-prev" aria-label="الصفحة السابقة">› السابقة</button>
+        <label class="sg-pageno">صفحة <input type="number" id="ps2-pageno" min="1" value="1" inputmode="numeric" aria-label="رقم الصفحة"> من <span id="ps2-total"></span></label>
+        <button type="button" class="btn secondary sm" id="ps2-next" aria-label="الصفحة التالية">التالية ‹</button>
+      </div>
+      <p class="hint">اسحب التوقيع أو الختم إلى مكانه، وكبّره أو صغّره من الزاوية. بلوحة المفاتيح: الأسهم للتحريك، و+ و− للحجم.</p>
+      <div class="sg-page" id="ps2-page">
+        <img id="ps2-page-img" alt="" draggable="false">
+        <div class="wp-wait hidden" id="ps2-page-wait"><span class="spinner"></span> جارٍ عرض الصفحة…</div>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <button class="btn" id="ps2-apply" type="button">توقيع الملف</button>
+    <span class="muted" id="ps2-count" aria-live="polite"></span>
+  </div>
+  <div id="ps2-error"></div>
+</div>
+
+<div class="card hidden" id="ps2-result">
+  <div class="row between ps-head">
+    <div>
+      <h3 class="ps-file-name" id="ps2-out-name"></h3>
+      <p class="muted" id="ps2-out-info"></p>
+    </div>
+    <div class="row">
+      <button class="btn dl" id="ps2-download" type="button">تنزيل PDF</button>
+      <button class="btn secondary" id="ps2-edit" type="button">تعديل التوقيع</button>
+      <button class="btn secondary" id="ps2-new" type="button">ملف آخر</button>
+    </div>
+  </div>
+  <dl class="pt-facts" id="ps2-facts"></dl>
+  <div class="ps-viewer">
+    <div class="wp-wait hidden" id="ps2-wait"><span class="spinner"></span> جارٍ تجهيز المعاينة…</div>
+    <iframe id="ps2-frame" title="معاينة الملف الموقّع" class="ps-frame"></iframe>
+  </div>
+  <div id="ps2-result-error"></div>
+</div>
+<script src="/static/js/pdf_sign.js" defer></script>

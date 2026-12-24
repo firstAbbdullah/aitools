@@ -8,6 +8,7 @@ from tools.grade_calculator import GradeCalculatorTool
 from tools.images_pdf import ImagesPdfTool
 from tools.lesson_builder import LessonBuilderTool
 from tools.pdf_ocr import PdfOcrTool
+from tools.pdf_sign import PdfSignTool
 from tools.pdf_splitter import PdfSplitterTool
 from tools.pdf_tools import all_tools as pdf_toolbox
 from tools.study_planner import StudyPlannerTool
@@ -17,7 +18,7 @@ from tools.trainer_schedule import TrainerScheduleTool
 REGISTRY: dict[str, Tool] = {t.id: t for t in (TrainerScheduleTool(), LessonBuilderTool(), CurriculumPlannerTool(), ClassActivitiesTool(),
                                      DataCleanerTool(), GradeCalculatorTool(), StudyTimerTool(),
                                      StudyPlannerTool(), PdfOcrTool(), PdfSplitterTool(), DocConvertTool(),
-                                     ImagesPdfTool(), *pdf_toolbox())}
+                                     ImagesPdfTool(), *pdf_toolbox(), PdfSignTool())}
 
 
 def enabled_tools() -> list[Tool]:
