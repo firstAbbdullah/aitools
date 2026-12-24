@@ -1,0 +1,22 @@
+{#- The kind of use, as four coloured cards (radio buttons). name: the field name; current: the saved choice.
+    Used by the sign-up form and the profile page. -#}
+{%- from "_icons.html" import icon -%}
+{%- macro audience_picker(name, current="", legend="أستخدم المنصة بصفتي") -%}
+<fieldset class="aud-pick">
+  {% if legend %}<legend>{{ legend }}</legend>{% else %}<legend class="sr-only">نوع الاستخدام</legend>{% endif %}
+  <div class="aud-cards">
+    {%- for key, title, note, ico, hue in [
+      ("teacher", "معلم أو مدرب", "ملف الإنجاز، الدروس، الخطط والأنشطة", "lesson_builder", "accent"),
+      ("student", "طالب", "مخطط المذاكرة، المؤقت، حساب المعدل", "study_planner", "second"),
+      ("staff", "موظف أو إداري", "جداول المدربين، البيانات، ملفات PDF", "trainer_schedule", "third"),
+      ("all", "كل الأدوات", "تظهر الأدوات كلها دون ترتيب", "sliders", "ink-2")] %}
+    <label class="aud-card" style="--tc:var(--{{ hue }})">
+      <input type="radio" name="{{ name }}" value="{{ key }}"{% if current == key %} checked{% endif %}>
+      <span class="aud-ico">{{ icon(ico, 22) }}</span>
+      <span class="aud-text"><b>{{ title }}</b><small>{{ note }}</small></span>
+      <span class="aud-check" aria-hidden="true">✓</span>
+    </label>
+    {%- endfor %}
+  </div>
+</fieldset>
+{%- endmacro -%}

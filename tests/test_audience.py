@@ -20,7 +20,7 @@ def test_every_card_says_who_it_is_for_and_the_data_organiser_is_for_everyone():
     assert len(cards) == len(REGISTRY) + 1  # the tools and the portfolio
     assert audience.of("data_cleaner") == "staff student teacher"
     assert audience.of("portfolio") == "teacher" and "student" in audience.of("study_timer")
-    assert 'id="aud-bar"' in html and 'data-aud-pick="all"' in html
+    assert "aud-bar" not in html and 'id="aud-show-all"' in html
 
 
 def test_the_kind_chosen_at_sign_up_is_kept_and_can_be_changed():
@@ -33,7 +33,7 @@ def test_the_kind_chosen_at_sign_up_is_kept_and_can_be_changed():
     assert r.json()["prefs"] == {"theme": "dark", "audience": "student"}  # appearance does not wipe the kind
     assert signed.post("/profile/prefs", json={"audience": "teacher"}).json()["prefs"]["audience"] == "teacher"
     assert signed.post("/profile/prefs", json={"audience": "boss"}).json()["prefs"]["audience"] == "teacher"
-    assert 'data-aud-set="teacher"' in signed.get("/profile").text
+    assert re.search(r'name="audience" value="teacher" checked', signed.get("/profile").text)
 
 
 def test_hidden_tools_still_work():

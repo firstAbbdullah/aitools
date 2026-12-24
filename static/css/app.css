@@ -1903,11 +1903,27 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pt-table th{background:var(--sunk)}
 .pt-opts .seg{flex-wrap:wrap}
 /* ---------- tools by kind of use (hidden, never blocked) ---------- */
-.aud-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 14px}
-.aud-q{font-weight:700;color:var(--ink-2)}
-html[data-aud] .aud-q{font-weight:500;color:var(--muted)}
-.aud-seg{flex-wrap:wrap}
-.aud-more{text-align:center;margin:16px 0 0}
+.aud-more{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 18px;margin:18px 0 0}
+.aud-change{font-size:.9rem;color:var(--muted)}
 html[data-aud="teacher"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="teacher"]),html[data-aud="teacher"]:not([data-show-all]) .ws-tab[data-aud]:not([data-aud~="teacher"]):not(.active){display:none}
 html[data-aud="student"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="student"]),html[data-aud="student"]:not([data-show-all]) .ws-tab[data-aud]:not([data-aud~="student"]):not(.active){display:none}
 html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"]),html[data-aud="staff"]:not([data-show-all]) .ws-tab[data-aud]:not([data-aud~="staff"]):not(.active){display:none}
+/* the kind of use: four coloured cards (sign-up and profile) */
+.aud-pick{border:0;margin:0;padding:0;min-width:0}
+.aud-pick legend{font-weight:700;margin-bottom:8px;padding:0}
+.aud-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#aud-profile .aud-cards{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.aud-card{--tc-soft:color-mix(in srgb,var(--tc) 10%,var(--mix));position:relative;display:flex;align-items:center;gap:10px;padding:12px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.aud-card:hover{border-color:color-mix(in srgb,var(--tc) 45%,var(--mix))}
+.aud-card input{position:absolute;opacity:0;pointer-events:none}
+.aud-ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none;background:var(--tc-soft);color:var(--tc);transition:background .15s,color .15s}
+.aud-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.aud-text b{font-size:.98rem;color:var(--ink)}
+.aud-text small{font-size:.78rem;color:var(--muted);line-height:1.45}
+.aud-check{position:absolute;top:8px;inset-inline-end:8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:.72rem;font-weight:800;background:var(--tc);color:var(--on-accent);opacity:0;transform:scale(.6);transition:opacity .15s,transform .15s}
+.aud-card:has(input:checked){border-color:var(--tc);background:var(--tc-soft);box-shadow:0 0 0 3px color-mix(in srgb,var(--tc) 16%,transparent)}
+.aud-card:has(input:checked) .aud-ico{background:var(--tc);color:var(--on-accent)}
+.aud-card:has(input:checked) .aud-check{opacity:1;transform:none}
+.aud-card:has(input:focus-visible){outline:2px solid var(--tc);outline-offset:2px}
+.aud-hint{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
+@media (max-width:420px){.aud-cards{grid-template-columns:1fr}}

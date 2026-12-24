@@ -23,7 +23,6 @@
     $('user-submit').textContent = m === 'register' ? 'إنشاء الحساب' : 'دخول';
     show('user-msg', '');
     if (m === 'register') regRules?.update();
-    if (m === 'register' && f.audience && !f.audience.value) { try { f.audience.value = localStorage.getItem('audience') || ''; } catch (e) { /* private mode */ } }
   }
   // live password rules while creating an account (signing in accepts any existing password)
   const regRules = window.PasswordPolicy?.attach($('user-password'), $('reg-pw-rules'), () => $('user-form').username.value);
@@ -94,8 +93,7 @@
       if (weak) { f.password.focus(); return show('user-msg', weak); }
       if (f.password.value !== f.confirm.value) return show('user-msg', 'تأكيد كلمة المرور غير مطابق.');
       body.full_name = f.full_name.value.trim();
-      let aud = f.audience?.value || '';
-      if (!aud) { try { aud = localStorage.getItem('audience') || ''; } catch (e) { /* private mode */ } }
+      const aud = f.querySelector('input[name="audience"]:checked')?.value;
       if (aud) body.audience = aud;
     }
     btn.disabled = true;

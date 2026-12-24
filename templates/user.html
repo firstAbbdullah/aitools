@@ -73,15 +73,6 @@
     {%- set n_tools = tools | length + 1 %}
     <span class="section-note" id="tools-note">{{ n_tools }} {{ "أدوات" if n_tools <= 10 else "أداة" }} · اختر واحدة لتبدأ</span>
   </header>
-  <div class="aud-bar" id="aud-bar">
-    <span class="aud-q" id="aud-q">لمن تستخدم المنصة؟ اختر لتظهر أدواتك أولًا</span>
-    <div class="seg aud-seg" role="radiogroup" aria-labelledby="aud-q">
-      {%- for k, label in audiences %}
-      <button type="button" role="radio" class="seg-btn" data-aud-pick="{{ k }}" aria-checked="false">{{ label }}</button>
-      {%- endfor %}
-      <button type="button" role="radio" class="seg-btn" data-aud-pick="all" aria-checked="false">كل الأدوات</button>
-    </div>
-  </div>
   {% if tools %}
   <ol class="tool-grid" id="toolList">
     {# 01: the portfolio, a page of its own that chains the other tools #}
@@ -120,7 +111,8 @@
     </li>
     {% endfor %}
   </ol>
-  <p class="aud-more hidden" id="aud-more"><button type="button" class="btn secondary" id="aud-show-all"></button></p>
+  <p class="aud-more hidden" id="aud-more"><button type="button" class="btn secondary" id="aud-show-all"></button>
+    <a class="aud-change" href="/profile#audience">تغيير نوع الاستخدام</a></p>
   {% else %}
   <div class="alert">لا توجد أدوات متاحة حاليًا، يرجى المحاولة لاحقًا.</div>
   {% endif %}

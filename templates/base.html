@@ -46,8 +46,7 @@
   if (p.density) d.dataset.density = p.density;
   if (p.size) d.dataset.size = p.size;
   /* the kind of use (teacher, student, staff): the home page shows that kind's tools first */
-  var aud = server.audience;
-  if (!aud) { try { aud = localStorage.getItem('audience'); } catch (e) {} }
+  var aud = server.audience;  /* chosen at sign-up or in the profile; visitors see every tool */
   if (aud === 'teacher' || aud === 'student' || aud === 'staff' || aud === 'all') d.dataset.aud = aud;
 })();
 </script>

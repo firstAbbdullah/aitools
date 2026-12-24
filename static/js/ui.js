@@ -123,36 +123,23 @@
   }
   window.openTool = openTool;
 
-  // ---------- tools by kind of use: the chosen kind's tools show, the rest wait behind «عرض كل الأدوات» ----------
-  const audBar = $('aud-bar');
-  if (audBar) {
-    const AUD = {teacher: 'معلم أو مدرب', student: 'طالب', staff: 'موظف أو إداري', all: 'كل الأدوات'};
+  // ---------- tools by kind of use (chosen at sign-up or in the profile): that kind's tools show, the rest wait
+  // behind «عرض كل الأدوات» ----------
+  const audMore = $('aud-more');
+  if (audMore) {
+    const AUD = {teacher: 'معلم أو مدرب', student: 'طالب', staff: 'موظف أو إداري'};
     const toolsWord = n => n === 1 ? 'أداة واحدة' : n === 2 ? 'أداتان' : n >= 3 && n <= 10 ? `${n} أدوات` : `${n} أداة`;
     const cards = [...document.querySelectorAll('#toolList > .tc')];
-    function syncAud() {
+    const syncAud = () => {
       const aud = root.dataset.aud, all = 'showAll' in root.dataset;
-      audBar.querySelectorAll('[data-aud-pick]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.audPick === aud)));
-      audBar.querySelectorAll('[data-aud-pick]').forEach(b => b.classList.toggle('active', b.dataset.audPick === aud));
-      $('aud-q').textContent = aud ? 'الأدوات المعروضة:' : 'لمن تستخدم المنصة؟ اختر لتظهر أدواتك أولًا';
-      const filtering = aud && aud !== 'all';
+      const filtering = aud in AUD;
       const shown = cards.filter(c => !filtering || all || (c.dataset.aud || '').split(' ').includes(aud));
       shown.forEach((c, i) => { const idx = c.querySelector('.idx'); if (idx) idx.textContent = String(i + 1).padStart(2, '0'); });
       const hidden = cards.length - shown.length;
-      $('tools-note').textContent = `${toolsWord(shown.length)} · اختر واحدة لتبدأ`;
-      const more = $('aud-more');
-      more.classList.toggle('hidden', !filtering || (!hidden && !all));
+      if (filtering) $('tools-note').textContent = `${toolsWord(shown.length)} لـ«${AUD[aud]}» · اختر واحدة لتبدأ`;
+      audMore.classList.toggle('hidden', !filtering || (!hidden && !all));
       $('aud-show-all').textContent = all ? `أدوات «${AUD[aud]}» فقط` : `عرض كل الأدوات (${toolsWord(hidden)} أخرى)`;
-    }
-    audBar.addEventListener('click', e => {
-      const b = e.target.closest('[data-aud-pick]');
-      if (!b) return;
-      root.dataset.aud = b.dataset.audPick;
-      delete root.dataset.showAll;
-      try { localStorage.setItem('audience', b.dataset.audPick); } catch (err) { /* private mode */ }
-      if (NAV.signed_in) fetch('/profile/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({audience: b.dataset.audPick})}).catch(() => {});
-      syncAud();
-    });
+    };
     $('aud-show-all').addEventListener('click', () => {
       if ('showAll' in root.dataset) delete root.dataset.showAll; else root.dataset.showAll = '';
       syncAud();
