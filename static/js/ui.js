@@ -134,7 +134,15 @@
       const aud = root.dataset.aud, all = 'showAll' in root.dataset;
       const filtering = aud in AUD;
       const shown = cards.filter(c => !filtering || all || (c.dataset.aud || '').split(' ').includes(aud));
-      shown.forEach((c, i) => { const idx = c.querySelector('.idx'); if (idx) idx.textContent = String(i + 1).padStart(2, '0'); });
+      // number, colour and width follow the cards shown, so the rows stay even: wide+narrow, narrow+wide…
+      const hues = ['accent', 'second', 'third', 'fourth'];
+      shown.forEach((c, i) => {
+        const idx = c.querySelector('.idx'); if (idx) idx.textContent = String(i + 1).padStart(2, '0');
+        const pos = i + 1, n = shown.length;
+        c.classList.remove('g-wide', 'g-narrow', 'g-full');
+        c.classList.add(pos === n && n % 2 ? 'g-full' : pos % 4 < 2 ? 'g-wide' : 'g-narrow');
+        c.style.setProperty('--tc', `var(--${hues[i % 4]})`);
+      });
       const hidden = cards.length - shown.length;
       if (filtering) $('tools-note').textContent = `${toolsWord(shown.length)} لـ«${AUD[aud]}» · اختر واحدة لتبدأ`;
       audMore.classList.toggle('hidden', !filtering || (!hidden && !all));

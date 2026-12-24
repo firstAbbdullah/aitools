@@ -19,6 +19,7 @@
   --ok:#2F6B4A; --ok-bg:#EAF3EC; --ok-line:#CFE3D5; --ok-ink:#24533A;
   --warn:#A13D2D; --warn-bg:#F8ECE8; --warn-line:#EDCFC7; --warn-ink:#7E2D20;
   --amber:#7A5A12; --amber-bg:#FBF4E2; --amber-line:#EAD9AE; --amber-ink:#5E450D;
+  --fourth:#2D5F8B;
   --info-bg:#EEF2F4; --pptx:#9A5A12; --pptx-bg:#FBF3E4; --pptx-line:#EBD8B3;
   --trace-bg:#22201C; --trace-ink:#E9E4DA; --backdrop:rgba(38,32,24,.38);
   --radius:10px; --radius-sm:7px; --radius-lg:14px;
@@ -41,7 +42,7 @@
 }
 [data-accent=green]{--accent-paper:#164E3B;--accent:#164E3B;--accent-strong:#0E3829;--second:#A8721F;--third:#B4533A}
 [data-accent=teal]{--accent-paper:#0F4C5C;--accent:#0F4C5C;--accent-strong:#0A3743;--second:#A8721F;--third:#BF5640}
-[data-accent=ink]{--accent-paper:#2C3B66;--accent:#2C3B66;--accent-strong:#1F2A4C;--second:#A57A22;--third:#2F7A64}
+[data-accent=ink]{--accent-paper:#2C3B66;--accent:#2C3B66;--accent-strong:#1F2A4C;--second:#A57A22;--third:#2F7A64;--fourth:#A4492F}
 [data-accent=clay]{--accent-paper:#8A3B24;--accent:#8A3B24;--accent-strong:#6B2C1A;--second:#2F5E6B;--third:#97721A}
 
 /* ---------- night: warm charcoal (never pure black), lighter accents for contrast ---------- */
@@ -54,13 +55,14 @@
   --ok:#7CC79C; --ok-bg:#1C2A21; --ok-line:#2E4A37; --ok-ink:#A8DDBC;
   --warn:#F0957F; --warn-bg:#2F1E1A; --warn-line:#5A3128; --warn-ink:#F6B9AA;
   --amber:#E2B65E; --amber-bg:#2B2416; --amber-line:#4E4024; --amber-ink:#EFD08E;
+  --fourth:#7FB0DE;
   --info-bg:#1E2528; --pptx:#E5A65C; --pptx-bg:#2C2216; --pptx-line:#4E3B22;
   --trace-bg:#0F0E0C; --trace-ink:#E9E4DA; --backdrop:rgba(0,0,0,.62);
   --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-pop:0 18px 50px -12px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.4);
 }
 [data-theme=dark][data-accent=green]{--accent:#6CC4A1;--accent-strong:#8DD6B8;--second:#E0B25E;--third:#E98C72}
 [data-theme=dark][data-accent=teal]{--accent:#68BCCF;--accent-strong:#8ED0DE;--second:#E3B45F;--third:#EC9079}
-[data-theme=dark][data-accent=ink]{--accent:#9DAEE6;--accent-strong:#BAC7F0;--second:#DDB461;--third:#6CC9AC}
+[data-theme=dark][data-accent=ink]{--accent:#9DAEE6;--accent-strong:#BAC7F0;--second:#DDB461;--third:#6CC9AC;--fourth:#E7967B}
 [data-theme=dark][data-accent=clay]{--accent:#E7967B;--accent-strong:#F0B19C;--second:#71B9C9;--third:#DDB65C}
 [data-density=compact]{--pad:15px;--gap:10px;--ctl-y:6px;--ctl-x:10px;--row-gap:8px}
 html{font-size:15.5px}
@@ -180,9 +182,10 @@ section[id],div[id$=-setup]{scroll-margin-top:84px}
 .tool-index{margin-bottom:38px}
 .tool-grid{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px}
 .tool-grid>li{grid-column:span 6;display:flex;min-width:0}
-.tool-grid>li:nth-child(4n+1),.tool-grid>li:nth-child(4n+4){grid-column:span 7}
-.tool-grid>li:nth-child(4n+2),.tool-grid>li:nth-child(4n+3){grid-column:span 5}
-.tool-grid>li:last-child:nth-child(odd){grid-column:1/-1}
+/* g-wide / g-narrow / g-full: set by position among the cards shown (template, then ui.js after filtering by kind of use) */
+.tool-grid>li.g-wide{grid-column:span 7}
+.tool-grid>li.g-narrow{grid-column:span 5}
+.tool-grid>li.g-full{grid-column:1/-1}
 .tc{--tc:var(--accent);--tc-soft:color-mix(in srgb,var(--tc) 11%,var(--mix));--tc-line:color-mix(in srgb,var(--tc) 38%,var(--mix))}
 .tool-card{position:relative;display:grid;text-decoration:none;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "art" "text" "foot";grid-template-rows:auto auto 1fr auto;gap:14px;width:100%;font:inherit;color:inherit;text-align:start;
   background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:20px 22px 18px;cursor:pointer;overflow:hidden;
@@ -236,10 +239,10 @@ section[id],div[id$=-setup]{scroll-margin-top:84px}
 .tc-svg .a-q{font:700 24px var(--font);fill:var(--tc)}
 /* shapes: wide cards lay the illustration beside the text */
 @media (min-width:901px){
-  .tool-grid>li:nth-child(4n+1) .tool-card,.tool-grid>li:nth-child(4n+4) .tool-card,.tool-grid>li:last-child:nth-child(odd) .tool-card{row-gap:16px;
+  .tool-grid>li.g-wide .tool-card,.tool-grid>li.g-full .tool-card{row-gap:16px;
     grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"head art" "text art" "foot foot";grid-template-rows:auto 1fr auto;column-gap:24px}
-  .tool-grid>li:nth-child(4n+1) .tc-art,.tool-grid>li:nth-child(4n+4) .tc-art,.tool-grid>li:last-child:nth-child(odd) .tc-art{align-self:stretch;display:grid;place-items:center}
-  .tool-grid>li:nth-child(4n+1) .tc-svg,.tool-grid>li:nth-child(4n+4) .tc-svg{max-height:220px}
+  .tool-grid>li.g-wide .tc-art,.tool-grid>li.g-full .tc-art{align-self:stretch;display:grid;place-items:center}
+  .tool-grid>li.g-wide .tc-svg{max-height:220px}
 }
 
 /* ---------- data organiser (Excel / CSV) ---------- */
@@ -975,8 +978,8 @@ footer,.colophon{color:var(--muted);font-size:.82rem;border-top:1px solid var(--
 @media (max-width:900px){
   .mainnav{display:none}
   .masthead{grid-template-columns:1fr}
-  .tool-grid>li,.tool-grid>li:nth-child(n){grid-column:span 6}
-  .tool-grid>li:last-child:nth-child(odd){grid-column:1/-1}
+  .tool-grid>li,.tool-grid>li.g-wide,.tool-grid>li.g-narrow{grid-column:span 6}
+  .tool-grid>li.g-full{grid-column:1/-1}
   .tt-label{display:none}.theme-toggle{padding:4px}
   .dc-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
   .dc-stat:nth-child(4){border-inline-start:0}
@@ -1004,7 +1007,7 @@ footer,.colophon{color:var(--muted);font-size:.82rem;border-top:1px solid var(--
   .ws-tabs{top:58px}
   .mast-main h1{font-size:1.85rem}
   .tool-grid{gap:14px}
-  .tool-grid>li,.tool-grid>li:nth-child(n),.tool-grid>li:last-child:nth-child(odd){grid-column:1/-1}
+  .tool-grid>li,.tool-grid>li.g-wide,.tool-grid>li.g-narrow,.tool-grid>li.g-full{grid-column:1/-1}
   .tool-card{padding:16px 16px 14px;gap:12px}
   .tool-ico{width:46px;height:46px}
   .tc-svg{max-height:110px}
