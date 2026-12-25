@@ -71,46 +71,87 @@
     if (policy && policy.allowsFeature && !policy.allowsFeature('microphone')) {
       return showNotice('warn', 'الإملاء بالصوت غير متاح في هذه الصفحة', 'حدّث الصفحة ثم حاول مرة أخرى؛ وإن تكرر فاكتب السؤال بلوحة المفاتيح.');
     }
-    const r = new SR();
-    r.lang = 'ar-SA'; r.interimResults = true;
-    r.continuous = DEVICE !== 'ios';  // Safari on iPhone stops writing in continuous mode
-    const base = field.value.trim();
-    let finalText = '', heard = false;
-    r.onresult = ev => {
-      if (!heard) { heard = true; if (notice.classList.contains('info')) hideNotice(); }
-      let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const t = ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) finalText += (finalText ? ' ' : '') + t.trim(); else interim += t;
-      }
-      const spoken = [finalText, interim.trim()].filter(Boolean).join(' ');
-      field.value = [base, spoken].filter(Boolean).join(field.dataset.dictLines ? '\n' : ' ').slice(0, Number(field.maxLength) > 0 ? field.maxLength : 2000);
+    // what was in the field before, plus each finished phrase; the phrase still being heard is shown after it.
+    // A key pressed while speaking (Enter for a new line) is kept: the field is read again first.
+    // In a list (field.dataset.dictLines, e.g. the names of students) each phrase goes on its own line: a short pause
+    // ends a phrase, and so does saying «التالي». Anywhere, saying «سطر جديد» starts a new line.
+    const lines = !!field.dataset.dictLines;
+    const top = Number(field.maxLength) > 0 ? field.maxLength : 2000;
+    const NEXT = lines ? /(?:^|\s)(?:السطر التالي|التالي|سطر جديد)(?=$|[\s.،,؛])[.،,؛]?/g : /(?:^|\s)سطر جديد(?=$|[\s.،,؛])[.،,؛]?/g;
+    let prefix = field.value, shown = '', last = field.value, heard = false, quiet = 0;
+    const sep = p => !p.trim() ? '' : (lines || p.endsWith('\n')) ? (p.endsWith('\n') ? '' : '\n') : (/\s$/.test(p) ? '' : ' ');
+    const add = t => {
+      const parts = t.replace(NEXT, '\u2029').split('\u2029');
+      parts.forEach((part, k) => {
+        part = part.trim();
+        if (k > 0 && !lines && prefix.trim() && !prefix.endsWith('\n')) prefix += '\n';
+        if (part) prefix += sep(prefix) + part;
+      });
+    };
+    const write = () => {
+      field.value = (prefix + shown).slice(0, top);
+      last = field.value;
       field.dispatchEvent(new Event('input', {bubbles: true}));
     };
-    let failed = false;
-    r.onaudiostart = () => {
-      showNotice('info', 'أسمعك الآن… تكلّم', 'يُكتب كلامك في الخانة وأنت تتكلم. اضغط زر المايك مرة أخرى للإيقاف.');
-    };
-    r.onerror = ev => {
-      failed = true;
-      if (ev.error === 'aborted') return;
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') return blocked(again);
-      if (ev.error === 'audio-capture') return showNotice('warn', 'لم نجد مايكًا', 'تأكد أن المايك موصول وغير مستخدم في برنامج آخر، ثم حاول مرة أخرى.', null, again);
-      if (ev.error === 'no-speech') return showNotice('info', 'لم نسمع صوتًا', 'اضغط زر المايك وتكلّم بوضوح قريبًا منه.');
-      if (ev.error === 'network') return showNotice('warn', 'تعذّر الإملاء بالصوت', 'الإملاء يحتاج اتصالًا بالإنترنت، ويعمل في Chrome وEdge وSafari (لا يعمل في Brave وOpera). تحقق من ذلك ثم حاول مرة أخرى.', null, again);
-      if (ev.error === 'language-not-supported') return showNotice('warn', 'المتصفح لا يدعم الإملاء بالعربية', 'جرّب Chrome أو Edge أو Safari.');
-      showNotice('warn', 'تعذّر الإملاء بالصوت', 'حاول مرة أخرى، أو استخدم زر المايك في لوحة مفاتيح الجوال.', null, again);
-    };
-    r.onend = () => {
-      if (!heard && !failed && rec === r && !r.stopped) {
-        showNotice('warn', 'لم يُكتب شيء', 'تأكد أن المايك الصحيح مختار في المتصفح وغير مكتوم، وتكلّم قريبًا منه بعد ضغط الزر.', null, again);
-      } else if (heard && notice.classList.contains('info')) hideNotice();
+    const finish = () => {
+      if (heard && notice.classList.contains('info')) hideNotice();
       btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false');
-      if (rec === r) { rec = null; recBtn = null; }
+      rec = null; recBtn = null;
     };
-    rec = r; recBtn = btn;
+    // a list listens one phrase at a time and starts again by itself, until the button is pressed or it stays quiet
+    function begin() {
+      const r = new SR();
+      r.lang = 'ar-SA'; r.interimResults = true;
+      r.continuous = !lines && DEVICE !== 'ios';  // Safari on iPhone stops writing in continuous mode
+      const done = new Set();
+      let got = false, failed = '';
+      r.onresult = ev => {
+        if (!heard) { heard = true; if (notice.classList.contains('info')) hideNotice(); }
+        got = true;
+        if (field.value !== last) prefix = shown && field.value.endsWith(shown) ? field.value.slice(0, -shown.length) : field.value;
+        if (!prefix.trim()) prefix = '';
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const t = ev.results[i][0].transcript.trim();
+          if (ev.results[i].isFinal) { if (!done.has(i) && t) { done.add(i); add(t); } }
+          else interim += (interim ? ' ' : '') + t;
+        }
+        interim = interim.replace(NEXT, '\n').trim();
+        shown = interim ? sep(prefix) + interim : '';
+        write();
+      };
+      r.onaudiostart = () => {
+        if (!heard) showNotice('info', 'أسمعك الآن… تكلّم', lines
+          ? 'كل ما تقوله ثم تسكت قليلًا (أو تقول «التالي») يُكتب في سطر جديد. اضغط زر المايك مرة أخرى للإيقاف.'
+          : 'يُكتب كلامك في الخانة وأنت تتكلم، وقل «سطر جديد» لتبدأ سطرًا. اضغط زر المايك مرة أخرى للإيقاف.');
+      };
+      r.onerror = ev => {
+        failed = ev.error;
+        if (ev.error === 'aborted' || (ev.error === 'no-speech' && heard)) return;
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') return blocked(again);
+        if (ev.error === 'audio-capture') return showNotice('warn', 'لم نجد مايكًا', 'تأكد أن المايك موصول وغير مستخدم في برنامج آخر، ثم حاول مرة أخرى.', null, again);
+        if (ev.error === 'no-speech') return showNotice('info', 'لم نسمع صوتًا', 'اضغط زر المايك وتكلّم بوضوح قريبًا منه.');
+        if (ev.error === 'network') return showNotice('warn', 'تعذّر الإملاء بالصوت', 'الإملاء يحتاج اتصالًا بالإنترنت، ويعمل في Chrome وEdge وSafari (لا يعمل في Brave وOpera). تحقق من ذلك ثم حاول مرة أخرى.', null, again);
+        if (ev.error === 'language-not-supported') return showNotice('warn', 'المتصفح لا يدعم الإملاء بالعربية', 'جرّب Chrome أو Edge أو Safari.');
+        showNotice('warn', 'تعذّر الإملاء بالصوت', 'حاول مرة أخرى، أو استخدم زر المايك في لوحة مفاتيح الجوال.', null, again);
+      };
+      r.onend = () => {
+        if (rec !== r) return;
+        if (shown) { add(shown.trim()); shown = ''; write(); }  // a phrase the browser never finished is kept
+        quiet = got ? 0 : quiet + 1;
+        if (lines && heard && !r.stopped && (!failed || failed === 'no-speech') && quiet < 3) return begin();
+        if (!heard && !failed && !r.stopped) {
+          showNotice('warn', 'لم يُكتب شيء', 'تأكد أن المايك الصحيح مختار في المتصفح وغير مكتوم، وتكلّم قريبًا منه بعد ضغط الزر.', null, again);
+        }
+        finish();
+      };
+      rec = r;
+      try { r.start(); } catch (_) { finish(); }
+    }
+    recBtn = btn;
     btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
-    try { r.start(); field.focus(); } catch (_) { r.onend(); }
+    begin();
+    field.focus();
   }
   function withMic(field) {
     const wrap = document.createElement('span');

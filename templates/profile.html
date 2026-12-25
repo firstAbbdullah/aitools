@@ -93,8 +93,9 @@
   </section>
 
   <section class="card" id="question-bank">
-    <div class="row between"><h2>صفوفي</h2><a class="btn sm" href="/classes">فتح صفوفي</a></div>
-    <p class="muted">أضف صفوفك بالأسماء التي تريدها، وفي كل صف: بنك الأسئلة، وكشف الطلاب، والغياب والحضور، وسجل الدرجات، وشهادات الشكر، والاختيار العشوائي والمجموعات، وتوزيع المنهج.</p>
+    <div class="row between"><h2>صفوفي</h2><a class="btn secondary sm" href="/classes">+ إضافة صف</a></div>
+    <p class="muted">اضغط أي صف لتدخله مباشرة: بنك الأسئلة، وكشف الطلاب، والغياب والحضور، وسجل الدرجات، وشهادات الشكر، والاختيار العشوائي والمجموعات، وتوزيع المنهج.</p>
+    <div class="qb-tiles" id="pf-classes"><p class="muted"><span class="spinner"></span></p></div>
   </section>
 
   <section class="card" id="security">
@@ -305,6 +306,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/security_center.js" defer></script>
+<script src="/static/js/my_classes.js" defer></script>
 <script src="/static/js/my_forms.js" defer></script>
 <script>
 (() => {

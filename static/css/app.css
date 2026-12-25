@@ -2224,3 +2224,4 @@ html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"
 .qb-back{order:-1;font-weight:600}
 .qb-nav{position:sticky;top:60px;z-index:40;background:color-mix(in srgb,var(--paper) 94%,transparent);backdrop-filter:blur(6px);padding:8px 0}
 .qb-tree{top:124px}
+.qb-tiles a.qb-tile{text-decoration:none}
