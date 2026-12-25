@@ -2350,3 +2350,34 @@ li > .inline-name,.qb-lessons .inline-name{margin:4px 0}
 .ct-b-grid .hit{background:color-mix(in srgb,var(--second) 22%,var(--paper));border-color:var(--second)}
 .ct-b-grid .free{color:var(--second);font-weight:700}
 .ct-b-grid .line{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+/* touch on a smart board: the choices are buttons a student touches */
+.ct-choices li{padding:0;border:0;background:none;display:block}
+.ct-choices li.right{box-shadow:none;background:none}
+.ct-choices li.right::after{content:none}
+.ct-choice{font:inherit;width:100%;min-height:64px;display:flex;gap:12px;align-items:center;padding:14px 16px;border:2px solid color-mix(in srgb,var(--tc) 40%,var(--line));border-radius:var(--radius);background:color-mix(in srgb,var(--tc) 7%,var(--paper));color:var(--ink);font-size:1.15rem;font-weight:600;cursor:pointer;text-align:start;touch-action:manipulation;transition:opacity .3s,transform .1s}
+.ct-choice:active{transform:scale(.98)}
+.ct-choice:disabled{cursor:default;color:var(--ink)}
+.ct-choice span{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:var(--tc);color:#fff;font-weight:800}
+.ct-choices.tf .ct-choice span{display:none}
+.ct-choices li.right .ct-choice{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--paper));box-shadow:0 0 0 3px var(--accent)}
+.ct-choices li.right .ct-choice::after{content:"✓";margin-inline-start:auto;color:var(--accent);font-size:1.4rem}
+.ct-choices li.wrong .ct-choice{border-color:var(--third);background:color-mix(in srgb,var(--third) 16%,var(--paper));box-shadow:0 0 0 3px var(--third)}
+.ct-choices li.wrong .ct-choice::after{content:"✗";margin-inline-start:auto;color:var(--third);font-size:1.4rem}
+.ct-choices li.dim{opacity:.4}
+.ct-verdict{text-align:center;font-size:1.6rem;font-weight:800;min-height:1.2em}
+.ct-verdict.yes{color:var(--accent)}.ct-verdict.no{color:var(--third)}
+.ct-tf-pick{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ct-tf-btn{font:inherit;min-height:110px;border-radius:var(--radius);border:3px solid;font-size:clamp(1.8rem,5vw,3rem);font-weight:800;cursor:pointer;touch-action:manipulation;transition:opacity .3s,transform .1s}
+.ct-tf-btn:active{transform:scale(.98)}
+.ct-tf-btn.yes{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--paper))}
+.ct-tf-btn.no{border-color:var(--third);color:var(--third);background:color-mix(in srgb,var(--third) 8%,var(--paper))}
+.ct-tf-btn.right.yes{background:var(--accent);color:#fff}.ct-tf-btn.right.no{background:var(--third);color:#fff}
+.ct-tf-btn.dim{opacity:.35}.ct-tf-btn.wrong{opacity:1;box-shadow:0 0 0 4px var(--ink) inset}
+.ct-tf-btn:disabled{cursor:default}
+.ct-tf-answer{font-size:clamp(1.4rem,4vw,2.2rem)}
+/* bigger targets for fingers in the games */
+.ct-stage .btn,.ct-qteam,.ct-reason{min-height:48px;touch-action:manipulation}
+.ct-stage:fullscreen .btn,.ct-stage:fullscreen .ct-qteam{min-height:60px;font-size:1.2rem;padding-inline:22px}
+.ct-stage:fullscreen .ct-choice{min-height:84px;font-size:1.5rem}
+.ct-stage:fullscreen .ct-tf-btn{min-height:160px}
+.ct-card,.ct-mem-card,.ct-team-btns .btn{touch-action:manipulation}

@@ -894,13 +894,15 @@
             ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
             <div class="ct-q-kind">${esc(CFG.kinds[q.kind])}</div>
             <div class="ct-q-text"><bdi>${esc(q.text)}</bdi></div>
-            ${choices.length ? `<ol class="ct-choices${q.kind === 'tf' ? ' tf' : ''}">${choices.map(([c, v], k) => `<li style="--tc:var(--${TONES[k % 4]})" data-v="${String(v)}"><span>${q.kind === 'tf' ? '' : LET[k]}</span><bdi>${esc(c)}</bdi></li>`).join('')}</ol>`
+            ${choices.length ? `<ol class="ct-choices${q.kind === 'tf' ? ' tf' : ''}">${choices.map(([c, v], k) => `<li style="--tc:var(--${TONES[k % 4]})" data-v="${String(v)}"><button type="button" class="ct-choice"><span>${q.kind === 'tf' ? '' : LET[k]}</span><bdi>${esc(c)}</bdi></button></li>`).join('')}</ol><div class="ct-verdict" id="ct-verdict" aria-live="polite"></div>`
               : `<div class="ct-essay-answer hidden" id="ct-essay">${q.answer ? `<b>الإجابة النموذجية:</b> <bdi>${esc(q.answer)}</bdi>` : 'لا توجد إجابة نموذجية لهذا السؤال.'}</div>`}
             <div class="row ct-quiz-btns"><button type="button" class="btn" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'السؤال التالي ←' : 'النتيجة'}</button></div>
             ${teams ? `<div class="ct-quiz-teams" id="ct-quiz-teams" style="--n:${Math.min(teams.teams.length, 4)}">${teams.teams.map((x, k) => `<button type="button" class="ct-qteam" style="--tc:var(--${TONES[k % 4]})" data-k="${k}"><bdi>${esc(x.name)}</bdi> <b>${x.score}</b></button>`).join('')}<small class="muted">اضغط الفريق الذي أجاب صحيحًا (+1)</small></div>` : ''}
           </div>`;
         bindFull($('#ct-stage'));
-        $('#ct-show').onclick = reveal;
+        $('#ct-show').onclick = () => reveal();
+        // on a smart board a student touches the choice: right turns green, a wrong one red with the right one shown
+        $$('.ct-choices li').forEach(li => { li.querySelector('.ct-choice').onclick = () => reveal(li.dataset.v); });
         $('#ct-next').onclick = () => { clearInterval(timer); i += 1; if (i < qs.length) one(); else end(); };
         $$('.ct-qteam').forEach(b => {
           b.onclick = () => { const x = teams.teams[Number(b.dataset.k)]; x.score += 1; saveTeams(teams); b.querySelector('b').textContent = x.score; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); };
@@ -913,12 +915,17 @@
           stopper = () => clearInterval(timer);
         }
       };
-      const reveal = () => {
+      const reveal = picked => {
         if (shown) return; shown = true; clearInterval(timer);
         const q = qs[i];
         if (q.kind === 'essay') { $('#ct-essay').classList.remove('hidden'); return; }
         const right = q.kind === 'mcq' ? String(q.answer) : q.answer === true ? 'true' : q.answer === false ? 'false' : null;
-        $$('.ct-choices li').forEach(li => { li.classList.add(li.dataset.v === right ? 'right' : 'dim'); });
+        $$('.ct-choices li').forEach(li => { li.classList.add(li.dataset.v === right ? 'right' : li.dataset.v === picked ? 'wrong' : 'dim'); li.querySelector('.ct-choice').disabled = true; });
+        if (picked !== undefined && right !== null) {
+          const v = $('#ct-verdict');
+          v.textContent = picked === right ? 'إجابة صحيحة!' : 'إجابة خاطئة';
+          v.className = 'ct-verdict ' + (picked === right ? 'yes' : 'no');
+        }
         if (right === null || right === 'null') $('#ct-show').insertAdjacentHTML('afterend', '<span class="muted">لم تُحدَّد الإجابة الصحيحة في البنك.</span>');
       };
       const end = () => {
@@ -1012,19 +1019,22 @@
             <div class="row between ct-stage-head"><b>عبارة ${i + 1} من ${qs.length}</b><div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
             ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
             <div class="ct-q-text ct-tf-text"><bdi>${esc(q.text)}</bdi></div>
+            <div class="ct-tf-pick"><button type="button" class="ct-tf-btn yes" data-tf="true">صح</button><button type="button" class="ct-tf-btn no" data-tf="false">خطأ</button></div>
             <div class="ct-tf-answer" id="ct-tf-answer" aria-live="polite"></div>
-            <div class="row ct-quiz-btns ct-center"><button type="button" class="btn" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'التالية ←' : 'النتيجة'}</button></div>
+            <div class="row ct-quiz-btns ct-center"><button type="button" class="btn ghost" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'التالية ←' : 'النتيجة'}</button></div>
             <div id="ct-teams-bar"></div>
           </div>`;
         bindFull($('#ct-stage'));
         teamButtons($('#ct-teams-bar'), 'اضغط الفريق الذي أجاب صحيحًا (+1)');
-        const reveal = () => {
+        const reveal = picked => {
           if (shown) return; shown = true; clearInterval(timer);
           const el = $('#ct-tf-answer');
-          el.textContent = q.answer ? 'صح' : 'خطأ';
-          el.className = 'ct-tf-answer ' + (q.answer ? 'yes' : 'no');
+          $$('[data-tf]').forEach(b => { b.disabled = true; b.classList.add(b.dataset.tf === String(q.answer) ? 'right' : 'dim'); if (b.dataset.tf === picked && picked !== String(q.answer)) b.classList.add('wrong'); });
+          if (picked === undefined) { el.textContent = `الإجابة: ${q.answer ? 'صح' : 'خطأ'}`; el.className = 'ct-tf-answer ' + (q.answer ? 'yes' : 'no'); }
+          else { const good = picked === String(q.answer); el.textContent = good ? 'إجابة صحيحة!' : `إجابة خاطئة — الصحيح: ${q.answer ? 'صح' : 'خطأ'}`; el.className = 'ct-tf-answer ' + (good ? 'yes' : 'no'); }
         };
-        $('#ct-show').onclick = reveal;
+        $('#ct-show').onclick = () => reveal();
+        $$('[data-tf]').forEach(b => { b.onclick = () => reveal(b.dataset.tf); });
         $('#ct-next').onclick = () => { clearInterval(timer); i += 1; if (i < qs.length) one(); else end(); };
         if (secs) {
           let left = secs;
