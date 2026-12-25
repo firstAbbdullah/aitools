@@ -1834,6 +1834,8 @@ async def class_certificates(grade_id: int, request: Request):
                                        body.get("body"), signer, classes.text(body.get("role"), 60), when)
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
+    if request.query_params.get("preview"):
+        return {"pages": await run_in_threadpool(classes.preview_pages, data), "names": names}
     storage.track("export")
     return _class_file(data, "pdf", f"شهادات-{grade['name']}")
 

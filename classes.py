@@ -591,6 +591,18 @@ def certificates(ident: Identity, grade: str, names: list[str], title: str, body
     return buf.getvalue()
 
 
+def preview_pages(pdf: bytes, width: int = 900) -> list[str]:
+    """The certificates as small JPEG pictures (data URLs), one per page, for the preview on the screen."""
+    import base64
+    import pymupdf
+    out = []
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        for page in doc:
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(width / page.rect.width, width / page.rect.width), alpha=False)
+            out.append("data:image/jpeg;base64," + base64.b64encode(pix.tobytes("jpeg", jpg_quality=78)).decode())
+    return out
+
+
 def today_label(calendar: str) -> str:
     return full_date(date.today(), calendar if calendar in CALENDARS else "hijri")
 

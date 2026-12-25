@@ -363,7 +363,24 @@
           <div class="ct-checks">${roster.map(s => `<label class="check-row"><input type="checkbox" value="${esc(s.id)}"> <bdi>${esc(s.name)}</bdi></label>`).join('')}</div>
         </div>
       </div>
-      <div class="row"><button type="button" class="btn" id="ct-make">إنشاء الشهادات (PDF)</button><span class="muted">صفحة لكل طالب، بشعارك وألوان المنصة.</span></div>`;
+      <div class="row"><button type="button" class="btn" id="ct-make">معاينة الشهادات</button><span class="muted">تظهر على الشاشة أولًا، ثم تنزّلها PDF أو تطبعها. صفحة لكل طالب، بشعارك وألوان المنصة.</span></div>
+      <section class="ct-preview hidden" id="ct-preview" aria-label="معاينة الشهادات" tabindex="-1">
+        <div class="row between ct-preview-head">
+          <b id="ct-pv-count" aria-live="polite"></b>
+          <div class="row ct-preview-actions">
+            <button type="button" class="btn" id="ct-pv-download">تنزيل PDF</button>
+            <button type="button" class="btn secondary" id="ct-pv-print">طباعة</button>
+            <button type="button" class="btn ghost" id="ct-pv-edit">تعديل النص</button>
+          </div>
+        </div>
+        <div class="alert hidden ct-pv-stale" id="ct-pv-stale" role="status"><span>غيّرت شيئًا بعد المعاينة.</span> <button type="button" class="btn sm" id="ct-pv-refresh">تحديث المعاينة</button></div>
+        <div class="ct-pv-stage">
+          <button type="button" class="icon-btn ct-pv-nav" id="ct-pv-prev" aria-label="الشهادة السابقة">→</button>
+          <img id="ct-pv-img" alt="">
+          <button type="button" class="icon-btn ct-pv-nav" id="ct-pv-next" aria-label="الشهادة التالية">←</button>
+        </div>
+        <div class="ct-pv-thumbs" id="ct-pv-thumbs"></div>
+      </section>`;
     const text = $('#ct-text');
     const setText = () => { text.value = CFG.certificate[$('#ct-gender').value]; };
     setText();
@@ -381,12 +398,60 @@
         if (pre.title) $('#ct-title').value = pre.title;
       }
     } catch (_) { /* nothing sent */ }
-    $('#ct-make').onclick = e => busy(e.currentTarget, async () => {
+    const form = () => {
       if (!picked().length) throw new Error('اختر طالبًا واحدًا على الأقل.');
       const body = {students: picked(), title: $('#ct-title').value, body: text.value, role: $('#ct-role').value, date: $('#ct-date').value};
       if ($('#ct-signer').value.trim()) body.signer = $('#ct-signer').value;
-      await download('/certificates', body, 'certificates.pdf');
+      return body;
+    };
+    const formNow = () => { try { return JSON.stringify(form()); } catch (_) { return ''; } };
+    // the preview shows the certificates as pictures; download and print make the PDF from the form as it is now
+    let shownFor = '', pages = [], names = [], at = 0;
+    const pv = $('#ct-preview');
+    const stale = () => { if (!pv.classList.contains('hidden')) $('#ct-pv-stale').classList.toggle('hidden', formNow() === shownFor); };
+    const show = i => {
+      at = Math.max(0, Math.min(pages.length - 1, i));
+      $('#ct-pv-img').src = pages[at];
+      $('#ct-pv-img').alt = `شهادة ${names[at] || ''}`;
+      $('#ct-pv-count').textContent = pages.length === 1 ? `شهادة واحدة: ${names[0]}` : `الشهادة ${at + 1} من ${pages.length}: ${names[at]}`;
+      $('#ct-pv-prev').disabled = at === 0; $('#ct-pv-next').disabled = at === pages.length - 1;
+      $$('#ct-pv-thumbs button').forEach((b, k) => b.classList.toggle('on', k === at));
+    };
+    const preview = async () => {
+      const body = form();
+      const res = await ctx.call(url('/certificates?preview=1'), {method: 'POST', json: body});
+      pages = res.pages; names = res.names; shownFor = JSON.stringify(body);
+      $('#ct-pv-thumbs').innerHTML = pages.length > 1 ? pages.map((p, k) => `<button type="button" aria-label="${esc(names[k])}"><img src="${p}" alt=""><small><bdi>${esc(names[k])}</bdi></small></button>`).join('') : '';
+      $$('#ct-pv-thumbs button').forEach((b, k) => { b.onclick = () => show(k); });
+      pv.classList.remove('hidden'); $('#ct-pv-stale').classList.add('hidden');
+      show(Math.min(at, pages.length - 1));
+    };
+    async function pdf(body) {
+      const res = await fetch(url('/certificates'), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+        .catch(() => { throw new Error('تعذّر الاتصال بالخادم؛ تحقق من اتصال الإنترنت.'); });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.detail || 'تعذّر إنشاء الملف.'); }
+      return res.blob();
+    }
+    $('#ct-make').onclick = e => busy(e.currentTarget, async () => { at = 0; await preview(); pv.scrollIntoView({behavior: 'smooth', block: 'start'}); });
+    $('#ct-pv-refresh').onclick = e => busy(e.currentTarget, preview);
+    $('#ct-pv-prev').onclick = () => show(at - 1);
+    $('#ct-pv-next').onclick = () => show(at + 1);
+    pv.addEventListener('keydown', e => { if (e.target.closest('input, textarea')) return; if (e.key === 'ArrowRight') show(at - 1); if (e.key === 'ArrowLeft') show(at + 1); });
+    $('#ct-pv-edit').onclick = () => { text.focus(); text.scrollIntoView({behavior: 'smooth', block: 'center'}); };
+    $('#ct-pv-download').onclick = e => busy(e.currentTarget, () => download('/certificates', form(), 'certificates.pdf'));
+    $('#ct-pv-print').onclick = e => busy(e.currentTarget, async () => {
+      const link = URL.createObjectURL(await pdf(form()));
+      const frame = document.createElement('iframe');
+      frame.className = 'ct-print-frame'; frame.title = 'طباعة الشهادات';
+      const loaded = new Promise(done => { frame.onload = done; setTimeout(done, 5000); });
+      frame.src = link; document.body.appendChild(frame);
+      await loaded;
+      try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+      catch (_) { window.open(link, '_blank'); }  // a browser that will not print from the page opens the file, to print it there
+      setTimeout(() => { frame.remove(); URL.revokeObjectURL(link); }, 60000);
     });
+    box().querySelector('.ct-cert').addEventListener('input', stale);
+    box().querySelector('.ct-cert').addEventListener('change', stale);
     count();
   }
 

@@ -119,3 +119,15 @@ def test_points(make_user):
     # a student taken off the roster loses their points
     _roster(c, gid, ["خالد فهد"])
     assert c.get(f"/profile/classes/{gid}/points").json()["scores"] == {}
+
+
+def test_certificate_preview(make_user):
+    c, _ = make_user()
+    gid = _grade(c)
+    ids = [s["id"] for s in _roster(c, gid, ["سعد محمد", "خالد فهد", "نواف علي"])]
+    r = c.post(f"/profile/classes/{gid}/certificates?preview=1", json={"students": ids[:2], "title": "شهادة تميّز"})
+    assert r.status_code == 200, r.text
+    got = r.json()
+    assert got["names"] == ["سعد محمد", "خالد فهد"] and len(got["pages"]) == 2
+    assert all(p.startswith("data:image/jpeg;base64,") for p in got["pages"])
+    assert c.post(f"/profile/classes/{gid}/certificates?preview=1", json={"students": []}).status_code == 400
