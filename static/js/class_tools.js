@@ -588,9 +588,10 @@
       ['bingo', 'بطاقات بنغو مختلفة لكل طالب تطبعها، وسحب الكلمات على الشاشة', '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/><circle cx="12" cy="12" r="1.4"/>'],
       ['wheel', 'عجلة تدور وتختار طالبًا أو سؤالًا أو أي قائمة تكتبها', '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18"/><circle cx="12" cy="12" r="2"/>'],
       ['teams', 'قسّم الصف فرقًا تتنافس على النقاط طوال الحصة', '<circle cx="8" cy="8" r="2.5"/><circle cx="16" cy="8" r="2.5"/><path d="M3.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5M11.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5"/>'],
+      ...((window.ClassGames && window.ClassGames.list) || []),  // the touch games of class_games.js
     ];
     box().innerHTML = `<p class="muted">كل الألعاب تعمل من جهازك على شاشة العرض في الفصل.</p>
-      <div class="qb-tiles qb-hub">${items.map(([k, hint, ico], i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${TONES[i]})" data-goto="games-${k}">
+      <div class="qb-tiles qb-hub">${items.map(([k, hint, ico], i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${TONES[i % 4]})" data-goto="games-${k}">
         <span class="qb-hub-ico"><svg class="ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg></span>
         <b>${GAMES[k]}</b><small>${hint}</small></button>`).join('')}</div>`;
   }
@@ -1263,6 +1264,12 @@
   const TOOLS = {students, attendance, marks, certificates, random, plan, games,
     'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
+  // what class_games.js needs from here
+  const KIT = {
+    box, $, $$, esc, shuffle, msg, today, sWord, CFG, TONES, fullBtn, bindFull, results, bankPicker, rightText, teamsNote,
+    loadTeams, saveTeams, get grade() { return grade; }, get roster() { return roster; }, get ctx() { return ctx; },
+    setStop(fn) { stopper = fn; },
+  };
   window.ClassTools = {
     GAMES,
     async open(k, g, c) {
@@ -1272,7 +1279,8 @@
       box().innerHTML = '<p class="muted"><span class="spinner"></span> جارٍ التحميل…</p>';
       try { roster = (await ctx.call(url('/students'))).students; }
       catch (err) { box().innerHTML = ''; msg(err.message, true); return; }
-      await TOOLS[k]();
+      const more = k.startsWith('games-') && window.ClassGames && window.ClassGames.play[k.slice(6)];
+      if (more) await more(KIT); else await TOOLS[k]();
       box().querySelectorAll('[data-goto]').forEach(b => {
         b.onclick = () => window.dispatchEvent(new CustomEvent('qb-goto', {detail: b.dataset.goto}));
       });
