@@ -2311,3 +2311,8 @@ li > .inline-name,.qb-lessons .inline-name{margin:4px 0}
 .ct-end-row{display:flex;justify-content:center;margin-top:24px}
 .ct-end-row .btn{min-width:200px}
 @media (max-width:760px){.ct-teams-end{grid-template-columns:repeat(min(var(--n,4),2),minmax(0,1fr))}}
+/* the teams under a quiz question: equal buttons, the hint on its own line */
+.ct-quiz-teams{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}
+.ct-quiz-teams small{grid-column:1/-1;text-align:center}
+.ct-qteam{text-align:center}
+@media (max-width:760px){.ct-quiz-teams{grid-template-columns:repeat(min(var(--n,4),2),minmax(0,1fr))}}

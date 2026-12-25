@@ -710,7 +710,7 @@
       box().innerHTML = `
         <div class="ct-stage" id="ct-stage">
           <div class="row between ct-stage-head"><b>${esc(t.title || 'تحدي المجموعات')}</b><div class="row">${fullBtn()}</div></div>
-          <div class="ct-teams">${t.teams.map((x, i) => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[i % 4]})" data-t="${i}">
+          <div class="ct-teams ct-teams-end" style="--n:${Math.min(t.teams.length, 4)}">${t.teams.map((x, i) => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[i % 4]})" data-t="${i}">
               <input class="ct-team-name" value="${esc(x.name)}" maxlength="30" aria-label="اسم الفريق">
               <b class="ct-team-score" aria-live="polite">${x.score}</b>
               <div class="row ct-team-btns"><button type="button" class="btn" data-add="1" dir="ltr">+1</button><button type="button" class="btn secondary" data-add="3" dir="ltr">+3</button><button type="button" class="btn ghost" data-add="-1" dir="ltr">−1</button></div>
@@ -894,7 +894,7 @@
             ${choices.length ? `<ol class="ct-choices${q.kind === 'tf' ? ' tf' : ''}">${choices.map(([c, v], k) => `<li style="--tc:var(--${TONES[k % 4]})" data-v="${String(v)}"><span>${q.kind === 'tf' ? '' : LET[k]}</span><bdi>${esc(c)}</bdi></li>`).join('')}</ol>`
               : `<div class="ct-essay-answer hidden" id="ct-essay">${q.answer ? `<b>الإجابة النموذجية:</b> <bdi>${esc(q.answer)}</bdi>` : 'لا توجد إجابة نموذجية لهذا السؤال.'}</div>`}
             <div class="row ct-quiz-btns"><button type="button" class="btn" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'السؤال التالي ←' : 'النتيجة'}</button></div>
-            ${teams ? `<div class="ct-quiz-teams" id="ct-quiz-teams">${teams.teams.map((x, k) => `<button type="button" class="ct-qteam" style="--tc:var(--${TONES[k % 4]})" data-k="${k}"><bdi>${esc(x.name)}</bdi> <b>${x.score}</b></button>`).join('')}<small class="muted">اضغط الفريق الذي أجاب صحيحًا (+1)</small></div>` : ''}
+            ${teams ? `<div class="ct-quiz-teams" id="ct-quiz-teams" style="--n:${Math.min(teams.teams.length, 4)}">${teams.teams.map((x, k) => `<button type="button" class="ct-qteam" style="--tc:var(--${TONES[k % 4]})" data-k="${k}"><bdi>${esc(x.name)}</bdi> <b>${x.score}</b></button>`).join('')}<small class="muted">اضغط الفريق الذي أجاب صحيحًا (+1)</small></div>` : ''}
           </div>`;
         bindFull($('#ct-stage'));
         $('#ct-show').onclick = reveal;
