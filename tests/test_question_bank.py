@@ -66,7 +66,7 @@ def test_each_teacher_sees_only_their_own(make_user):
     assert b.delete(f"/profile/question-bank/grades/{g['id']}").status_code == 404
     assert b.get("/profile/question-bank").json()["grades"] == []
     assert browser().get("/profile/question-bank").status_code == 401
-    assert browser().get("/question-bank", follow_redirects=False).status_code in (302, 303)
+    assert browser().get("/classes", follow_redirects=False).status_code in (302, 303)
 
 
 def test_bad_input_is_cleaned_or_refused(make_user, monkeypatch):
@@ -94,7 +94,8 @@ def test_bad_input_is_cleaned_or_refused(make_user, monkeypatch):
 
 def test_the_page_and_the_exam_builder_link(make_user):
     c, _ = make_user()
-    page = c.get("/question-bank")
+    assert c.get("/question-bank", follow_redirects=False).headers["location"] == "/classes"
+    page = c.get("/classes")
     assert page.status_code == 200 and "qb-config" in page.text and "إضافة صف" in page.text
     home = c.get("/").text
-    assert 'id="eb-bank-open"' in home and "/static/js/exam_bank.js" in home and 'href="/question-bank"' in home
+    assert 'id="eb-bank-open"' in home and "/static/js/exam_bank.js" in home and 'href="/classes"' in home

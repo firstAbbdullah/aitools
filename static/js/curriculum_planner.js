@@ -271,6 +271,9 @@
   $('cp-redistribute').onclick = () => {
     if (!state.lessons.length) return;
     if (hasContent() && !confirm('سيتم إعادة توزيع الدروس المستخرجة واستبدال تعديلاتك على الجدول. هل تريد المتابعة؟')) return;
+    distributeNow();
+  };
+  function distributeNow() {
     const slots = weekCount() * 5;
     const per = Math.max(1, Math.min(+$('cp-dpl').value || 1, Math.floor(slots / state.lessons.length)));
     const seqList = state.lessons.flatMap(l => Array(per).fill(l.title));
@@ -290,7 +293,7 @@
     setFlat(cells);
     save();
     renderGrid();
-  };
+  }
 
   // ----- logo & export -----
   $('cp-logo-btn').onclick = () => $('cp-logo').click();
@@ -337,6 +340,25 @@
   renderLessons();
   renderGrid();
   refreshDates();
+
+  // lessons sent from «صفوفي» (a subject's units and lessons in the question bank)
+  try {
+    const h = JSON.parse(sessionStorage.getItem('cp-handoff') || 'null');
+    sessionStorage.removeItem('cp-handoff');
+    if (h && Array.isArray(h.lessons) && h.lessons.length
+        && (!hasContent() || confirm('سيتم وضع دروس المادة من بنك الأسئلة في الجدول بدل محتواه الحالي. هل تريد المتابعة؟'))) {
+      $('cp-subject').value = String(h.subject || '').slice(0, 150);
+      $('cp-stage').value = String(h.stage || '').slice(0, 150);
+      $('cp-term').value = String(h.term || '').slice(0, 150);
+      state.lessons = h.lessons.slice(0, 300).map(l => ({title: String(l.title || '').slice(0, 300), unit: String(l.unit || '').slice(0, 300)}));
+      state.source = '';
+      $('cp-warnings').innerHTML = '';
+      renderLessons();
+      distributeNow();
+      refreshDates();
+      setTimeout(() => $('cp-plan')?.scrollIntoView({behavior: 'smooth'}), 400);
+    }
+  } catch (_) { /* nothing sent */ }
 
   // drafts, reopening from "ملفاتي" and quick preview (workflow.js)
   const header = () => ({subject: $('cp-subject').value, stage: $('cp-stage').value, teacher: $('cp-teacher').value,

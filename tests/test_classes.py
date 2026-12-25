@@ -1,0 +1,100 @@
+"""صفوفي: a grade's roster, attendance, grade books and certificates."""
+import io
+
+import classes
+from conftest import browser
+
+
+def _grade(c, name="ثالث متوسط"):
+    return c.post("/profile/question-bank/grades", json={"name": name}).json()["grade"]["id"]
+
+
+def _roster(c, gid, names):
+    r = c.put(f"/profile/classes/{gid}/students", json={"students": [{"name": n} for n in names]})
+    assert r.status_code == 200, r.text
+    return r.json()["students"]
+
+
+def test_roster_attendance_and_reports(make_user):
+    c, _ = make_user()
+    gid = _grade(c)
+    st = _roster(c, gid, ["سعد محمد العتيبي", "خالد فهد القحطاني", " ", "سعد محمد العتيبي", "<b>نواف</b> علي"])
+    assert [s["name"] for s in st] == ["سعد محمد العتيبي", "خالد فهد القحطاني", "<b>نواف</b> علي"]
+    assert c.get("/profile/question-bank").json()["grades"][0]["students"] == 3
+    a, b, n = (s["id"] for s in st)
+    assert c.put(f"/profile/classes/{gid}/attendance/2026-09-06", json={"marks": {a: "p", b: "a", n: "l", "x": "p"}}).json()["marks"] == {a: "p", b: "a", n: "l"}
+    c.put(f"/profile/classes/{gid}/attendance/2026-09-07", json={"marks": {a: "p", b: "e", n: "q"}})
+    days = c.get(f"/profile/classes/{gid}/attendance?start=2026-09-01&end=2026-09-30").json()["days"]
+    assert days["2026-09-07"] == {a: "p", b: "e"}
+    rows = {r["id"]: r for r in classes.summary(st, days)}
+    assert rows[a]["rate"] == 100 and rows[b]["rate"] == 0 and rows[n]["recorded"] == 1
+    assert c.put(f"/profile/classes/{gid}/attendance/2026-09-07", json={"marks": {}}).status_code == 200
+    assert "2026-09-07" not in c.get(f"/profile/classes/{gid}/attendance?start=2026-09-01&end=2026-09-30").json()["days"]
+    assert c.put(f"/profile/classes/{gid}/attendance/2026-13-40", json={"marks": {}}).status_code == 400
+    assert c.get(f"/profile/classes/{gid}/attendance?start=2020-01-01&end=2026-01-01").status_code == 400
+    for fmt, head in (("pdf", b"%PDF"), ("xlsx", b"PK")):
+        r = c.post(f"/profile/classes/{gid}/attendance/export/{fmt}", json={"start": "2026-09-01", "end": "2026-09-30"})
+        assert r.status_code == 200 and r.content.startswith(head), r.text[:200]
+        r = c.post(f"/profile/classes/{gid}/attendance/export/{fmt}", json={"start": "2026-09-01", "end": "2026-09-30", "blank": True})
+        assert r.status_code == 200 and r.content.startswith(head)
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(c.post(f"/profile/classes/{gid}/attendance/export/xlsx", json={"start": "2026-09-01", "end": "2026-09-30"}).content))
+    cells = [v for row in wb["الأيام"].iter_rows(values_only=True) for v in row]
+    assert "غائب" in cells and "خالد فهد القحطاني" in cells
+
+
+def test_marks_and_certificates(make_user):
+    c, _ = make_user()
+    gid = _grade(c)
+    st = _roster(c, gid, ["سعد محمد العتيبي", "خالد فهد القحطاني"])
+    book = {"name": "العلوم", "columns": [{"id": "c1", "name": "اختبار", "max": 20}, {"id": "c2", "name": "مشاركة", "max": 10}],
+            "values": {st[0]["id"]: {"c1": "25", "c2": "٧"}, "ghost": {"c1": 1}, st[1]["id"]: {"c1": "abc"}}}
+    saved = c.put(f"/profile/classes/{gid}/marks", json={"books": [book]}).json()["books"][0]
+    assert saved["values"] == {st[0]["id"]: {"c1": 20, "c2": 7}}, "capped, Arabic digits read, unknown dropped"
+    for fmt in ("pdf", "xlsx"):
+        r = c.post(f"/profile/classes/{gid}/marks/export/{fmt}", json={"book": saved["id"]})
+        assert r.status_code == 200 and len(r.content) > 2000
+    assert c.post(f"/profile/classes/{gid}/marks/export/pdf", json={"book": "nope"}).status_code == 404
+    r = c.post(f"/profile/classes/{gid}/certificates", json={"students": [s["id"] for s in st], "title": "شهادة تميز",
+                                                             "body": classes.DEFAULT_TEXT["m"], "date": "1448/07/16هـ"})
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    import pymupdf as fitz
+    assert fitz.open(stream=r.content, filetype="pdf").page_count == 2
+    assert c.post(f"/profile/classes/{gid}/certificates", json={"students": []}).status_code == 400
+
+
+def test_import_and_isolation(make_user):
+    a, _ = make_user()
+    b, _ = make_user()
+    gid = _grade(a)
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["م", "رقم الهوية", "اسم الطالب", "الصف"])
+    for i, n in enumerate(["فيصل عبدالرحمن الدوسري", "ماجد سلطان الشهري"], 1):
+        ws.append([i, 1098765430 + i, n, "ثالث"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    r = a.post(f"/profile/classes/{gid}/students/import", files={"file": ("noor.xlsx", buf.getvalue())})
+    assert r.json()["names"] == ["فيصل عبدالرحمن الدوسري", "ماجد سلطان الشهري"]
+    assert a.post(f"/profile/classes/{gid}/students/import", files={"file": ("x.xlsx", b"not excel")}).status_code == 400
+    r = a.post(f"/profile/classes/{gid}/students/import", files={"file": ("a.txt", "سعد محمد\n\nخالد فهد\n".encode())})
+    assert r.json()["names"] == ["سعد محمد", "خالد فهد"]
+    _roster(a, gid, ["سعد"])
+    for method, path in (("get", "/students"), ("put", "/students"), ("get", "/marks"), ("put", "/attendance/2026-09-06"),
+                         ("post", "/certificates"), ("post", "/attendance/export/pdf")):
+        assert getattr(b, method)(f"/profile/classes/{gid}{path}", **({} if method == "get" else {"json": {}})).status_code == 404
+    assert browser().get(f"/profile/classes/{gid}/students").status_code == 401
+    # deleting the grade removes everything in it
+    assert a.delete(f"/profile/question-bank/grades/{gid}").json()["ok"]
+    assert a.get(f"/profile/classes/{gid}/students").status_code == 404
+
+
+def test_limits(make_user):
+    c, _ = make_user()
+    gid = _grade(c)
+    r = c.put(f"/profile/classes/{gid}/students", json={"students": [{"name": f"طالب {i}"} for i in range(classes.MAX_STUDENTS + 1)]})
+    assert r.status_code == 400 and "الحد" in r.json()["detail"]
+    r = c.put(f"/profile/classes/{gid}/marks", json={"books": [{"name": "س"}] * (classes.MAX_BOOKS + 1)})
+    assert r.status_code == 400
+    assert c.get("/classes").status_code == 200 and "ct-body" in c.get("/classes").text

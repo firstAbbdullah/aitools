@@ -137,6 +137,21 @@ CREATE TABLE IF NOT EXISTS qb_subjects (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS qb_subjects_owner ON qb_subjects(user_id, grade_id);
+CREATE TABLE IF NOT EXISTS class_docs (
+    user_id INTEGER NOT NULL,
+    grade_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (grade_id, kind)
+);
+CREATE TABLE IF NOT EXISTS class_attendance (
+    user_id INTEGER NOT NULL,
+    grade_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (grade_id, day)
+);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -444,6 +459,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM portfolio_files WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_forms WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM qb_subjects WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM class_docs WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM class_attendance WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM qb_grades WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
@@ -1217,7 +1234,58 @@ def delete_grade(uid: int, gid: int) -> bool:
         if not conn.execute("DELETE FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).rowcount:
             return False
         conn.execute("DELETE FROM qb_subjects WHERE user_id=? AND grade_id=?", (uid, gid))
+        conn.execute("DELETE FROM class_docs WHERE user_id=? AND grade_id=?", (uid, gid))
+        conn.execute("DELETE FROM class_attendance WHERE user_id=? AND grade_id=?", (uid, gid))
     return True
+
+
+# ---------- صفوفي: per grade, its students and marks (one document each) and attendance (one row a day) ----------
+
+def own_grade(uid: int, gid: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT id, name FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).fetchone()
+    return dict(row) if row else None
+
+
+def class_doc(uid: int, gid: int, kind: str):
+    with connect() as conn:
+        row = conn.execute("SELECT data FROM class_docs WHERE user_id=? AND grade_id=? AND kind=?", (uid, gid, kind)).fetchone()
+    return json.loads(row["data"]) if row else None
+
+
+def save_class_doc(uid: int, gid: int, kind: str, data) -> None:
+    with connect() as conn:
+        conn.execute("INSERT INTO class_docs (user_id, grade_id, kind, data, updated_at) VALUES (?, ?, ?, ?, ?) "
+                     "ON CONFLICT(grade_id, kind) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+                     (uid, gid, kind, json.dumps(data, ensure_ascii=False), _now()))
+
+
+def class_sizes(uid: int) -> dict[int, int]:
+    """How many students each grade has."""
+    with connect() as conn:
+        rows = conn.execute("SELECT grade_id, data FROM class_docs WHERE user_id=? AND kind='students'", (uid,)).fetchall()
+    return {r["grade_id"]: len(json.loads(r["data"])) for r in rows}
+
+
+def attendance(uid: int, gid: int, start: str, end: str) -> dict[str, dict]:
+    with connect() as conn:
+        rows = conn.execute("SELECT day, data FROM class_attendance WHERE user_id=? AND grade_id=? AND day BETWEEN ? AND ? "
+                            "ORDER BY day", (uid, gid, start, end)).fetchall()
+    return {r["day"]: json.loads(r["data"]) for r in rows}
+
+
+def save_attendance(uid: int, gid: int, day: str, marks: dict, max_days: int) -> None:
+    with connect() as conn:
+        if not marks:
+            conn.execute("DELETE FROM class_attendance WHERE user_id=? AND grade_id=? AND day=?", (uid, gid, day))
+            return
+        known = conn.execute("SELECT 1 FROM class_attendance WHERE grade_id=? AND day=?", (gid, day)).fetchone()
+        if not known and conn.execute("SELECT COUNT(*) FROM class_attendance WHERE user_id=? AND grade_id=?",
+                                      (uid, gid)).fetchone()[0] >= max_days:
+            raise ValueError("full")
+        conn.execute("INSERT INTO class_attendance (user_id, grade_id, day, data) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT(grade_id, day) DO UPDATE SET data=excluded.data",
+                     (uid, gid, day, json.dumps(marks, ensure_ascii=False)))
 
 
 def _subject(row) -> dict:

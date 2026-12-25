@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}بنك الأسئلة — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block title %}صفوفي — منصة أدوات الإنتاجية اليومية{% endblock %}
 {% block content %}
   <header class="page-head">
     <div>
       <p class="kicker">للمعلم والمدرب</p>
-      <h1>بنك الأسئلة</h1>
-      <p class="muted qb-lead">أضف صفوفك، ثم مواد كل صف، ثم في كل مادة الوحدات والدروس وأسئلتها لكل فصل دراسي. وحين تُعد اختبارًا في «معد الأسئلة» تختار الدروس وعدد الأسئلة من كل نوع، فتُسحب من بنكك تلقائيًا.</p>
+      <h1>صفوفي</h1>
+      <p class="muted qb-lead">أضف صفوفك، وفي كل صف تجد: بنك الأسئلة، وكشف الطلاب، والغياب والحضور، وسجل الدرجات، وشهادات الشكر، والاختيار العشوائي والمجموعات، وتوزيع المنهج.</p>
     </div>
     <a class="btn secondary sm" href="/#exam_builder">{{ icon("exam_builder", 16) }} معد الأسئلة</a>
   </header>
 
-  <nav class="qb-crumbs" id="qb-crumbs" aria-label="مكانك في البنك"></nav>
+  <nav class="qb-crumbs" id="qb-crumbs" aria-label="مكانك في صفوفي"></nav>
   <div id="qb-msg"></div>
 
   {# 1. the grades #}
   <section class="card" id="qb-grades-view" aria-labelledby="qb-grades-h">
     <div class="row between"><h2 id="qb-grades-h">صفوفي</h2><span class="badge" id="qb-grades-count">0</span></div>
-    <p class="muted">أضف الصفوف أو الشُّعب أو الدورات التي تدرّسها بالأسماء التي تريدها، ثم افتح أي صف لتضيف مواده.</p>
+    <p class="muted">أضف الصفوف أو الشُّعب أو الدورات التي تدرّسها بالأسماء التي تريدها، ثم افتح أي صف.</p>
     <div class="qb-tiles" id="qb-grades"></div>
     <form class="qb-add-row" id="qb-grade-add">
       <label class="field">اسم الصف<input type="text" id="qb-grade-name" maxlength="{{ qb.limits.name }}" placeholder="مثال: أول متوسط، أو شعبة أ، أو دورة الإسعافات" required></label>
@@ -24,12 +24,19 @@
     </form>
   </section>
 
-  {# 2. the subjects of a grade #}
-  <section class="card qb-tinted hidden" id="qb-subjects-view" aria-labelledby="qb-subjects-h">
+  {# 2. a grade: what the teacher can do in it #}
+  <section class="card qb-tinted hidden" id="qb-hub-view" aria-labelledby="qb-hub-h">
     <div class="row between qb-view-head">
-      <h2 id="qb-subjects-h"></h2>
+      <h2 id="qb-hub-h"></h2>
       <div class="row"><button type="button" class="btn ghost sm" id="qb-grade-rename">إعادة التسمية</button><button type="button" class="btn red sm" id="qb-grade-delete">حذف الصف</button></div>
     </div>
+    <p class="muted" id="qb-hub-sub"></p>
+    <div class="qb-tiles qb-hub" id="qb-hub"></div>
+  </section>
+
+  {# 3. the question bank of a grade: its subjects #}
+  <section class="card qb-tinted hidden" id="qb-subjects-view" aria-labelledby="qb-subjects-h">
+    <div class="row between qb-view-head"><h2 id="qb-subjects-h"></h2></div>
     <p class="muted">مواد هذا الصف. افتح المادة لتضيف وحداتها ودروسها وأسئلتها.</p>
     <div class="qb-tiles" id="qb-subjects"></div>
     <form class="qb-add-row" id="qb-subject-add">
@@ -38,7 +45,14 @@
     </form>
   </section>
 
-  {# 3. a subject: its terms, units, lessons and questions #}
+  {# a class tool: roster, attendance, marks, certificates, random picks, curriculum (class_tools.js) #}
+  <section class="card qb-tinted hidden" id="qb-tool-view" aria-labelledby="qb-tool-h">
+    <div class="row between qb-view-head"><div><h2 id="qb-tool-h"></h2><p class="muted" id="qb-tool-sub"></p></div><span class="muted qb-saved" id="ct-saved" aria-live="polite"></span></div>
+    <div id="ct-msg"></div>
+    <div id="ct-body"></div>
+  </section>
+
+  {# 4. a subject: its terms, units, lessons and questions #}
   <section class="card qb-tinted hidden" id="qb-editor" aria-labelledby="qb-ed-h">
     <div class="row between qb-view-head">
       <div><h2 id="qb-ed-h"></h2><p class="muted" id="qb-ed-sub"></p></div>
@@ -75,5 +89,6 @@
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/dictation.js" defer></script>
+<script src="/static/js/class_tools.js" defer></script>
 <script src="/static/js/question_bank.js" defer></script>
 {% endblock %}

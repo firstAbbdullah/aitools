@@ -38,7 +38,7 @@
     try { const body = await call('/profile/question-bank'); list = body.grades.filter(g => g.subjects.length); terms = body.terms; }
     catch (err) { box.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; return; }
     if (!list.length) {
-      box.innerHTML = '<p class="fp-hint">بنك أسئلتك فارغ. أضف صفوفك وموادها ووحداتها ودروسها وأسئلتها من <a href="/question-bank" target="_blank" rel="noopener">بنك الأسئلة</a>، ثم ارجع هنا.</p>';
+      box.innerHTML = '<p class="fp-hint">بنك أسئلتك فارغ. أضف صفوفك وموادها ووحداتها ودروسها وأسئلتها من <a href="/classes" target="_blank" rel="noopener">صفوفي</a>، ثم ارجع هنا.</p>';
       return;
     }
     box.innerHTML = `<div class="eb-bank-pick">

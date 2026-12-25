@@ -38,6 +38,7 @@ import uploads
 import user_files
 import user_forms
 import question_bank
+import classes
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -1535,18 +1536,26 @@ def _bank_error(exc: ValueError, what: str) -> HTTPException:
     return HTTPException(400, f"يوجد {what} بهذا الاسم؛ اختر اسمًا آخر.")
 
 
-@app.get("/question-bank", response_class=HTMLResponse)
-async def question_bank_page(request: Request):
+@app.get("/question-bank")
+async def question_bank_old():
+    return RedirectResponse("/classes", status_code=301)
+
+
+@app.get("/classes", response_class=HTMLResponse)
+async def classes_page(request: Request):
     user = auth.current_user(request)
     if not user:
-        return login_redirect("/question-bank")
+        return login_redirect("/classes")
     qb = question_bank
     return templates.TemplateResponse(request, "question_bank.html", {
-        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "question_bank",
-        "qb": {"terms": qb.TERMS, "kinds": qb.KINDS, "levels": qb.LEVELS,
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "classes",
+        "qb": {"terms": qb.TERMS, "kinds": qb.KINDS, "levels": qb.LEVELS, "statuses": classes.STATUSES,
+               "certificate": classes.DEFAULT_TEXT, "calendars": classes.CALENDARS,
                "limits": {"grades": qb.MAX_GRADES, "subjects": qb.MAX_SUBJECTS, "units": qb.MAX_UNITS,
                           "lessons": qb.MAX_LESSONS, "questions": qb.MAX_QUESTIONS, "text": qb.MAX_TEXT,
-                          "choice": qb.MAX_CHOICE, "choices": qb.MAX_CHOICES, "lines": qb.MAX_LINES, "name": qb.MAX_NAME}}})
+                          "choice": qb.MAX_CHOICE, "choices": qb.MAX_CHOICES, "lines": qb.MAX_LINES, "name": qb.MAX_NAME,
+                          "students": classes.MAX_STUDENTS, "columns": classes.MAX_COLUMNS, "books": classes.MAX_BOOKS,
+                          "mark": classes.MAX_MARK, "cert_text": classes.MAX_CERT_TEXT}}})
 
 
 @app.get("/profile/question-bank")
@@ -1554,7 +1563,9 @@ async def bank_tree(request: Request):
     """The teacher's grades in order, each with its subjects and their question counts (not the questions)."""
     user = auth.require_user(request)
     grades = await run_in_threadpool(db.bank_tree, user["id"])
-    return {"grades": [{"id": g["id"], "name": g["name"], "subjects": [_subject_json(s) for s in g["subjects"]]} for g in grades],
+    sizes = await run_in_threadpool(db.class_sizes, user["id"])
+    return {"grades": [{"id": g["id"], "name": g["name"], "students": sizes.get(g["id"], 0),
+                        "subjects": [_subject_json(s) for s in g["subjects"]]} for g in grades],
             "terms": question_bank.TERMS}
 
 
@@ -1643,6 +1654,171 @@ async def bank_subject_delete(subject_id: int, request: Request):
     if not await run_in_threadpool(db.delete_subject, user["id"], subject_id):
         raise HTTPException(404, "المادة غير موجودة.")
     return {"ok": True}
+
+
+# ---------- صفوفي: each grade's students, attendance, grade books and certificates ----------
+
+async def _class(request: Request, grade_id: int) -> tuple[dict, dict]:
+    user = auth.require_user(request)
+    grade = await run_in_threadpool(db.own_grade, user["id"], grade_id)
+    if not grade:
+        raise HTTPException(404, "الصف غير موجود.")
+    return user, grade
+
+
+async def _roster(user: dict, grade_id: int) -> list[dict]:
+    return await run_in_threadpool(db.class_doc, user["id"], grade_id, "students") or []
+
+
+def _class_file(data: bytes, fmt: str, name: str) -> Response:
+    media = "application/pdf" if fmt == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return Response(data, media_type=media, headers={"Content-Disposition": _disposition("attachment", f"{name}.{fmt}"),
+                                                     "Cache-Control": "no-store"})
+
+
+async def _identity(user: dict, body: dict, title: str = "") -> branding.Identity:
+    _with_profile(body, user)
+    logo = await run_in_threadpool(_profile_logo, user)
+    ident = branding.Identity.from_payload(body, title, logo)
+    ident.palette = await run_in_threadpool(branding.logo_palette, logo)
+    return ident
+
+
+@app.get("/profile/classes/{grade_id}/students")
+async def class_students(grade_id: int, request: Request):
+    user, grade = await _class(request, grade_id)
+    return {"grade": grade, "students": await _roster(user, grade_id)}
+
+
+@app.put("/profile/classes/{grade_id}/students")
+async def class_students_save(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    try:
+        roster = classes.students((await _json_body(request)).get("students"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "students", roster)
+    return {"ok": True, "students": roster}
+
+
+@app.post("/profile/classes/{grade_id}/students/import")
+async def class_students_import(grade_id: int, request: Request, file: UploadFile = File(...)):
+    await _class(request, grade_id)
+    try:
+        data = await file.read(classes.MAX_IMPORT_BYTES + 1)
+        filename = Path(file.filename or "").name
+    finally:
+        await file.close()
+    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if ext in ("xlsx", "xls", "csv") and not safety.signature_ok(filename, data):
+        raise HTTPException(400, safety.signature_message(filename))
+    try:
+        names = await run_in_threadpool(classes.roster_from_file, filename, data)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    if not names:
+        raise HTTPException(400, "لم أجد أسماء في الملف؛ تأكد أن الأسماء في عمود واحد.")
+    return {"names": names}
+
+
+@app.get("/profile/classes/{grade_id}/attendance")
+async def class_attendance(grade_id: int, request: Request, start: str, end: str):
+    user, _ = await _class(request, grade_id)
+    try:
+        a, b = classes.period(start, end)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    return {"days": await run_in_threadpool(db.attendance, user["id"], grade_id, a.isoformat(), b.isoformat())}
+
+
+@app.put("/profile/classes/{grade_id}/attendance/{day}")
+async def class_attendance_save(grade_id: int, day: str, request: Request):
+    user, _ = await _class(request, grade_id)
+    try:
+        d = classes.day(day)
+        marks = classes.day_marks((await _json_body(request)).get("marks"), await _roster(user, grade_id))
+        await run_in_threadpool(db.save_attendance, user["id"], grade_id, d, marks, classes.MAX_DAYS)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    except ValueError:
+        raise HTTPException(400, f"وصلت إلى الحد ({classes.MAX_DAYS} يوم حضور في الصف).")
+    return {"ok": True, "marks": marks}
+
+
+@app.post("/profile/classes/{grade_id}/attendance/export/{fmt}")
+async def class_attendance_export(grade_id: int, fmt: str, request: Request):
+    user, grade = await _class(request, grade_id)
+    body = await _json_body(request)
+    if fmt not in ("pdf", "xlsx"):
+        raise HTTPException(400, "صيغة غير مدعومة.")
+    blank = bool(body.get("blank"))
+    try:
+        a, b = classes.period(body.get("start"), body.get("end"))
+        days = {} if blank else await run_in_threadpool(db.attendance, user["id"], grade_id, a.isoformat(), b.isoformat())
+        ident = await _identity(user, {}, "")
+        data = await run_in_threadpool(classes.attendance_file, ident, grade["name"], await _roster(user, grade_id), days,
+                                       a.isoformat(), b.isoformat(), fmt, str(body.get("calendar") or "hijri"), blank)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, fmt, ("كشف-الحضور-" if blank else "تقرير-الحضور-") + grade["name"])
+
+
+@app.get("/profile/classes/{grade_id}/marks")
+async def class_marks(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    roster = await _roster(user, grade_id)
+    return classes.books(await run_in_threadpool(db.class_doc, user["id"], grade_id, "marks") or {}, roster)
+
+
+@app.put("/profile/classes/{grade_id}/marks")
+async def class_marks_save(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    try:
+        data = classes.books(await _json_body(request), await _roster(user, grade_id))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "marks", data)
+    return {"ok": True, **data}
+
+
+@app.post("/profile/classes/{grade_id}/marks/export/{fmt}")
+async def class_marks_export(grade_id: int, fmt: str, request: Request):
+    user, grade = await _class(request, grade_id)
+    body = await _json_body(request)
+    if fmt not in ("pdf", "xlsx"):
+        raise HTTPException(400, "صيغة غير مدعومة.")
+    roster = await _roster(user, grade_id)
+    saved = classes.books(await run_in_threadpool(db.class_doc, user["id"], grade_id, "marks") or {}, roster)
+    book = next((b for b in saved["books"] if b["id"] == body.get("book")), None)
+    if not book:
+        raise HTTPException(404, "السجل غير موجود.")
+    try:
+        ident = await _identity(user, {}, "")
+        data = await run_in_threadpool(classes.marks_file, ident, grade["name"], book["name"], roster, book, fmt)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, fmt, f"سجل-الدرجات-{grade['name']}-{book['name']}")
+
+
+@app.post("/profile/classes/{grade_id}/certificates")
+async def class_certificates(grade_id: int, request: Request):
+    user, grade = await _class(request, grade_id)
+    body = await _json_body(request)
+    roster = await _roster(user, grade_id)
+    chosen = body.get("students") if isinstance(body.get("students"), list) else []
+    names = [s["name"] for s in roster if s["id"] in set(map(str, chosen))]
+    try:
+        ident = await _identity(user, {}, "")
+        signer = classes.text(body.get("signer") if "signer" in body else user.get("full_name"), 80)
+        when = classes.text(body.get("date"), 40)
+        data = await run_in_threadpool(classes.certificates, ident, grade["name"], names, body.get("title"),
+                                       body.get("body"), signer, classes.text(body.get("role"), 60), when)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, "pdf", f"شهادات-{grade['name']}")
 
 
 # ---------- «نماذجي»: forms kept in the profile, picked inside a tool ----------

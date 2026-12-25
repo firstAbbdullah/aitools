@@ -14,7 +14,7 @@
   async function call(url, init = {}) {
     if (init.json !== undefined) { init = {...init, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(init.json)}; delete init.json; }
     const res = await fetch(url, init).catch(() => { throw new Error('تعذّر الاتصال بالخادم؛ تحقق من اتصال الإنترنت.'); });
-    if (res.status === 401) { location.href = '/login?next=/question-bank'; throw new Error('سجّل الدخول من جديد.'); }
+    if (res.status === 401) { location.href = '/login?next=/classes'; throw new Error('سجّل الدخول من جديد.'); }
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.detail || 'تعذّر إتمام الطلب، أعد المحاولة.');
     return body;
@@ -30,19 +30,60 @@
   const gIndex = g => tree.findIndex(x => x.id === g.id);
 
   // ---------- where the teacher is: grades › a grade › a subject ----------
-  function view(which) {
-    $('grades-view').classList.toggle('hidden', which !== 'grades');
-    $('subjects-view').classList.toggle('hidden', which !== 'subjects');
-    $('editor').classList.toggle('hidden', which !== 'editor');
+  const VIEWS = {grades: 'grades-view', hub: 'hub-view', subjects: 'subjects-view', editor: 'editor', tool: 'tool-view'};
+  function view(which, toolLabel) {
+    for (const [k, id] of Object.entries(VIEWS)) $(id).classList.toggle('hidden', k !== which);
     const t = grade ? tone(gIndex(grade)) : 'accent';
-    for (const id of ['subjects-view', 'editor']) $(id).style.setProperty('--tc', `var(--${t})`);
-    const parts = ['<a href="#" data-go="grades">بنك الأسئلة</a>'];
-    if (grade) parts.push(which === 'subjects' ? `<b><bdi>${esc(grade.name)}</bdi></b>` : `<a href="#g${grade.id}" data-go="grade"><bdi>${esc(grade.name)}</bdi></a>`);
-    if (cur && which === 'editor') parts.push(`<b><bdi>${esc(cur.name)}</bdi></b>`);
+    for (const id of ['hub-view', 'subjects-view', 'editor', 'tool-view']) $(id).style.setProperty('--tc', `var(--${t})`);
+    const link = (go, label) => `<a href="#" data-go="${go}"><bdi>${esc(label)}</bdi></a>`, here = label => `<b><bdi>${esc(label)}</bdi></b>`;
+    const parts = [which === 'grades' ? here('صفوفي') : link('grades', 'صفوفي')];
+    if (grade && which !== 'grades') parts.push(which === 'hub' ? here(grade.name) : link('hub', grade.name));
+    if (which === 'subjects') parts.push(here('بنك الأسئلة'));
+    if (which === 'editor') parts.push(link('bank', 'بنك الأسئلة'), here(cur.name));
+    if (which === 'tool') parts.push(here(toolLabel));
     $('crumbs').innerHTML = parts.join('<span aria-hidden="true">›</span>');
     $('crumbs').querySelectorAll('[data-go]').forEach(a => {
-      a.onclick = async e => { e.preventDefault(); await flush(); if (a.dataset.go === 'grades') showGrades(); else showGrade(grade); };
+      a.onclick = async e => {
+        e.preventDefault(); await flush(); if (window.ClassTools) await ClassTools.leave();
+        ({grades: showGrades, hub: () => showHub(grade), bank: () => showGrade(grade)})[a.dataset.go]();
+      };
     });
+    window.scrollTo({top: 0});
+  }
+
+  // what a grade holds: the bank first, then the class tools (class_tools.js)
+  const SVG = d => `<svg class="ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const HUB = [
+    {k: 'bank', label: 'بنك الأسئلة', icon: '<path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="M8.5 10.5h1.5M12 10.5h3.5M8.5 14h1.5M12 14h3.5M8.5 17.5h1.5M12 17.5h2.5"/>',
+      hint: g => `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`},
+    {k: 'students', label: 'كشف الطلاب', icon: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.3"/><path d="M15.5 14.2c2.4-.3 4.4 1.2 5 4.3"/>',
+      hint: g => g.students ? (g.students === 1 ? 'طالب واحد' : g.students === 2 ? 'طالبان' : g.students <= 10 ? `${g.students} طلاب` : `${g.students} طالبًا`) : 'أضف أسماء الطلاب أولًا'},
+    {k: 'attendance', label: 'الغياب والحضور', icon: '<rect x="3.5" y="4.5" width="17" height="16" rx="1.5"/><path d="M3.5 9.5h17M8 3v3M16 3v3"/><path d="M8.5 14.5l2 2 4-4"/>', hint: () => 'تحضير بضغطة، وتقرير أو كشف لأي فترة'},
+    {k: 'marks', label: 'سجل الدرجات', icon: '<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M3.5 9h17M3.5 14h17M9.5 4v16.5"/>', hint: () => 'درجات الاختبارات والمشاركة لكل طالب'},
+    {k: 'certificates', label: 'شهادات الشكر والتقدير', icon: '<rect x="3.5" y="4.5" width="17" height="12" rx="1.5"/><path d="M7.5 8.5h9M8.5 11.5h7"/><circle cx="12" cy="17.5" r="2.5"/><path d="M10.8 19.7l-.8 2.8 2-1 2 1-.8-2.8"/>', hint: () => 'شهادة جاهزة باسم كل طالب'},
+    {k: 'random', label: 'الاختيار العشوائي والمجموعات', icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="8.5" cy="8.5" r="1.1"/><circle cx="15.5" cy="15.5" r="1.1"/><circle cx="15.5" cy="8.5" r="1.1"/><circle cx="8.5" cy="15.5" r="1.1"/><circle cx="12" cy="12" r="1.1"/>', hint: () => 'من يجاوب؟ أو قسّم الصف لمجموعات'},
+    {k: 'plan', label: 'توزيع المنهج', icon: '<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M9 4v16.5M15 4v16.5M3.5 9h17"/><path d="M5.6 12.5h1.6M11.2 15h1.6M16.8 17.5h1.6"/>', hint: () => 'وحدات البنك ودروسه على أسابيع الفصل'},
+  ];
+  function showHub(g) {
+    grade = g; cur = null;
+    history.replaceState(null, '', `#g${g.id}`);
+    $('hub-h').innerHTML = `<bdi>${esc(g.name)}</bdi>`;
+    $('hub-sub').textContent = 'اختر ما تريد العمل عليه في هذا الصف.';
+    const first = gIndex(g);  // the grade's own colour first, then the other three in turn
+    $('hub').innerHTML = HUB.map((h, i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${tone(first + i)})" data-tool="${h.k}">
+        <span class="qb-hub-ico">${SVG(h.icon)}</span><b>${esc(h.label)}</b><small>${esc(h.hint(g))}</small></button>`).join('');
+    $('hub').querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => openTool(b.dataset.tool); });
+    view('hub');
+  }
+  window.addEventListener('qb-goto', e => { if (grade) openTool(e.detail); });
+  function openTool(k) {
+    if (k === 'bank') return showGrade(grade);
+    const h = HUB.find(x => x.k === k);
+    history.replaceState(null, '', `#g${grade.id}-${k}`);
+    $('tool-h').textContent = h.label;
+    $('tool-sub').innerHTML = `<bdi>${esc(grade.name)}</bdi>`;
+    view('tool', h.label);
+    window.ClassTools.open(k, grade, {tree, call, ask, esc, onRoster: n => { grade.students = n; }});
   }
 
   async function load() {
@@ -59,9 +100,9 @@
     history.replaceState(null, '', location.pathname);
     $('grades-count').textContent = String(tree.length);
     $('grades').innerHTML = tree.length ? tree.map((g, gi) => tile(g.name,
-        [sWord(g.subjects.length), qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))], tone(gi), `data-g="${g.id}"`)).join('')
+        [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`)).join('')
       : '<p class="muted qb-empty">لم تضف صفوفًا بعد. اكتب اسم أول صف تدرّسه في الأسفل.</p>';
-    $('grades').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => showGrade(tree.find(g => g.id === Number(b.dataset.g))); });
+    $('grades').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => showHub(tree.find(g => g.id === Number(b.dataset.g))); });
     view('grades');
   }
   $('grade-add').onsubmit = async e => {
@@ -70,7 +111,7 @@
     if (!name) return;
     try {
       const body = await call('/profile/question-bank/grades', {method: 'POST', json: {name}});
-      tree.push(body.grade); $('grade-name').value = '';
+      tree.push({students: 0, ...body.grade}); $('grade-name').value = '';
       showGrades();
     } catch (err) { msg('msg', err.message, true); }
   };
@@ -78,8 +119,8 @@
   // 2. the subjects of a grade
   function showGrade(g) {
     grade = g; cur = null;
-    history.replaceState(null, '', `#g${g.id}`);
-    $('subjects-h').innerHTML = `<bdi>${esc(g.name)}</bdi>`;
+    history.replaceState(null, '', `#g${g.id}-bank`);
+    $('subjects-h').innerHTML = `بنك الأسئلة — <bdi>${esc(g.name)}</bdi>`;
     const t = tone(gIndex(g));
     $('subjects').innerHTML = g.subjects.length ? g.subjects.map(s => tile(s.name,
         [qWord(s.counts.questions), Object.entries(CFG.terms).filter(([k]) => s.counts.terms[k]).map(([k, v]) => `${v.replace('الفصل الدراسي ', '')}: ${s.counts.terms[k]}`).join(' · ')].filter(Boolean),
@@ -102,12 +143,12 @@
   $('grade-rename').onclick = async () => {
     const name = (prompt('الاسم الجديد للصف:', grade.name) || '').trim().slice(0, L.name);
     if (!name || name === grade.name) return;
-    try { await call(`/profile/question-bank/grades/${grade.id}`, {method: 'PUT', json: {name}}); grade.name = name; showGrade(grade); }
+    try { await call(`/profile/question-bank/grades/${grade.id}`, {method: 'PUT', json: {name}}); grade.name = name; showHub(grade); }
     catch (err) { msg('msg', err.message, true); }
   };
   $('grade-delete').onclick = async () => {
     const n = grade.subjects.reduce((t, s) => t + s.counts.questions, 0);
-    if (!await ask(`حذف «${grade.name}» بكل مواده (${sWord(grade.subjects.length)}) و${qWord(n)}؟ لا يمكن التراجع.`, {title: 'حذف الصف؟', ok: 'حذف', danger: true})) return;
+    if (!await ask(`حذف «${grade.name}» بكل مواده (${sWord(grade.subjects.length)}) و${qWord(n)}، وكشف طلابه وحضورهم ودرجاتهم؟ لا يمكن التراجع.`, {title: 'حذف الصف؟', ok: 'حذف', danger: true})) return;
     try {
       await call(`/profile/question-bank/grades/${grade.id}`, {method: 'DELETE'});
       tree = tree.filter(g => g.id !== grade.id); showGrades();
@@ -372,12 +413,14 @@
   $('voice-off').classList.toggle('hidden', !!(D && D.supported));
 
   load().then(() => {
-    const g = location.hash.match(/^#g(\d+)$/), s = location.hash.match(/^#s(\d+)$/);
+    const g = location.hash.match(/^#g(\d+)(?:-(\w+))?$/), s = location.hash.match(/^#s(\d+)$/);
     if (s) {
       const sid = Number(s[1]), owner = tree.find(x => x.subjects.some(y => y.id === sid));
       if (owner) { grade = owner; return openSubject(sid); }
     }
     const found = g && tree.find(x => x.id === Number(g[1]));
-    if (found) showGrade(found); else showGrades();
+    if (!found) return showGrades();
+    grade = found;
+    if (g[2] && HUB.some(h => h.k === g[2])) openTool(g[2]); else showHub(found);
   });
 })();
