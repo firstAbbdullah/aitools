@@ -15,6 +15,7 @@ TOOLS: dict[str, set[str]] = {
     "lesson_builder": {"teacher"},
     "curriculum_planner": {"teacher"},
     "class_activities": {"teacher"},
+    "exam_builder": {"teacher"},
     "grade_calculator": {"teacher", "student"},
     "study_timer": {"student"},
     "study_planner": {"student"},

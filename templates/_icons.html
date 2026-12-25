@@ -16,6 +16,7 @@
 {%- elif name == "pdf_stamp" -%}<path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/><path d="M9 15.5l6-6" opacity=".55"/><path d="M10.5 18h3"/>
 {%- elif name == "pdf_images" -%}<path d="M3.5 4.5h6l2.5 2.5v6h-8.5z"/><path d="M9.5 4.5V7H12"/><rect x="12.5" y="11.5" width="8" height="8" rx="1.2"/><circle cx="15.2" cy="14.2" r=".9"/><path d="M12.8 18.6l2.6-2.4 1.8 1.4 1.2-1 1.8 1.6"/>
 {%- elif name == "office_pdf" -%}<rect x="3.5" y="5" width="10" height="7.5" rx="1"/><path d="M8.5 12.5v2.5M6 15h5"/><path d="M14 9.5h3.5l3 3v8h-10v-4"/><path d="M17.5 9.5v3h3M13.5 16.5h4"/>
+{%- elif name == "exam_builder" -%}<path d="M5.5 3.5h9l4 4v13h-13z"/><path d="M14.5 3.5v4h4"/><path d="M8.5 10.5h1.5M12 10.5h3.5M8.5 14h1.5M12 14h3.5M8.5 17.5h1.5M12 17.5h2.5"/>
 {%- elif name == "pdf_sign" -%}<path d="M6.5 3.5h7l4 4v4"/><path d="M13.5 3.5v4h4M6.5 3.5v17h6"/><path d="M8.5 15.5c1.2-2.4 2.3-2.6 2.4-1 .1 1.8 1.2 1.9 2.3.2"/><circle cx="17.5" cy="17.5" r="3"/><path d="M16.3 17.5l.9.9 1.6-1.8"/>
 {%- elif name == "pdf_tables" -%}<path d="M4.5 3.5h6l3 3v5"/><path d="M10.5 3.5v3h3M4.5 3.5v10"/><rect x="9.5" y="12.5" width="11" height="8" rx="1"/><path d="M9.5 15.5h11M13.2 12.5v8M16.8 12.5v8"/>
 {%- elif name == "study_timer" -%}<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M10 2.8h4M12 2.8v3.2M18.2 6.6l1.4-1.4"/>
@@ -171,6 +172,15 @@
 <path d="M94 60h18l-5-5M112 60l-5 5" style="fill:none;stroke:var(--tc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round"/>
 <rect class="a-sheet" x="122" y="8" width="66" height="102" rx="5"/>
 <rect class="a-mark" x="132" y="18" width="46" height="30" rx="3"/><path class="a-line" d="M178 62h-46M178 74h-34M178 86h-46M178 98h-28"/>
+{%- elif name == "exam_builder" -%}
+<rect class="a-back" x="30" y="14" width="78" height="98" rx="5"/>
+<rect class="a-sheet" x="20" y="8" width="78" height="98" rx="5"/>
+<rect class="a-fill" x="20" y="8" width="78" height="16" rx="5"/><rect class="a-fill" x="20" y="18" width="78" height="6"/>
+<path class="a-line" d="M88 36H40M88 48H52M88 62H40M88 74H58M88 88H44"/>
+<circle class="a-soft" cx="34" cy="36" r="4"/><circle class="a-soft" cx="34" cy="62" r="4"/><circle class="a-soft" cx="34" cy="88" r="4"/>
+<circle class="a-soft" cx="150" cy="60" r="34"/>
+<rect x="139" y="34" width="22" height="36" rx="11" class="a-fill"/>
+<path d="M130 58a20 20 0 0 0 40 0M150 78v10M140 90h20" style="fill:none;stroke:var(--tc);stroke-width:3;stroke-linecap:round"/>
 {%- elif name == "pdf_sign" -%}
 <rect class="a-back" x="34" y="14" width="80" height="98" rx="5"/>
 <rect class="a-sheet" x="24" y="8" width="80" height="98" rx="5"/><path class="a-line" d="M94 24H34M94 36H42M94 48H34M94 60H50"/>

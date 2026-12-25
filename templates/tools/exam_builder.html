@@ -1,0 +1,96 @@
+<div class="card no-print" id="eb-form-card">
+  <h2>{{ t.name }}</h2>
+  <p class="muted">ارفع نموذج الاختبار المعتمد في مدرستك (ملف Word)، ثم اكتب الأسئلة أو أملِها بصوتك، فتُرتَّب وتُرقَّم داخل النموذج نفسه.</p>
+  <div class="eb-steps" aria-hidden="true">
+    <div><b>١</b><span>نموذج المدرسة</span></div>
+    <div><b>٢</b><span>الأسئلة كتابةً أو بالصوت</span></div>
+    <div><b>٣</b><span>Word و PDF جاهزان</span></div>
+  </div>
+  <div id="eb-drop-wrap">
+    <div class="dropzone" id="eb-drop" tabindex="0" role="button" aria-label="اختيار نموذج الاختبار (ملف Word)" data-max-mb="{{ eb_max_mb }}">
+      <div class="big">{{ icon("exam_builder", 34) }}</div>
+      <div><b>اسحب نموذج الاختبار هنا</b> أو اضغط للاختيار</div>
+      <div class="muted">ملف Word بصيغة docx حتى {{ eb_max_mb }} ميجابايت</div>
+      <input type="file" id="eb-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+    </div>
+    <p class="hint">تُوضع الأسئلة بعد ترويسة النموذج تلقائيًا. ولتحديد مكانها بالضبط اكتب في النموذج سطرًا فيه كلمة <b>«الأسئلة»</b> وحدها، فتحل الأسئلة محله.</p>
+    <button type="button" class="btn secondary sm" id="eb-no-form">المتابعة بدون نموذج</button>
+  </div>
+  <div class="eb-form-done hidden" id="eb-form-done">
+    <div>
+      <b class="eb-form-name" id="eb-form-name"></b>
+      <p class="muted" id="eb-form-info"></p>
+    </div>
+    <button type="button" class="btn secondary sm" id="eb-form-change">تغيير النموذج</button>
+  </div>
+  <div id="eb-form-error"></div>
+</div>
+
+<div class="card no-print hidden" id="eb-editor">
+  <div class="row between eb-head">
+    <h3>الأسئلة</h3>
+    <span class="eb-total" id="eb-total" aria-live="polite"></span>
+  </div>
+  <p class="hint hidden" id="eb-voice-off">الإملاء بالصوت غير متاح في هذا المتصفح؛ استخدم Chrome أو Edge أو Safari، أو زر المايك في لوحة مفاتيح الجوال.</p>
+  <p class="muted eb-voice-tip hidden" id="eb-voice-tip">اضغط زر المايك بجانب أي خانة وتكلّم، فيُكتب كلامك فيها، ثم عدّله إن احتاج. اضغطه مرة أخرى للإيقاف.</p>
+  <div class="eb-meta">
+    <label class="field">عنوان الاختبار (اسم الملف)<input type="text" id="eb-title" maxlength="{{ 120 }}" placeholder="مثال: اختبار العلوم – الفصل الأول"></label>
+    <label class="field eb-digits">الترقيم
+      <select id="eb-digits"><option value="eastern">١، ٢، ٣</option><option value="latin">1، 2، 3</option></select>
+    </label>
+  </div>
+  <div id="eb-parts"></div>
+  <div class="eb-empty" id="eb-empty">ابدأ بإضافة سؤال رئيسي من الأزرار التالية.</div>
+  <div class="eb-add" role="group" aria-label="إضافة سؤال رئيسي">
+    {% for k, label in eb_kinds.items() %}<button type="button" class="btn secondary" data-eb-add="{{ k }}">+ {{ label }}</button>{% endfor %}
+  </div>
+  <label class="field eb-closing">العبارة في آخر الاختبار<input type="text" id="eb-closing" maxlength="200" value="{{ eb_closing }}"></label>
+  <div class="row eb-go">
+    <button class="btn" id="eb-build" type="button">جهّز الاختبار</button>
+    <button class="btn secondary sm" id="eb-clear" type="button">مسح الأسئلة</button>
+    <span class="muted" id="eb-saved" aria-live="polite"></span>
+  </div>
+  <div id="eb-error"></div>
+</div>
+
+<div class="card hidden" id="eb-result">
+  <div class="row between ps-head">
+    <div>
+      <h3 class="ps-file-name" id="eb-out-name"></h3>
+      <p class="muted" id="eb-out-info"></p>
+    </div>
+    <div class="row">
+      <button class="btn dl" id="eb-dl-docx" type="button" data-fmt="docx">تنزيل Word</button>
+      <button class="btn dl" id="eb-dl-pdf" type="button" data-fmt="pdf">تنزيل PDF</button>
+      <button class="btn secondary" id="eb-edit" type="button">تعديل الأسئلة</button>
+    </div>
+  </div>
+  <dl class="pt-facts" id="eb-facts"></dl>
+  <div id="eb-notes"></div>
+  <div class="ps-viewer">
+    <div class="wp-wait hidden" id="eb-wait"><span class="spinner"></span> جارٍ تجهيز المعاينة…</div>
+    <iframe id="eb-frame" title="معاينة الاختبار" class="ps-frame"></iframe>
+  </div>
+  <div id="eb-result-error"></div>
+</div>
+
+<template id="eb-part-tpl">
+  <section class="eb-part">
+    <header class="eb-part-head">
+      <h4 class="eb-part-title"></h4>
+      <div class="row eb-part-tools">
+        <button type="button" class="btn secondary sm" data-act="up" aria-label="نقل السؤال للأعلى">↑</button>
+        <button type="button" class="btn secondary sm" data-act="down" aria-label="نقل السؤال للأسفل">↓</button>
+        <button type="button" class="btn secondary sm" data-act="remove">حذف السؤال</button>
+      </div>
+    </header>
+    <div class="eb-part-meta">
+      <label class="field">نص السؤال الرئيسي<span class="eb-with-mic"><input type="text" maxlength="300" data-f="title"></span></label>
+      <label class="field eb-marks">الدرجة<input type="number" min="0" max="1000" step="0.5" inputmode="decimal" data-f="marks" placeholder="مثال: 5"></label>
+    </div>
+    <ol class="eb-items"></ol>
+    <button type="button" class="btn secondary sm eb-add-item" data-act="add-item">+ فقرة</button>
+  </section>
+</template>
+<script id="eb-config" type="application/json">{{ {"kinds": eb_kinds, "instructions": eb_instructions, "limits": eb_limits} | tojson }}</script>
+<script src="/static/js/exam_builder.js" defer></script>

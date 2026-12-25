@@ -46,6 +46,7 @@ LABELS = {
     ("pdf_merge", "pdf"): "ملف PDF مدموج", ("pdf_compress", "pdf"): "ملف PDF مضغوط",
     ("pdf_stamp", "pdf"): "ملف PDF مرقّم", ("office_pdf", "pdf"): "عرض أو جدول بصيغة PDF",
     ("office_pdf", "zip"): "ملفات محوّلة إلى PDF", ("pdf_tables", "xlsx"): "جداول من PDF", ("pdf_sign", "pdf"): "ملف PDF موقّع",
+    ("exam_builder", "docx"): "ورقة اختبار", ("exam_builder", "pdf"): "ورقة اختبار",
 }
 
 

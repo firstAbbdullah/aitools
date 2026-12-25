@@ -1,0 +1,546 @@
+"""معد الأسئلة: the teacher uploads the school's own exam form (Word), writes or dictates the questions, and gets
+the form back with the questions in it, as Word and as PDF.
+
+The questions go where the form has a line that only says «الأسئلة»; without one they go after the form's content
+(its header, the student's name box…). Questions come in parts, as on a school exam: «السؤال الأول: اختر الإجابة
+الصحيحة» with its numbered items, then «السؤال الثاني: …». Three kinds: multiple choice (أ ب ج د), true or false
+with brackets for the mark, and written answers with lines to write on.
+
+Nothing the teacher sends is trusted: the form is copied without links to outside files (doc_convert._safe_docx),
+and every text is cut to its length and written as plain text runs.
+"""
+import json
+import logging
+import os
+import re
+import secrets
+from pathlib import Path
+
+import safety
+import storage
+import tempfiles
+from analyzer import AnalysisError
+
+log = logging.getLogger("platform.exam_builder")
+
+MAX_MB = 20
+MAX_PARTS = 12             # «السؤال الأول» … «السؤال الثاني عشر»
+MAX_ITEMS = 60             # items in one part
+MAX_TOTAL_ITEMS = 200
+MAX_TEXT = 1200            # one question
+MAX_CHOICE = 300
+MAX_CHOICES = 6
+MAX_LINES = 15             # answer lines under a written question
+MAX_TITLE = 120
+CACHE_TTL = 3 * 3600
+CACHE_MAX_BYTES = 300 * 1024 * 1024
+CACHE_DIR = storage.DATA_DIR / "cache" / "exam_builder"
+EXPIRED_MSG = "انتهت صلاحية نموذج الاختبار على الخادم؛ ارفعه مرة أخرى."
+DOCX_MEDIA = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+MARKER = "الأسئلة"
+FONT = "Arial"             # a document made without a form
+KINDS = {"mcq": "اختيار من متعدد", "tf": "صح أو خطأ", "essay": "أسئلة مقالية"}
+INSTRUCTIONS = {"mcq": "اختر الإجابة الصحيحة فيما يلي",
+                "tf": "ضع علامة (✓) أمام العبارة الصحيحة وعلامة (✗) أمام العبارة الخاطئة",
+                "essay": "أجب عن الأسئلة التالية"}
+CLOSING = "انتهت الأسئلة، مع تمنياتي لكم بالتوفيق والنجاح"
+ORDINALS = ("الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
+            "الحادي عشر", "الثاني عشر")
+LETTERS = ("أ", "ب", "ج", "د", "هـ", "و")
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{32}$")
+_EASTERN = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+
+
+def _cache() -> tempfiles.Cache:
+    return tempfiles.register("exam_builder", CACHE_DIR, CACHE_TTL, CACHE_MAX_BYTES, ("json",))
+
+
+_cache()
+
+
+def _path(token, suffix: str) -> Path:
+    if not isinstance(token, str) or not _TOKEN_RE.match(token):
+        raise ValueError(EXPIRED_MSG)
+    path = safety.contained(CACHE_DIR, CACHE_DIR / f"{token}.{suffix}")
+    if path is None:
+        raise ValueError(EXPIRED_MSG)
+    return path
+
+
+def _meta(token) -> dict:
+    path = _path(token, "json")
+    try:
+        meta = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError(EXPIRED_MSG)
+    for p in CACHE_DIR.glob(f"{token}.*"):
+        p.touch()
+    return meta
+
+
+def _save_meta(token: str, meta: dict) -> None:
+    tempfiles.write_atomic(_path(token, "json"), json.dumps(meta, ensure_ascii=False))
+
+
+def stem(name: str) -> str:
+    s = Path(str(name)).stem.strip() or "اختبار"
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s)[:80]
+
+
+def eastern(value) -> str:
+    return str(value).translate(_EASTERN)
+
+
+def _clean(value, limit: int) -> str:
+    """Plain text of one line or a few: control characters out, spaces tidied, cut to `limit`."""
+    if not isinstance(value, str):
+        value = "" if value is None or isinstance(value, (dict, list, bool)) else str(value)
+    value = _CONTROL.sub("", value).replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t\u00a0]+", " ", ln).strip() for ln in value.split("\n")]
+    return "\n".join(ln for ln in lines if ln)[:limit].strip()
+
+
+def _norm(text: str) -> str:
+    """A line's text as compared with the marker: no tatweel, punctuation or hamza differences."""
+    t = re.sub(r"[\u0640\s:：«»\"'{}\[\]()<>\-_.…]+", "", text or "")
+    return t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+
+
+_MARKER_N = _norm(MARKER)
+
+
+def marks_text(value) -> str:
+    """«درجة واحدة», «درجتان», «٥ درجات», «١٥ درجة», «٢٫٥ درجة» (empty for none)."""
+    if value is None or value == "" or isinstance(value, bool):
+        return ""
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return ""
+    if not 0 < x <= 1000:
+        return ""
+    if x == int(x):
+        n = int(x)
+        if n == 1:
+            return "درجة واحدة"
+        if n == 2:
+            return "درجتان"
+        return f"{eastern(n)} درجات" if 3 <= n <= 10 else f"{eastern(n)} درجة"
+    return f"{eastern(f'{x:g}').replace('.', '٫')} درجة"
+
+
+# ---------------------------------------------------------------- the questions sent by the page
+
+def parse(payload: dict) -> dict:
+    """The exam from the page: {"title", "closing", "digits", "parts": [{"type", "title", "marks", "items": [...]}]},
+    checked and cut to the limits. Empty items and parts are left out."""
+    payload = payload if isinstance(payload, dict) else {}
+    parts_in = payload.get("parts")
+    if not isinstance(parts_in, list) or not parts_in:
+        raise AnalysisError("أضف سؤالًا واحدًا على الأقل.")
+    if len(parts_in) > MAX_PARTS:
+        raise AnalysisError(f"الحد {MAX_PARTS} سؤالًا رئيسيًا في الاختبار.")
+    parts, total = [], 0
+    for part in parts_in:
+        if not isinstance(part, dict):
+            continue
+        kind = part.get("type") if part.get("type") in KINDS else "essay"
+        items_in = part.get("items") if isinstance(part.get("items"), list) else []
+        if len(items_in) > MAX_ITEMS:
+            raise AnalysisError(f"الحد {MAX_ITEMS} فقرة في السؤال الواحد.")
+        items = []
+        for it in items_in:
+            if not isinstance(it, dict):
+                continue
+            text = _clean(it.get("text"), MAX_TEXT)
+            if not text:
+                continue
+            item = {"text": text}
+            if kind == "mcq":
+                raw = it.get("choices") if isinstance(it.get("choices"), list) else []
+                choices = [c for c in (_clean(c, MAX_CHOICE).replace("\n", " ") for c in raw[:MAX_CHOICES]) if c]
+                if len(choices) < 2:
+                    raise AnalysisError(f"السؤال «{text[:40]}» يحتاج خيارين على الأقل.")
+                item["choices"] = choices
+            elif kind == "essay":
+                lines = it.get("lines")
+                item["lines"] = lines if isinstance(lines, int) and not isinstance(lines, bool) and 0 <= lines <= MAX_LINES else 3
+            items.append(item)
+        if not items:
+            continue
+        total += len(items)
+        if total > MAX_TOTAL_ITEMS:
+            raise AnalysisError(f"الحد {MAX_TOTAL_ITEMS} فقرة في الاختبار كله.")
+        parts.append({"type": kind, "title": _clean(part.get("title"), 300).replace("\n", " ") or INSTRUCTIONS[kind],
+                      "marks": marks_text(part.get("marks")), "marks_value": _marks_value(part.get("marks")),
+                      "items": items})
+    if not parts:
+        raise AnalysisError("اكتب نص سؤال واحد على الأقل.")
+    closing = payload.get("closing")
+    return {"title": _clean(payload.get("title"), MAX_TITLE).replace("\n", " "),
+            "closing": CLOSING if closing is None else _clean(closing, 200).replace("\n", " "),
+            "digits": "latin" if payload.get("digits") == "latin" else "eastern",
+            "parts": parts}
+
+
+def _marks_value(value) -> float:
+    return float(value) if marks_text(value) else 0.0
+
+
+# ---------------------------------------------------------------- the form
+
+def start(files: list, options: dict) -> dict:
+    """Keep the uploaded form under a new token; say whether it has the «الأسئلة» line."""
+    if len(files) != 1:
+        raise AnalysisError("ارفع نموذج الاختبار: ملف Word واحد.")
+    name, src = files[0]
+    suffix = Path(str(name)).suffix.lower()
+    if suffix == ".doc":
+        raise AnalysisError("النموذج بصيغة Word القديمة (doc)؛ افتحه في Word واحفظه بصيغة docx ثم ارفعه.")
+    if suffix != ".docx":
+        raise AnalysisError("نموذج الاختبار يكون ملف Word بصيغة docx.")
+    import doc_convert
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tempfiles.sweep(_cache())
+    token = secrets.token_urlsafe(24)
+    work = CACHE_DIR / f".in-{secrets.token_hex(8)}.part"
+    try:
+        if isinstance(src, Path):
+            os.replace(src, work)
+        else:
+            tempfiles.write_atomic(work, bytes(src))
+        form = _path(token, "form.docx")
+        doc_convert._safe_docx(work, form)
+        try:
+            doc = _open(form)
+        except AnalysisError:
+            form.unlink(missing_ok=True)
+            raise
+    finally:
+        work.unlink(missing_ok=True)
+    marker = _find_marker(doc) is not None
+    lines = [t for t in (p.text.strip() for p in _all_paragraphs(doc)) if t][:8]
+    meta = {"name": Path(str(name)).name[:200], "stem": stem(name), "marker": marker, "out": None}
+    _save_meta(token, meta)
+    log.info("form uploaded marker=%s", marker)
+    return {"token": token, "name": meta["name"], "marker": marker, "lines": [ln[:120] for ln in lines]}
+
+
+def _open(path: Path):
+    import docx
+    try:
+        return docx.Document(str(path))
+    except Exception:
+        raise AnalysisError("تعذّر فتح نموذج Word؛ قد يكون تالفًا أو محميًا بكلمة مرور. احفظه من جديد ثم ارفعه.")
+
+
+def _all_paragraphs(doc):
+    from docx.oxml.ns import qn
+    from docx.text.paragraph import Paragraph
+    return [Paragraph(p, doc._body) for p in doc.element.body.iter(qn("w:p"))]
+
+
+def _find_marker(doc):
+    for p in _all_paragraphs(doc):
+        if _norm(p.text) == _MARKER_N:
+            return p
+    return None
+
+
+# ---------------------------------------------------------------- writing the questions
+
+class _Writer:
+    """Paragraphs and tables written at the end of the body, moved to their place once all are written."""
+
+    def __init__(self, doc, font: str | None, size: float, in_cell: bool, width_emu: int, digits: str):
+        self.doc, self.font, self.size, self.in_cell, self.width = doc, font, size, in_cell, width_emu
+        self.digits = digits
+        self.made = []
+
+    def num(self, n) -> str:
+        return eastern(n) if self.digits == "eastern" else str(n)
+
+    def _el(self, tag, **attrs):
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        e = OxmlElement(tag)
+        for k, v in attrs.items():
+            e.set(qn(f"w:{k}"), str(v))
+        return e
+
+    def run(self, p, text: str, bold=False, size=None):
+        r = p.add_run()
+        rpr = r._r.get_or_add_rPr()
+        if self.font:
+            rpr.append(self._el("w:rFonts", ascii=self.font, hAnsi=self.font, cs=self.font))
+        if bold:
+            rpr.append(self._el("w:b"))
+            rpr.append(self._el("w:bCs"))
+        half = int(round((size or self.size) * 2))
+        rpr.append(self._el("w:sz", val=half))
+        rpr.append(self._el("w:szCs", val=half))
+        rpr.append(self._el("w:rtl"))
+        lines = text.split("\n")
+        for i, ln in enumerate(lines):
+            if i:
+                r.add_break()
+            for k, piece in enumerate(ln.split("\t")):
+                if k:
+                    r.add_tab()
+                if piece:
+                    r.add_text(piece)
+        return r
+
+    def para(self, container=None, align=None, before=0.0, after=4.0, keep_next=False, indent=0.0,
+             tab: str | None = None, line: float | None = None):
+        p = (container or self.doc).add_paragraph()
+        if container is None:
+            self.made.append(p._p)
+        ppr = p._p.get_or_add_pPr()
+        for child in list(ppr):
+            ppr.remove(child)
+        if keep_next:
+            ppr.append(self._el("w:keepNext"))
+        if tab:  # one stop at the line's far end (the left of a right-to-left line), "dot" for a writing line
+            tabs = self._el("w:tabs")
+            room = 40 if tab == "dot" else 1100  # the brackets after the stop need their own width
+            tabs.append(self._el("w:tab", val="left", leader=tab, pos=max(int(self.width / 635) - room, 1000)))
+            ppr.append(tabs)
+        ppr.append(self._el("w:bidi"))
+        sp = {"before": int(before * 20), "after": int(after * 20)}
+        if line:
+            sp |= {"line": int(line * 20), "lineRule": "exact"}
+        ppr.append(self._el("w:spacing", **sp))
+        if indent:
+            ppr.append(self._el("w:ind", left=int(indent * 20)))
+        if align:
+            ppr.append(self._el("w:jc", val=align))
+        return p
+
+    def choices_table(self, choices: list[str]):
+        """Short choices side by side in one borderless row (أ on the right)."""
+        n = len(choices)
+        t = self.doc.add_table(rows=1, cols=n)
+        self.made.append(t._tbl)
+        tblpr = t._tbl.tblPr
+        for child in list(tblpr):
+            tblpr.remove(child)
+        tw = int(self.width / 635)
+        tblpr.append(self._el("w:bidiVisual"))
+        tblpr.append(self._el("w:tblW", w=tw, type="dxa"))
+        borders = self._el("w:tblBorders")
+        for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+            borders.append(self._el(f"w:{side}", val="nil"))
+        tblpr.append(borders)
+        tblpr.append(self._el("w:tblLayout", type="fixed"))
+        for gc in t._tbl.tblGrid.findall("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}gridCol"):
+            gc.set("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}w", str(tw // n))
+        trpr = t.rows[0]._tr.get_or_add_trPr()
+        trpr.append(self._el("w:cantSplit"))
+        for i, c in enumerate(choices):
+            cell = t.cell(0, i)
+            tcpr = cell._tc.get_or_add_tcPr()
+            tcpr.append(self._el("w:tcW", w=tw // n, type="dxa"))
+            first = cell.paragraphs[0]
+            p = self.para(cell, after=2)
+            first._p.addprevious(p._p)
+            first._p.getparent().remove(first._p)
+            self.run(p, f"{LETTERS[i]}) ", bold=True)
+            self.run(p, c)
+
+
+def _width(doc) -> int:
+    s = doc.sections[-1]
+    try:
+        return int(s.page_width - s.left_margin - s.right_margin)
+    except TypeError:
+        return 6 * 914400
+
+
+def _marker_style(marker):
+    """The font and size of the form's «الأسئلة» line, kept for the questions."""
+    font, size = None, None
+    for r in marker.runs:
+        rpr = r._r.rPr
+        if rpr is None:
+            continue
+        fonts = rpr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}rFonts")
+        if fonts is not None and font is None:
+            ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+            font = fonts.get(ns + "cs") or fonts.get(ns + "ascii")
+        for tag in ("szCs", "sz"):
+            e = rpr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}" + tag)
+            if e is not None and size is None:
+                try:
+                    size = int(e.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val")) / 2
+                except (TypeError, ValueError):
+                    pass
+    return font, size
+
+
+def _is_empty(p_el) -> bool:
+    from docx.oxml.ns import qn
+    if p_el.tag != qn("w:p"):
+        return False
+    if "".join(t.text or "" for t in p_el.iter(qn("w:t"))).strip():
+        return False
+    for tag in ("w:drawing", "w:pict", "w:object", "w:sectPr", "w:br"):
+        if next(p_el.iter(qn(tag)), None) is not None:
+            return False
+    return True
+
+
+def write(exam: dict, form: Path | None, dest: Path) -> dict:
+    """The exam written into the form (or a plain document), saved to `dest`. Returns facts for the summary."""
+    import docx
+    from docx.oxml.ns import qn
+    doc = _open(form) if form is not None else docx.Document()
+    marker = _find_marker(doc) if form is not None else None
+    font, size = (_marker_style(marker) if marker is not None else (None, None))
+    if form is None:
+        font = FONT
+        sect = doc.sections[0]
+        from docx.shared import Mm
+        sect.page_width, sect.page_height = Mm(210), Mm(297)
+        sect.left_margin = sect.right_margin = Mm(18)
+        sect.top_margin = sect.bottom_margin = Mm(16)
+        bidi = sect._sectPr.makeelement(qn("w:bidi"), {})
+        grid = sect._sectPr.find(qn("w:docGrid"))
+        (grid.addprevious if grid is not None else sect._sectPr.append)(bidi)
+    size = min(max(size or 13, 10), 20)
+    in_cell = marker is not None and any(a.tag == qn("w:tc") for a in marker._p.iterancestors())
+    w = _Writer(doc, font, size, in_cell, _width(doc), exam["digits"])
+
+    if form is None and exam["title"]:
+        w.run(w.para(align="center", after=10), exam["title"], bold=True, size=size + 5)
+    elif marker is None:
+        w.para(after=6)  # a little room under the form's content
+    items = 0
+    for n, part in enumerate(exam["parts"]):
+        head = w.para(before=8 if n else 2, after=4, keep_next=True)
+        w.run(head, f"السؤال {ORDINALS[n]}: ", bold=True, size=size + 1)
+        w.run(head, part["title"], bold=True, size=size + 1)
+        if part["marks"]:
+            w.run(head, f"  ({part['marks']})", bold=True, size=size)
+        for i, item in enumerate(part["items"], 1):
+            items += 1
+            label = f"{w.num(i)}- "
+            if part["type"] == "tf":
+                p = w.para(after=3, indent=6, tab="none")
+                w.run(p, label, bold=True)
+                w.run(p, item["text"] + "\t")
+                w.run(p, "(        )", bold=True)
+                continue
+            q = w.para(after=2, indent=6, keep_next=True)
+            w.run(q, label, bold=True)
+            w.run(q, item["text"])
+            if part["type"] == "mcq":
+                short = all(len(c) <= 24 for c in item["choices"]) and len(item["choices"]) <= 4
+                if short and not in_cell:
+                    w.choices_table(item["choices"])
+                else:
+                    for k, c in enumerate(item["choices"]):
+                        p = w.para(after=1, indent=22, keep_next=k < len(item["choices"]) - 1)
+                        w.run(p, f"{LETTERS[k]}) ", bold=True)
+                        w.run(p, c)
+                w.para(after=2, line=6)
+            else:
+                for k in range(item["lines"]):
+                    p = w.para(after=0, indent=22, tab="dot", line=size * 2.2, keep_next=k < item["lines"] - 1)
+                    w.run(p, "\t")
+                w.para(after=2, line=6)
+    if exam["closing"]:
+        w.run(w.para(align="center", before=14, after=0), exam["closing"], bold=True)
+
+    body = doc.element.body
+    if marker is not None:
+        for el in w.made:
+            body.remove(el)
+            marker._p.addprevious(el)
+        marker._p.getparent().remove(marker._p)
+    else:
+        # the questions follow the form's last content, not its trailing empty lines
+        first = w.made[0]
+        prev = first.getprevious()
+        while prev is not None and _is_empty(prev) and prev.getprevious() is not None:
+            gone, prev = prev, prev.getprevious()
+            body.remove(gone)
+        # a section break or sectPr is kept at the very end
+        sect = body.find(qn("w:sectPr"))
+        if sect is not None:
+            body.remove(sect)
+            body.append(sect)
+    tmp = dest.with_name(f".{dest.name}.{secrets.token_hex(4)}.part")
+    doc.save(str(tmp))
+    os.replace(tmp, dest)
+    total = sum(p["marks_value"] for p in exam["parts"])
+    return {"parts": len(exam["parts"]), "items": items, "total": total, "marker": marker is not None}
+
+
+# ---------------------------------------------------------------- build, preview and download
+
+def build(payload: dict) -> dict:
+    """Write the exam (into the uploaded form when there is one); returns the token of the files to download."""
+    payload = payload if isinstance(payload, dict) else {}
+    exam = parse(payload)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    token = payload.get("token")
+    if token:
+        meta = _meta(token)
+        form = _path(token, "form.docx")
+        if not form.is_file():
+            raise ValueError(EXPIRED_MSG)
+    else:
+        tempfiles.sweep(_cache())
+        token, form = secrets.token_urlsafe(24), None
+        meta = {"name": "", "stem": "", "marker": False, "out": None}
+    name = stem(exam["title"]) if exam["title"] else (meta["stem"] or "اختبار")
+    facts = write(exam, form, _path(token, "out.docx"))
+    _path(token, "out.pdf").unlink(missing_ok=True)
+    meta["out"] = {"name": name, **facts}
+    _save_meta(token, meta)
+    log.info("exam built parts=%d items=%d form=%s", facts["parts"], facts["items"], form is not None)
+    return {"token": token, **_facts(meta)}
+
+
+def _facts(meta: dict) -> dict:
+    out = meta["out"]
+    facts = [["الأسئلة الرئيسية", str(out["parts"])], ["الفقرات", str(out["items"])]]
+    if out["total"]:
+        facts.append(["مجموع الدرجات", f"{out['total']:g}"])
+    warnings = []
+    if meta["name"] and not out["marker"]:
+        warnings.append("لم نجد في النموذج سطرًا مكتوبًا فيه «الأسئلة»، فوُضعت الأسئلة بعد محتوى النموذج.")
+    return {"name": out["name"], "facts": facts, "warnings": warnings}
+
+
+def _built(payload) -> tuple[str, dict]:
+    payload = payload if isinstance(payload, dict) else {}
+    token = payload.get("token")
+    meta = _meta(token)
+    if not meta.get("out") or not _path(token, "out.docx").is_file():
+        raise ValueError("جهّز الاختبار أولًا.")
+    return token, meta
+
+
+def pdf(token: str) -> Path:
+    """The Word file laid out as PDF by LibreOffice (once per build)."""
+    import doc_convert
+    out = _path(token, "out.pdf")
+    if not out.is_file():
+        if not doc_convert.word_available():
+            raise ValueError("تحويل الملف إلى PDF غير متاح الآن؛ نزّله بصيغة Word.")
+        doc_convert.docx_preview(_path(token, "out.docx"), out)
+    return out
+
+
+def output(payload: dict, fmt: str) -> tuple[Path, str, str, dict]:
+    token, meta = _built(payload)
+    info = _facts(meta)
+    summary = {"facts": info["facts"], "warnings": info["warnings"]}
+    if fmt == "docx":
+        return _path(token, "out.docx"), f"{info['name']}.docx", DOCX_MEDIA, summary
+    if fmt == "pdf":
+        return pdf(token), f"{info['name']}.pdf", "application/pdf", summary
+    raise ValueError("صيغة غير مدعومة؛ التنزيل بصيغة Word أو PDF.")
