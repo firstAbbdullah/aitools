@@ -98,8 +98,8 @@ def test_home_lists_the_portfolio_as_tool_01(guest):
     first = grid[:grid.index("</li>")]
     assert 'href="/portfolio"' in first and "ملف الإنجاز" in first and ">01<" in first
     numbers = re.findall(r'<span class="idx" aria-hidden="true">(\d\d)</span>', grid)
-    assert numbers == [f"{n:02d}" for n in range(1, len(numbers) + 1)] and len(numbers) == 21
-    assert "21 أداة" in html
+    assert numbers == [f"{n:02d}" for n in range(1, len(numbers) + 1)] and len(numbers) == 22
+    assert "22 أداة" in html
 
 
 # ---------------------------------------------------------------- the full path

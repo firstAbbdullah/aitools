@@ -1,0 +1,128 @@
+<div class="card no-print" id="sl-tpl-card">
+  <h2>{{ t.name }}</h2>
+  <p class="muted">ارفع قالب PowerPoint المعتمد في مدرستك، ثم اكتب الشرائح أو أملِها بصوتك، فيُرتَّب المحتوى في شرائح القالب نفسه بخلفياته وشعاره وألوانه وخطوطه.</p>
+  <div class="eb-steps" aria-hidden="true">
+    <div><b>١</b><span>قالب المدرسة</span></div>
+    <div><b>٢</b><span>الشرائح كتابةً أو بالصوت</span></div>
+    <div><b>٣</b><span>PowerPoint و PDF جاهزان</span></div>
+  </div>
+  <div id="sl-drop-wrap">
+    <div class="dropzone" id="sl-drop" tabindex="0" role="button" aria-label="اختيار قالب العرض (ملف PowerPoint)" data-max-mb="{{ sl_max_mb }}">
+      <div class="big">{{ icon("slides_template", 34) }}</div>
+      <div><b>اسحب قالب PowerPoint هنا</b> أو اضغط للاختيار</div>
+      <div class="muted">ملف pptx أو potx حتى {{ sl_max_mb }} ميجابايت</div>
+      <input type="file" id="sl-file" accept=".pptx,.potx,.ppsx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.presentationml.template" hidden>
+    </div>
+    <p class="hint">أفضل قالب: شريحة غلاف، وشريحة محتوى فيها مربع للعنوان ومربع للنقاط، وشريحة ختام إن أردت. تُنسخ هذه الشرائح بخلفياتها وشعارها، ويوضع محتواك مكان نصوصها.</p>
+  </div>
+  <div class="hidden" id="sl-tpl-done">
+    <div class="eb-form-done">
+      <div>
+        <b class="eb-form-name" id="sl-tpl-name"></b>
+        <p class="muted" id="sl-tpl-info"></p>
+      </div>
+      <button type="button" class="btn secondary sm" id="sl-tpl-change">تغيير القالب</button>
+    </div>
+    <div class="sl-pick">
+      <div class="row between sl-pick-head">
+        <h3 id="sl-pick-h">شرائح القالب</h3>
+        <div class="seg sl-roles" role="radiogroup" aria-labelledby="sl-pick-h">
+          {% for k, label in sl_roles.items() %}<button type="button" class="seg-btn{% if loop.first %} active{% endif %}" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}" data-role="{{ k }}">{{ label }}</button>{% endfor %}
+        </div>
+      </div>
+      <p class="muted sl-pick-tip" id="sl-pick-tip">اختر الدور من الأعلى، ثم اضغط الشريحة التي تناسبه.</p>
+      <div class="sl-thumbs" id="sl-thumbs" role="list"></div>
+      <button type="button" class="btn secondary sm hidden" id="sl-no-closing">بدون شريحة ختام</button>
+      <div id="sl-tpl-notes"></div>
+    </div>
+  </div>
+  <div id="sl-tpl-error"></div>
+</div>
+
+<div class="card no-print hidden" id="sl-editor">
+  <div class="row between eb-head">
+    <h3>الشرائح</h3>
+    <span class="eb-total" id="sl-total" aria-live="polite"></span>
+  </div>
+  <p class="hint hidden" id="sl-voice-off">الإملاء بالصوت غير متاح في هذا المتصفح؛ استخدم Chrome أو Edge أو Safari، أو زر المايك في لوحة مفاتيح الجوال.</p>
+  <p class="muted eb-voice-tip hidden" id="sl-voice-tip">اضغط زر المايك بجانب أي خانة وتكلّم، فيُكتب كلامك فيها. في خانة النقاط تُكتب كل جملة تمليها في سطر، وكل سطر نقطة.</p>
+  <div class="sl-cover">
+    <label class="check-row"><input type="checkbox" id="sl-has-cover" checked> شريحة غلاف في أول العرض</label>
+    <div class="eb-meta">
+      <label class="field">عنوان العرض<input type="text" id="sl-title" maxlength="{{ sl_limits.title }}" placeholder="مثال: دورة الماء في الطبيعة"></label>
+      <label class="field">تحت العنوان (سطر لكل معلومة)<textarea id="sl-subtitle" rows="2" maxlength="400" placeholder="إعداد: أ. …&#10;الصف الثالث المتوسط"></textarea></label>
+    </div>
+  </div>
+  <div id="sl-slides"></div>
+  <div class="eb-empty" id="sl-empty">ابدأ بإضافة شريحة، أو الصق محتوى جاهزًا.</div>
+  <div class="eb-add" role="group" aria-label="إضافة شريحة">
+    {% for k, label in sl_kinds.items() %}<button type="button" class="btn secondary" data-sl-add="{{ k }}">+ {{ label }}</button>{% endfor %}
+    <button type="button" class="btn secondary" id="sl-paste-open" aria-expanded="false" aria-controls="sl-paste">لصق محتوى جاهز</button>
+  </div>
+  <div class="sl-paste hidden" id="sl-paste">
+    <label class="field">الصق المحتوى: سطر العنوان ثم نقاطه، وسطر فارغ بين كل شريحة والتي بعدها
+      <textarea id="sl-paste-text" rows="8" placeholder="أهداف الدرس&#10;أن يعرّف الطالب دورة الماء&#10;أن يذكر مراحلها&#10;&#10;التبخر&#10;تحوّل الماء من سائل إلى بخار"></textarea>
+    </label>
+    <div class="row"><button type="button" class="btn sm" id="sl-paste-add">أضف الشرائح</button><button type="button" class="btn secondary sm" id="sl-paste-cancel">إلغاء</button></div>
+  </div>
+  <div class="row eb-go">
+    <button class="btn" id="sl-build" type="button">جهّز العرض</button>
+    <button class="btn secondary sm" id="sl-clear" type="button">مسح الشرائح</button>
+    <span class="muted" id="sl-saved" aria-live="polite"></span>
+  </div>
+  <div id="sl-error"></div>
+</div>
+
+<div class="card hidden" id="sl-result">
+  <div class="row between ps-head">
+    <div>
+      <h3 class="ps-file-name" id="sl-out-name"></h3>
+      <p class="muted" id="sl-out-info"></p>
+    </div>
+    <div class="row">
+      <button class="btn dl" type="button" data-fmt="pptx">تنزيل PowerPoint</button>
+      <button class="btn dl" type="button" data-fmt="pdf">تنزيل PDF</button>
+      <button class="btn secondary" id="sl-edit" type="button">تعديل الشرائح</button>
+    </div>
+  </div>
+  <dl class="pt-facts" id="sl-facts"></dl>
+  <div id="sl-notes"></div>
+  <div class="ps-viewer">
+    <div class="wp-wait hidden" id="sl-wait"><span class="spinner"></span> جارٍ تجهيز المعاينة…</div>
+    <iframe id="sl-frame" title="معاينة العرض" class="ps-frame"></iframe>
+  </div>
+  <div id="sl-result-error"></div>
+</div>
+
+<template id="sl-slide-tpl">
+  <section class="eb-part sl-slide">
+    <header class="eb-part-head">
+      <h4 class="eb-part-title"></h4>
+      <div class="row eb-part-tools">
+        <select data-f="kind" aria-label="نوع الشريحة">{% for k, label in sl_kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+        <button type="button" class="btn secondary sm" data-act="up" aria-label="نقل الشريحة للأعلى">↑</button>
+        <button type="button" class="btn secondary sm" data-act="down" aria-label="نقل الشريحة للأسفل">↓</button>
+        <button type="button" class="btn secondary sm" data-act="copy">نسخ</button>
+        <button type="button" class="btn secondary sm" data-act="remove">حذف</button>
+      </div>
+    </header>
+    <label class="field">عنوان الشريحة<span class="eb-with-mic"><input type="text" maxlength="{{ sl_limits.title }}" data-f="title"></span></label>
+    <div class="sl-body">
+      <label class="field sl-points">النقاط (سطر لكل نقطة)<span class="eb-with-mic"><textarea rows="4" data-f="points" data-dict-lines="1"></textarea></span></label>
+      <div class="sl-image">
+        <span class="sl-image-label">صورة (اختياري)</span>
+        <img class="sl-image-thumb hidden" alt="الصورة المختارة للشريحة">
+        <div class="row">
+          <label class="btn secondary sm sl-image-pick">اختر صورة<input type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden data-f="image"></label>
+          <button type="button" class="btn secondary sm hidden" data-act="no-image">إزالة</button>
+        </div>
+      </div>
+    </div>
+    <details class="sl-notes-box"><summary>ملاحظات المتحدث (لا تظهر في العرض)</summary>
+      <span class="eb-with-mic"><textarea rows="2" maxlength="{{ sl_limits.notes }}" data-f="notes" aria-label="ملاحظات المتحدث"></textarea></span>
+    </details>
+  </section>
+</template>
+<script id="sl-config" type="application/json">{{ {"roles": sl_roles, "kinds": sl_kinds, "limits": sl_limits} | tojson }}</script>
+<script src="/static/js/dictation.js" defer></script>
+<script src="/static/js/slides_template.js" defer></script>

@@ -47,6 +47,7 @@ LABELS = {
     ("pdf_stamp", "pdf"): "ملف PDF مرقّم", ("office_pdf", "pdf"): "عرض أو جدول بصيغة PDF",
     ("office_pdf", "zip"): "ملفات محوّلة إلى PDF", ("pdf_tables", "xlsx"): "جداول من PDF", ("pdf_sign", "pdf"): "ملف PDF موقّع",
     ("exam_builder", "docx"): "ورقة اختبار", ("exam_builder", "pdf"): "ورقة اختبار",
+    ("slides_template", "pptx"): "عرض بقالب المدرسة", ("slides_template", "pdf"): "عرض بقالب المدرسة",
 }
 
 

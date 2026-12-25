@@ -106,125 +106,13 @@
   $('no-form').onclick = () => { S.noForm = true; save(); showForm(); if (!S.parts.length) addPart('mcq'); };
   $('form-change').onclick = () => { form = null; sessionStorage.removeItem(FORM); S.noForm = false; save(); showForm(); $('editor').classList.add('hidden'); };
 
-  // ---------- voice: the browser's own speech recognition ----------
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, recBtn = null;
+  // ---------- voice: the shared dictation (static/js/dictation.js) ----------
+  const D = window.Dictation;
+  const SR = D && D.supported;
   $(SR ? 'voice-tip' : 'voice-off').classList.remove('hidden');
-  function micFor(field) {
-    if (!SR) return null;
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'eb-mic'; b.title = 'إملاء بالصوت'; b.setAttribute('aria-label', 'إملاء بالصوت');
-    b.setAttribute('aria-pressed', 'false');
-    b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
-    b.onclick = () => toggleMic(b, field);
-    return b;
-  }
-  function stopMic() {
-    if (rec) { rec.stopped = true; try { rec.stop(); } catch (_) { /* already stopped */ } }
-  }
-  // ---------- the notice at the top of the screen: asking for the microphone, and how to allow it ----------
-  const UA = navigator.userAgent || '';
-  const DEVICE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1) ? 'ios'
-    : /Android/.test(UA) ? 'android'
-    : /Safari/.test(UA) && !/Chrome|Chromium|Edg\//.test(UA) ? 'mac-safari' : 'desktop';
-  const HOW = {
-    desktop: ['اضغط رمز القفل 🔒 (أو رمز الإعدادات) بجانب عنوان الموقع أعلى المتصفح.',
-              'بجانب «الميكروفون» اختر «السماح».', 'حدّث الصفحة، ثم اضغط زر المايك مرة أخرى.'],
-    android: ['اضغط رمز الإعدادات بجانب عنوان الموقع أعلى الشاشة.', 'اختر «الأذونات» ثم «الميكروفون» واجعله «السماح».',
-              'ارجع للصفحة واضغط زر المايك. وإن بقي مقفلًا: من إعدادات الجوال ← التطبيقات ← Chrome ← الأذونات ← الميكروفون ← السماح.'],
-    ios: ['اضغط «aA» (أو رمز الصفحة) بجانب عنوان الموقع.', 'اختر «إعدادات موقع الويب»، واجعل «الميكروفون» على «سماح».',
-          'ارجع للصفحة واضغط زر المايك. وإن بقي مقفلًا: الإعدادات ← Safari ← الميكروفون ← سماح.'],
-    'mac-safari': ['من شريط القوائم اختر Safari ← «إعدادات لهذا الموقع».', 'اجعل «الميكروفون» على «سماح».',
-                   'اضغط زر المايك مرة أخرى.'],
-  };
-  const notice = document.createElement('div');
-  notice.className = 'eb-notice hidden';
-  notice.id = 'eb-notice';
-  document.body.appendChild(notice);
-  let noticeTimer = null;
-  function hideNotice() { clearTimeout(noticeTimer); notice.classList.add('hidden'); notice.innerHTML = ''; }
-  function showNotice(kind, title, text, steps, retry) {
-    clearTimeout(noticeTimer);
-    notice.className = `eb-notice ${kind}`;
-    notice.setAttribute('role', kind === 'info' ? 'status' : 'alert');
-    notice.innerHTML = `<div class="eb-notice-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></div>
-      <div class="eb-notice-body"><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ''}
-      ${steps ? `<ol>${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
-      <div class="eb-notice-acts">${retry ? '<button type="button" class="btn sm" data-n="retry">حاول مرة أخرى</button>' : ''}<button type="button" class="btn secondary sm" data-n="close">إغلاق</button></div></div>`;
-    notice.querySelector('[data-n="close"]').onclick = hideNotice;
-    const again = notice.querySelector('[data-n="retry"]');
-    if (again) again.onclick = () => { hideNotice(); retry(); };
-    if (kind === 'info') noticeTimer = setTimeout(hideNotice, 9000);
-  }
-  const blocked = retry => showNotice('warn', 'المايك مقفل لهذا الموقع',
-    'الإملاء بالصوت يحتاج إذنك باستخدام المايك. افتحه هكذا:', HOW[DEVICE], retry);
-  async function micState() {
-    try { return (await navigator.permissions.query({name: 'microphone'})).state; } catch (_) { return 'unknown'; }
-  }
-
-  async function toggleMic(btn, field) {
-    if (rec && recBtn === btn) return stopMic();
-    stopMic();
-    const again = () => toggleMic(btn, field);
-    const state = await micState();
-    if (state === 'denied') return blocked(again);
-    if (state === 'prompt') {
-      showNotice('info', 'اسمح باستخدام المايك', 'سيسألك المتصفح الآن (أعلى الشاشة) عن إذن المايك: اختر «السماح»، ثم تكلّم.');
-    }
-    const policy = document.permissionsPolicy || document.featurePolicy;
-    if (policy && policy.allowsFeature && !policy.allowsFeature('microphone')) {
-      return showNotice('warn', 'الإملاء بالصوت غير متاح في هذه الصفحة', 'حدّث الصفحة ثم حاول مرة أخرى؛ وإن تكرر فاكتب السؤال بلوحة المفاتيح.');
-    }
-    const r = new SR();
-    r.lang = 'ar-SA'; r.interimResults = true;
-    r.continuous = DEVICE !== 'ios';  // Safari on iPhone stops writing in continuous mode
-    const base = field.value.trim();
-    let finalText = '', heard = false;
-    r.onresult = ev => {
-      if (!heard) { heard = true; if (notice.classList.contains('info')) hideNotice(); }
-      let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const t = ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) finalText += (finalText ? ' ' : '') + t.trim(); else interim += t;
-      }
-      const spoken = [finalText, interim.trim()].filter(Boolean).join(' ');
-      field.value = [base, spoken].filter(Boolean).join(' ').slice(0, Number(field.maxLength) > 0 ? field.maxLength : 2000);
-      field.dispatchEvent(new Event('input', {bubbles: true}));
-    };
-    let failed = false;
-    r.onaudiostart = () => {
-      showNotice('info', 'أسمعك الآن… تكلّم', 'يُكتب كلامك في الخانة وأنت تتكلم. اضغط زر المايك مرة أخرى للإيقاف.');
-    };
-    r.onerror = ev => {
-      failed = true;
-      if (ev.error === 'aborted') return;
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') return blocked(again);
-      if (ev.error === 'audio-capture') return showNotice('warn', 'لم نجد مايكًا', 'تأكد أن المايك موصول وغير مستخدم في برنامج آخر، ثم حاول مرة أخرى.', null, again);
-      if (ev.error === 'no-speech') return showNotice('info', 'لم نسمع صوتًا', 'اضغط زر المايك وتكلّم بوضوح قريبًا منه.');
-      if (ev.error === 'network') return showNotice('warn', 'تعذّر الإملاء بالصوت', 'الإملاء يحتاج اتصالًا بالإنترنت، ويعمل في Chrome وEdge وSafari (لا يعمل في Brave وOpera). تحقق من ذلك ثم حاول مرة أخرى.', null, again);
-      if (ev.error === 'language-not-supported') return showNotice('warn', 'المتصفح لا يدعم الإملاء بالعربية', 'جرّب Chrome أو Edge أو Safari.');
-      showNotice('warn', 'تعذّر الإملاء بالصوت', 'حاول مرة أخرى، أو استخدم زر المايك في لوحة مفاتيح الجوال.', null, again);
-    };
-    r.onend = () => {
-      if (!heard && !failed && rec === r && !r.stopped) {
-        showNotice('warn', 'لم يُكتب شيء', 'تأكد أن المايك الصحيح مختار في المتصفح وغير مكتوم، وتكلّم قريبًا منه بعد ضغط الزر.', null, again);
-      } else if (heard && notice.classList.contains('info')) hideNotice();
-      btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false');
-      if (rec === r) { rec = null; recBtn = null; }
-    };
-    rec = r; recBtn = btn;
-    btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
-    showError('error', '');
-    try { r.start(); field.focus(); } catch (_) { r.onend(); }
-  }
-  function withMic(field) {
-    const wrap = document.createElement('span');
-    wrap.className = 'eb-with-mic';
-    field.replaceWith(wrap); wrap.appendChild(field);
-    const b = micFor(field);
-    if (b) wrap.appendChild(b);
-    return wrap;
-  }
+  const micFor = field => D ? D.micFor(field) : null;
+  const stopMic = () => D && D.stop();
+  const withMic = field => D ? D.withMic(field) : field;
 
   // ---------- step 2: the questions ----------
   const partsBox = $('parts'), tpl = $('part-tpl');

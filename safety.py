@@ -48,6 +48,8 @@ def signature_ok(name: str, data: bytes) -> bool:
         "docx": lambda: head.startswith(b"PK\x03\x04"),
         "doc": lambda: head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
         "pptx": lambda: head.startswith(b"PK\x03\x04"),
+        "potx": lambda: head.startswith(b"PK\x03\x04"),
+        "ppsx": lambda: head.startswith(b"PK\x03\x04"),
         "ppt": lambda: head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
         "odp": lambda: head.startswith(b"PK\x03\x04"),
         "ods": lambda: head.startswith(b"PK\x03\x04"),
