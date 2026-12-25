@@ -2302,3 +2302,12 @@ html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"
 .ct-pv-thumbs small{font-size:.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ct-print-frame{position:fixed;inset-inline-end:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none}
 @media (max-width:760px){.ct-pv-stage{grid-template-columns:minmax(0,1fr)}.ct-pv-nav{display:none}.ct-preview-actions .btn{flex:1}}
+/* a name typed in its place (in place of the browser's prompt box) */
+.inline-name{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;padding:8px;border:1px solid var(--accent);border-radius:var(--radius);background:color-mix(in srgb,var(--accent) 6%,var(--paper))}
+.inline-name input{flex:1 1 180px;min-width:0;width:auto}
+li > .inline-name,.qb-lessons .inline-name{margin:4px 0}
+/* the quiz's results: the teams in even columns, «مسابقة جديدة» centred below them */
+.ct-teams-end{grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}
+.ct-end-row{display:flex;justify-content:center;margin-top:24px}
+.ct-end-row .btn{min-width:200px}
+@media (max-width:760px){.ct-teams-end{grid-template-columns:repeat(min(var(--n,4),2),minmax(0,1fr))}}

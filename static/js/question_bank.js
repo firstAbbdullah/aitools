@@ -156,7 +156,7 @@
     } catch (err) { msg('msg', err.message, true); }
   };
   $('grade-rename').onclick = async () => {
-    const name = (prompt('الاسم الجديد للصف:', grade.name) || '').trim().slice(0, L.name);
+    const name = await inlineName($('grade-rename').closest('.qb-view-head'), {value: grade.name, label: 'الاسم الجديد للصف', max: L.name});
     if (!name || name === grade.name) return;
     try { await call(`/profile/question-bank/grades/${grade.id}`, {method: 'PUT', json: {name}}); grade.name = name; showHub(grade); }
     catch (err) { msg('msg', err.message, true); }
@@ -260,8 +260,8 @@
         item.innerHTML = `<button type="button" class="qb-lesson-btn"><bdi>${esc(le.name)}</bdi><small>${le.questions.length}</small></button>
           <div class="qb-mini"><button type="button" data-a="ren" aria-label="إعادة تسمية الدرس">✎</button><button type="button" data-a="del" aria-label="حذف الدرس">×</button></div>`;
         item.querySelector('.qb-lesson-btn').onclick = () => { lessonId = le.id; renderTree(); renderLesson(); };
-        item.querySelector('[data-a="ren"]').onclick = () => {
-          const v = (prompt('اسم الدرس:', le.name) || '').trim().slice(0, L.name);
+        item.querySelector('[data-a="ren"]').onclick = async () => {
+          const v = await inlineName(item, {value: le.name, label: 'اسم الدرس', max: L.name});
           if (v && v !== le.name) { le.name = v; save(); renderTree(); renderLesson(); }
         };
         item.querySelector('[data-a="del"]').onclick = async () => {
@@ -272,9 +272,9 @@
         };
         ul.appendChild(item);
       });
-      div.querySelector('.qb-add-lesson').onclick = () => {
+      div.querySelector('.qb-add-lesson').onclick = async e => {
         if (u.lessons.length >= L.lessons) return msg('ed-msg', `الحد ${L.lessons} درسًا في الوحدة.`, true);
-        const v = (prompt('اسم الدرس:', `الدرس ${u.lessons.length + 1}`) || '').trim().slice(0, L.name);
+        const v = await inlineName(e.currentTarget, {value: `الدرس ${u.lessons.length + 1}`, label: 'اسم الدرس', ok: 'إضافة', max: L.name, place: 'before'});
         if (!v) return;
         const le = {id: rid(), name: v, questions: []};
         u.lessons.push(le); lessonId = le.id;
@@ -405,7 +405,7 @@
 
   // ---------- the subject's name, deleting it ----------
   $('subject-rename').onclick = async () => {
-    const name = (prompt('الاسم الجديد للمادة:', cur.name) || '').trim().slice(0, L.name);
+    const name = await inlineName($('subject-rename').closest('.qb-view-head'), {value: cur.name, label: 'الاسم الجديد للمادة', max: L.name});
     if (!name || name === cur.name) return;
     try {
       await flush();

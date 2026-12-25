@@ -261,9 +261,9 @@
         + (data.books.length < L.books ? `<button type="button" class="btn secondary sm" id="ct-new-book">+ سجل جديد</button>` : '');
       $$('[data-b]').forEach(c => { c.onclick = () => { book = data.books.find(b => b.id === c.dataset.b); renderBooks(); renderBook(); }; });
       const nb = $('#ct-new-book');
-      if (nb) nb.onclick = () => {
+      if (nb) nb.onclick = async () => {
         const suggest = subjects.find(n => !data.books.some(b => b.name === n)) || '';
-        const name = (prompt('اسم السجل (مثل اسم المادة):', suggest) || '').trim().slice(0, L.name);
+        const name = await inlineName($('#ct-books'), {value: suggest, label: 'اسم السجل (مثل اسم المادة)', ok: 'إنشاء', max: L.name});
         if (!name) return;
         book = {id: rid(), name, columns: [{id: rid(), name: 'اختبار قصير', max: 10}, {id: rid(), name: 'مشاركة', max: 10}, {id: rid(), name: 'واجبات', max: 10}], values: {}};
         data.books.push(book); renderBooks(); renderBook(); saveBooks();
@@ -328,8 +328,8 @@
       });
       const ac = $('#ct-add-col');
       if (ac) ac.onclick = () => { book.columns.push({id: rid(), name: `درجة ${book.columns.length + 1}`, max: 10}); renderBook(); saveBooks(); $$('.ct-col-name').pop()?.select(); };
-      $('#ct-rename-book').onclick = () => {
-        const name = (prompt('الاسم الجديد للسجل:', book.name) || '').trim().slice(0, L.name);
+      $('#ct-rename-book').onclick = async () => {
+        const name = await inlineName($('#ct-rename-book').closest('.row'), {value: book.name, label: 'الاسم الجديد للسجل', max: L.name});
         if (name) { book.name = name; renderBooks(); saveBooks(); }
       };
       $('#ct-del-book').onclick = async () => {
@@ -922,9 +922,9 @@
         const tm = loadTeams();
         const best = tm ? Math.max(...tm.teams.map(x => x.score)) : 0;
         box().innerHTML = `<div class="ct-stage" id="ct-stage"><div class="row between ct-stage-head"><b>انتهت المسابقة</b>${fullBtn()}</div>
-          ${tm ? `<div class="ct-teams">${[...tm.teams].map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score).map(x => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[x.k % 4]})"><b class="ct-team-title"><bdi>${esc(x.name)}</bdi></b><b class="ct-team-score">${x.score}</b></div>`).join('')}</div>`
+          ${tm ? `<div class="ct-teams ct-teams-end" style="--n:${Math.min(tm.teams.length, 4)}">${[...tm.teams].map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score).map(x => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[x.k % 4]})"><b class="ct-team-title"><bdi>${esc(x.name)}</bdi></b><b class="ct-team-score">${x.score}</b></div>`).join('')}</div>`
             : `<p class="ct-picked">أحسنتم! ${qs.length === 1 ? 'سؤال واحد' : `${qs.length} ${qs.length <= 10 ? 'أسئلة' : 'سؤالًا'}`}</p>`}
-          <div class="row"><button type="button" class="btn" id="ct-again">مسابقة جديدة</button></div></div>`;
+          <div class="ct-end-row"><button type="button" class="btn" id="ct-again">مسابقة جديدة</button></div></div>`;
         bindFull($('#ct-stage'));
         $('#ct-again').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); gameQuiz(); };
       };
