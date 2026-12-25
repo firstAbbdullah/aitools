@@ -563,8 +563,10 @@
   const TONES = ['accent', 'second', 'third', 'fourth'];
   let stopper = null;  // stops a running timer or wheel when the teacher leaves the game
   const stop = () => { if (stopper) { try { stopper(); } catch (_) { /* gone */ } stopper = null; } };
-  const fullBtn = () => '<button type="button" class="btn ghost sm ct-full" data-full>⛶ ملء الشاشة</button>';
+  const FX = window.GameFX || {play() {}, muteBtn: () => '', bindMute() {}, burst() {}, confetti() {}, celebrate() {}, shake() {}, trophy: () => '', PALETTE: []};
+  const fullBtn = () => `<span class="row gx-btns">${FX.muteBtn()}<button type="button" class="btn ghost sm ct-full" data-full>⛶ ملء الشاشة</button></span>`;
   function bindFull(stage) {
+    FX.bindMute(stage);
     $$('[data-full]').forEach(b => {
       b.onclick = () => {
         if (document.fullscreenElement) document.exitFullscreen?.();
@@ -647,6 +649,8 @@
           renderCards(); savePoints();
           const el = box().querySelector(`#ct-cards [data-s="${c.dataset.s}"]`);
           el?.classList.add(r.value > 0 ? 'pop' : 'drop');
+          FX.play(r.value > 0 ? 'right' : 'wrong');
+          if (r.value > 0) FX.burst(el, {n: 26, power: 0.5});
         };
       });
       $('#ct-since').textContent = data.since ? `منذ ${dayName(data.since)}` : '';
@@ -726,7 +730,7 @@
       $$('.ct-team').forEach(el => {
         const x = t.teams[Number(el.dataset.t)];
         el.querySelector('.ct-team-name').oninput = e => { x.name = e.target.value.slice(0, 30) || x.name; saveTeams(t); };
-        el.querySelectorAll('[data-add]').forEach(b => { b.onclick = () => { x.score += Number(b.dataset.add); saveTeams(t); draw(); box().querySelector(`[data-t="${el.dataset.t}"]`)?.classList.add(Number(b.dataset.add) > 0 ? 'pop' : 'drop'); }; });
+        el.querySelectorAll('[data-add]').forEach(b => { b.onclick = () => { const n = Number(b.dataset.add); x.score += n; saveTeams(t); draw(); const card = box().querySelector(`[data-t="${el.dataset.t}"]`); card?.classList.add(n > 0 ? 'pop' : 'drop'); FX.play(n > 0 ? (n > 1 ? 'right' : 'pop') : 'wrong'); if (n > 1) FX.burst(card); }; });
       });
       $('#ct-zero').onclick = () => { t.teams.forEach(x => { x.score = 0; }); saveTeams(t); draw(); };
       $('#ct-new').onclick = async () => { if (!await ctx.ask('إنهاء التحدي الحالي وتكوين فرق جديدة؟', {title: 'تحدٍّ جديد؟', ok: 'نعم'})) return; localStorage.removeItem(teamsKey()); setup(); };
@@ -745,7 +749,7 @@
         const pool = roster.filter(s => !($('#ct-only')?.checked && present) || ['p', 'l'].includes(present[s.id]));
         const teams = Array.from({length: n}, (_, i) => ({name: `الفريق ${i + 1}`, score: 0, members: []}));
         if ($('#ct-fill').value === 'auto') shuffle(pool).forEach((s, i) => teams[i % n].members.push(s.name));
-        saveTeams({teams, at: today()}); draw();
+        saveTeams({teams, at: today()}); FX.play('whoosh'); draw();
       };
     };
     draw();
@@ -771,8 +775,8 @@
         </div>
       </div>`;
     const cv = $('#ct-wheel'), g = cv.getContext('2d');
-    const css = getComputedStyle(document.documentElement);
-    const colors = TONES.map(t => css.getPropertyValue(`--${t}`).trim() || '#164E3B');
+    const colors = FX.PALETTE.length ? FX.PALETTE : TONES.map(t => getComputedStyle(document.documentElement).getPropertyValue(`--${t}`).trim() || '#164E3B');
+    let lastSlice = -1;
     let items = [], angle = 0, spinning = false, raf = null;
     const source = () => {
       if ($('#ct-src').value === 'list') return $('#ct-list').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 80);
@@ -780,6 +784,7 @@
     };
     const refill = () => { items = source(); draw(); };
     function draw() {
+      if (!cv.isConnected) return;
       const n = items.length, R = cv.width / 2;
       g.clearRect(0, 0, cv.width, cv.height);
       $('#ct-wheel-count').textContent = n ? `في العجلة: ${n}` : 'العجلة فارغة';
@@ -789,19 +794,32 @@
       for (let i = 0; i < n; i++) {
         const a0 = angle + i * step - Math.PI / 2;
         g.beginPath(); g.moveTo(R, R); g.arc(R, R, R - 4, a0, a0 + step); g.closePath();
-        g.fillStyle = colors[i % 4]; g.globalAlpha = i % 8 < 4 ? 1 : 0.82; g.fill(); g.globalAlpha = 1;
-        g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+        const grad = g.createRadialGradient(R, R, R * 0.12, R, R, R);
+        const c = colors[(n % colors.length === 1 && i === n - 1 && n > 1) ? (i + 1) % colors.length : i % colors.length];
+        grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.18, c); grad.addColorStop(1, c);
+        g.fillStyle = grad; g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.stroke();
         // names on the left half are turned the other way, so no name reads upside down
         const mid = a0 + step / 2, flip = Math.cos(mid) < 0;
         g.save(); g.translate(R, R); g.rotate(flip ? mid + Math.PI : mid); g.direction = 'rtl'; g.textAlign = flip ? 'left' : 'right'; g.fillStyle = '#fff';
         const fs = Math.max(11, Math.min(24, 300 / n + 8));
-        g.font = `600 ${fs}px ${getComputedStyle(document.body).fontFamily}`;
+        g.font = `800 ${fs}px ${getComputedStyle(document.body).fontFamily}`;
+        g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 3; g.shadowOffsetY = 1;
         let label = items[i]; const maxW = R - 40;
         while (g.measureText(label).width > maxW && label.length > 3) label = label.slice(0, -2);
         if (label !== items[i]) label += '…';
         g.fillText(label, flip ? -(R - 18) : R - 18, fs / 3); g.restore();
       }
-      g.beginPath(); g.arc(R, R, 26, 0, 2 * Math.PI); g.fillStyle = '#fff'; g.fill();
+      // the rim with its lights, and the hub
+      g.beginPath(); g.arc(R, R, R - 6, 0, 2 * Math.PI); g.lineWidth = 10; g.strokeStyle = '#FFC21A'; g.stroke();
+      for (let k = 0; k < 24; k++) { const a = k / 24 * 2 * Math.PI + angle; g.beginPath(); g.arc(R + Math.cos(a) * (R - 6), R + Math.sin(a) * (R - 6), 3.6, 0, 2 * Math.PI); g.fillStyle = k % 2 ? '#fff' : '#FFF3B0'; g.fill(); }
+      const hub = g.createRadialGradient(R - 8, R - 8, 4, R, R, 34);
+      hub.addColorStop(0, '#FFF6C9'); hub.addColorStop(0.6, '#FFC21A'); hub.addColorStop(1, '#D98A00');
+      g.beginPath(); g.arc(R, R, 32, 0, 2 * Math.PI); g.fillStyle = hub; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
+      // a tick each time a slice passes the pointer
+      const at = Math.floor((((-angle) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / step);
+      if (spinning && at !== lastSlice) FX.play('tick');
+      lastSlice = at;
     }
     $('#ct-spin').onclick = () => {
       if (spinning || !items.length) return;
@@ -819,6 +837,7 @@
         angle = ((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
         spinning = false;
         $('#ct-wheel-out').textContent = items[win]; $('#ct-wheel-out').classList.remove('rolling');
+        FX.play('win'); FX.confetti($('#ct-stage'), {n: 110, y: 0.4});
         if ($('#ct-drop').checked) setTimeout(() => { if (!spinning) { items.splice(win, 1); draw(); } }, 1400);
         else draw();
       };
@@ -926,19 +945,12 @@
           const v = $('#ct-verdict');
           v.textContent = picked === right ? 'إجابة صحيحة!' : 'إجابة خاطئة';
           v.className = 'ct-verdict ' + (picked === right ? 'yes' : 'no');
+          FX.play(picked === right ? 'right' : 'wrong');
+          if (picked === right) FX.burst($(`.ct-choices li[data-v="${right}"]`)); else FX.shake($(`.ct-choices li[data-v="${picked}"]`));
         }
         if (right === null || right === 'null') $('#ct-show').insertAdjacentHTML('afterend', '<span class="muted">لم تُحدَّد الإجابة الصحيحة في البنك.</span>');
       };
-      const end = () => {
-        const tm = loadTeams();
-        const best = tm ? Math.max(...tm.teams.map(x => x.score)) : 0;
-        box().innerHTML = `<div class="ct-stage" id="ct-stage"><div class="row between ct-stage-head"><b>انتهت المسابقة</b>${fullBtn()}</div>
-          ${tm ? `<div class="ct-teams ct-teams-end" style="--n:${Math.min(tm.teams.length, 4)}">${[...tm.teams].map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score).map(x => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[x.k % 4]})"><b class="ct-team-title"><bdi>${esc(x.name)}</bdi></b><b class="ct-team-score">${x.score}</b></div>`).join('')}</div>`
-            : `<p class="ct-picked">أحسنتم! ${qs.length === 1 ? 'سؤال واحد' : `${qs.length} ${qs.length <= 10 ? 'أسئلة' : 'سؤالًا'}`}</p>`}
-          <div class="ct-end-row"><button type="button" class="btn" id="ct-again">مسابقة جديدة</button></div></div>`;
-        bindFull($('#ct-stage'));
-        $('#ct-again').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); gameQuiz(); };
-      };
+      const end = () => results('انتهت المسابقة', `أحسنتم! ${qs.length === 1 ? 'سؤال واحد' : `${qs.length} ${qs.length <= 10 ? 'أسئلة' : 'سؤالًا'}`}`, gameQuiz, 'مسابقة جديدة');
       one();
     }
   }
@@ -983,6 +995,7 @@
       const x = t.teams[k]; x.score += n; saveTeams(t);
       const b = where.querySelector(`[data-k="${k}"]`);
       if (b) { b.querySelector('b').textContent = x.score; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+      FX.play('pop');
     };
     where.querySelectorAll('[data-k]').forEach(b => { b.onclick = () => add(Number(b.dataset.k)); });
     return {teams: t.teams, add};
@@ -1032,7 +1045,12 @@
           const el = $('#ct-tf-answer');
           $$('[data-tf]').forEach(b => { b.disabled = true; b.classList.add(b.dataset.tf === String(q.answer) ? 'right' : 'dim'); if (b.dataset.tf === picked && picked !== String(q.answer)) b.classList.add('wrong'); });
           if (picked === undefined) { el.textContent = `الإجابة: ${q.answer ? 'صح' : 'خطأ'}`; el.className = 'ct-tf-answer ' + (q.answer ? 'yes' : 'no'); }
-          else { const good = picked === String(q.answer); el.textContent = good ? 'إجابة صحيحة!' : `إجابة خاطئة — الصحيح: ${q.answer ? 'صح' : 'خطأ'}`; el.className = 'ct-tf-answer ' + (good ? 'yes' : 'no'); }
+          else {
+            const good = picked === String(q.answer); el.textContent = good ? 'إجابة صحيحة!' : `إجابة خاطئة — الصحيح: ${q.answer ? 'صح' : 'خطأ'}`; el.className = 'ct-tf-answer ' + (good ? 'yes' : 'no');
+            FX.play(good ? 'right' : 'wrong');
+            const b = $(`[data-tf="${picked}"]`);
+            if (good) FX.burst(b); else FX.shake(b);
+          }
         };
         $('#ct-show').onclick = () => reveal();
         $$('[data-tf]').forEach(b => { b.onclick = () => reveal(b.dataset.tf); });
@@ -1041,7 +1059,7 @@
           let left = secs;
           const show = () => { $('#ct-timer').textContent = `${left} ث`; $('#ct-timebar').style.width = `${100 * left / secs}%`; $('#ct-timer').classList.toggle('low', left <= 3); };
           show();
-          timer = setInterval(() => { left -= 1; show(); if (left <= 0) { reveal(); $('#ct-timer').textContent = 'انتهى الوقت'; } }, 1000);
+          timer = setInterval(() => { left -= 1; show(); if (left > 0 && left <= 3) FX.play('tick'); if (left <= 0) { FX.play('wrong'); reveal(); $('#ct-timer').textContent = 'انتهى الوقت'; } }, 1000);
           stopper = () => clearInterval(timer);
         }
       };
@@ -1054,10 +1072,13 @@
     const tm = loadTeams();
     const best = tm ? Math.max(...tm.teams.map(x => x.score)) : 0;
     box().innerHTML = `<div class="ct-stage" id="ct-stage"><div class="row between ct-stage-head"><b>${esc(title)}</b>${fullBtn()}</div>
+      ${FX.trophy()}
       ${tm ? `<div class="ct-teams ct-teams-end" style="--n:${Math.min(tm.teams.length, 4)}">${tm.teams.map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score).map(x => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[x.k % 4]})"><b class="ct-team-title"><bdi>${esc(x.name)}</bdi></b><b class="ct-team-score">${x.score}</b></div>`).join('')}</div>`
         : `<p class="ct-picked">${esc(plain)}</p>`}
       <div class="ct-end-row"><button type="button" class="btn" id="ct-again">${esc(label)}</button></div></div>`;
     bindFull($('#ct-stage'));
+    $('#ct-stage').classList.add('ct-results');
+    FX.celebrate($('#ct-stage'));
     $('#ct-again').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); again(); };
   }
 
@@ -1109,17 +1130,18 @@
       $$('.ct-mem-card').forEach(b => {
         b.onclick = () => {
           if (lock || b.classList.contains('up') || b.classList.contains('done')) return;
-          b.classList.add('up'); open.push(b);
+          b.classList.add('up'); open.push(b); FX.play('flip');
           if (open.length < 2) return;
           tries += 1;
           const [x, y] = open.map(o => cards[Number(o.dataset.i)]);
           if (x.k === y.k && x.side !== y.side) {
-            open.forEach(o => o.classList.add('done')); open = []; found += 1;
+            open.forEach(o => o.classList.add('done')); FX.play('right'); FX.burst(open[1], {n: 30}); open = []; found += 1;
             if (bar) bar.add(turn);
             status();
             if (found === chosen.length) setTimeout(() => results('اكتملت البطاقات', `أحسنتم! ${tries} محاولة`, gameMemory), 900);
           } else {
             lock = true;
+            setTimeout(() => FX.play('wrong'), 500);
             setTimeout(() => {
               open.forEach(o => o.classList.remove('up')); open = []; lock = false;
               if (bar) turn = (turn + 1) % bar.teams.length;
@@ -1243,6 +1265,7 @@
       g.drawn.push(w.word); saveBingo(g);
       render(); showCall(w);
       $('#ct-b-call').classList.remove('pop'); void $('#ct-b-call').offsetWidth; $('#ct-b-call').classList.add('pop');
+      FX.play('pop');
     };
     $('#ct-b-check').onsubmit = e => {
       e.preventDefault();
@@ -1251,6 +1274,7 @@
       const won = lines(card.cells), on = new Set(won.flatMap(l => l.k));
       $('#ct-b-card').innerHTML = `<p class="ct-b-verdict ${won.length ? 'yes' : 'no'}">${won.length ? `بنغو! بطاقة ${k}${card.name ? ` (${esc(card.name)})` : ''} أكملت ${won.length === 1 ? won[0].kind : `${won.length} خطوط`}.` : `بطاقة ${k}${card.name ? ` (${esc(card.name)})` : ''} لم تكمل خطًّا بعد.`}</p>
         <div class="ct-b-grid" style="--n:${g.size}">${card.cells.map((c, i) => `<span class="${c === FREE ? 'free' : g.drawn.includes(c) ? 'hit' : ''}${on.has(i) ? ' line' : ''}"><bdi>${c === FREE ? 'مجاني' : esc(c)}</bdi></span>`).join('')}</div>`;
+      if (won.length) FX.celebrate($('#ct-stage')); else FX.play('wrong');
     };
     $('#ct-pdf').onclick = e => busy(e.currentTarget, () => download('/bingo', {title: g.title, size: g.size, words: g.words.map(w => w.word), cards: g.cards}, 'bingo.pdf'));
     $('#ct-new').onclick = async () => {
@@ -1266,7 +1290,7 @@
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here
   const KIT = {
-    box, $, $$, esc, shuffle, msg, today, sWord, CFG, TONES, fullBtn, bindFull, results, bankPicker, rightText, teamsNote,
+    box, $, $$, esc, shuffle, msg, today, sWord, CFG, TONES, FX, fullBtn, bindFull, results, bankPicker, rightText, teamsNote,
     loadTeams, saveTeams, get grade() { return grade; }, get roster() { return roster; }, get ctx() { return ctx; },
     setStop(fn) { stopper = fn; },
   };
