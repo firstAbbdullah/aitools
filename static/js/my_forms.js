@@ -73,7 +73,7 @@
         await call(`/profile/forms/${f.id}`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({default: true})});
         toast(`«${f.name}» هو النموذج الافتراضي الآن`);
       } else if (what === 'rename') {
-        const name = (prompt('الاسم الجديد للنموذج:', f.name) || '').trim();
+        const name = await window.inlineName(btn.parentElement, {value: f.name, label: 'الاسم الجديد للنموذج', max: 80});
         if (!name || name === f.name) return;
         await call(`/profile/forms/${f.id}`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
         toast('غُيّر اسم النموذج');

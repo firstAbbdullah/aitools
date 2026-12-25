@@ -140,12 +140,12 @@
         <div class="table-wrap"><table class="tt"><thead><tr><th class="day">اليوم / الفترة</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
     }).join('') : '<div class="card"><p class="muted">لا توجد نتائج مطابقة للفلاتر الحالية.</p></div>';
     $('ts-tables').querySelectorAll('td[data-t]').forEach(td => td.onclick = () => openCell(td.dataset.t, td.dataset.d, td.dataset.s));
-    $('ts-tables').querySelectorAll('[data-rename]').forEach(b => b.onclick = () => rename(b.dataset.rename));
+    $('ts-tables').querySelectorAll('[data-rename]').forEach(b => b.onclick = () => rename(b.dataset.rename, b));
   }
 
-  function rename(old) {
-    const name = prompt('الاسم الجديد للمدرب:', old);
-    if (!name || !name.trim() || name.trim() === old) return;
+  async function rename(old, btn) {
+    const name = await window.inlineName(btn.closest('.sched-head'), {value: old, label: 'الاسم الجديد للمدرب', max: 80});
+    if (!name || name === old) return;
     state.data.entries.forEach(e => { if (e.trainer === old) e.trainer = name.trim(); });
     if ($('f-trainer').value === old) $('f-trainer').value = '';
     setupFilters();
