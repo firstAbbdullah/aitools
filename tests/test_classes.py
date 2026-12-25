@@ -98,3 +98,24 @@ def test_limits(make_user):
     r = c.put(f"/profile/classes/{gid}/marks", json={"books": [{"name": "س"}] * (classes.MAX_BOOKS + 1)})
     assert r.status_code == 400
     assert c.get("/classes").status_code == 200 and "ct-body" in c.get("/classes").text
+
+
+def test_points(make_user):
+    c, _ = make_user()
+    other, _ = make_user()
+    gid = _grade(c)
+    a, b = (s["id"] for s in _roster(c, gid, ["سعد محمد", "خالد فهد"]))
+    got = c.get(f"/profile/classes/{gid}/points").json()
+    assert [r["name"] for r in got["reasons"]][:3] == ["مشاركة", "انضباط", "واجب"] and got["scores"] == {}
+    rid = got["reasons"][0]["id"]
+    reasons = got["reasons"] + [{"name": "<i>قراءة</i>", "value": 9}, {"name": "", "value": 0}]
+    r = c.put(f"/profile/classes/{gid}/points", json={"reasons": reasons, "scores": {a: {rid: 3, "nope": 2}, b: {rid: 0}, "x": {rid: 1}}, "since": "2026-09-06"})
+    assert r.status_code == 200, r.text
+    got = c.get(f"/profile/classes/{gid}/points").json()
+    assert got["scores"] == {a: {rid: 3}} and got["since"] == "2026-09-06"
+    assert got["reasons"][-2]["value"] == 5 and got["reasons"][-1] == {"id": got["reasons"][-1]["id"], "name": "نقطة", "value": 1}
+    assert c.put(f"/profile/classes/{gid}/points", json={"reasons": [{"name": str(i)} for i in range(13)]}).status_code == 400
+    assert other.get(f"/profile/classes/{gid}/points").status_code == 404
+    # a student taken off the roster loses their points
+    _roster(c, gid, ["خالد فهد"])
+    assert c.get(f"/profile/classes/{gid}/points").json()["scores"] == {}

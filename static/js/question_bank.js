@@ -31,7 +31,7 @@
 
   // ---------- where the teacher is: grades › a grade › a subject ----------
   // each screen is a step in the browser's history, so the phone's and the browser's Back go one step back
-  let routing = true, current = 'grades';
+  let routing = true, current = 'grades', toolKey = '';
   function mark(hash) {
     if (hash === location.hash) return;
     (routing ? history.replaceState : history.pushState).call(history, null, '', hash || location.pathname + location.search);
@@ -39,7 +39,7 @@
   const PARENT = {hub: 'grades', subjects: 'hub', editor: 'bank', tool: 'hub'};
   async function goTo(where) {
     await flush(); if (window.ClassTools) await ClassTools.leave();
-    ({grades: showGrades, hub: () => showHub(grade), bank: () => showGrade(grade)})[where]();
+    ({grades: showGrades, hub: () => showHub(grade), bank: () => showGrade(grade), games: () => openTool('games')})[where]();
   }
   const VIEWS = {grades: 'grades-view', hub: 'hub-view', subjects: 'subjects-view', editor: 'editor', tool: 'tool-view'};
   function view(which, toolLabel) {
@@ -53,6 +53,7 @@
     if (grade && which !== 'grades') parts.push(which === 'hub' ? here(grade.name) : link('hub', grade.name));
     if (which === 'subjects') parts.push(here('بنك الأسئلة'));
     if (which === 'editor') parts.push(link('bank', 'بنك الأسئلة'), here(cur.name));
+    if (which === 'tool' && toolKey.startsWith('games-')) parts.push(link('games', 'الألعاب التعليمية'));
     if (which === 'tool') parts.push(here(toolLabel));
     $('crumbs').innerHTML = parts.join('<span aria-hidden="true">›</span>');
     $('crumbs').querySelectorAll('[data-go]').forEach(a => {
@@ -72,6 +73,7 @@
     {k: 'marks', label: 'سجل الدرجات', icon: '<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M3.5 9h17M3.5 14h17M9.5 4v16.5"/>', hint: () => 'درجات الاختبارات والمشاركة لكل طالب'},
     {k: 'certificates', label: 'شهادات الشكر والتقدير', icon: '<rect x="3.5" y="4.5" width="17" height="12" rx="1.5"/><path d="M7.5 8.5h9M8.5 11.5h7"/><circle cx="12" cy="17.5" r="2.5"/><path d="M10.8 19.7l-.8 2.8 2-1 2 1-.8-2.8"/>', hint: () => 'شهادة جاهزة باسم كل طالب'},
     {k: 'random', label: 'الاختيار العشوائي والمجموعات', icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="8.5" cy="8.5" r="1.1"/><circle cx="15.5" cy="15.5" r="1.1"/><circle cx="15.5" cy="8.5" r="1.1"/><circle cx="8.5" cy="15.5" r="1.1"/><circle cx="12" cy="12" r="1.1"/>', hint: () => 'من يجاوب؟ أو قسّم الصف لمجموعات'},
+    {k: 'games', label: 'الألعاب التعليمية', icon: '<path d="M7 9.5h10a4 4 0 0 1 3.9 4.9l-.6 2.6a2.4 2.4 0 0 1-4 1.2L14.5 16h-5l-1.8 2.2a2.4 2.4 0 0 1-4-1.2l-.6-2.6A4 4 0 0 1 7 9.5z"/><path d="M8 12v3M6.5 13.5h3M15.5 12.8h.01M17.5 14.5h.01M12 9.5V6.5a2 2 0 0 1 2-2"/>', hint: () => 'نقاط الطلاب، مسابقة، عجلة الحظ، تحدي المجموعات'},
     {k: 'plan', label: 'توزيع المنهج', icon: '<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M9 4v16.5M15 4v16.5M3.5 9h17"/><path d="M5.6 12.5h1.6M11.2 15h1.6M16.8 17.5h1.6"/>', hint: () => 'وحدات البنك ودروسه على أسابيع الفصل'},
   ];
   function showHub(g) {
@@ -88,7 +90,10 @@
   window.addEventListener('qb-goto', e => { if (grade) openTool(e.detail); });
   function openTool(k) {
     if (k === 'bank') return showGrade(grade);
-    const h = HUB.find(x => x.k === k);
+    const game = k.startsWith('games-') && window.ClassTools.GAMES[k.slice(6)];
+    const h = game ? {label: game} : HUB.find(x => x.k === k);
+    if (!h) return showHub(grade);
+    toolKey = k;
     mark(`#g${grade.id}-${k}`);
     $('tool-h').textContent = h.label;
     $('tool-sub').innerHTML = `<bdi>${esc(grade.name)}</bdi>`;
@@ -422,10 +427,10 @@
   };
   $('voice-off').classList.toggle('hidden', !!(D && D.supported));
 
-  $('back').onclick = () => { if (PARENT[current]) goTo(PARENT[current]); };
+  $('back').onclick = () => { const up = current === 'tool' && toolKey.startsWith('games-') ? 'games' : PARENT[current]; if (up) goTo(up); };
 
   async function route() {
-    const g = location.hash.match(/^#g(\d+)(?:-(\w+))?$/), s = location.hash.match(/^#s(\d+)$/);
+    const g = location.hash.match(/^#g(\d+)(?:-([\w-]+))?$/), s = location.hash.match(/^#s(\d+)$/);
     if (s) {
       const sid = Number(s[1]), owner = tree.find(x => x.subjects.some(y => y.id === sid));
       if (owner) { grade = owner; return openSubject(sid); }
@@ -433,7 +438,7 @@
     const found = g && tree.find(x => x.id === Number(g[1]));
     if (!found) return showGrades();
     grade = found;
-    if (g[2] && HUB.some(h => h.k === g[2])) await openTool(g[2]); else showHub(found);
+    if (g[2] && HUB.some(h => h.k === g[2].split('-')[0])) await openTool(g[2]); else showHub(found);
   }
   window.addEventListener('popstate', async () => {
     await flush(); if (window.ClassTools) await ClassTools.leave();

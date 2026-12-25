@@ -373,6 +373,14 @@
     $$('.ct-checks input').forEach(c => { c.onchange = count; });
     $('#ct-all-on').onclick = () => { $$('.ct-checks input').forEach(c => { c.checked = true; }); count(); };
     $('#ct-all-off').onclick = () => { $$('.ct-checks input').forEach(c => { c.checked = false; }); count(); };
+    try {  // sent from «نقاط الطلاب»: the students with the most points
+      const pre = JSON.parse(sessionStorage.getItem('ct-cert-pick') || 'null');
+      sessionStorage.removeItem('ct-cert-pick');
+      if (pre && pre.grade === grade.id) {
+        $$('.ct-checks input').forEach(c => { c.checked = pre.ids.includes(c.value); });
+        if (pre.title) $('#ct-title').value = pre.title;
+      }
+    } catch (_) { /* nothing sent */ }
     $('#ct-make').onclick = e => busy(e.currentTarget, async () => {
       if (!picked().length) throw new Error('اختر طالبًا واحدًا على الأقل.');
       const body = {students: picked(), title: $('#ct-title').value, body: text.value, role: $('#ct-role').value, date: $('#ct-date').value};
@@ -485,10 +493,387 @@
     await load();
   }
 
-  const TOOLS = {students, attendance, marks, certificates, random, plan};
+  // ================================================================ الألعاب التعليمية (everything on the teacher's screen)
+  const GAMES = {points: 'نقاط الطلاب', quiz: 'مسابقة من البنك', wheel: 'عجلة الحظ', teams: 'تحدي المجموعات'};
+  const TONES = ['accent', 'second', 'third', 'fourth'];
+  let stopper = null;  // stops a running timer or wheel when the teacher leaves the game
+  const stop = () => { if (stopper) { try { stopper(); } catch (_) { /* gone */ } stopper = null; } };
+  const fullBtn = () => '<button type="button" class="btn ghost sm ct-full" data-full>⛶ ملء الشاشة</button>';
+  function bindFull(stage) {
+    $$('[data-full]').forEach(b => {
+      b.onclick = () => {
+        if (document.fullscreenElement) document.exitFullscreen?.();
+        else (stage.requestFullscreen || stage.webkitRequestFullscreen)?.call(stage);
+      };
+    });
+  }
+  async function presentToday() {
+    try { return (await ctx.call(url(`/attendance?start=${today()}&end=${today()}`))).days[today()] || null; } catch (_) { return null; }
+  }
+  const teamsKey = () => `ct-teams-${grade.id}`;
+  const loadTeams = () => { try { const t = JSON.parse(localStorage.getItem(teamsKey()) || 'null'); return t && Array.isArray(t.teams) ? t : null; } catch (_) { return null; } };
+  const saveTeams = t => { try { localStorage.setItem(teamsKey(), JSON.stringify(t)); } catch (_) { /* storage full */ } };
+
+  function games() {
+    const items = [
+      ['points', 'تعطي الطالب نقاطًا على المشاركة والانضباط والواجب، وترتيب الصف على الشاشة', '<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.4l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'],
+      ['quiz', 'أسئلة بنكك على الشاشة بمؤقت، وإظهار الإجابة، ونقاط للفرق', '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17h.01"/>'],
+      ['wheel', 'عجلة تدور وتختار طالبًا أو سؤالًا أو أي قائمة تكتبها', '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18"/><circle cx="12" cy="12" r="2"/>'],
+      ['teams', 'قسّم الصف فرقًا تتنافس على النقاط طوال الحصة', '<circle cx="8" cy="8" r="2.5"/><circle cx="16" cy="8" r="2.5"/><path d="M3.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5M11.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5"/>'],
+    ];
+    box().innerHTML = `<p class="muted">كل الألعاب تعمل من جهازك على شاشة العرض في الفصل.</p>
+      <div class="qb-tiles qb-hub">${items.map(([k, hint, ico], i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${TONES[i]})" data-goto="games-${k}">
+        <span class="qb-hub-ico"><svg class="ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg></span>
+        <b>${GAMES[k]}</b><small>${hint}</small></button>`).join('')}</div>`;
+  }
+
+  // ---------------------------------------------------------------- نقاط الطلاب
+  async function gamePoints() {
+    if (!roster.length) { box().innerHTML = noRoster(); return; }
+    let data;
+    try { data = await ctx.call(url('/points')); } catch (err) { msg(err.message, true); return; }
+    let reason = data.reasons[0]?.id, undo = null, board = false;
+    const savePoints = () => later(async () => { const b = await ctx.call(url('/points'), {method: 'PUT', json: data}); data.reasons.forEach((r, i) => { r.id = b.reasons[i].id; }); }, 500);
+    const total = sid => Object.values(data.scores[sid] || {}).reduce((a, b) => a + b, 0);
+    box().innerHTML = `
+      <div class="ct-stage" id="ct-stage">
+        <div class="row between ct-stage-head"><div class="row ct-reasons" id="ct-reasons" role="radiogroup" aria-label="سبب النقطة"></div>
+          <div class="row">${fullBtn()}<button type="button" class="btn ghost sm" id="ct-board">الترتيب</button></div></div>
+        <p class="muted ct-points-hint" id="ct-points-hint">اختر السبب ثم اضغط على الطالب.</p>
+        <div class="ct-cards" id="ct-cards"></div>
+      </div>
+      <div class="row ct-points-tools">
+        <button type="button" class="btn ghost sm" id="ct-undo" disabled>↶ تراجع</button>
+        <button type="button" class="btn secondary sm" id="ct-reasons-edit">تعديل الأسباب</button>
+        <button type="button" class="btn secondary sm" id="ct-top-cert">شهادات للأعلى نقاطًا</button>
+        <button type="button" class="btn red sm" id="ct-reset">تصفير النقاط</button>
+        <span class="muted" id="ct-since"></span>
+      </div>
+      <div id="ct-reason-editor" class="hidden"></div>`;
+    const renderReasons = () => {
+      if (!data.reasons.some(r => r.id === reason)) reason = data.reasons[0]?.id;
+      $('#ct-reasons').innerHTML = data.reasons.map(r => `<button type="button" role="radio" aria-checked="${r.id === reason}" class="ct-reason${r.id === reason ? ' on' : ''}${r.value < 0 ? ' neg' : ''}" data-r="${esc(r.id)}">${esc(r.name)} <b dir="ltr">${r.value > 0 ? '+' : ''}${r.value}</b></button>`).join('');
+      $$('[data-r]').forEach(b => { b.onclick = () => { reason = b.dataset.r; renderReasons(); }; });
+    };
+    const renderCards = () => {
+      const list = board ? [...roster].sort((a, b) => total(b.id) - total(a.id)) : roster;
+      let rank = 0, prev = null;
+      $('#ct-cards').classList.toggle('board', board);
+      $('#ct-cards').innerHTML = list.map((s, i) => {
+        const t = total(s.id);
+        if (t !== prev) { rank = i + 1; prev = t; }
+        return `<button type="button" class="ct-card${board && rank <= 3 && t > 0 ? ' top' + rank : ''}" data-s="${esc(s.id)}" style="--tc:var(--${TONES[i % 4]})">
+          ${board ? `<span class="ct-rank">${rank}</span>` : ''}<span class="ct-card-name"><bdi>${esc(s.name)}</bdi></span><b class="ct-card-pts">${t}</b></button>`;
+      }).join('');
+      $$('#ct-cards [data-s]').forEach(c => {
+        c.onclick = () => {
+          const r = data.reasons.find(x => x.id === reason);
+          if (!r) return;
+          const row = data.scores[c.dataset.s] = data.scores[c.dataset.s] || {};
+          row[r.id] = (row[r.id] || 0) + r.value;
+          undo = {sid: c.dataset.s, rid: r.id, v: r.value};
+          $('#ct-undo').disabled = false;
+          const name = roster.find(s => s.id === c.dataset.s)?.name;
+          $('#ct-points-hint').textContent = `${r.name} (${r.value > 0 ? 'نقطة' : 'خصم'}${Math.abs(r.value) > 1 ? ' ×' + Math.abs(r.value) : ''}) لـ${name}`;
+          renderCards(); savePoints();
+          const el = box().querySelector(`#ct-cards [data-s="${c.dataset.s}"]`);
+          el?.classList.add(r.value > 0 ? 'pop' : 'drop');
+        };
+      });
+      $('#ct-since').textContent = data.since ? `منذ ${dayName(data.since)}` : '';
+    };
+    $('#ct-board').onclick = () => { board = !board; $('#ct-board').textContent = board ? 'الأسماء بالترتيب الأصلي' : 'الترتيب'; renderCards(); };
+    $('#ct-undo').onclick = () => {
+      if (!undo) return;
+      const row = data.scores[undo.sid] || {};
+      row[undo.rid] = (row[undo.rid] || 0) - undo.v;
+      if (!row[undo.rid]) delete row[undo.rid];
+      undo = null; $('#ct-undo').disabled = true; $('#ct-points-hint').textContent = 'تم التراجع عن آخر نقطة.';
+      renderCards(); savePoints();
+    };
+    $('#ct-reset').onclick = async () => {
+      if (!await ctx.ask('تصفير نقاط جميع الطلاب والبدء من اليوم؟ لا يمكن التراجع.', {title: 'تصفير النقاط؟', ok: 'تصفير', danger: true})) return;
+      data.scores = {}; data.since = today(); undo = null; $('#ct-undo').disabled = true;
+      renderCards(); savePoints();
+    };
+    $('#ct-top-cert').onclick = () => {
+      const top = [...roster].filter(s => total(s.id) > 0).sort((a, b) => total(b.id) - total(a.id));
+      if (!top.length) return msg('لا يوجد طالب لديه نقاط بعد.', true);
+      const cut = top.length > 3 ? total(top[2].id) : 0;
+      const pick = top.filter(s => total(s.id) >= Math.max(cut, 1)).slice(0, 10).map(s => s.id);
+      sessionStorage.setItem('ct-cert-pick', JSON.stringify({grade: grade.id, ids: pick, title: 'شهادة تميّز'}));
+      window.dispatchEvent(new CustomEvent('qb-goto', {detail: 'certificates'}));
+      };
+    $('#ct-reasons-edit').onclick = () => {
+      const ed = $('#ct-reason-editor');
+      if (!ed.classList.contains('hidden')) { ed.classList.add('hidden'); return; }
+      const draw = () => {
+        ed.innerHTML = `<h3>أسباب النقاط</h3><ol class="ct-reason-list">${data.reasons.map((r, i) => `<li data-i="${i}">
+            <input type="text" maxlength="30" value="${esc(r.name)}" aria-label="السبب">
+            <select aria-label="قيمته">${[5, 4, 3, 2, 1, -1, -2, -3, -4, -5].map(v => `<option value="${v}"${v === r.value ? ' selected' : ''}>${v > 0 ? '+' : ''}${v}</option>`).join('')}</select>
+            <button type="button" class="icon-btn" data-del aria-label="حذف السبب">×</button></li>`).join('')}</ol>
+          ${data.reasons.length < 12 ? '<button type="button" class="btn secondary sm" id="ct-reason-add">+ سبب</button>' : ''}
+          <p class="hint">حذف سبب يحذف نقاطه من مجموع الطلاب.</p>`;
+        ed.querySelectorAll('li').forEach(li => {
+          const r = data.reasons[Number(li.dataset.i)];
+          li.querySelector('input').oninput = e => { r.name = e.target.value; renderReasons(); savePoints(); };
+          li.querySelector('select').onchange = e => { r.value = Number(e.target.value); renderReasons(); savePoints(); };
+          li.querySelector('[data-del]').onclick = async () => {
+            if (data.reasons.length < 2) return msg('أبقِ سببًا واحدًا على الأقل.', true);
+            if (!await ctx.ask(`حذف «${r.name}» ونقاطه؟`, {title: 'حذف السبب؟', ok: 'حذف', danger: true})) return;
+            data.reasons = data.reasons.filter(x => x !== r);
+            Object.values(data.scores).forEach(row => { delete row[r.id]; });
+            draw(); renderReasons(); renderCards(); savePoints();
+          };
+        });
+        const add = ed.querySelector('#ct-reason-add');
+        if (add) add.onclick = () => { data.reasons.push({id: rid(), name: 'سبب جديد', value: 1}); draw(); renderReasons(); savePoints(); ed.querySelector('li:last-child input')?.select(); };
+      };
+      ed.classList.remove('hidden'); draw();
+    };
+    bindFull($('#ct-stage'));
+    renderReasons(); renderCards();
+  }
+
+  // ---------------------------------------------------------------- تحدي المجموعات
+  async function gameTeams() {
+    const present = await presentToday();
+    const draw = () => {
+      const t = loadTeams();
+      if (!t) return setup();
+      const best = Math.max(...t.teams.map(x => x.score));
+      box().innerHTML = `
+        <div class="ct-stage" id="ct-stage">
+          <div class="row between ct-stage-head"><b>${esc(t.title || 'تحدي المجموعات')}</b><div class="row">${fullBtn()}</div></div>
+          <div class="ct-teams">${t.teams.map((x, i) => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[i % 4]})" data-t="${i}">
+              <input class="ct-team-name" value="${esc(x.name)}" maxlength="30" aria-label="اسم الفريق">
+              <b class="ct-team-score" aria-live="polite">${x.score}</b>
+              <div class="row ct-team-btns"><button type="button" class="btn" data-add="1" dir="ltr">+1</button><button type="button" class="btn secondary" data-add="3" dir="ltr">+3</button><button type="button" class="btn ghost" data-add="-1" dir="ltr">−1</button></div>
+              ${x.members.length ? `<details><summary>الأعضاء (${x.members.length})</summary><ol>${x.members.map(m => `<li><bdi>${esc(m)}</bdi></li>`).join('')}</ol></details>` : ''}
+            </div>`).join('')}</div>
+        </div>
+        <div class="row ct-points-tools"><button type="button" class="btn secondary sm" id="ct-zero">تصفير النتائج</button><button type="button" class="btn red sm" id="ct-new">تحدٍّ جديد</button>
+          <span class="muted">الفرق محفوظة على هذا الجهاز، وتستخدمها «مسابقة من البنك» لاحتساب النقاط.</span></div>`;
+      $$('.ct-team').forEach(el => {
+        const x = t.teams[Number(el.dataset.t)];
+        el.querySelector('.ct-team-name').oninput = e => { x.name = e.target.value.slice(0, 30) || x.name; saveTeams(t); };
+        el.querySelectorAll('[data-add]').forEach(b => { b.onclick = () => { x.score += Number(b.dataset.add); saveTeams(t); draw(); box().querySelector(`[data-t="${el.dataset.t}"]`)?.classList.add(Number(b.dataset.add) > 0 ? 'pop' : 'drop'); }; });
+      });
+      $('#ct-zero').onclick = () => { t.teams.forEach(x => { x.score = 0; }); saveTeams(t); draw(); };
+      $('#ct-new').onclick = async () => { if (!await ctx.ask('إنهاء التحدي الحالي وتكوين فرق جديدة؟', {title: 'تحدٍّ جديد؟', ok: 'نعم'})) return; localStorage.removeItem(teamsKey()); setup(); };
+      bindFull($('#ct-stage'));
+    };
+    const setup = () => {
+      box().innerHTML = `
+        <div class="ct-range">
+          <label class="field">عدد الفرق<select id="ct-n">${[2, 3, 4, 5, 6, 7, 8].map(n => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="field">الأعضاء<select id="ct-fill">${roster.length ? '<option value="auto">توزيع الطلاب عشوائيًا</option>' : ''}<option value="none">فرق بأسماء فقط</option></select></label>
+        </div>
+        ${roster.length ? `<label class="check-row ct-present"><input type="checkbox" id="ct-only"${present ? ' checked' : ' disabled'}> الحاضرون اليوم فقط ${present ? '' : '<small class="muted">(لم يُحضَّر اليوم بعد)</small>'}</label>` : ''}
+        <button type="button" class="btn" id="ct-start">ابدأ التحدي</button>`;
+      $('#ct-start').onclick = () => {
+        const n = Number($('#ct-n').value);
+        const pool = roster.filter(s => !($('#ct-only')?.checked && present) || ['p', 'l'].includes(present[s.id]));
+        const teams = Array.from({length: n}, (_, i) => ({name: `الفريق ${i + 1}`, score: 0, members: []}));
+        if ($('#ct-fill').value === 'auto') shuffle(pool).forEach((s, i) => teams[i % n].members.push(s.name));
+        saveTeams({teams, at: today()}); draw();
+      };
+    };
+    draw();
+  }
+
+  // ---------------------------------------------------------------- عجلة الحظ
+  async function gameWheel() {
+    const present = await presentToday();
+    box().innerHTML = `
+      <div class="ct-wheel-wrap">
+        <div class="ct-stage ct-wheel-stage" id="ct-stage">
+          <div class="row between ct-stage-head"><b id="ct-wheel-count"></b>${fullBtn()}</div>
+          <div class="ct-wheel-box"><span class="ct-pointer" aria-hidden="true">▼</span><canvas id="ct-wheel" width="520" height="520" role="img" aria-label="عجلة الحظ"></canvas></div>
+          <div class="ct-picked" id="ct-wheel-out" aria-live="polite">—</div>
+          <div class="row ct-wheel-btns"><button type="button" class="btn" id="ct-spin">أدر العجلة</button></div>
+        </div>
+        <div class="ct-wheel-side">
+          <label class="field">في العجلة<select id="ct-src">${roster.length ? '<option value="students">طلاب الصف</option>' : ''}<option value="list">قائمة أكتبها</option></select></label>
+          ${roster.length ? `<label class="check-row"><input type="checkbox" id="ct-only"${present ? ' checked' : ' disabled'}> الحاضرون اليوم فقط</label>` : ''}
+          <label class="check-row"><input type="checkbox" id="ct-drop" checked> احذف الفائز من العجلة بعد اختياره</label>
+          <label class="field hidden" id="ct-list-f">كل سطر خانة في العجلة<textarea id="ct-list" rows="7" placeholder="سؤال 1&#10;سؤال 2&#10;جائزة"></textarea></label>
+          <button type="button" class="btn ghost sm" id="ct-refill">أعد كل الأسماء</button>
+        </div>
+      </div>`;
+    const cv = $('#ct-wheel'), g = cv.getContext('2d');
+    const css = getComputedStyle(document.documentElement);
+    const colors = TONES.map(t => css.getPropertyValue(`--${t}`).trim() || '#164E3B');
+    let items = [], angle = 0, spinning = false, raf = null;
+    const source = () => {
+      if ($('#ct-src').value === 'list') return $('#ct-list').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 80);
+      return roster.filter(s => !($('#ct-only')?.checked && present) || ['p', 'l'].includes(present[s.id])).map(s => s.name);
+    };
+    const refill = () => { items = source(); draw(); };
+    function draw() {
+      const n = items.length, R = cv.width / 2;
+      g.clearRect(0, 0, cv.width, cv.height);
+      $('#ct-wheel-count').textContent = n ? `في العجلة: ${n}` : 'العجلة فارغة';
+      $('#ct-spin').disabled = !n || spinning;
+      if (!n) { g.fillStyle = '#ddd'; g.beginPath(); g.arc(R, R, R - 4, 0, 2 * Math.PI); g.fill(); return; }
+      const step = 2 * Math.PI / n;
+      for (let i = 0; i < n; i++) {
+        const a0 = angle + i * step - Math.PI / 2;
+        g.beginPath(); g.moveTo(R, R); g.arc(R, R, R - 4, a0, a0 + step); g.closePath();
+        g.fillStyle = colors[i % 4]; g.globalAlpha = i % 8 < 4 ? 1 : 0.82; g.fill(); g.globalAlpha = 1;
+        g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+        // names on the left half are turned the other way, so no name reads upside down
+        const mid = a0 + step / 2, flip = Math.cos(mid) < 0;
+        g.save(); g.translate(R, R); g.rotate(flip ? mid + Math.PI : mid); g.direction = 'rtl'; g.textAlign = flip ? 'left' : 'right'; g.fillStyle = '#fff';
+        const fs = Math.max(11, Math.min(24, 300 / n + 8));
+        g.font = `600 ${fs}px ${getComputedStyle(document.body).fontFamily}`;
+        let label = items[i]; const maxW = R - 40;
+        while (g.measureText(label).width > maxW && label.length > 3) label = label.slice(0, -2);
+        if (label !== items[i]) label += '…';
+        g.fillText(label, flip ? -(R - 18) : R - 18, fs / 3); g.restore();
+      }
+      g.beginPath(); g.arc(R, R, 26, 0, 2 * Math.PI); g.fillStyle = '#fff'; g.fill();
+    }
+    $('#ct-spin').onclick = () => {
+      if (spinning || !items.length) return;
+      spinning = true; $('#ct-spin').disabled = true; $('#ct-wheel-out').classList.add('rolling'); $('#ct-wheel-out').textContent = '…';
+      const n = items.length, step = 2 * Math.PI / n, win = Math.floor(Math.random() * n);
+      // the pointer is at the top: the winning slice's middle ends there
+      const target = -(win * step + step / 2) + (Math.random() - 0.5) * step * 0.6;
+      const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const start = angle, turns = quiet ? 0 : 6, end = target + 2 * Math.PI * (Math.ceil((start - target) / (2 * Math.PI)) + turns);
+      const t0 = performance.now(), dur = quiet ? 1 : 4200;
+      const tick = now => {
+        const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 4);
+        angle = start + (end - start) * e; draw();
+        if (k < 1) { raf = requestAnimationFrame(tick); return; }
+        angle = ((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        spinning = false;
+        $('#ct-wheel-out').textContent = items[win]; $('#ct-wheel-out').classList.remove('rolling');
+        if ($('#ct-drop').checked) setTimeout(() => { if (!spinning) { items.splice(win, 1); draw(); } }, 1400);
+        else draw();
+      };
+      raf = requestAnimationFrame(tick);
+    };
+    stopper = () => cancelAnimationFrame(raf);
+    $('#ct-src').onchange = () => { $('#ct-list-f').classList.toggle('hidden', $('#ct-src').value !== 'list'); if ($('#ct-only')) $('#ct-only').closest('label').classList.toggle('hidden', $('#ct-src').value === 'list'); refill(); };
+    $('#ct-list').oninput = () => { if (!spinning) refill(); };
+    if ($('#ct-only')) $('#ct-only').onchange = refill;
+    $('#ct-refill').onclick = refill;
+    if (!roster.length) $('#ct-list-f').classList.remove('hidden');
+    bindFull($('#ct-stage'));
+    refill();
+  }
+
+  // ---------------------------------------------------------------- مسابقة من البنك
+  async function gameQuiz() {
+    const subs = grade.subjects || [];
+    if (!subs.length) {
+      box().innerHTML = '<div class="ct-empty"><p>أضف مادة وأسئلتها في «بنك الأسئلة» أولًا، ثم العب بها هنا.</p><button type="button" class="btn" data-goto="bank">افتح بنك الأسئلة</button></div>';
+      return;
+    }
+    let subject = null;
+    box().innerHTML = `
+      <div class="ct-range">
+        <label class="field">المادة<select id="ct-sub">${subs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
+        <label class="field">الفصل الدراسي<select id="ct-term">${Object.entries(CFG.terms).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+        <label class="field">الوحدة<select id="ct-unit"></select></label>
+        <label class="field">عدد الأسئلة<input type="number" id="ct-count" min="1" max="50" value="10"></label>
+        <label class="field">وقت كل سؤال<select id="ct-secs"><option value="0">بلا مؤقت</option><option value="15">15 ثانية</option><option value="30" selected>30 ثانية</option><option value="45">45 ثانية</option><option value="60">دقيقة</option><option value="120">دقيقتان</option></select></label>
+      </div>
+      <div class="row ct-kinds">${Object.entries(CFG.kinds).map(([k, v]) => `<label class="check-row"><input type="checkbox" value="${k}"${k !== 'essay' ? ' checked' : ''}> ${esc(v)}</label>`).join('')}</div>
+      <p class="muted" id="ct-have"></p>
+      <div class="row"><button type="button" class="btn" id="ct-play" disabled>ابدأ المسابقة</button><span class="muted" id="ct-teams-note"></span></div>`;
+    const units = () => subject ? subject.terms[$('#ct-term').value].units : [];
+    const usable = q => q.text && (q.kind !== 'mcq' || (q.choices || []).filter(Boolean).length >= 2);
+    const pool = () => {
+      const kinds = new Set($$('.ct-kinds input:checked').map(c => c.value)), u = $('#ct-unit').value;
+      return units().filter(x => !u || x.id === u).flatMap(x => x.lessons.flatMap(l => l.questions)).filter(q => kinds.has(q.kind) && usable(q));
+    };
+    const have = () => {
+      const n = pool().length;
+      $('#ct-have').textContent = !n ? 'لا توجد أسئلة بهذه الاختيارات.' : n === 1 ? 'متاح سؤال واحد.' : n === 2 ? 'متاح سؤالان.' : `متاح ${n} ${n <= 10 ? 'أسئلة' : 'سؤالًا'}.`;
+      $('#ct-play').disabled = !n;
+    };
+    const fillUnits = () => {
+      $('#ct-unit').innerHTML = '<option value="">كل الوحدات</option>' + units().filter(u => u.lessons.some(l => l.questions.length)).map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
+      have();
+    };
+    const load = async () => {
+      try { subject = (await ctx.call(`/profile/question-bank/subjects/${$('#ct-sub').value}`)).subject; } catch (err) { msg(err.message, true); subject = null; }
+      const k = Object.keys(CFG.terms).find(t => subject && subject.terms[t].units.some(u => u.lessons.some(l => l.questions.length)));
+      if (k) $('#ct-term').value = k;
+      fillUnits();
+    };
+    $('#ct-sub').onchange = load; $('#ct-term').onchange = fillUnits; $('#ct-unit').onchange = have;
+    $$('.ct-kinds input').forEach(c => { c.onchange = have; });
+    const t = loadTeams();
+    $('#ct-teams-note').textContent = t ? `تُحتسب النقاط لفرق «تحدي المجموعات» (${t.teams.length}).` : 'لتحتسب نقاطًا للفرق كوّنها أولًا في «تحدي المجموعات».';
+    $('#ct-play').onclick = () => play(shuffle(pool()).slice(0, Math.max(1, Math.min(50, Number($('#ct-count').value) || 10))), Number($('#ct-secs').value));
+    await load();
+
+    function play(qs, secs) {
+      let i = 0, shown = false, timer = null, left = 0;
+      const LET = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+      const teams = loadTeams();
+      const one = () => {
+        clearInterval(timer); shown = false;
+        const q = qs[i];
+        const choices = q.kind === 'mcq' ? q.choices.map((c, k) => [c, k]).filter(([c]) => c) : q.kind === 'tf' ? [['صح', true], ['خطأ', false]] : [];
+        box().innerHTML = `
+          <div class="ct-stage ct-quiz" id="ct-stage">
+            <div class="row between ct-stage-head"><b>سؤال ${i + 1} من ${qs.length}</b><div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
+            ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
+            <div class="ct-q-kind">${esc(CFG.kinds[q.kind])}</div>
+            <div class="ct-q-text"><bdi>${esc(q.text)}</bdi></div>
+            ${choices.length ? `<ol class="ct-choices${q.kind === 'tf' ? ' tf' : ''}">${choices.map(([c, v], k) => `<li style="--tc:var(--${TONES[k % 4]})" data-v="${String(v)}"><span>${q.kind === 'tf' ? '' : LET[k]}</span><bdi>${esc(c)}</bdi></li>`).join('')}</ol>`
+              : `<div class="ct-essay-answer hidden" id="ct-essay">${q.answer ? `<b>الإجابة النموذجية:</b> <bdi>${esc(q.answer)}</bdi>` : 'لا توجد إجابة نموذجية لهذا السؤال.'}</div>`}
+            <div class="row ct-quiz-btns"><button type="button" class="btn" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'السؤال التالي ←' : 'النتيجة'}</button></div>
+            ${teams ? `<div class="ct-quiz-teams" id="ct-quiz-teams">${teams.teams.map((x, k) => `<button type="button" class="ct-qteam" style="--tc:var(--${TONES[k % 4]})" data-k="${k}"><bdi>${esc(x.name)}</bdi> <b>${x.score}</b></button>`).join('')}<small class="muted">اضغط الفريق الذي أجاب صحيحًا (+1)</small></div>` : ''}
+          </div>`;
+        bindFull($('#ct-stage'));
+        $('#ct-show').onclick = reveal;
+        $('#ct-next').onclick = () => { clearInterval(timer); i += 1; if (i < qs.length) one(); else end(); };
+        $$('.ct-qteam').forEach(b => {
+          b.onclick = () => { const x = teams.teams[Number(b.dataset.k)]; x.score += 1; saveTeams(teams); b.querySelector('b').textContent = x.score; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); };
+        });
+        if (secs) {
+          left = secs;
+          const show = () => { $('#ct-timer').textContent = `${left} ث`; const bar = $('#ct-timebar'); if (bar) bar.style.width = `${100 * left / secs}%`; $('#ct-timer').classList.toggle('low', left <= 5); };
+          show();
+          timer = setInterval(() => { left -= 1; show(); if (left <= 0) { clearInterval(timer); $('#ct-timer').textContent = 'انتهى الوقت'; } }, 1000);
+          stopper = () => clearInterval(timer);
+        }
+      };
+      const reveal = () => {
+        if (shown) return; shown = true; clearInterval(timer);
+        const q = qs[i];
+        if (q.kind === 'essay') { $('#ct-essay').classList.remove('hidden'); return; }
+        const right = q.kind === 'mcq' ? String(q.answer) : q.answer === true ? 'true' : q.answer === false ? 'false' : null;
+        $$('.ct-choices li').forEach(li => { li.classList.add(li.dataset.v === right ? 'right' : 'dim'); });
+        if (right === null || right === 'null') $('#ct-show').insertAdjacentHTML('afterend', '<span class="muted">لم تُحدَّد الإجابة الصحيحة في البنك.</span>');
+      };
+      const end = () => {
+        const tm = loadTeams();
+        const best = tm ? Math.max(...tm.teams.map(x => x.score)) : 0;
+        box().innerHTML = `<div class="ct-stage" id="ct-stage"><div class="row between ct-stage-head"><b>انتهت المسابقة</b>${fullBtn()}</div>
+          ${tm ? `<div class="ct-teams">${[...tm.teams].map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score).map(x => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[x.k % 4]})"><b class="ct-team-title"><bdi>${esc(x.name)}</bdi></b><b class="ct-team-score">${x.score}</b></div>`).join('')}</div>`
+            : `<p class="ct-picked">أحسنتم! ${qs.length === 1 ? 'سؤال واحد' : `${qs.length} ${qs.length <= 10 ? 'أسئلة' : 'سؤالًا'}`}</p>`}
+          <div class="row"><button type="button" class="btn" id="ct-again">مسابقة جديدة</button></div></div>`;
+        bindFull($('#ct-stage'));
+        $('#ct-again').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); gameQuiz(); };
+      };
+      one();
+    }
+  }
+
+  const TOOLS = {students, attendance, marks, certificates, random, plan, games,
+    'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams};
   window.ClassTools = {
+    GAMES,
     async open(k, g, c) {
-      await flush();
+      await flush(); stop();
+      if (document.fullscreenElement) document.exitFullscreen?.();
       kind = k; grade = g; ctx = c; msg(''); saved('');
       box().innerHTML = '<p class="muted"><span class="spinner"></span> جارٍ التحميل…</p>';
       try { roster = (await ctx.call(url('/students'))).students; }
@@ -498,6 +883,6 @@
         b.onclick = () => window.dispatchEvent(new CustomEvent('qb-goto', {detail: b.dataset.goto}));
       });
     },
-    leave: flush,
+    async leave() { stop(); if (document.fullscreenElement) document.exitFullscreen?.(); await flush(); },
   };
 })();

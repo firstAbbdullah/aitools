@@ -134,6 +134,51 @@ def books(data, roster: list[dict]) -> dict:
     return {"books": out}
 
 
+MAX_REASONS = 12
+MAX_POINTS = 100000
+DEFAULT_REASONS = [("مشاركة", 1), ("انضباط", 1), ("واجب", 1), ("تعاون", 1), ("إزعاج", -1)]
+
+
+def points(data, roster: list[dict]) -> dict:
+    """نقاط الطلاب: the reasons a teacher gives points for (each worth -5..+5) and, per student, the sum per reason."""
+    data = data if isinstance(data, dict) else {}
+    raw = data.get("reasons") if isinstance(data.get("reasons"), list) else None
+    if raw is None:
+        raw = [{"name": n, "value": v} for n, v in DEFAULT_REASONS]
+    if len(raw) > MAX_REASONS:
+        raise ClassError(f"الحد {MAX_REASONS} سببًا للنقاط.")
+    seen, reasons = set(), []
+    for r in raw:
+        r = r if isinstance(r, dict) else {}
+        try:
+            v = int(float(r.get("value", 1)))
+        except (TypeError, ValueError):
+            v = 1
+        v = max(-5, min(5, v)) or 1
+        reasons.append({"id": _id(r.get("id"), seen), "name": text(r.get("name"), 30) or "نقطة", "value": v})
+    ids, rids, scores = {s["id"] for s in roster}, {r["id"] for r in reasons}, {}
+    got = data.get("scores") if isinstance(data.get("scores"), dict) else {}
+    for sid, row in got.items():
+        if sid not in ids or not isinstance(row, dict):
+            continue
+        kept = {}
+        for rid, n in row.items():
+            try:
+                n = int(n)
+            except (TypeError, ValueError):
+                continue
+            if rid in rids and n:
+                kept[rid] = max(-MAX_POINTS, min(MAX_POINTS, n))
+        if kept:
+            scores[sid] = kept
+    since = data.get("since")
+    try:
+        since = day(since) if since else ""
+    except ClassError:
+        since = ""
+    return {"reasons": reasons, "scores": scores, "since": since}
+
+
 # ---------------------------------------------------------------- reading a roster from a file
 
 def roster_from_file(name: str, data: bytes) -> list[str]:

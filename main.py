@@ -1802,6 +1802,23 @@ async def class_marks_export(grade_id: int, fmt: str, request: Request):
     return _class_file(data, fmt, f"سجل-الدرجات-{grade['name']}-{book['name']}")
 
 
+@app.get("/profile/classes/{grade_id}/points")
+async def class_points(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    return classes.points(await run_in_threadpool(db.class_doc, user["id"], grade_id, "points"), await _roster(user, grade_id))
+
+
+@app.put("/profile/classes/{grade_id}/points")
+async def class_points_save(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    try:
+        data = classes.points(await _json_body(request), await _roster(user, grade_id))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "points", data)
+    return {"ok": True, **data}
+
+
 @app.post("/profile/classes/{grade_id}/certificates")
 async def class_certificates(grade_id: int, request: Request):
     user, grade = await _class(request, grade_id)
