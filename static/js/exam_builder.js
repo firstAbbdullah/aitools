@@ -179,6 +179,16 @@
       sel.onchange = () => { item.lines = Number(sel.value); save(); };
       li.appendChild(lab);
     }
+    if (item.bq && window.ExamBank && window.ExamBank.canSwap(part.type)) {  // drawn from بنك الأسئلة: another one like it
+      const sw = document.createElement('button');
+      sw.type = 'button'; sw.className = 'btn ghost sm eb-swap'; sw.textContent = 'سؤال آخر من البنك';
+      sw.onclick = () => {
+        const next = window.ExamBank.swap(part.type, item.bq);
+        if (!next) return showError('error', 'لا توجد أسئلة أخرى من هذا النوع في الدروس المختارة.');
+        part.items[i] = next; save(); render();
+      };
+      li.querySelector('.eb-item-row').after(sw);
+    }
     li.querySelector('[data-act="del-item"]').onclick = () => {
       if (part.items.length === 1) { part.items[0] = blankItem(part.type); } else part.items.splice(i, 1);
       save(); render();
@@ -290,6 +300,20 @@
     $('result').classList.add('hidden'); $('form-card').classList.remove('hidden'); $('editor').classList.remove('hidden');
   };
 
+  // بنك الأسئلة adds its questions through this
+  window.ExamBuilder = {
+    limits: L, instructions: CFG.instructions,
+    used: () => new Set(S.parts.flatMap(p => p.items.map(i => i.bq).filter(Boolean))),
+    addParts(parts) {
+      const blank = S.parts.length === 1 && S.parts[0].items.every(i => !(i.text || '').trim());
+      if (blank) S.parts = [];
+      const room = L.parts - S.parts.length;
+      S.parts.push(...parts.slice(0, room));
+      save(); render();
+      partsBox.lastElementChild?.scrollIntoView({behavior: 'smooth', block: 'center'});
+      return Math.min(parts.length, room);
+    },
+  };
   showForm();
   render();
 })();

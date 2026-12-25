@@ -37,6 +37,7 @@ import tempfiles
 import uploads
 import user_files
 import user_forms
+import question_bank
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -1515,6 +1516,89 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     storage.track("process", tool.id)
     storage.track("files", tool.id, len(payload))
     return result
+
+
+# ---------- بنك الأسئلة: the teacher's questions by grade, term, subject, unit and lesson ----------
+
+def _bank_json(b: dict, full: bool = True) -> dict:
+    out = {"id": b["id"], "grade": b["grade"], "term": b["term"], "subject": b["subject"], "updated_at": b["updated_at"],
+           "counts": question_bank.counts(b["data"])}
+    if full:
+        out["units"] = b["data"]["units"]
+    return out
+
+
+def _bank_error(exc: ValueError) -> HTTPException:
+    if str(exc) == "full":
+        return HTTPException(400, f"وصلت إلى الحد ({question_bank.MAX_SUBJECTS} مادة)؛ احذف مادة لا تحتاجها.")
+    return HTTPException(400, "هذه المادة موجودة في بنكك لهذا الصف والفصل؛ افتحها من القائمة.")
+
+
+@app.get("/question-bank", response_class=HTMLResponse)
+async def question_bank_page(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        return login_redirect("/question-bank")
+    qb = question_bank
+    return templates.TemplateResponse(request, "question_bank.html", {
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "question_bank",
+        "qb": {"grades": qb.GRADES, "terms": qb.TERMS, "subjects": qb.SUBJECTS, "kinds": qb.KINDS, "levels": qb.LEVELS,
+               "limits": {"units": qb.MAX_UNITS, "lessons": qb.MAX_LESSONS, "questions": qb.MAX_QUESTIONS,
+                          "text": qb.MAX_TEXT, "choice": qb.MAX_CHOICE, "choices": qb.MAX_CHOICES, "lines": qb.MAX_LINES,
+                          "name": qb.MAX_NAME}}})
+
+
+@app.get("/profile/question-bank")
+async def bank_list(request: Request, full: int = 0):
+    user = auth.require_user(request)
+    rows = await run_in_threadpool(db.list_banks, user["id"])
+    return {"subjects": [_bank_json(b, bool(full)) for b in rows], "max": question_bank.MAX_SUBJECTS}
+
+
+@app.post("/profile/question-bank")
+async def bank_create(request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    try:
+        data = question_bank.clean({**body, "units": body.get("units") or []})
+        rec = await run_in_threadpool(db.save_bank, user["id"], data, None, question_bank.MAX_SUBJECTS)
+    except AnalysisError as exc:
+        raise HTTPException(400, _safe_detail(exc, "bank create"))
+    except ValueError as exc:
+        raise _bank_error(exc)
+    return {"ok": True, "subject": _bank_json(rec)}
+
+
+@app.get("/profile/question-bank/{bank_id}")
+async def bank_get(bank_id: int, request: Request):
+    user = auth.require_user(request)
+    rec = await run_in_threadpool(db.get_bank, user["id"], bank_id)
+    if not rec:
+        raise HTTPException(404, "المادة غير موجودة.")
+    return {"subject": _bank_json(rec)}
+
+
+@app.put("/profile/question-bank/{bank_id}")
+async def bank_put(bank_id: int, request: Request):
+    user = auth.require_user(request)
+    try:
+        data = question_bank.clean(await _json_body(request))
+        rec = await run_in_threadpool(db.save_bank, user["id"], data, bank_id)
+    except AnalysisError as exc:
+        raise HTTPException(400, _safe_detail(exc, "bank save"))
+    except ValueError as exc:
+        raise _bank_error(exc)
+    if not rec:
+        raise HTTPException(404, "المادة غير موجودة.")
+    return {"ok": True, "subject": _bank_json(rec)}
+
+
+@app.delete("/profile/question-bank/{bank_id}")
+async def bank_delete(bank_id: int, request: Request):
+    user = auth.require_user(request)
+    if not await run_in_threadpool(db.delete_bank, user["id"], bank_id):
+        raise HTTPException(404, "المادة غير موجودة.")
+    return {"ok": True}
 
 
 # ---------- «نماذجي»: forms kept in the profile, picked inside a tool ----------

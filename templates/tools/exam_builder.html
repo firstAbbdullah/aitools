@@ -45,6 +45,11 @@
   <div class="eb-empty" id="eb-empty">ابدأ بإضافة سؤال رئيسي من الأزرار التالية.</div>
   <div class="eb-add" role="group" aria-label="إضافة سؤال رئيسي">
     {% for k, label in eb_kinds.items() %}<button type="button" class="btn secondary" data-eb-add="{{ k }}">+ {{ label }}</button>{% endfor %}
+    <button type="button" class="btn eb-bank-open" id="eb-bank-open" aria-expanded="false" aria-controls="eb-bank">{{ icon("exam_builder", 16) }} من بنك الأسئلة</button>
+  </div>
+  <div class="eb-bank hidden" id="eb-bank" aria-label="الأسئلة من بنك الأسئلة">
+    <div class="row between"><h4>من بنك الأسئلة</h4><a href="/question-bank" target="_blank" rel="noopener">إدارة بنك الأسئلة</a></div>
+    <div id="eb-bank-body"></div>
   </div>
   <label class="field eb-closing">العبارة في آخر الاختبار<input type="text" id="eb-closing" maxlength="200" value="{{ eb_closing }}"></label>
   <div class="row eb-go">
@@ -97,4 +102,5 @@
 <script id="eb-config" type="application/json">{{ {"kinds": eb_kinds, "instructions": eb_instructions, "limits": eb_limits} | tojson }}</script>
 <script src="/static/js/dictation.js" defer></script>
 <script src="/static/js/form_picker.js" defer></script>
+<script src="/static/js/exam_bank.js" defer></script>
 <script src="/static/js/exam_builder.js" defer></script>
