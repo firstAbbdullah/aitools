@@ -36,6 +36,7 @@ import audience
 import tempfiles
 import uploads
 import user_files
+import user_forms
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -90,6 +91,8 @@ class BodyLimit:
             return MAX_FILE_MB * mb + mb  # one file, like a tool upload
         if path == "/profile/logo":
             return MAX_LOGO_MB * mb + 64 * 1024
+        if path == "/profile/forms":
+            return max(k["max_mb"] for k in user_forms.KINDS.values()) * mb + mb
         if path.startswith("/profile/tool-data/"):
             return db.MAX_TOOL_DATA + 4096
         if path.startswith("/profile/drafts/"):
@@ -1514,6 +1517,98 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     return result
 
 
+# ---------- «نماذجي»: forms kept in the profile, picked inside a tool ----------
+
+@app.get("/profile/forms")
+async def forms_list(request: Request, kind: str | None = None):
+    user = auth.require_user(request)
+    if kind is not None and kind not in user_forms.KINDS:
+        raise HTTPException(400, "نوع النموذج غير معروف.")
+    rows = await run_in_threadpool(db.list_forms, user["id"], kind)
+    count, used = await run_in_threadpool(db.forms_usage, user["id"])
+    return {"forms": [user_forms.public(r) for r in rows], "count": count, "max": user_forms.MAX_FORMS,
+            "used": used, "limit": user_forms.MAX_TOTAL_BYTES,
+            "kinds": {k: {"label": v["label"], "hint": v["hint"], "ext": list(v["ext"]), "max_mb": v["max_mb"]}
+                      for k, v in user_forms.KINDS.items()}}
+
+
+@app.post("/profile/forms")
+async def forms_add(request: Request, file: UploadFile = File(...), kind: str = Form(...), name: str = Form(""),
+                    default: str = Form("")):
+    user = auth.require_user(request)
+    spec = user_forms.KINDS.get(kind)
+    try:
+        if not spec:
+            raise HTTPException(400, "اختر نوع النموذج.")
+        data = await file.read(spec["max_mb"] * 1048576 + 1)
+        filename = Path(file.filename or "").name
+    finally:
+        await file.close()
+    try:
+        rec = await run_in_threadpool(user_forms.save, user, kind, filename, data, name, default in ("1", "true", "on"))
+    except AnalysisError as exc:
+        raise HTTPException(400, _safe_detail(exc, "forms add"))
+    await run_in_threadpool(activity.record, request, user["id"], "form_add", rec["name"])
+    return {"ok": True, "form": user_forms.public(rec)}
+
+
+@app.put("/profile/forms/{form_id}")
+async def forms_update(form_id: int, request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    name = user_forms.clean_name(body.get("name")) if "name" in body else None
+    if "name" in body and not name:
+        raise HTTPException(400, "اكتب اسم النموذج.")
+    rec = await run_in_threadpool(db.update_form, user["id"], form_id, name, body.get("default") is True)
+    if not rec:
+        raise HTTPException(404, "النموذج غير موجود.")
+    return {"ok": True, "form": user_forms.public(rec)}
+
+
+@app.delete("/profile/forms/{form_id}")
+async def forms_delete(form_id: int, request: Request):
+    user = auth.require_user(request)
+    stored = await run_in_threadpool(db.delete_form, user["id"], form_id)
+    if stored is None:
+        raise HTTPException(404, "النموذج غير موجود.")
+    user_forms.remove(stored, user["id"])
+    return {"ok": True}
+
+
+@app.get("/profile/forms/{form_id}/file")
+async def forms_download(form_id: int, request: Request):
+    user = auth.require_user(request)  # each user reads only their own forms
+    rec = await run_in_threadpool(db.get_form, user["id"], form_id)
+    path = user_forms.file_path(rec["stored_name"], user["id"]) if rec else None
+    if not path:
+        raise HTTPException(404, "النموذج غير موجود.")
+    ext = user_forms.KINDS[rec["kind"]]["store"]
+    return FileResponse(path, filename=f"{rec['name']}{ext}", media_type="application/octet-stream")
+
+
+@app.post("/tools/{tool_id}/process-form/{form_id}")
+async def process_form(tool_id: str, form_id: int, request: Request):
+    """A tool's upload step with a form from «نماذجي» instead of a new file: the same checks, the same result."""
+    user = auth.require_user(request)
+    tool = get_enabled(tool_id)
+    if not tool or tool_id not in user_forms.TOOL_KIND:
+        raise HTTPException(404, "الأداة غير متاحة حاليًا")
+    try:
+        name, data = await run_in_threadpool(user_forms.read, user, form_id, tool_id)
+    except LookupError:
+        raise HTTPException(404, "النموذج غير موجود.")
+    except AnalysisError as exc:
+        raise HTTPException(400, _safe_detail(exc, "forms use"))
+    if not safety.signature_ok(name, data):
+        raise HTTPException(400, safety.signature_message(name))
+    try:
+        result = await run_in_threadpool(tool.process, [(name, data)], {})
+    except AnalysisError as exc:
+        raise HTTPException(422, _safe_detail(exc, f"process {tool.id}"))
+    storage.track("process", tool.id)
+    return result
+
+
 # Tools whose export request holds all the work (no temporary upload token): a saved file keeps that request
 # as its "recipe", so "ملفاتي" can make it again with one click or reopen it in the tool for editing.
 RECIPE_TOOLS = {
@@ -1879,6 +1974,7 @@ async def admin_delete_user(user_id: int):
         raise HTTPException(404, "المستخدم غير موجود")
     uploads.delete_logo(logo)
     user_files.remove_user_dir(user_id)
+    user_forms.remove_user_dir(user_id)
     portfolio_evidence.remove_user_dir(user_id)
     return {"ok": True}
 

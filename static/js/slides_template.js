@@ -80,13 +80,23 @@
     const label = drop.querySelector('b'), was = label.textContent;
     label.textContent = 'جارٍ قراءة القالب وعرض شرائحه…';
     try {
-      tpl = await (await post(`/tools/${TOOL}/process`, fd, 'رفع القالب')).json();
-      try { sessionStorage.setItem(TPL, JSON.stringify(tpl)); } catch (_) { /* pictures too big to keep: fine */ }
-      showTemplate();
-      if (!S.slides.length) { S.slides.push(blank('content')); save(); render(); }
+      loaded(await (await post(`/tools/${TOOL}/process`, fd, 'رفع القالب')).json());
+      picker && picker.offer(file);
     } catch (err) { showError('tpl-error', err.message); }
     finally { drop.classList.remove('busy'); label.textContent = was; }
   }
+  function loaded(body, saved) {
+    tpl = body;
+    if (saved) tpl.name = saved.name;
+    try { sessionStorage.setItem(TPL, JSON.stringify(tpl)); } catch (_) { /* pictures too big to keep: fine */ }
+    showTemplate();
+    if (!S.slides.length) { S.slides.push(blank('content')); save(); render(); }
+  }
+  // a template kept in «نماذجي» (signed-in users)
+  const picker = window.FormPicker && window.FormPicker.mount({
+    kind: 'slides', tool: TOOL, box: $('forms'), saveBox: $('tpl-save'), onLoaded: loaded,
+    onError: m => showError('tpl-error', m),
+    onBusy: on => drop.classList.toggle('busy', on)});
 
   function showTemplate() {
     const has = !!tpl;
@@ -134,7 +144,7 @@
     };
   });
   $('no-closing').onclick = () => { tpl.choice.closing = null; keepTpl(); renderThumbs(); };
-  $('tpl-change').onclick = () => { tpl = null; sessionStorage.removeItem(TPL); showTemplate(); };
+  $('tpl-change').onclick = () => { $('tpl-save').innerHTML = ''; tpl = null; sessionStorage.removeItem(TPL); showTemplate(); };
 
   // ---------- voice ----------
   $(D && D.supported ? 'voice-tip' : 'voice-off').classList.remove('hidden');

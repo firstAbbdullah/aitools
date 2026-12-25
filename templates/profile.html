@@ -7,7 +7,7 @@
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
       <nav class="page-nav" aria-label="أقسام الملف">
-        <a href="#identity">الهوية والبيانات</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
+        <a href="#identity">الهوية والبيانات</a><a href="#forms">نماذجي</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
       </nav>
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
@@ -73,6 +73,23 @@
         <div class="lh-lines"><i></i><i></i><i class="short"></i></div>
       </div>
     </figure>
+  </section>
+
+  <section class="card" id="forms">
+    <div class="row between"><h2>نماذجي</h2><span class="badge" id="fm-count">0</span></div>
+    <p class="muted">احفظ هنا نماذج مدرستك مرة واحدة: قالب العرض، ونموذج ورقة الاختبار. وحين تفتح الأداة تختار النموذج منها مباشرة، ويوضع محتواك داخله دون أن ترفعه من جديد.</p>
+    <form class="fm-add" id="fm-add">
+      <label class="field">نوع النموذج<select name="kind" id="fm-kind"></select></label>
+      <label class="field">اسم النموذج (اختياري)<input type="text" name="name" id="fm-name" maxlength="80" placeholder="مثال: قالب مدرسة النور"></label>
+      <div class="fm-file">
+        <label class="btn secondary" id="fm-pick">اختر الملف<input type="file" id="fm-file" hidden></label>
+        <span class="muted" id="fm-file-name">لم يُختر ملف</span>
+      </div>
+      <label class="check-row"><input type="checkbox" name="default" id="fm-default"> اجعله النموذج الافتراضي لنوعه</label>
+      <div class="row"><button class="btn" type="submit" id="fm-save">حفظ في نماذجي</button><span class="muted" id="fm-hint"></span></div>
+      <div id="fm-msg"></div>
+    </form>
+    <div id="fm-groups" aria-live="polite"></div>
   </section>
 
   <section class="card" id="security">
@@ -283,6 +300,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/security_center.js" defer></script>
+<script src="/static/js/my_forms.js" defer></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);

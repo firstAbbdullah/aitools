@@ -2056,3 +2056,21 @@ html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"
 .sl-paste textarea{resize:vertical;font-size:.92rem}
 .sl-paste .row{margin-top:8px;gap:8px}
 @media (max-width:640px){.sl-thumbs{grid-template-columns:repeat(2,minmax(0,1fr))}.seg.sl-roles{grid-template-columns:repeat(3,1fr);width:100%}}
+/* «نماذجي» */
+.fm-add{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px;align-items:end;border:1px dashed var(--line-2);border-radius:var(--radius);padding:14px;margin:6px 0 16px}
+.fm-add>.row,.fm-add>#fm-msg,.fm-add>.check-row{grid-column:1/-1}
+.fm-file{display:flex;align-items:center;gap:10px;min-width:0}.fm-file label{cursor:pointer}.fm-file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fm-group h3{font-size:1rem;margin:14px 0 8px}.fm-group h3 small{font-weight:400;font-size:.82rem}
+.fm-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fm-item{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;background:var(--paper-2)}
+.fm-main{display:flex;flex-direction:column;gap:2px;min-width:0}.fm-meta{font-size:.82rem}
+.fm-def,.fp-def{background:var(--accent);color:var(--on-accent);font-size:.72rem;font-weight:700;padding:1px 8px;border-radius:99px;align-self:flex-start}
+.fm-acts{gap:6px;flex-wrap:wrap}
+/* the picker inside a tool */
+.fp{margin-bottom:10px}.fp-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}.fp-head a{font-size:.86rem}
+.fp-list{display:flex;flex-wrap:wrap;gap:8px}
+.fp-item{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:2px solid var(--line);border-radius:var(--radius);background:var(--paper-2);font:inherit;color:inherit;cursor:pointer;font-weight:600}
+.fp-item:hover{border-color:var(--accent)}.fp-item:disabled{opacity:.6;cursor:default}
+.fp-or,.fp-hint{font-size:.88rem;color:var(--muted);margin:10px 0 8px}
+.fp-save{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:.9rem}
+.fp-saved{font-size:.88rem;color:var(--ink-2);margin:10px 0 0}

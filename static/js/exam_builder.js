@@ -81,13 +81,21 @@
     const label = drop.querySelector('b'), was = label.textContent;
     label.textContent = 'جارٍ رفع النموذج…';
     try {
-      const body = await (await post(`/tools/${TOOL}/process`, fd, 'رفع النموذج')).json();
-      form = {token: body.token, name: body.name, marker: body.marker};
-      sessionStorage.setItem(FORM, JSON.stringify(form));
-      showForm();
+      loaded(await (await post(`/tools/${TOOL}/process`, fd, 'رفع النموذج')).json());
+      picker && picker.offer(file);
     } catch (err) { showError('form-error', err.message); }
     finally { drop.classList.remove('busy'); label.textContent = was; }
   }
+  function loaded(body, saved) {
+    form = {token: body.token, name: saved ? saved.name : body.name, marker: body.marker};
+    sessionStorage.setItem(FORM, JSON.stringify(form));
+    S.noForm = false;
+    showForm();
+  }
+  // a form kept in «نماذجي» (signed-in users)
+  const picker = window.FormPicker && window.FormPicker.mount({
+    kind: 'exam', tool: TOOL, box: $('forms'), saveBox: $('form-save'), onLoaded: loaded,
+    onError: m => showError('form-error', m)});
   function showForm() {
     const has = !!form;
     $('drop-wrap').classList.toggle('hidden', has || S.noForm === true);
@@ -104,7 +112,7 @@
     $('editor').classList.toggle('hidden', !has && !S.noForm);
   }
   $('no-form').onclick = () => { S.noForm = true; save(); showForm(); if (!S.parts.length) addPart('mcq'); };
-  $('form-change').onclick = () => { form = null; sessionStorage.removeItem(FORM); S.noForm = false; save(); showForm(); $('editor').classList.add('hidden'); };
+  $('form-change').onclick = () => { $('form-save').innerHTML = ''; form = null; sessionStorage.removeItem(FORM); S.noForm = false; save(); showForm(); $('editor').classList.add('hidden'); };
 
   // ---------- voice: the shared dictation (static/js/dictation.js) ----------
   const D = window.Dictation;

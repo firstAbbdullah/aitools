@@ -7,6 +7,7 @@
     <div><b>٣</b><span>Word و PDF جاهزان</span></div>
   </div>
   <div id="eb-drop-wrap">
+    <div id="eb-forms"></div>
     <div class="dropzone" id="eb-drop" tabindex="0" role="button" aria-label="اختيار نموذج الاختبار (ملف Word)" data-max-mb="{{ eb_max_mb }}">
       <div class="big">{{ icon("exam_builder", 34) }}</div>
       <div><b>اسحب نموذج الاختبار هنا</b> أو اضغط للاختيار</div>
@@ -23,6 +24,7 @@
     </div>
     <button type="button" class="btn secondary sm" id="eb-form-change">تغيير النموذج</button>
   </div>
+  <div id="eb-form-save"></div>
   <div id="eb-form-error"></div>
 </div>
 
@@ -94,4 +96,5 @@
 </template>
 <script id="eb-config" type="application/json">{{ {"kinds": eb_kinds, "instructions": eb_instructions, "limits": eb_limits} | tojson }}</script>
 <script src="/static/js/dictation.js" defer></script>
+<script src="/static/js/form_picker.js" defer></script>
 <script src="/static/js/exam_builder.js" defer></script>

@@ -107,6 +107,18 @@ CREATE TABLE IF NOT EXISTS portfolio_files (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS portfolio_files_owner ON portfolio_files(user_id);
+CREATE TABLE IF NOT EXISTS user_forms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS user_forms_owner ON user_forms(user_id, kind);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -412,6 +424,7 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM share_links WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM audit_log WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM portfolio_files WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM user_forms WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
@@ -1078,3 +1091,67 @@ def accounts_near_quota(table: str, limit: int, share: float = 0.9) -> int:
         row = conn.execute(f"SELECT COUNT(*) FROM (SELECT user_id FROM {table} GROUP BY user_id "
                            "HAVING COALESCE(SUM(size), 0) >= ?)", (int(limit * share),)).fetchone()
     return int(row[0])
+
+
+# ---------- «نماذجي»: the user's saved forms and templates ----------
+
+def _form(row) -> dict:
+    return dict(row)
+
+
+def list_forms(uid: int, kind: str | None = None) -> list[dict]:
+    q = "SELECT * FROM user_forms WHERE user_id=?" + (" AND kind=?" if kind else "") + " ORDER BY is_default DESC, id DESC"
+    with connect() as conn:
+        return [_form(r) for r in conn.execute(q, (uid, kind) if kind else (uid,))]
+
+
+def get_form(uid: int, form_id: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM user_forms WHERE user_id=? AND id=?", (uid, form_id)).fetchone()
+    return _form(row) if row else None
+
+
+def forms_usage(uid: int) -> tuple[int, int]:
+    with connect() as conn:
+        row = conn.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM user_forms WHERE user_id=?", (uid,)).fetchone()
+    return row[0], row[1]
+
+
+def add_form(uid: int, kind: str, name: str, file_name: str, stored_name: str, size: int, default: bool) -> dict:
+    """A new form; the first of its kind (or one asked to be) becomes the default."""
+    with connect() as conn:
+        first = conn.execute("SELECT COUNT(*) FROM user_forms WHERE user_id=? AND kind=?", (uid, kind)).fetchone()[0] == 0
+        if default and not first:
+            conn.execute("UPDATE user_forms SET is_default=0 WHERE user_id=? AND kind=?", (uid, kind))
+        cur = conn.execute("INSERT INTO user_forms (user_id, kind, name, file_name, stored_name, size, is_default, created_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (uid, kind, name, file_name, stored_name, size,
+                                                              1 if (default or first) else 0, _now()))
+        row = conn.execute("SELECT * FROM user_forms WHERE id=?", (cur.lastrowid,)).fetchone()
+    return _form(row)
+
+
+def update_form(uid: int, form_id: int, name: str | None = None, default: bool | None = None) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM user_forms WHERE user_id=? AND id=?", (uid, form_id)).fetchone()
+        if not row:
+            return None
+        if name:
+            conn.execute("UPDATE user_forms SET name=? WHERE id=?", (name, form_id))
+        if default:
+            conn.execute("UPDATE user_forms SET is_default=0 WHERE user_id=? AND kind=?", (uid, row["kind"]))
+            conn.execute("UPDATE user_forms SET is_default=1 WHERE id=?", (form_id,))
+        row = conn.execute("SELECT * FROM user_forms WHERE id=?", (form_id,)).fetchone()
+    return _form(row)
+
+
+def delete_form(uid: int, form_id: int) -> str | None:
+    """Delete a form; returns its stored name. The newest left of its kind becomes the default if it was."""
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM user_forms WHERE user_id=? AND id=?", (uid, form_id)).fetchone()
+        if not row:
+            return None
+        conn.execute("DELETE FROM user_forms WHERE id=?", (form_id,))
+        if row["is_default"]:
+            conn.execute("UPDATE user_forms SET is_default=1 WHERE id=(SELECT MAX(id) FROM user_forms WHERE user_id=? AND kind=?)",
+                         (uid, row["kind"]))
+    return row["stored_name"]

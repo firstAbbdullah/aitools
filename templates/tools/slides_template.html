@@ -7,6 +7,7 @@
     <div><b>٣</b><span>PowerPoint و PDF جاهزان</span></div>
   </div>
   <div id="sl-drop-wrap">
+    <div id="sl-forms"></div>
     <div class="dropzone" id="sl-drop" tabindex="0" role="button" aria-label="اختيار قالب العرض (ملف PowerPoint)" data-max-mb="{{ sl_max_mb }}">
       <div class="big">{{ icon("slides_template", 34) }}</div>
       <div><b>اسحب قالب PowerPoint هنا</b> أو اضغط للاختيار</div>
@@ -23,6 +24,7 @@
       </div>
       <button type="button" class="btn secondary sm" id="sl-tpl-change">تغيير القالب</button>
     </div>
+    <div id="sl-tpl-save"></div>
     <div class="sl-pick">
       <div class="row between sl-pick-head">
         <h3 id="sl-pick-h">شرائح القالب</h3>
@@ -125,4 +127,5 @@
 </template>
 <script id="sl-config" type="application/json">{{ {"roles": sl_roles, "kinds": sl_kinds, "limits": sl_limits} | tojson }}</script>
 <script src="/static/js/dictation.js" defer></script>
+<script src="/static/js/form_picker.js" defer></script>
 <script src="/static/js/slides_template.js" defer></script>
