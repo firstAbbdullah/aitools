@@ -10,7 +10,10 @@
     <a class="btn secondary sm" href="/#exam_builder">{{ icon("exam_builder", 16) }} معد الأسئلة</a>
   </header>
 
-  <nav class="qb-crumbs" id="qb-crumbs" aria-label="مكانك في صفوفي"></nav>
+  <div class="qb-nav">
+    <button type="button" class="btn ghost sm qb-back hidden" id="qb-back">→ رجوع</button>
+    <nav class="qb-crumbs" id="qb-crumbs" aria-label="مكانك في صفوفي"></nav>
+  </div>
   <div id="qb-msg"></div>
 
   {# 1. the grades #}

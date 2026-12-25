@@ -30,8 +30,21 @@
   const gIndex = g => tree.findIndex(x => x.id === g.id);
 
   // ---------- where the teacher is: grades › a grade › a subject ----------
+  // each screen is a step in the browser's history, so the phone's and the browser's Back go one step back
+  let routing = true, current = 'grades';
+  function mark(hash) {
+    if (hash === location.hash) return;
+    (routing ? history.replaceState : history.pushState).call(history, null, '', hash || location.pathname + location.search);
+  }
+  const PARENT = {hub: 'grades', subjects: 'hub', editor: 'bank', tool: 'hub'};
+  async function goTo(where) {
+    await flush(); if (window.ClassTools) await ClassTools.leave();
+    ({grades: showGrades, hub: () => showHub(grade), bank: () => showGrade(grade)})[where]();
+  }
   const VIEWS = {grades: 'grades-view', hub: 'hub-view', subjects: 'subjects-view', editor: 'editor', tool: 'tool-view'};
   function view(which, toolLabel) {
+    current = which;
+    $('back').classList.toggle('hidden', which === 'grades');
     for (const [k, id] of Object.entries(VIEWS)) $(id).classList.toggle('hidden', k !== which);
     const t = grade ? tone(gIndex(grade)) : 'accent';
     for (const id of ['hub-view', 'subjects-view', 'editor', 'tool-view']) $(id).style.setProperty('--tc', `var(--${t})`);
@@ -43,10 +56,7 @@
     if (which === 'tool') parts.push(here(toolLabel));
     $('crumbs').innerHTML = parts.join('<span aria-hidden="true">›</span>');
     $('crumbs').querySelectorAll('[data-go]').forEach(a => {
-      a.onclick = async e => {
-        e.preventDefault(); await flush(); if (window.ClassTools) await ClassTools.leave();
-        ({grades: showGrades, hub: () => showHub(grade), bank: () => showGrade(grade)})[a.dataset.go]();
-      };
+      a.onclick = e => { e.preventDefault(); goTo(a.dataset.go); };
     });
     window.scrollTo({top: 0});
   }
@@ -66,7 +76,7 @@
   ];
   function showHub(g) {
     grade = g; cur = null;
-    history.replaceState(null, '', `#g${g.id}`);
+    mark(`#g${g.id}`);
     $('hub-h').innerHTML = `<bdi>${esc(g.name)}</bdi>`;
     $('hub-sub').textContent = 'اختر ما تريد العمل عليه في هذا الصف.';
     const first = gIndex(g);  // the grade's own colour first, then the other three in turn
@@ -79,7 +89,7 @@
   function openTool(k) {
     if (k === 'bank') return showGrade(grade);
     const h = HUB.find(x => x.k === k);
-    history.replaceState(null, '', `#g${grade.id}-${k}`);
+    mark(`#g${grade.id}-${k}`);
     $('tool-h').textContent = h.label;
     $('tool-sub').innerHTML = `<bdi>${esc(grade.name)}</bdi>`;
     view('tool', h.label);
@@ -97,7 +107,7 @@
   // 1. the grades
   function showGrades() {
     grade = null; cur = null;
-    history.replaceState(null, '', location.pathname);
+    mark('');
     $('grades-count').textContent = String(tree.length);
     $('grades').innerHTML = tree.length ? tree.map((g, gi) => tile(g.name,
         [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`)).join('')
@@ -119,7 +129,7 @@
   // 2. the subjects of a grade
   function showGrade(g) {
     grade = g; cur = null;
-    history.replaceState(null, '', `#g${g.id}-bank`);
+    mark(`#g${g.id}-bank`);
     $('subjects-h').innerHTML = `بنك الأسئلة — <bdi>${esc(g.name)}</bdi>`;
     const t = tone(gIndex(g));
     $('subjects').innerHTML = g.subjects.length ? g.subjects.map(s => tile(s.name,
@@ -169,7 +179,7 @@
     $('ed-h').innerHTML = `<bdi>${esc(cur.name)}</bdi>`;
     $('ed-sub').innerHTML = `<bdi>${esc(grade.name)}</bdi>`;
     $('saved').textContent = '';
-    history.replaceState(null, '', `#s${cur.id}`);
+    mark(`#s${cur.id}`);
     view('editor');
   }
   function pickTerm(k) {
@@ -412,7 +422,9 @@
   };
   $('voice-off').classList.toggle('hidden', !!(D && D.supported));
 
-  load().then(() => {
+  $('back').onclick = () => { if (PARENT[current]) goTo(PARENT[current]); };
+
+  async function route() {
     const g = location.hash.match(/^#g(\d+)(?:-(\w+))?$/), s = location.hash.match(/^#s(\d+)$/);
     if (s) {
       const sid = Number(s[1]), owner = tree.find(x => x.subjects.some(y => y.id === sid));
@@ -421,6 +433,12 @@
     const found = g && tree.find(x => x.id === Number(g[1]));
     if (!found) return showGrades();
     grade = found;
-    if (g[2] && HUB.some(h => h.k === g[2])) openTool(g[2]); else showHub(found);
+    if (g[2] && HUB.some(h => h.k === g[2])) await openTool(g[2]); else showHub(found);
+  }
+  window.addEventListener('popstate', async () => {
+    await flush(); if (window.ClassTools) await ClassTools.leave();
+    routing = true;
+    try { await route(); } finally { routing = false; }
   });
+  load().then(route).finally(() => { routing = false; });
 })();
