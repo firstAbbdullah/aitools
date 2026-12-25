@@ -131,3 +131,27 @@ def test_certificate_preview(make_user):
     assert got["names"] == ["سعد محمد", "خالد فهد"] and len(got["pages"]) == 2
     assert all(p.startswith("data:image/jpeg;base64,") for p in got["pages"])
     assert c.post(f"/profile/classes/{gid}/certificates?preview=1", json={"students": []}).status_code == 400
+
+
+def test_bingo_cards(make_user):
+    c, _ = make_user()
+    gid = _grade(c)
+    words = [f"كلمة{i}" for i in range(1, 19)]
+    cards = [{"name": "سعد", "cells": words[:16]}, {"name": "", "cells": words[2:18]}, {"cells": words[1:17]}]
+    r = c.post(f"/profile/classes/{gid}/bingo", json={"title": "بنغو الماء", "size": 4, "words": words, "cards": cards})
+    assert r.status_code == 200 and r.content[:4] == b"%PDF"
+    import pymupdf
+    with pymupdf.open(stream=r.content, filetype="pdf") as doc:
+        assert len(doc) == 2  # two cards on a page
+    bad = [
+        {"size": 4, "words": words[:10], "cards": cards},                         # not enough words
+        {"size": 4, "words": words, "cards": [{"cells": words[:15] + ["غريبة"]}]},  # a word not in the list
+        {"size": 4, "words": words, "cards": [{"cells": words[:15] + [words[0]]}]},  # a word twice
+        {"size": 6, "words": words, "cards": cards},
+        {"size": 4, "words": words, "cards": []},
+    ]
+    for body in bad:
+        assert c.post(f"/profile/classes/{gid}/bingo", json=body).status_code == 400, body
+    words25 = [f"ك{i}" for i in range(24)]
+    ok5 = [{"cells": words25[:12] + ["★"] + words25[12:24]}]
+    assert c.post(f"/profile/classes/{gid}/bingo", json={"size": 5, "words": words25, "cards": ok5}).status_code == 200

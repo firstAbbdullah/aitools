@@ -559,7 +559,7 @@
   }
 
   // ================================================================ الألعاب التعليمية (everything on the teacher's screen)
-  const GAMES = {points: 'نقاط الطلاب', quiz: 'مسابقة من البنك', wheel: 'عجلة الحظ', teams: 'تحدي المجموعات'};
+  const GAMES = {points: 'نقاط الطلاب', quiz: 'مسابقة من البنك', tf: 'صح وخطأ السريعة', memory: 'بطاقات الذاكرة', bingo: 'بنغو', wheel: 'عجلة الحظ', teams: 'تحدي المجموعات'};
   const TONES = ['accent', 'second', 'third', 'fourth'];
   let stopper = null;  // stops a running timer or wheel when the teacher leaves the game
   const stop = () => { if (stopper) { try { stopper(); } catch (_) { /* gone */ } stopper = null; } };
@@ -583,6 +583,9 @@
     const items = [
       ['points', 'تعطي الطالب نقاطًا على المشاركة والانضباط والواجب، وترتيب الصف على الشاشة', '<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.4l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'],
       ['quiz', 'أسئلة بنكك على الشاشة بمؤقت، وإظهار الإجابة، ونقاط للفرق', '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17h.01"/>'],
+      ['tf', 'عبارات صح وخطأ من بنكك بمؤقت قصير، ونقطة للفريق الذي أجاب', '<path d="M4.5 12.5l3.5 3.5 6-7"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/>'],
+      ['memory', 'بطاقات مقلوبة: طابق السؤال مع جوابه، والفرق تتناوب', '<rect x="3.5" y="4" width="7.5" height="10" rx="1.5"/><rect x="13" y="10" width="7.5" height="10" rx="1.5"/><path d="M7.2 7.5v3M15.5 13.5h2.5"/>'],
+      ['bingo', 'بطاقات بنغو مختلفة لكل طالب تطبعها، وسحب الكلمات على الشاشة', '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/><circle cx="12" cy="12" r="1.4"/>'],
       ['wheel', 'عجلة تدور وتختار طالبًا أو سؤالًا أو أي قائمة تكتبها', '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18"/><circle cx="12" cy="12" r="2"/>'],
       ['teams', 'قسّم الصف فرقًا تتنافس على النقاط طوال الحصة', '<circle cx="8" cy="8" r="2.5"/><circle cx="16" cy="8" r="2.5"/><path d="M3.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5M11.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5"/>'],
     ];
@@ -932,8 +935,324 @@
     }
   }
 
+
+  // ---------------------------------------------------------------- shared by صح وخطأ، بطاقات الذاكرة، بنغو
+  // the selects for a subject of the grade, a term and a unit; pool(filter) gives the questions chosen
+  async function bankPicker(el, onChange) {
+    const subs = grade.subjects || [];
+    if (!subs.length) { el.innerHTML = '<p class="muted">لا توجد مواد في «بنك الأسئلة» لهذا الصف بعد.</p>'; return {pool: () => [], ready: false}; }
+    el.innerHTML = `<div class="ct-range">
+        <label class="field">المادة<select data-p="sub">${subs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
+        <label class="field">الفصل الدراسي<select data-p="term">${Object.entries(CFG.terms).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+        <label class="field">الوحدة<select data-p="unit"></select></label></div>`;
+    const q = k => el.querySelector(`[data-p="${k}"]`);
+    let subject = null;
+    const units = () => subject ? subject.terms[q('term').value].units : [];
+    const fill = () => {
+      q('unit').innerHTML = '<option value="">كل الوحدات</option>' + units().filter(u => u.lessons.some(l => l.questions.length)).map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
+      onChange();
+    };
+    const load = async () => {
+      try { subject = (await ctx.call(`/profile/question-bank/subjects/${q('sub').value}`)).subject; } catch (err) { msg(err.message, true); subject = null; }
+      const k = Object.keys(CFG.terms).find(t => subject && subject.terms[t].units.some(u => u.lessons.some(l => l.questions.length)));
+      if (k) q('term').value = k;
+      fill();
+    };
+    q('sub').onchange = load; q('term').onchange = fill; q('unit').onchange = onChange;
+    await load();
+    return {ready: true, pool: test => {
+      const u = q('unit').value;
+      return units().filter(x => !u || x.id === u).flatMap(x => x.lessons.flatMap(l => l.questions)).filter(test);
+    }};
+  }
+  const rightText = q => q.kind === 'mcq' && Number.isInteger(q.answer) ? (q.choices[q.answer] || '').trim() : '';
+  // the teams of «تحدي المجموعات» as buttons: a click gives the team a point
+  function teamButtons(where, hint) {
+    const t = loadTeams();
+    if (!t) return null;
+    where.innerHTML = `<div class="ct-quiz-teams" style="--n:${Math.min(t.teams.length, 4)}">${t.teams.map((x, k) => `<button type="button" class="ct-qteam" style="--tc:var(--${TONES[k % 4]})" data-k="${k}"><bdi>${esc(x.name)}</bdi> <b>${x.score}</b></button>`).join('')}<small class="muted">${esc(hint)}</small></div>`;
+    const add = (k, n = 1) => {
+      const x = t.teams[k]; x.score += n; saveTeams(t);
+      const b = where.querySelector(`[data-k="${k}"]`);
+      if (b) { b.querySelector('b').textContent = x.score; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+    };
+    where.querySelectorAll('[data-k]').forEach(b => { b.onclick = () => add(Number(b.dataset.k)); });
+    return {teams: t.teams, add};
+  }
+  const teamsNote = () => { const t = loadTeams(); return t ? `تُحتسب النقاط لفرق «تحدي المجموعات» (${t.teams.length}).` : 'لتحتسب نقاطًا للفرق كوّنها أولًا في «تحدي المجموعات».'; };
+  const qCount = n => n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : `${n} ${n <= 10 ? 'أسئلة' : 'سؤالًا'}`;
+
+  // ---------------------------------------------------------------- صح وخطأ السريعة
+  async function gameTf() {
+    box().innerHTML = `<div id="ct-pick-bank"></div>
+      <div class="ct-range">
+        <label class="field">عدد العبارات<input type="number" id="ct-count" min="1" max="50" value="10"></label>
+        <label class="field">وقت كل عبارة<select id="ct-secs"><option value="5">5 ثوانٍ</option><option value="10" selected>10 ثوانٍ</option><option value="15">15 ثانية</option><option value="20">20 ثانية</option><option value="0">بلا مؤقت</option></select></label>
+      </div>
+      <p class="muted" id="ct-have"></p>
+      <div class="row"><button type="button" class="btn" id="ct-play" disabled>ابدأ</button><span class="muted">${esc(teamsNote())}</span></div>`;
+    const usable = q => q.kind === 'tf' && q.text && typeof q.answer === 'boolean';
+    let picker;
+    const have = () => {
+      const n = picker ? picker.pool(usable).length : 0;
+      $('#ct-have').textContent = n ? `متاح ${n === 1 ? 'عبارة واحدة' : n === 2 ? 'عبارتان' : `${n} ${n <= 10 ? 'عبارات' : 'عبارة'}`} صح وخطأ.` : 'لا توجد أسئلة صح وخطأ (بإجابة محددة) بهذه الاختيارات. أضفها في «بنك الأسئلة».';
+      $('#ct-play').disabled = !n;
+    };
+    picker = await bankPicker($('#ct-pick-bank'), have);
+    have();
+    $('#ct-play').onclick = () => play(shuffle(picker.pool(usable)).slice(0, Math.max(1, Math.min(50, Number($('#ct-count').value) || 10))), Number($('#ct-secs').value));
+
+    function play(qs, secs) {
+      let i = 0, timer = null, shown = false;
+      const one = () => {
+        clearInterval(timer); shown = false;
+        const q = qs[i];
+        box().innerHTML = `
+          <div class="ct-stage ct-quiz ct-tf" id="ct-stage">
+            <div class="row between ct-stage-head"><b>عبارة ${i + 1} من ${qs.length}</b><div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
+            ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
+            <div class="ct-q-text ct-tf-text"><bdi>${esc(q.text)}</bdi></div>
+            <div class="ct-tf-answer" id="ct-tf-answer" aria-live="polite"></div>
+            <div class="row ct-quiz-btns ct-center"><button type="button" class="btn" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'التالية ←' : 'النتيجة'}</button></div>
+            <div id="ct-teams-bar"></div>
+          </div>`;
+        bindFull($('#ct-stage'));
+        teamButtons($('#ct-teams-bar'), 'اضغط الفريق الذي أجاب صحيحًا (+1)');
+        const reveal = () => {
+          if (shown) return; shown = true; clearInterval(timer);
+          const el = $('#ct-tf-answer');
+          el.textContent = q.answer ? 'صح' : 'خطأ';
+          el.className = 'ct-tf-answer ' + (q.answer ? 'yes' : 'no');
+        };
+        $('#ct-show').onclick = reveal;
+        $('#ct-next').onclick = () => { clearInterval(timer); i += 1; if (i < qs.length) one(); else end(); };
+        if (secs) {
+          let left = secs;
+          const show = () => { $('#ct-timer').textContent = `${left} ث`; $('#ct-timebar').style.width = `${100 * left / secs}%`; $('#ct-timer').classList.toggle('low', left <= 3); };
+          show();
+          timer = setInterval(() => { left -= 1; show(); if (left <= 0) { reveal(); $('#ct-timer').textContent = 'انتهى الوقت'; } }, 1000);
+          stopper = () => clearInterval(timer);
+        }
+      };
+      const end = () => results('انتهت جولة صح وخطأ', `أحسنتم! ${qs.length === 1 ? 'عبارة واحدة' : `${qs.length} ${qs.length <= 10 ? 'عبارات' : 'عبارة'}`}`, gameTf);
+      one();
+    }
+  }
+  // the end of a round: the teams in even columns, the button centred below them
+  function results(title, plain, again, label = 'جولة جديدة') {
+    const tm = loadTeams();
+    const best = tm ? Math.max(...tm.teams.map(x => x.score)) : 0;
+    box().innerHTML = `<div class="ct-stage" id="ct-stage"><div class="row between ct-stage-head"><b>${esc(title)}</b>${fullBtn()}</div>
+      ${tm ? `<div class="ct-teams ct-teams-end" style="--n:${Math.min(tm.teams.length, 4)}">${tm.teams.map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score).map(x => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[x.k % 4]})"><b class="ct-team-title"><bdi>${esc(x.name)}</bdi></b><b class="ct-team-score">${x.score}</b></div>`).join('')}</div>`
+        : `<p class="ct-picked">${esc(plain)}</p>`}
+      <div class="ct-end-row"><button type="button" class="btn" id="ct-again">${esc(label)}</button></div></div>`;
+    bindFull($('#ct-stage'));
+    $('#ct-again').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); again(); };
+  }
+
+  // ---------------------------------------------------------------- بطاقات الذاكرة
+  async function gameMemory() {
+    box().innerHTML = `
+      <div class="ct-range">
+        <label class="field">الأزواج من<select id="ct-src"><option value="bank">بنك الأسئلة (السؤال وإجابته)</option><option value="list">قائمة أكتبها</option></select></label>
+        <label class="field">عدد الأزواج<select id="ct-pairs">${[4, 6, 8, 10, 12].map(n => `<option${n === 6 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>
+      <div id="ct-pick-bank"></div>
+      <label class="field hidden" id="ct-list-f">كل سطر زوج: الكلمة = معناها<textarea id="ct-list" rows="7" placeholder="ماء = H₂O&#10;شمس = نجم&#10;Apple = تفاحة"></textarea></label>
+      <p class="muted" id="ct-have"></p>
+      <div class="row"><button type="button" class="btn" id="ct-play" disabled>ابدأ</button><span class="muted">${esc(teamsNote())}</span></div>`;
+    const usable = q => q.text && ((q.kind === 'mcq' && rightText(q)) || (q.kind === 'essay' && (q.answer || '').trim() && q.answer.length <= 60));
+    const fromList = () => $('#ct-list').value.split('\n').map(l => l.split(/\s*[=:]\s*/)).filter(p => p.length >= 2 && p[0].trim() && p.slice(1).join(' ').trim()).map(p => [p[0].trim().slice(0, 60), p.slice(1).join(' ').trim().slice(0, 60)]);
+    let picker = null;
+    const pairs = () => $('#ct-src').value === 'list' ? fromList() : (picker ? picker.pool(usable).map(q => [q.text, q.kind === 'mcq' ? rightText(q) : q.answer.trim()]) : []);
+    const have = () => {
+      const n = pairs().length, want = Number($('#ct-pairs').value);
+      $('#ct-have').textContent = n >= 2 ? `متاح ${n} ${n <= 10 ? 'أزواج' : 'زوجًا'}${n < want ? `؛ ستلعب بـ${n}` : ''}.` : ($('#ct-src').value === 'list' ? 'اكتب زوجين على الأقل، كل زوج في سطر بينهما «=».' : 'لا توجد أسئلة اختيار من متعدد بإجابة محددة (أو مقالية بإجابة قصيرة) بهذه الاختيارات.');
+      $('#ct-play').disabled = n < 2;
+    };
+    $('#ct-src').onchange = () => { const list = $('#ct-src').value === 'list'; $('#ct-list-f').classList.toggle('hidden', !list); $('#ct-pick-bank').classList.toggle('hidden', list); have(); };
+    $('#ct-pairs').onchange = have; $('#ct-list').oninput = have;
+    picker = await bankPicker($('#ct-pick-bank'), have);
+    if (!picker.ready) { $('#ct-src').value = 'list'; $('#ct-src').onchange(); }
+    have();
+    $('#ct-play').onclick = () => play(shuffle(pairs()).slice(0, Number($('#ct-pairs').value)));
+
+    function play(chosen) {
+      // each pair is two cards: the question (or word) and its answer
+      const cards = shuffle(chosen.flatMap(([a, b], k) => [{k, side: 'q', text: a}, {k, side: 'a', text: b}]));
+      let open = [], found = 0, tries = 0, turn = 0, lock = false;
+      box().innerHTML = `
+        <div class="ct-stage" id="ct-stage">
+          <div class="row between ct-stage-head"><b id="ct-mem-status" aria-live="polite"></b><div class="row">${fullBtn()}</div></div>
+          <div class="ct-mem" style="--cols:${cards.length <= 16 ? 4 : cards.length <= 20 ? 5 : 6}">${cards.map((c, i) => `<button type="button" class="ct-mem-card" data-i="${i}" aria-label="بطاقة ${i + 1}"><span class="ct-mem-back">${i + 1}</span><span class="ct-mem-face ${c.side}"><bdi>${esc(c.text)}</bdi></span></button>`).join('')}</div>
+          <div id="ct-teams-bar"></div>
+        </div>`;
+      bindFull($('#ct-stage'));
+      const bar = teamButtons($('#ct-teams-bar'), 'يلعب الفرق بالتناوب؛ الزوج الصحيح نقطة للفريق صاحب الدور.');
+      const status = () => {
+        const who = bar ? `دور «${bar.teams[turn].name}» — ` : '';
+        $('#ct-mem-status').textContent = `${who}وُجد ${found} من ${chosen.length} · محاولات: ${tries}`;
+        if (bar) $$('#ct-teams-bar .ct-qteam').forEach((b, k) => b.classList.toggle('turn', k === turn));
+      };
+      status();
+      $$('.ct-mem-card').forEach(b => {
+        b.onclick = () => {
+          if (lock || b.classList.contains('up') || b.classList.contains('done')) return;
+          b.classList.add('up'); open.push(b);
+          if (open.length < 2) return;
+          tries += 1;
+          const [x, y] = open.map(o => cards[Number(o.dataset.i)]);
+          if (x.k === y.k && x.side !== y.side) {
+            open.forEach(o => o.classList.add('done')); open = []; found += 1;
+            if (bar) bar.add(turn);
+            status();
+            if (found === chosen.length) setTimeout(() => results('اكتملت البطاقات', `أحسنتم! ${tries} محاولة`, gameMemory), 900);
+          } else {
+            lock = true;
+            setTimeout(() => {
+              open.forEach(o => o.classList.remove('up')); open = []; lock = false;
+              if (bar) turn = (turn + 1) % bar.teams.length;
+              status();
+            }, 1600);
+            status();
+          }
+        };
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- بنغو
+  const bingoKey = () => `ct-bingo-${grade.id}`;
+  const loadBingo = () => { try { const g = JSON.parse(localStorage.getItem(bingoKey()) || 'null'); return g && Array.isArray(g.cards) ? g : null; } catch (_) { return null; } };
+  const saveBingo = g => { try { localStorage.setItem(bingoKey(), JSON.stringify(g)); } catch (_) { /* storage full */ } };
+  const FREE = '★';
+  async function gameBingo() {
+    const g = loadBingo();
+    if (g) return bingoPlay(g);
+    box().innerHTML = `
+      <div class="ct-range">
+        <label class="field">الكلمات من<select id="ct-src"><option value="list">قائمة أكتبها</option><option value="bank">إجابات بنك الأسئلة</option></select></label>
+        <label class="field">حجم البطاقة<select id="ct-size"><option value="3">3×3</option><option value="4" selected>4×4</option><option value="5">5×5 (الوسط مجاني)</option></select></label>
+        <label class="field">البطاقات<select id="ct-for">${roster.length ? `<option value="students">بطاقة لكل طالب (${sWord(roster.length)})</option>` : ''}<option value="count">عدد أحدده</option></select></label>
+        <label class="field${roster.length ? ' hidden' : ''}" id="ct-n-f">عدد البطاقات<input type="number" id="ct-n" min="1" max="80" value="30"></label>
+        <label class="field">العنوان<input type="text" id="ct-title" maxlength="60" value="بنغو"></label>
+      </div>
+      <div id="ct-pick-bank" class="hidden"></div>
+      <label class="field" id="ct-list-f">كل سطر كلمة (أو رقم)<textarea id="ct-list" rows="7" placeholder="التبخر&#10;التكثف&#10;الهطول"></textarea></label>
+      <label class="check-row hidden" id="ct-ask-f"><input type="checkbox" id="ct-ask" checked> عند السحب اعرض السؤال، والطلاب يبحثون عن إجابته في بطاقاتهم</label>
+      <p class="muted" id="ct-have"></p>
+      <div class="row"><button type="button" class="btn" id="ct-make">إنشاء البطاقات</button></div>`;
+    const usable = q => q.text && rightText(q) && rightText(q).length <= 30;
+    let picker = null;
+    const items = () => {
+      if ($('#ct-src').value === 'list') {
+        const seen = new Set();
+        return $('#ct-list').value.split('\n').map(x => x.trim().slice(0, 30)).filter(x => x && !seen.has(x) && seen.add(x)).map(w => ({word: w}));
+      }
+      const seen = new Map();
+      (picker ? picker.pool(usable) : []).forEach(q => { const w = rightText(q); if (!seen.has(w)) seen.set(w, {word: w, ask: q.text}); });
+      return [...seen.values()];
+    };
+    const need = () => { const n = Number($('#ct-size').value); return n * n - (n === 5 ? 1 : 0); };
+    const have = () => {
+      const n = items().length, k = need();
+      $('#ct-have').textContent = n >= k ? `متاح ${n} كلمة؛ كل بطاقة فيها ${k}.` + (n < k + 4 ? ' أضف كلمات أكثر لتختلف البطاقات أكثر.' : '') : `تحتاج ${k} كلمة على الأقل لهذا الحجم (عندك ${n}).`;
+      $('#ct-make').disabled = n < k;
+    };
+    $('#ct-src').onchange = async () => {
+      const bank = $('#ct-src').value === 'bank';
+      $('#ct-list-f').classList.toggle('hidden', bank); $('#ct-pick-bank').classList.toggle('hidden', !bank); $('#ct-ask-f').classList.toggle('hidden', !bank);
+      if (bank && !picker) picker = await bankPicker($('#ct-pick-bank'), have);
+      have();
+    };
+    $('#ct-for').onchange = () => $('#ct-n-f').classList.toggle('hidden', $('#ct-for').value !== 'count');
+    $('#ct-size').onchange = have; $('#ct-list').oninput = have;
+    have();
+    $('#ct-make').onclick = () => {
+      const words = items(), size = Number($('#ct-size').value);
+      if (words.length < need()) return;
+      const names = $('#ct-for').value === 'students' ? roster.map(s => s.name) : Array.from({length: Math.max(1, Math.min(80, Number($('#ct-n').value) || 30))}, () => '');
+      const seen = new Set();
+      const cards = names.map(name => {
+        let cells;
+        for (let t = 0; t < 20; t++) {  // try for cards that are not the same
+          cells = shuffle(words.map(w => w.word)).slice(0, need());
+          if (size === 5) cells.splice(12, 0, FREE);
+          if (!seen.has([...cells].sort().join('|'))) break;
+        }
+        seen.add([...cells].sort().join('|'));
+        return {name, cells};
+      });
+      const game = {title: $('#ct-title').value.trim() || 'بنغو', size, words, cards, drawn: [], ask: $('#ct-src').value === 'bank' && $('#ct-ask').checked, at: today()};
+      saveBingo(game); bingoPlay(game, true);
+    };
+  }
+  function bingoPlay(g, fresh) {
+    const left = () => g.words.filter(w => !g.drawn.includes(w.word));
+    const lines = cells => {
+      const n = g.size, hit = k => cells[k] === FREE || g.drawn.includes(cells[k]), out = [];
+      for (let r = 0; r < n; r++) if ([...Array(n).keys()].every(c => hit(r * n + c))) out.push({kind: 'صف', k: [...Array(n).keys()].map(c => r * n + c)});
+      for (let c = 0; c < n; c++) if ([...Array(n).keys()].every(r => hit(r * n + c))) out.push({kind: 'عمود', k: [...Array(n).keys()].map(r => r * n + c)});
+      if ([...Array(n).keys()].every(i => hit(i * n + i))) out.push({kind: 'قطر', k: [...Array(n).keys()].map(i => i * n + i)});
+      if ([...Array(n).keys()].every(i => hit(i * n + n - 1 - i))) out.push({kind: 'قطر', k: [...Array(n).keys()].map(i => i * n + n - 1 - i)});
+      return out;
+    };
+    box().innerHTML = `
+      ${fresh ? '<div class="alert ok" role="status">أُنشئت البطاقات. نزّلها واطبعها ووزّعها، ثم ابدأ السحب.</div>' : ''}
+      <div class="row ct-points-tools">
+        <button type="button" class="btn secondary sm" id="ct-pdf">تنزيل البطاقات (PDF)</button>
+        <span class="muted">${g.cards.length === 1 ? 'بطاقة واحدة' : `${g.cards.length} ${g.cards.length <= 10 ? 'بطاقات' : 'بطاقة'}`} ${g.size}×${g.size}، بطاقتان في كل صفحة.</span>
+        <button type="button" class="btn red sm" id="ct-new">لعبة جديدة</button>
+      </div>
+      <div class="ct-stage" id="ct-stage">
+        <div class="row between ct-stage-head"><b id="ct-b-count"></b><div class="row">${fullBtn()}</div></div>
+        <div class="ct-b-call" id="ct-b-call" aria-live="polite">—</div>
+        <div class="ct-b-sub" id="ct-b-sub"></div>
+        <div class="ct-end-row"><button type="button" class="btn" id="ct-draw">سحب</button></div>
+        <div class="ct-b-drawn" id="ct-b-drawn"></div>
+        <form class="ct-b-check" id="ct-b-check"><label class="field">تحقق من بطاقة رقم<input type="number" id="ct-b-n" min="1" inputmode="numeric"></label><button type="submit" class="btn secondary">تحقق</button></form>
+        <div id="ct-b-card"></div>
+      </div>`;
+    bindFull($('#ct-stage'));
+    const render = () => {
+      const n = g.drawn.length;
+      $('#ct-b-count').textContent = `سُحب ${n} من ${g.words.length}`;
+      $('#ct-draw').disabled = !left().length;
+      $('#ct-b-drawn').innerHTML = g.drawn.map((w, i) => `<span class="ct-chip${i === n - 1 ? ' on' : ''}"><bdi>${esc(w)}</bdi></span>`).join('');
+      if (!n) { $('#ct-b-call').textContent = 'اضغط «سحب» لتبدأ'; $('#ct-b-sub').textContent = ''; }
+    };
+    const showCall = w => {
+      if (g.ask && w.ask) { $('#ct-b-call').innerHTML = `<bdi>${esc(w.ask)}</bdi>`; $('#ct-b-call').classList.add('ask'); $('#ct-b-sub').innerHTML = `<button type="button" class="btn ghost sm" id="ct-b-reveal">إظهار الإجابة</button>`; $('#ct-b-reveal').onclick = () => { $('#ct-b-sub').innerHTML = `الإجابة: <b><bdi>${esc(w.word)}</bdi></b>`; }; }
+      else { $('#ct-b-call').innerHTML = `<bdi>${esc(w.word)}</bdi>`; $('#ct-b-call').classList.remove('ask'); $('#ct-b-sub').textContent = ''; }
+    };
+    $('#ct-draw').onclick = () => {
+      const pool = left();
+      if (!pool.length) return;
+      const w = pool[Math.floor(Math.random() * pool.length)];
+      g.drawn.push(w.word); saveBingo(g);
+      render(); showCall(w);
+      $('#ct-b-call').classList.remove('pop'); void $('#ct-b-call').offsetWidth; $('#ct-b-call').classList.add('pop');
+    };
+    $('#ct-b-check').onsubmit = e => {
+      e.preventDefault();
+      const k = Number($('#ct-b-n').value), card = g.cards[k - 1];
+      if (!card) { $('#ct-b-card').innerHTML = `<p class="alert error">لا توجد بطاقة بهذا الرقم (من 1 إلى ${g.cards.length}).</p>`; return; }
+      const won = lines(card.cells), on = new Set(won.flatMap(l => l.k));
+      $('#ct-b-card').innerHTML = `<p class="ct-b-verdict ${won.length ? 'yes' : 'no'}">${won.length ? `بنغو! بطاقة ${k}${card.name ? ` (${esc(card.name)})` : ''} أكملت ${won.length === 1 ? won[0].kind : `${won.length} خطوط`}.` : `بطاقة ${k}${card.name ? ` (${esc(card.name)})` : ''} لم تكمل خطًّا بعد.`}</p>
+        <div class="ct-b-grid" style="--n:${g.size}">${card.cells.map((c, i) => `<span class="${c === FREE ? 'free' : g.drawn.includes(c) ? 'hit' : ''}${on.has(i) ? ' line' : ''}"><bdi>${c === FREE ? 'مجاني' : esc(c)}</bdi></span>`).join('')}</div>`;
+    };
+    $('#ct-pdf').onclick = e => busy(e.currentTarget, () => download('/bingo', {title: g.title, size: g.size, words: g.words.map(w => w.word), cards: g.cards}, 'bingo.pdf'));
+    $('#ct-new').onclick = async () => {
+      if (!await ctx.ask('إنهاء هذه اللعبة وإنشاء بطاقات جديدة؟ البطاقات المطبوعة لن تصلح للعبة الجديدة.', {title: 'لعبة جديدة؟', ok: 'نعم'})) return;
+      localStorage.removeItem(bingoKey()); gameBingo();
+    };
+    render();
+    if (g.drawn.length) { const w = g.words.find(x => x.word === g.drawn[g.drawn.length - 1]); if (w) showCall(w); }
+  }
+
   const TOOLS = {students, attendance, marks, certificates, random, plan, games,
-    'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams};
+    'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
+    'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   window.ClassTools = {
     GAMES,
     async open(k, g, c) {

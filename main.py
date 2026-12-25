@@ -1802,6 +1802,19 @@ async def class_marks_export(grade_id: int, fmt: str, request: Request):
     return _class_file(data, fmt, f"سجل-الدرجات-{grade['name']}-{book['name']}")
 
 
+@app.post("/profile/classes/{grade_id}/bingo")
+async def class_bingo(grade_id: int, request: Request):
+    user, grade = await _class(request, grade_id)
+    try:
+        game = classes.bingo_cards(await _json_body(request))
+        ident = await _identity(user, {}, "")
+        data = await run_in_threadpool(classes.bingo_file, ident, grade["name"], game)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, "pdf", f"بنغو-{grade['name']}")
+
+
 @app.get("/profile/classes/{grade_id}/points")
 async def class_points(grade_id: int, request: Request):
     user, _ = await _class(request, grade_id)

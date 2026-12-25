@@ -591,6 +591,125 @@ def certificates(ident: Identity, grade: str, names: list[str], title: str, body
     return buf.getvalue()
 
 
+MAX_BINGO_WORDS = 80
+MAX_BINGO_WORD = 30
+MAX_BINGO_CARDS = 80
+FREE = "★"
+
+
+def bingo_cards(data) -> dict:
+    """Cleans a bingo game sent by the page: the words, the size (3, 4 or 5) and the cards, each with its number,
+    the student's name and size×size cells taken from the words (the middle of a 5×5 card may be the free ★)."""
+    data = data if isinstance(data, dict) else {}
+    try:
+        size = int(data.get("size") or 4)
+    except (TypeError, ValueError):
+        size = 4
+    if size not in (3, 4, 5):
+        raise ClassError("حجم البطاقة 3 أو 4 أو 5.")
+    words, seen = [], set()
+    for w in data.get("words") if isinstance(data.get("words"), list) else []:
+        w = text(w, MAX_BINGO_WORD)
+        if w and w not in seen:
+            seen.add(w)
+            words.append(w)
+    if len(words) > MAX_BINGO_WORDS:
+        raise ClassError(f"الحد {MAX_BINGO_WORDS} كلمة.")
+    need = size * size - (1 if size == 5 else 0)
+    if len(words) < need:
+        raise ClassError(f"تحتاج {need} كلمة على الأقل لبطاقة {size}×{size}.")
+    raw = data.get("cards") if isinstance(data.get("cards"), list) else []
+    if not raw:
+        raise ClassError("لا توجد بطاقات.")
+    if len(raw) > MAX_BINGO_CARDS:
+        raise ClassError(f"الحد {MAX_BINGO_CARDS} بطاقة.")
+    cards = []
+    for i, card in enumerate(raw, 1):
+        card = card if isinstance(card, dict) else {}
+        cells = card.get("cells") if isinstance(card.get("cells"), list) else []
+        cells = [text(c, MAX_BINGO_WORD) for c in cells]
+        mid = size * size // 2 if size == 5 else -1
+        if len(cells) != size * size or any((c != FREE if k == mid else c not in seen) for k, c in enumerate(cells)) \
+                or len(set(cells)) != len(cells):
+            raise ClassError("بطاقة غير صحيحة؛ أعد إنشاء البطاقات.")
+        cards.append({"n": i, "name": text(card.get("name"), MAX_NAME), "cells": cells})
+    return {"size": size, "words": words, "cards": cards, "title": text(data.get("title"), 60) or "بنغو"}
+
+
+def bingo_file(ident: Identity, grade: str, game: dict) -> bytes:
+    """Two cards on each A4 page, to print and cut: the title, the card's number and the student's name, the grid."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.pdfgen.canvas import Canvas
+    branding.register_fonts()
+    W, H = A4
+    buf = io.BytesIO()
+    c = Canvas(buf, pagesize=(W, H))
+    c.setTitle(f"{game['title']} — {grade}")
+    c.setAuthor(ident.author or ident.organization or branding.PLATFORM)
+    c.setCreator(branding.PLATFORM)
+    hx = lambda h: colors.HexColor("#" + h)
+    primary = ident.palette.primary if ident.palette.from_logo else TONES[0]
+    n = game["size"]
+    half = H / 2
+    for k, card in enumerate(game["cards"]):
+        if k and k % 2 == 0:
+            c.showPage()
+        y0 = half if k % 2 == 0 else 0
+        if k % 2 == 0:
+            c.setDash(3, 3)
+            c.setStrokeColor(hx("BBBBBB"))
+            c.setLineWidth(0.6)
+            c.line(10 * mm, half, W - 10 * mm, half)
+            c.setDash()
+        top = y0 + half - 14 * mm
+        c.setFillColor(hx(primary))
+        c.setFont("Amiri-Bold", 24)
+        c.drawRightString(W - 18 * mm, top - 4 * mm, ar(game["title"]))
+        c.setFont("Amiri-Bold", 16)
+        c.setFillColor(hx(INK))
+        c.drawString(18 * mm, top - 4 * mm, ar(f"بطاقة رقم {card['n']}"))
+        sub = " — ".join(x for x in (card["name"], grade) if x)
+        if sub:
+            c.setFillColor(hx(INK))
+            c.setFont("Amiri", 14)
+            c.drawRightString(W - 18 * mm, top - 13 * mm, ar(sub))
+        side = min(W - 40 * mm, half - 40 * mm)
+        cell = side / n
+        gx, gy = (W - side) / 2, y0 + 10 * mm
+        for i, word in enumerate(card["cells"]):
+            r, col = divmod(i, n)
+            x = gx + side - (col + 1) * cell  # right to left
+            y = gy + side - (r + 1) * cell
+            tone = TONES[(r + col) % 4]
+            c.setFillColor(hx(tone))
+            c.setFillAlpha(0.07)
+            c.rect(x, y, cell, cell, stroke=0, fill=1)
+            c.setFillAlpha(1)
+            c.setStrokeColor(hx(tone))
+            c.setLineWidth(1.4)
+            c.rect(x, y, cell, cell, stroke=1, fill=0)
+            if word == FREE:
+                c.setFillColor(hx(TONES[1]))
+                c.setFont("Amiri-Bold", 14)
+                c.drawCentredString(x + cell / 2, y + cell / 2 - 5, ar("مجاني"))
+                continue
+            size = 20 if n <= 4 else 16
+            while size > 9 and stringWidth(ar(word), "Amiri-Bold", size) > cell - 6 * mm and " " not in word:
+                size -= 1
+            lines = branding.wrap(word, "Amiri-Bold", size, cell - 5 * mm).split("\n")[:3]
+            c.setFillColor(hx(INK))
+            c.setFont("Amiri-Bold", size)
+            yy = y + cell / 2 + (len(lines) - 1) * size * 0.6 - size * 0.35
+            for line in lines:
+                c.drawCentredString(x + cell / 2, yy, line)
+                yy -= size * 1.2
+    c.save()
+    return buf.getvalue()
+
+
 def preview_pages(pdf: bytes, width: int = 900) -> list[str]:
     """The certificates as small JPEG pictures (data URLs), one per page, for the preview on the screen."""
     import base64
