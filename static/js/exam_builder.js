@@ -122,14 +122,61 @@
   function stopMic() {
     if (rec) { try { rec.stop(); } catch (_) { /* already stopped */ } }
   }
-  function toggleMic(btn, field) {
+  // ---------- the notice at the top of the screen: asking for the microphone, and how to allow it ----------
+  const UA = navigator.userAgent || '';
+  const DEVICE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1) ? 'ios'
+    : /Android/.test(UA) ? 'android'
+    : /Safari/.test(UA) && !/Chrome|Chromium|Edg\//.test(UA) ? 'mac-safari' : 'desktop';
+  const HOW = {
+    desktop: ['اضغط رمز القفل 🔒 (أو رمز الإعدادات) بجانب عنوان الموقع أعلى المتصفح.',
+              'بجانب «الميكروفون» اختر «السماح».', 'حدّث الصفحة، ثم اضغط زر المايك مرة أخرى.'],
+    android: ['اضغط رمز الإعدادات بجانب عنوان الموقع أعلى الشاشة.', 'اختر «الأذونات» ثم «الميكروفون» واجعله «السماح».',
+              'ارجع للصفحة واضغط زر المايك. وإن بقي مقفلًا: من إعدادات الجوال ← التطبيقات ← Chrome ← الأذونات ← الميكروفون ← السماح.'],
+    ios: ['اضغط «aA» (أو رمز الصفحة) بجانب عنوان الموقع.', 'اختر «إعدادات موقع الويب»، واجعل «الميكروفون» على «سماح».',
+          'ارجع للصفحة واضغط زر المايك. وإن بقي مقفلًا: الإعدادات ← Safari ← الميكروفون ← سماح.'],
+    'mac-safari': ['من شريط القوائم اختر Safari ← «إعدادات لهذا الموقع».', 'اجعل «الميكروفون» على «سماح».',
+                   'اضغط زر المايك مرة أخرى.'],
+  };
+  const notice = document.createElement('div');
+  notice.className = 'eb-notice hidden';
+  notice.id = 'eb-notice';
+  document.body.appendChild(notice);
+  let noticeTimer = null;
+  function hideNotice() { clearTimeout(noticeTimer); notice.classList.add('hidden'); notice.innerHTML = ''; }
+  function showNotice(kind, title, text, steps, retry) {
+    clearTimeout(noticeTimer);
+    notice.className = `eb-notice ${kind}`;
+    notice.setAttribute('role', kind === 'info' ? 'status' : 'alert');
+    notice.innerHTML = `<div class="eb-notice-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></div>
+      <div class="eb-notice-body"><b>${esc(title)}</b>${text ? `<p>${esc(text)}</p>` : ''}
+      ${steps ? `<ol>${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      <div class="eb-notice-acts">${retry ? '<button type="button" class="btn sm" data-n="retry">حاول مرة أخرى</button>' : ''}<button type="button" class="btn secondary sm" data-n="close">إغلاق</button></div></div>`;
+    notice.querySelector('[data-n="close"]').onclick = hideNotice;
+    const again = notice.querySelector('[data-n="retry"]');
+    if (again) again.onclick = () => { hideNotice(); retry(); };
+    if (kind === 'info') noticeTimer = setTimeout(hideNotice, 9000);
+  }
+  const blocked = retry => showNotice('warn', 'المايك مقفل لهذا الموقع',
+    'الإملاء بالصوت يحتاج إذنك باستخدام المايك. افتحه هكذا:', HOW[DEVICE], retry);
+  async function micState() {
+    try { return (await navigator.permissions.query({name: 'microphone'})).state; } catch (_) { return 'unknown'; }
+  }
+
+  async function toggleMic(btn, field) {
     if (rec && recBtn === btn) return stopMic();
     stopMic();
+    const again = () => toggleMic(btn, field);
+    const state = await micState();
+    if (state === 'denied') return blocked(again);
+    if (state === 'prompt') {
+      showNotice('info', 'اسمح باستخدام المايك', 'سيسألك المتصفح الآن (أعلى الشاشة) عن إذن المايك: اختر «السماح»، ثم تكلّم.');
+    }
     const r = new SR();
     r.lang = 'ar-SA'; r.continuous = true; r.interimResults = true;
     const base = field.value.trim();
-    let finalText = '';
+    let finalText = '', heard = false;
     r.onresult = ev => {
+      if (!heard) { heard = true; if (notice.classList.contains('info')) hideNotice(); }
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const t = ev.results[i][0].transcript;
@@ -140,11 +187,10 @@
       field.dispatchEvent(new Event('input', {bubbles: true}));
     };
     r.onerror = ev => {
-      const msg = ev.error === 'not-allowed' || ev.error === 'service-not-allowed'
-        ? 'اسمح للموقع باستخدام المايك من إعدادات المتصفح، ثم اضغط زر المايك مرة أخرى.'
-        : ev.error === 'no-speech' ? 'لم نسمع صوتًا؛ اضغط زر المايك وتكلّم بوضوح.'
-        : ev.error === 'network' ? 'الإملاء بالصوت يحتاج اتصالًا بالإنترنت.' : '';
-      if (msg) showError('error', msg);
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') return blocked(again);
+      if (ev.error === 'audio-capture') return showNotice('warn', 'لم نجد مايكًا', 'تأكد أن المايك موصول وغير مستخدم في برنامج آخر، ثم حاول مرة أخرى.', null, again);
+      if (ev.error === 'no-speech') return showNotice('info', 'لم نسمع صوتًا', 'اضغط زر المايك وتكلّم بوضوح قريبًا منه.');
+      if (ev.error === 'network') return showNotice('warn', 'الإملاء يحتاج اتصالًا بالإنترنت', 'تحقق من الاتصال ثم حاول مرة أخرى.', null, again);
     };
     r.onend = () => {
       btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false');
