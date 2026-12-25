@@ -120,7 +120,7 @@
     return b;
   }
   function stopMic() {
-    if (rec) { try { rec.stop(); } catch (_) { /* already stopped */ } }
+    if (rec) { rec.stopped = true; try { rec.stop(); } catch (_) { /* already stopped */ } }
   }
   // ---------- the notice at the top of the screen: asking for the microphone, and how to allow it ----------
   const UA = navigator.userAgent || '';
@@ -171,8 +171,13 @@
     if (state === 'prompt') {
       showNotice('info', 'اسمح باستخدام المايك', 'سيسألك المتصفح الآن (أعلى الشاشة) عن إذن المايك: اختر «السماح»، ثم تكلّم.');
     }
+    const policy = document.permissionsPolicy || document.featurePolicy;
+    if (policy && policy.allowsFeature && !policy.allowsFeature('microphone')) {
+      return showNotice('warn', 'الإملاء بالصوت غير متاح في هذه الصفحة', 'حدّث الصفحة ثم حاول مرة أخرى؛ وإن تكرر فاكتب السؤال بلوحة المفاتيح.');
+    }
     const r = new SR();
-    r.lang = 'ar-SA'; r.continuous = true; r.interimResults = true;
+    r.lang = 'ar-SA'; r.interimResults = true;
+    r.continuous = DEVICE !== 'ios';  // Safari on iPhone stops writing in continuous mode
     const base = field.value.trim();
     let finalText = '', heard = false;
     r.onresult = ev => {
@@ -186,13 +191,24 @@
       field.value = [base, spoken].filter(Boolean).join(' ').slice(0, Number(field.maxLength) > 0 ? field.maxLength : 2000);
       field.dispatchEvent(new Event('input', {bubbles: true}));
     };
+    let failed = false;
+    r.onaudiostart = () => {
+      showNotice('info', 'أسمعك الآن… تكلّم', 'يُكتب كلامك في الخانة وأنت تتكلم. اضغط زر المايك مرة أخرى للإيقاف.');
+    };
     r.onerror = ev => {
+      failed = true;
+      if (ev.error === 'aborted') return;
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') return blocked(again);
       if (ev.error === 'audio-capture') return showNotice('warn', 'لم نجد مايكًا', 'تأكد أن المايك موصول وغير مستخدم في برنامج آخر، ثم حاول مرة أخرى.', null, again);
       if (ev.error === 'no-speech') return showNotice('info', 'لم نسمع صوتًا', 'اضغط زر المايك وتكلّم بوضوح قريبًا منه.');
-      if (ev.error === 'network') return showNotice('warn', 'الإملاء يحتاج اتصالًا بالإنترنت', 'تحقق من الاتصال ثم حاول مرة أخرى.', null, again);
+      if (ev.error === 'network') return showNotice('warn', 'تعذّر الإملاء بالصوت', 'الإملاء يحتاج اتصالًا بالإنترنت، ويعمل في Chrome وEdge وSafari (لا يعمل في Brave وOpera). تحقق من ذلك ثم حاول مرة أخرى.', null, again);
+      if (ev.error === 'language-not-supported') return showNotice('warn', 'المتصفح لا يدعم الإملاء بالعربية', 'جرّب Chrome أو Edge أو Safari.');
+      showNotice('warn', 'تعذّر الإملاء بالصوت', 'حاول مرة أخرى، أو استخدم زر المايك في لوحة مفاتيح الجوال.', null, again);
     };
     r.onend = () => {
+      if (!heard && !failed && rec === r && !r.stopped) {
+        showNotice('warn', 'لم يُكتب شيء', 'تأكد أن المايك الصحيح مختار في المتصفح وغير مكتوم، وتكلّم قريبًا منه بعد ضغط الزر.', null, again);
+      } else if (heard && notice.classList.contains('info')) hideNotice();
       btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false');
       if (rec === r) { rec = null; recBtn = null; }
     };

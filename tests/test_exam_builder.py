@@ -141,3 +141,9 @@ def test_bad_questions_and_expired_forms():
 def test_marks_in_words():
     assert [eb.marks_text(x) for x in (1, 2, 5, 10, 15, 0.5, "3", "", None, -1, "x", True)] == [
         "درجة واحدة", "درجتان", "٥ درجات", "١٠ درجات", "١٥ درجة", "٠٫٥ درجة", "٣ درجات", "", "", "", "", ""]
+
+
+def test_the_site_lets_its_own_pages_use_the_microphone_for_dictation():
+    """Permissions-Policy «microphone=()» made the browser refuse dictation even after the user allowed it."""
+    h = _client().get("/").headers["permissions-policy"]
+    assert "microphone=(self)" in h and "camera=()" in h

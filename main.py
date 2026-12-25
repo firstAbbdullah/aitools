@@ -183,7 +183,7 @@ async def security_headers(request: Request, call_next):
     h["X-Frame-Options"] = "SAMEORIGIN"
     h["Referrer-Policy"] = "strict-origin-when-cross-origin"
     h["Content-Security-Policy"] = CSP
-    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    h["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"  # the mic: dictation in معد الأسئلة
     h["Cross-Origin-Opener-Policy"] = "same-origin"
     h["Cross-Origin-Resource-Policy"] = "same-origin"
     if auth.is_https(request):
