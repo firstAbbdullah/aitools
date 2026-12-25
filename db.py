@@ -119,17 +119,24 @@ CREATE TABLE IF NOT EXISTS user_forms (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS user_forms_owner ON user_forms(user_id, kind);
-CREATE TABLE IF NOT EXISTS question_bank (
+CREATE TABLE IF NOT EXISTS qb_grades (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
-    grade TEXT NOT NULL,
-    term TEXT NOT NULL,
-    subject TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS qb_grades_owner ON qb_grades(user_id, position);
+CREATE TABLE IF NOT EXISTS qb_subjects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    grade_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
     data TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS question_bank_owner ON question_bank(user_id);
+CREATE INDEX IF NOT EXISTS qb_subjects_owner ON qb_subjects(user_id, grade_id);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -436,7 +443,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM audit_log WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM portfolio_files WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_forms WHERE user_id=?", (uid,))
-        conn.execute("DELETE FROM question_bank WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM qb_subjects WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM qb_grades WHERE user_id=?", (uid,))
     return True, row["logo_file"]
 
 
@@ -1169,53 +1177,90 @@ def delete_form(uid: int, form_id: int) -> str | None:
     return row["stored_name"]
 
 
-# ---------- بنك الأسئلة: one row per grade, term and subject; its units, lessons and questions as JSON ----------
+# ---------- بنك الأسئلة: the teacher's grades, the subjects of each (their terms, units, lessons and questions as JSON) ----------
 
-def _bank(row, with_data: bool = True) -> dict:
-    out = {k: row[k] for k in ("id", "grade", "term", "subject", "created_at", "updated_at")}
-    out["data"] = json.loads(row["data"]) if with_data else None
-    return out
-
-
-def list_banks(uid: int) -> list[dict]:
+def bank_tree(uid: int) -> list[dict]:
+    """The grades in order, each with its subjects (without their questions, but with the data for counting)."""
     with connect() as conn:
-        return [_bank(r) for r in conn.execute("SELECT * FROM question_bank WHERE user_id=? ORDER BY updated_at DESC, id DESC", (uid,))]
+        grades = [dict(r) for r in conn.execute("SELECT id, name, position FROM qb_grades WHERE user_id=? ORDER BY position, id", (uid,))]
+        subs = conn.execute("SELECT id, grade_id, name, data, updated_at FROM qb_subjects WHERE user_id=? ORDER BY id", (uid,)).fetchall()
+    by = {g["id"]: g for g in grades}
+    for g in grades:
+        g["subjects"] = []
+    for r in subs:
+        if r["grade_id"] in by:
+            by[r["grade_id"]]["subjects"].append({"id": r["id"], "name": r["name"], "data": json.loads(r["data"]),
+                                                   "updated_at": r["updated_at"]})
+    return grades
 
 
-def get_bank(uid: int, bid: int) -> dict | None:
+def add_grade(uid: int, name: str, limit: int) -> dict:
     with connect() as conn:
-        row = conn.execute("SELECT * FROM question_bank WHERE user_id=? AND id=?", (uid, bid)).fetchone()
-    return _bank(row) if row else None
+        if conn.execute("SELECT 1 FROM qb_grades WHERE user_id=? AND name=?", (uid, name)).fetchone():
+            raise ValueError("taken")
+        if conn.execute("SELECT COUNT(*) FROM qb_grades WHERE user_id=?", (uid,)).fetchone()[0] >= limit:
+            raise ValueError("full")
+        pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM qb_grades WHERE user_id=?", (uid,)).fetchone()[0]
+        cur = conn.execute("INSERT INTO qb_grades (user_id, name, position, created_at) VALUES (?, ?, ?, ?)", (uid, name, pos, _now()))
+        return {"id": cur.lastrowid, "name": name, "position": pos, "subjects": []}
 
 
-def _bank_taken(conn, uid: int, grade: str, term: str, subject: str, skip: int | None = None) -> bool:
-    row = conn.execute("SELECT id FROM question_bank WHERE user_id=? AND grade=? AND term=? AND subject=? AND id IS NOT ?",
-                       (uid, grade, term, subject, skip)).fetchone()
-    return row is not None
+def rename_grade(uid: int, gid: int, name: str) -> bool:
+    with connect() as conn:
+        if conn.execute("SELECT 1 FROM qb_grades WHERE user_id=? AND name=? AND id<>?", (uid, name, gid)).fetchone():
+            raise ValueError("taken")
+        return conn.execute("UPDATE qb_grades SET name=? WHERE user_id=? AND id=?", (name, uid, gid)).rowcount > 0
 
 
-def save_bank(uid: int, data: dict, bid: int | None = None, limit: int = 60) -> dict | None:
-    """Create (bid None) or replace a subject; ValueError("taken") / ValueError("full") for the caller to word."""
+def delete_grade(uid: int, gid: int) -> bool:
+    with connect() as conn:
+        if not conn.execute("DELETE FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).rowcount:
+            return False
+        conn.execute("DELETE FROM qb_subjects WHERE user_id=? AND grade_id=?", (uid, gid))
+    return True
+
+
+def _subject(row) -> dict:
+    return {"id": row["id"], "grade_id": row["grade_id"], "name": row["name"], "data": json.loads(row["data"]),
+            "updated_at": row["updated_at"]}
+
+
+def add_subject(uid: int, gid: int, name: str, data: dict, per_grade: int, in_all: int) -> dict | None:
     now = _now()
     with connect() as conn:
-        if _bank_taken(conn, uid, data["grade"], data["term"], data["subject"], bid):
+        if not conn.execute("SELECT 1 FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).fetchone():
+            return None
+        if conn.execute("SELECT 1 FROM qb_subjects WHERE user_id=? AND grade_id=? AND name=?", (uid, gid, name)).fetchone():
             raise ValueError("taken")
-        raw = json.dumps(data, ensure_ascii=False)
-        if bid is None:
-            if conn.execute("SELECT COUNT(*) FROM question_bank WHERE user_id=?", (uid,)).fetchone()[0] >= limit:
-                raise ValueError("full")
-            cur = conn.execute("INSERT INTO question_bank (user_id, grade, term, subject, data, created_at, updated_at) "
-                               "VALUES (?, ?, ?, ?, ?, ?, ?)", (uid, data["grade"], data["term"], data["subject"], raw, now, now))
-            bid = cur.lastrowid
-        else:
-            cur = conn.execute("UPDATE question_bank SET grade=?, term=?, subject=?, data=?, updated_at=? WHERE user_id=? AND id=?",
-                               (data["grade"], data["term"], data["subject"], raw, now, uid, bid))
-            if not cur.rowcount:
-                return None
-        row = conn.execute("SELECT * FROM question_bank WHERE id=?", (bid,)).fetchone()
-    return _bank(row)
+        if (conn.execute("SELECT COUNT(*) FROM qb_subjects WHERE user_id=? AND grade_id=?", (uid, gid)).fetchone()[0] >= per_grade
+                or conn.execute("SELECT COUNT(*) FROM qb_subjects WHERE user_id=?", (uid,)).fetchone()[0] >= in_all):
+            raise ValueError("full")
+        cur = conn.execute("INSERT INTO qb_subjects (user_id, grade_id, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                           (uid, gid, name, json.dumps(data, ensure_ascii=False), now, now))
+        row = conn.execute("SELECT * FROM qb_subjects WHERE id=?", (cur.lastrowid,)).fetchone()
+    return _subject(row)
 
 
-def delete_bank(uid: int, bid: int) -> bool:
+def get_subject(uid: int, sid: int) -> dict | None:
     with connect() as conn:
-        return conn.execute("DELETE FROM question_bank WHERE user_id=? AND id=?", (uid, bid)).rowcount > 0
+        row = conn.execute("SELECT * FROM qb_subjects WHERE user_id=? AND id=?", (uid, sid)).fetchone()
+    return _subject(row) if row else None
+
+
+def save_subject(uid: int, sid: int, name: str | None, data: dict | None) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM qb_subjects WHERE user_id=? AND id=?", (uid, sid)).fetchone()
+        if not row:
+            return None
+        if name and conn.execute("SELECT 1 FROM qb_subjects WHERE user_id=? AND grade_id=? AND name=? AND id<>?",
+                                 (uid, row["grade_id"], name, sid)).fetchone():
+            raise ValueError("taken")
+        conn.execute("UPDATE qb_subjects SET name=?, data=?, updated_at=? WHERE id=?",
+                     (name or row["name"], json.dumps(data, ensure_ascii=False) if data is not None else row["data"], _now(), sid))
+        row = conn.execute("SELECT * FROM qb_subjects WHERE id=?", (sid,)).fetchone()
+    return _subject(row)
+
+
+def delete_subject(uid: int, sid: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM qb_subjects WHERE user_id=? AND id=?", (uid, sid)).rowcount > 0

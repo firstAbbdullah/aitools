@@ -1,4 +1,4 @@
-// «من بنك الأسئلة» in معد الأسئلة: pick the grade, term and subject, then the units and lessons, then how many
+// «من بنك الأسئلة» in معد الأسئلة: pick the grade, the subject and the term, then the units and lessons, then how many
 // questions of each kind; they are drawn at random from the teacher's bank and added as main questions.
 // A drawn question can be swapped for another one of its kind from the same lessons.
 (() => {
@@ -34,40 +34,43 @@
       return;
     }
     box.innerHTML = '<p class="muted"><span class="spinner"></span> جارٍ قراءة بنك الأسئلة…</p>';
-    try { list = (await call('/profile/question-bank')).subjects; }
+    let terms;
+    try { const body = await call('/profile/question-bank'); list = body.grades.filter(g => g.subjects.length); terms = body.terms; }
     catch (err) { box.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; return; }
     if (!list.length) {
-      box.innerHTML = '<p class="fp-hint">بنك أسئلتك فارغ. أضف مادة ووحداتها ودروسها وأسئلتها من <a href="/question-bank" target="_blank" rel="noopener">بنك الأسئلة</a>، ثم ارجع هنا.</p>';
+      box.innerHTML = '<p class="fp-hint">بنك أسئلتك فارغ. أضف صفوفك وموادها ووحداتها ودروسها وأسئلتها من <a href="/question-bank" target="_blank" rel="noopener">بنك الأسئلة</a>، ثم ارجع هنا.</p>';
       return;
     }
-    const grades = [...new Set(list.map(s => s.grade))];
     box.innerHTML = `<div class="eb-bank-pick">
-        <label class="field">الصف<select data-k="grade">${grades.map(g => `<option>${esc(g)}</option>`).join('')}</select></label>
-        <label class="field">الفصل الدراسي<select data-k="term"></select></label>
+        <label class="field">الصف<select data-k="grade">${list.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>
         <label class="field">المادة<select data-k="subject"></select></label>
+        <label class="field">الفصل الدراسي<select data-k="term"></select></label>
       </div><div class="eb-bank-tree" id="eb-bank-tree"></div>`;
     const sel = k => box.querySelector(`[data-k="${k}"]`);
-    const fill = (k, values) => { sel(k).innerHTML = values.map(v => `<option>${esc(v)}</option>`).join(''); };
-    const terms = () => { fill('term', [...new Set(list.filter(s => s.grade === sel('grade').value).map(s => s.term))]); subjects(); };
     const subjects = () => {
-      fill('subject', list.filter(s => s.grade === sel('grade').value && s.term === sel('term').value).map(s => s.subject));
+      const g = list.find(x => x.id === Number(sel('grade').value));
+      sel('subject').innerHTML = g.subjects.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+      termsOf();
+    };
+    const termsOf = async () => {
+      const tree = $('bank-tree');
+      tree.innerHTML = '<p class="muted"><span class="spinner"></span></p>';
+      try { subject = (await call(`/profile/question-bank/subjects/${sel('subject').value}`)).subject; }
+      catch (err) { tree.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; return; }
+      const have = Object.keys(terms).filter(k => subject.terms[k].units.some(u => u.lessons.length));
+      sel('term').innerHTML = (have.length ? have : Object.keys(terms)).map(k => `<option value="${k}">${esc(terms[k])}</option>`).join('');
       load();
     };
-    sel('grade').onchange = terms; sel('term').onchange = subjects; sel('subject').onchange = load;
-    terms();
+    sel('grade').onchange = subjects; sel('subject').onchange = termsOf; sel('term').onchange = load;
+    subjects();
   }
 
-  async function load() {
-    const sel = k => box.querySelector(`[data-k="${k}"]`).value;
-    const s = list.find(x => x.grade === sel('grade') && x.term === sel('term') && x.subject === sel('subject'));
+  function units() { return subject ? subject.terms[box.querySelector('[data-k="term"]').value]?.units || [] : []; }
+  function load() {
     const tree = $('bank-tree');
-    if (!s) { tree.innerHTML = ''; return; }
-    tree.innerHTML = '<p class="muted"><span class="spinner"></span></p>';
-    try { subject = (await call(`/profile/question-bank/${s.id}`)).subject; }
-    catch (err) { tree.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; return; }
-    const units = subject.units.filter(u => u.lessons.length);
-    if (!units.length) { tree.innerHTML = '<p class="fp-hint">لا توجد دروس في هذه المادة بعد.</p>'; return; }
-    tree.innerHTML = `<fieldset class="eb-bank-units"><legend>الوحدات والدروس</legend>${units.map(u => `
+    const us = units().filter(u => u.lessons.length);
+    if (!us.length) { tree.innerHTML = '<p class="fp-hint">لا توجد دروس في هذا الفصل الدراسي بعد.</p>'; return; }
+    tree.innerHTML = `<fieldset class="eb-bank-units"><legend>الوحدات والدروس</legend>${us.map(u => `
         <div class="eb-bank-unit"><label class="check-row eb-bank-u"><input type="checkbox" data-unit="${esc(u.id)}"> <b><bdi>${esc(u.name)}</bdi></b></label>
         <div class="eb-bank-lessons">${u.lessons.map(l => `<label class="check-row"><input type="checkbox" data-lesson="${esc(l.id)}" data-of="${esc(u.id)}">
           <bdi>${esc(l.name)}</bdi> <small class="muted">(${l.questions.filter(usable).length})</small></label>`).join('')}</div></div>`).join('')}
@@ -100,7 +103,7 @@
     const ids = new Set([...tree.querySelectorAll('[data-lesson]:checked')].map(c => c.dataset.lesson));
     const level = $('bank-level').value, used = window.ExamBuilder ? window.ExamBuilder.used() : new Set();
     const out = {tf: [], mcq: [], essay: []};
-    for (const u of subject.units) for (const l of u.lessons) if (ids.has(l.id)) {
+    for (const u of units()) for (const l of u.lessons) if (ids.has(l.id)) {
       for (const q of l.questions) if (usable(q) && (!level || q.level === level) && !used.has(q.id)) out[q.kind].push(q);
     }
     return {out, lessons: ids.size};
@@ -150,7 +153,7 @@
       const i = list.findIndex(q => !used.has(q.id));
       if (i < 0) return null;
       const [q] = list.splice(i, 1);
-      const old = subject && subject.units.flatMap(u => u.lessons.flatMap(l => l.questions)).find(x => x.id === id);
+      const old = subject && Object.values(subject.terms).flatMap(t => t.units.flatMap(u => u.lessons.flatMap(l => l.questions))).find(x => x.id === id);
       if (old) list.push(old);  // the one taken out can come back on a later swap
       return asItem(q);
     },

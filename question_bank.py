@@ -1,29 +1,26 @@
-"""بنك الأسئلة: the teacher's own questions, kept in the account by grade, term and subject, then by unit and lesson,
-to draw from in «معد الأسئلة» (so many true/false, so many multiple choice… from the lessons picked).
+"""بنك الأسئلة: the teacher's own questions. The teacher adds their grades (any names: «أول متوسط»، «شعبة أ»، a
+course), the subjects of each grade, and in each subject, for each term, units, lessons and questions; then draws
+from them in «معد الأسئلة» (so many true/false, so many multiple choice… from the lessons picked).
 
-One subject is one JSON document: {"grade", "term", "subject", "units": [{"id", "name", "lessons": [{"id", "name",
-"questions": [{"id", "kind", "text", "choices", "answer", "level", "lines"}]}]}]}; the page sends it whole and
-it is checked and cut to the limits here before it is kept."""
+One subject is one JSON document: {"terms": {"1": {"units": [{"id", "name", "lessons": [{"id", "name",
+"questions": [{"id", "kind", "text", "choices", "answer", "level", "lines"}]}]}]}, "2": …, "3": …}}; the page
+sends it whole and it is checked and cut to the limits here before it is kept."""
 import json
 import re
 import secrets
 
 from analyzer import AnalysisError
 
-GRADES = ("أول ابتدائي", "ثاني ابتدائي", "ثالث ابتدائي", "رابع ابتدائي", "خامس ابتدائي", "سادس ابتدائي",
-          "أول متوسط", "ثاني متوسط", "ثالث متوسط", "أول ثانوي", "ثاني ثانوي", "ثالث ثانوي")
-TERMS = ("الفصل الدراسي الأول", "الفصل الدراسي الثاني", "الفصل الدراسي الثالث")
-SUBJECTS = ("القرآن الكريم", "الدراسات الإسلامية", "لغتي", "اللغة العربية", "الرياضيات", "العلوم",
-            "الدراسات الاجتماعية", "اللغة الإنجليزية", "المهارات الرقمية", "التفكير الناقد", "التربية الفنية",
-            "التربية البدنية والدفاع عن النفس", "المهارات الحياتية والأسرية", "الأحياء", "الكيمياء", "الفيزياء",
-            "علم الأرض والفضاء", "التقنية الرقمية", "الكفايات اللغوية", "التاريخ", "الجغرافيا")
+TERMS = {"1": "الفصل الدراسي الأول", "2": "الفصل الدراسي الثاني", "3": "الفصل الدراسي الثالث"}
 KINDS = {"mcq": "اختيار من متعدد", "tf": "صح وخطأ", "essay": "مقالي"}
 LEVELS = {"easy": "سهل", "medium": "متوسط", "hard": "صعب"}
-MAX_SUBJECTS = 60
-MAX_UNITS = 30
+MAX_GRADES = 100
+MAX_SUBJECTS = 40  # in one grade
+MAX_ALL_SUBJECTS = 400
+MAX_UNITS = 30  # in one term
 MAX_LESSONS = 40
 MAX_QUESTIONS = 300  # in one lesson
-MAX_TOTAL = 3000  # in one subject
+MAX_TOTAL = 3000  # in one subject (all its terms)
 MAX_NAME = 80
 MAX_TEXT = 1200
 MAX_CHOICE = 300
@@ -79,13 +76,12 @@ def _question(q) -> dict | None:
     return out
 
 
-def clean(data) -> dict:
-    """The subject from the page, checked and cut to the limits. Raises AnalysisError with a message."""
-    data = data if isinstance(data, dict) else {}
-    units_in = data.get("units") if isinstance(data.get("units"), list) else []
+def _units(units_in, seen: set, total: list) -> list:
+    if not isinstance(units_in, list):
+        return []
     if len(units_in) > MAX_UNITS:
-        raise AnalysisError(f"الحد {MAX_UNITS} وحدة في المادة.")
-    units, total, seen = [], 0, set()
+        raise AnalysisError(f"الحد {MAX_UNITS} وحدة في الفصل الدراسي.")
+    units = []
     for u in units_in:
         if not isinstance(u, dict):
             continue
@@ -108,27 +104,45 @@ def clean(data) -> dict:
                     q["id"] = secrets.token_hex(5)
                 seen.add(q["id"])
                 qs.append(q)
-            total += len(qs)
-            if total > MAX_TOTAL:
+            total[0] += len(qs)
+            if total[0] > MAX_TOTAL:
                 raise AnalysisError(f"الحد {MAX_TOTAL} سؤال في المادة الواحدة.")
             lessons.append({"id": _id(le.get("id")), "name": _text(le.get("name"), MAX_NAME) or f"الدرس {len(lessons) + 1}",
                             "questions": qs})
         units.append({"id": _id(u.get("id")), "name": _text(u.get("name"), MAX_NAME) or f"الوحدة {len(units) + 1}",
                       "lessons": lessons})
-    out = {"grade": name(data.get("grade"), "الصف"), "term": name(data.get("term"), "الفصل الدراسي"),
-           "subject": name(data.get("subject"), "المادة"), "units": units}
+    return units
+
+
+def clean(data) -> dict:
+    """A subject's terms from the page, checked and cut to the limits. Raises AnalysisError with a message."""
+    data = data if isinstance(data, dict) else {}
+    terms_in = data.get("terms") if isinstance(data.get("terms"), dict) else {}
+    seen, total = set(), [0]
+    terms = {}
+    for key in TERMS:
+        t = terms_in.get(key) if isinstance(terms_in.get(key), dict) else {}
+        terms[key] = {"units": _units(t.get("units"), seen, total)}
+    out = {"terms": terms}
     if len(json.dumps(out, ensure_ascii=False).encode()) > MAX_BYTES:
         raise AnalysisError("المادة كبيرة جدًا؛ وزّع أسئلتها على أكثر من مادة.")
     return out
 
 
+def empty() -> dict:
+    return {"terms": {k: {"units": []} for k in TERMS}}
+
+
 def counts(data: dict) -> dict:
-    """How many questions of each kind, for the list of subjects."""
-    out = {k: 0 for k in KINDS}
-    for u in data.get("units", []):
-        for le in u.get("lessons", []):
-            for q in le.get("questions", []):
-                out[q["kind"]] = out.get(q["kind"], 0) + 1
-    return {"units": len(data.get("units", [])),
-            "lessons": sum(len(u.get("lessons", [])) for u in data.get("units", [])),
-            "questions": sum(out.values()), "kinds": out}
+    """How many questions, in all and in each term, for the cards."""
+    kinds = {k: 0 for k in KINDS}
+    per_term = {}
+    for key, t in (data.get("terms") or {}).items():
+        n = 0
+        for u in t.get("units", []):
+            for le in u.get("lessons", []):
+                for q in le.get("questions", []):
+                    kinds[q["kind"]] = kinds.get(q["kind"], 0) + 1
+                    n += 1
+        per_term[key] = n
+    return {"questions": sum(kinds.values()), "kinds": kinds, "terms": per_term}

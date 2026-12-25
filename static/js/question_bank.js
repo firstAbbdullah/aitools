@@ -1,8 +1,8 @@
-// بنك الأسئلة: subjects by grade, term and subject; each with units, lessons and questions; kept in the account,
-// saved a moment after each change.
+// بنك الأسئلة: the teacher's grades (named by them), the subjects of each grade, and in each subject, per term,
+// units, lessons and questions; kept in the account, the subject saved a moment after each change.
 (() => {
   const $ = id => document.getElementById(`qb-${id}`);
-  if (!$('list')) return;
+  if (!$('grades')) return;
   const CFG = JSON.parse($('config').textContent), L = CFG.limits;
   const D = window.Dictation;
   const LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
@@ -20,68 +20,134 @@
     return body;
   }
 
-  // ---------- the subjects ----------
-  let subjects = [], cur = null, lessonId = null;
-  async function loadList() {
-    try {
-      const body = await call('/profile/question-bank');
-      subjects = body.subjects;
-      $('count').textContent = `${subjects.length}`;
-      renderList();
-      if (!subjects.length) openNew();
-    } catch (err) { msg('msg', err.message, true); }
-  }
-  function renderList() {
-    if (!subjects.length) { $('list').innerHTML = '<p class="muted qb-empty">لا توجد مواد بعد. ابدأ بمادة جديدة: اختر الصف والفصل والمادة.</p>'; return; }
-    const grades = [...new Set(subjects.map(s => s.grade))].sort((a, b) => order(a) - order(b));
-    $('list').innerHTML = grades.map(g => `<div class="qb-grade"><h3>${esc(g)}</h3><div class="qb-cards">${
-      subjects.filter(s => s.grade === g).sort((a, b) => a.term.localeCompare(b.term, 'ar') || a.subject.localeCompare(b.subject, 'ar')).map(s => `
-      <button type="button" class="qb-card${cur && cur.id === s.id ? ' on' : ''}" data-id="${s.id}">
-        <b><bdi>${esc(s.subject)}</bdi></b><span>${esc(s.term)}</span>
-        <small>${s.counts.units} وحدة · ${s.counts.lessons} درس · ${qWord(s.counts.questions)}</small></button>`).join('')}</div></div>`).join('');
-    $('list').querySelectorAll('.qb-card').forEach(b => { b.onclick = () => open(Number(b.dataset.id)); });
-  }
-  const order = g => { const i = CFG.grades.indexOf(g); return i < 0 ? 99 : i; };
 
-  // new subject
-  const other = (sel, input) => { sel.onchange = () => { input.classList.toggle('hidden', sel.value !== '__other'); if (sel.value === '__other') input.focus(); }; };
-  other($('grade'), $('grade-other')); other($('subject'), $('subject-other'));
-  function openNew() { $('new').classList.remove('hidden'); $('grade').focus(); }
-  $('new-btn').onclick = () => { openNew(); $('new').scrollIntoView({behavior: 'smooth', block: 'center'}); };
-  $('new-cancel').onclick = () => $('new').classList.add('hidden');
-  $('new').onsubmit = async e => {
+  // the four colours of the site, one per grade in turn; a grade's subjects take its colour
+  const TONES = ['accent', 'second', 'third', 'fourth'];
+  const tone = gi => TONES[gi % TONES.length];
+  const sWord = n => n === 0 ? 'لا مواد' : n === 1 ? 'مادة واحدة' : n === 2 ? 'مادتان' : n <= 10 ? `${n} مواد` : `${n} مادة`;
+  let tree = [], grade = null, cur = null, term = '1', lessonId = null;
+  const U = () => cur.terms[term].units;
+  const gIndex = g => tree.findIndex(x => x.id === g.id);
+
+  // ---------- where the teacher is: grades › a grade › a subject ----------
+  function view(which) {
+    $('grades-view').classList.toggle('hidden', which !== 'grades');
+    $('subjects-view').classList.toggle('hidden', which !== 'subjects');
+    $('editor').classList.toggle('hidden', which !== 'editor');
+    const t = grade ? tone(gIndex(grade)) : 'accent';
+    for (const id of ['subjects-view', 'editor']) $(id).style.setProperty('--tc', `var(--${t})`);
+    const parts = ['<a href="#" data-go="grades">بنك الأسئلة</a>'];
+    if (grade) parts.push(which === 'subjects' ? `<b><bdi>${esc(grade.name)}</bdi></b>` : `<a href="#g${grade.id}" data-go="grade"><bdi>${esc(grade.name)}</bdi></a>`);
+    if (cur && which === 'editor') parts.push(`<b><bdi>${esc(cur.name)}</bdi></b>`);
+    $('crumbs').innerHTML = parts.join('<span aria-hidden="true">›</span>');
+    $('crumbs').querySelectorAll('[data-go]').forEach(a => {
+      a.onclick = async e => { e.preventDefault(); await flush(); if (a.dataset.go === 'grades') showGrades(); else showGrade(grade); };
+    });
+  }
+
+  async function load() {
+    try { tree = (await call('/profile/question-bank')).grades; }
+    catch (err) { msg('msg', err.message, true); }
+  }
+  function tile(name, lines, t, attrs) {
+    return `<button type="button" class="qb-tile" style="--tc:var(--${t})" ${attrs}><b><bdi>${esc(name)}</bdi></b>${lines.map(l => `<small>${esc(l)}</small>`).join('')}</button>`;
+  }
+
+  // 1. the grades
+  function showGrades() {
+    grade = null; cur = null;
+    history.replaceState(null, '', location.pathname);
+    $('grades-count').textContent = String(tree.length);
+    $('grades').innerHTML = tree.length ? tree.map((g, gi) => tile(g.name,
+        [sWord(g.subjects.length), qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))], tone(gi), `data-g="${g.id}"`)).join('')
+      : '<p class="muted qb-empty">لم تضف صفوفًا بعد. اكتب اسم أول صف تدرّسه في الأسفل.</p>';
+    $('grades').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => showGrade(tree.find(g => g.id === Number(b.dataset.g))); });
+    view('grades');
+  }
+  $('grade-add').onsubmit = async e => {
     e.preventDefault(); msg('msg', '');
-    const pick = (sel, input) => sel.value === '__other' ? input.value.trim() : sel.value;
-    const data = {grade: pick($('grade'), $('grade-other')), term: $('term').value, subject: pick($('subject'), $('subject-other')), units: []};
-    if (!data.grade) return msg('msg', 'اكتب الصف.', true);
-    if (!data.subject) return msg('msg', 'اكتب اسم المادة.', true);
+    const name = $('grade-name').value.trim();
+    if (!name) return;
     try {
-      const body = await call('/profile/question-bank', {method: 'POST', json: data});
-      $('new').classList.add('hidden');
-      subjects.unshift(body.subject); $('count').textContent = `${subjects.length}`;
-      show(body.subject);
+      const body = await call('/profile/question-bank/grades', {method: 'POST', json: {name}});
+      tree.push(body.grade); $('grade-name').value = '';
+      showGrades();
     } catch (err) { msg('msg', err.message, true); }
   };
 
-  async function open(id) {
-    if (cur && cur.id === id) return;
-    await flush();
-    try { show((await call(`/profile/question-bank/${id}`)).subject); }
+  // 2. the subjects of a grade
+  function showGrade(g) {
+    grade = g; cur = null;
+    history.replaceState(null, '', `#g${g.id}`);
+    $('subjects-h').innerHTML = `<bdi>${esc(g.name)}</bdi>`;
+    const t = tone(gIndex(g));
+    $('subjects').innerHTML = g.subjects.length ? g.subjects.map(s => tile(s.name,
+        [qWord(s.counts.questions), Object.entries(CFG.terms).filter(([k]) => s.counts.terms[k]).map(([k, v]) => `${v.replace('الفصل الدراسي ', '')}: ${s.counts.terms[k]}`).join(' · ')].filter(Boolean),
+        t, `data-s="${s.id}"`)).join('')
+      : '<p class="muted qb-empty">لا مواد في هذا الصف بعد. اكتب اسم المادة في الأسفل.</p>';
+    $('subjects').querySelectorAll('[data-s]').forEach(b => { b.onclick = () => openSubject(Number(b.dataset.s)); });
+    view('subjects');
+    $('subject-name').focus();
+  }
+  $('subject-add').onsubmit = async e => {
+    e.preventDefault(); msg('msg', '');
+    const name = $('subject-name').value.trim();
+    if (!name) return;
+    try {
+      const body = await call(`/profile/question-bank/grades/${grade.id}/subjects`, {method: 'POST', json: {name}});
+      grade.subjects.push({...body.subject, terms: undefined}); $('subject-name').value = '';
+      show(body.subject);
+    } catch (err) { msg('msg', err.message, true); }
+  };
+  $('grade-rename').onclick = async () => {
+    const name = (prompt('الاسم الجديد للصف:', grade.name) || '').trim().slice(0, L.name);
+    if (!name || name === grade.name) return;
+    try { await call(`/profile/question-bank/grades/${grade.id}`, {method: 'PUT', json: {name}}); grade.name = name; showGrade(grade); }
+    catch (err) { msg('msg', err.message, true); }
+  };
+  $('grade-delete').onclick = async () => {
+    const n = grade.subjects.reduce((t, s) => t + s.counts.questions, 0);
+    if (!await ask(`حذف «${grade.name}» بكل مواده (${sWord(grade.subjects.length)}) و${qWord(n)}؟ لا يمكن التراجع.`, {title: 'حذف الصف؟', ok: 'حذف', danger: true})) return;
+    try {
+      await call(`/profile/question-bank/grades/${grade.id}`, {method: 'DELETE'});
+      tree = tree.filter(g => g.id !== grade.id); showGrades();
+    } catch (err) { msg('msg', err.message, true); }
+  };
+
+  // 3. a subject
+  async function openSubject(id) {
+    try { show((await call(`/profile/question-bank/subjects/${id}`)).subject); }
     catch (err) { msg('msg', err.message, true); }
   }
   function show(subject) {
     cur = subject;
-    const first = cur.units.find(u => u.lessons.length);
-    lessonId = first ? first.lessons[0].id : null;
-    $('editor').classList.remove('hidden');
-    renderHead(); renderTree(); renderLesson(); renderList();
+    if (!grade || grade.id !== subject.grade_id) grade = tree.find(g => g.id === subject.grade_id) || grade;
+    // the first term with something in it
+    term = Object.keys(CFG.terms).find(k => cur.terms[k].units.length) || '1';
+    pickTerm(term);
+    $('ed-h').innerHTML = `<bdi>${esc(cur.name)}</bdi>`;
+    $('ed-sub').innerHTML = `<bdi>${esc(grade.name)}</bdi>`;
+    $('saved').textContent = '';
     history.replaceState(null, '', `#s${cur.id}`);
-    $('editor').scrollIntoView({behavior: 'smooth', block: 'start'});
+    view('editor');
   }
-  function renderHead() {
-    $('ed-h').innerHTML = `<bdi>${esc(cur.subject)}</bdi>`;
-    $('ed-sub').textContent = `${cur.grade} · ${cur.term}`;
+  function pickTerm(k) {
+    term = k;
+    document.querySelectorAll('.qb-terms [data-term]').forEach(b => {
+      const on = b.dataset.term === k;
+      b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+    });
+    const first = U().find(u => u.lessons.length);
+    lessonId = first ? first.lessons[0].id : null;
+    termCounts(); renderTree(); renderLesson();
   }
+  function termCounts() {
+    for (const k of Object.keys(CFG.terms)) {
+      const n = cur.terms[k].units.reduce((t, u) => t + u.lessons.reduce((s, l) => s + l.questions.length, 0), 0);
+      document.querySelector(`[data-term-count="${k}"]`).textContent = n ? `(${n})` : '';
+    }
+  }
+  document.querySelectorAll('.qb-terms [data-term]').forEach(b => { b.onclick = () => pickTerm(b.dataset.term); });
 
   // ---------- saving ----------
   let timer = null, pending = null;
@@ -89,17 +155,17 @@
     $('saved').textContent = 'جارٍ الحفظ…';
     clearTimeout(timer);
     timer = setTimeout(flush, 700);
+    if (cur) termCounts();
   }
   async function flush() {
+    if (!timer) return pending;
     clearTimeout(timer); timer = null;
-    if (!cur) return;
     if (pending) await pending;
-    const snapshot = {grade: cur.grade, term: cur.term, subject: cur.subject, units: cur.units};
-    pending = call(`/profile/question-bank/${cur.id}`, {method: 'PUT', json: snapshot}).then(body => {
-      const i = subjects.findIndex(s => s.id === body.subject.id);
-      if (i >= 0) subjects[i] = {...body.subject, units: undefined};
+    const s = cur;
+    pending = call(`/profile/question-bank/subjects/${s.id}`, {method: 'PUT', json: {terms: s.terms}}).then(body => {
+      const g = tree.find(x => x.id === s.grade_id), i = g ? g.subjects.findIndex(x => x.id === s.id) : -1;
+      if (i >= 0) g.subjects[i] = {...g.subjects[i], counts: body.subject.counts};
       $('saved').textContent = 'حُفظ'; msg('ed-msg', '');
-      renderList();
     }).catch(err => { $('saved').textContent = ''; msg('ed-msg', `لم يُحفظ آخر تعديل: ${err.message}`, true); })
       .finally(() => { pending = null; });
     return pending;
@@ -110,7 +176,7 @@
   function renderTree() {
     const box = $('units');
     box.innerHTML = '';
-    cur.units.forEach((u, ui) => {
+    U().forEach((u, ui) => {
       const div = document.createElement('div');
       div.className = 'qb-unit';
       div.innerHTML = `<div class="qb-unit-head"><input type="text" class="qb-unit-name" maxlength="${L.name}" aria-label="اسم الوحدة">
@@ -121,13 +187,13 @@
       name.oninput = () => { u.name = name.value; save(); };
       name.onchange = () => { if (!u.name.trim()) { u.name = `الوحدة ${ui + 1}`; name.value = u.name; save(); } };
       const a = k => div.querySelector(`[data-a="${k}"]`);
-      a('up').disabled = ui === 0; a('down').disabled = ui === cur.units.length - 1;
-      a('up').onclick = () => { [cur.units[ui - 1], cur.units[ui]] = [cur.units[ui], cur.units[ui - 1]]; save(); renderTree(); };
-      a('down').onclick = () => { [cur.units[ui + 1], cur.units[ui]] = [cur.units[ui], cur.units[ui + 1]]; save(); renderTree(); };
+      a('up').disabled = ui === 0; a('down').disabled = ui === U().length - 1;
+      a('up').onclick = () => { [U()[ui - 1], U()[ui]] = [U()[ui], U()[ui - 1]]; save(); renderTree(); };
+      a('down').onclick = () => { [U()[ui + 1], U()[ui]] = [U()[ui], U()[ui + 1]]; save(); renderTree(); };
       a('del').onclick = async () => {
         const n = u.lessons.reduce((t, l) => t + l.questions.length, 0);
         if (n && !await ask(`حذف «${u.name}» بدروسها و${qWord(n)}؟`, {title: 'حذف الوحدة؟', ok: 'حذف', danger: true})) return;
-        cur.units.splice(ui, 1);
+        U().splice(ui, 1);
         if (u.lessons.some(l => l.id === lessonId)) lessonId = null;
         save(); renderTree(); renderLesson();
       };
@@ -160,18 +226,18 @@
       };
       box.appendChild(div);
     });
-    if (!cur.units.length) box.innerHTML = '<p class="muted qb-empty">لا وحدات بعد.</p>';
+    if (!U().length) box.innerHTML = '<p class="muted qb-empty">لا وحدات بعد.</p>';
   }
   $('add-unit').onclick = () => {
-    if (cur.units.length >= L.units) return msg('ed-msg', `الحد ${L.units} وحدة في المادة.`, true);
-    cur.units.push({id: rid(), name: `الوحدة ${cur.units.length + 1}`, lessons: []});
+    if (U().length >= L.units) return msg('ed-msg', `الحد ${L.units} وحدة في الفصل الدراسي.`, true);
+    U().push({id: rid(), name: `الوحدة ${U().length + 1}`, lessons: []});
     save(); renderTree();
     const inputs = $('units').querySelectorAll('.qb-unit-name');
     const last = inputs[inputs.length - 1]; last.focus(); last.select();
   };
 
   // ---------- the questions of the lesson ----------
-  const findLesson = () => { for (const u of cur.units) for (const l of u.lessons) if (l.id === lessonId) return [u, l]; return [null, null]; };
+  const findLesson = () => { if (!cur) return [null, null]; for (const u of U()) for (const l of u.lessons) if (l.id === lessonId) return [u, l]; return [null, null]; };
   function renderLesson() {
     D && D.stop();
     const [u, le] = cur ? findLesson() : [null, null];
@@ -280,34 +346,38 @@
   });
   $('voice-off').classList.toggle('hidden', !!(D && D.supported));
 
-  // ---------- the subject's own details ----------
-  $('ed-edit').onclick = () => {
-    $('m-grade').value = cur.grade; $('m-term').value = cur.term; $('m-subject').value = cur.subject;
-    $('meta').classList.remove('hidden'); $('m-grade').focus();
-  };
-  $('meta-cancel').onclick = () => $('meta').classList.add('hidden');
-  $('meta').onsubmit = async e => {
-    e.preventDefault();
-    const was = {grade: cur.grade, term: cur.term, subject: cur.subject};
-    Object.assign(cur, {grade: $('m-grade').value.trim(), term: $('m-term').value, subject: $('m-subject').value.trim()});
-    await flush();
-    if ($('ed-msg').textContent) { Object.assign(cur, was); return; }
-    $('meta').classList.add('hidden'); renderHead();
-  };
-  $('ed-delete').onclick = async () => {
-    const n = cur.units.reduce((t, u) => t + u.lessons.reduce((s, l) => s + l.questions.length, 0), 0);
-    if (!await ask(`حذف مادة «${cur.subject}» (${cur.grade}، ${cur.term}) بكل وحداتها و${qWord(n)}؟ لا يمكن التراجع.`, {title: 'حذف المادة؟', ok: 'حذف', danger: true})) return;
-    clearTimeout(timer); timer = null;
+
+  // ---------- the subject's name, deleting it ----------
+  $('subject-rename').onclick = async () => {
+    const name = (prompt('الاسم الجديد للمادة:', cur.name) || '').trim().slice(0, L.name);
+    if (!name || name === cur.name) return;
     try {
-      await call(`/profile/question-bank/${cur.id}`, {method: 'DELETE'});
-      subjects = subjects.filter(s => s.id !== cur.id); cur = null;
-      $('editor').classList.add('hidden'); $('count').textContent = `${subjects.length}`;
-      history.replaceState(null, '', location.pathname); renderList();
+      await flush();
+      await call(`/profile/question-bank/subjects/${cur.id}`, {method: 'PUT', json: {name}});
+      cur.name = name;
+      const s = grade.subjects.find(x => x.id === cur.id); if (s) s.name = name;
+      $('ed-h').innerHTML = `<bdi>${esc(name)}</bdi>`; view('editor');
     } catch (err) { msg('ed-msg', err.message, true); }
   };
+  $('subject-delete').onclick = async () => {
+    const n = Object.values(cur.terms).reduce((t, x) => t + x.units.reduce((a, u) => a + u.lessons.reduce((s, l) => s + l.questions.length, 0), 0), 0);
+    if (!await ask(`حذف مادة «${cur.name}» من «${grade.name}» بكل وحداتها و${qWord(n)}؟ لا يمكن التراجع.`, {title: 'حذف المادة؟', ok: 'حذف', danger: true})) return;
+    clearTimeout(timer); timer = null;
+    try {
+      await call(`/profile/question-bank/subjects/${cur.id}`, {method: 'DELETE'});
+      grade.subjects = grade.subjects.filter(s => s.id !== cur.id);
+      showGrade(grade);
+    } catch (err) { msg('ed-msg', err.message, true); }
+  };
+  $('voice-off').classList.toggle('hidden', !!(D && D.supported));
 
-  loadList().then(() => {
-    const m = location.hash.match(/^#s(\d+)$/);
-    if (m && subjects.some(s => s.id === Number(m[1]))) open(Number(m[1]));
+  load().then(() => {
+    const g = location.hash.match(/^#g(\d+)$/), s = location.hash.match(/^#s(\d+)$/);
+    if (s) {
+      const sid = Number(s[1]), owner = tree.find(x => x.subjects.some(y => y.id === sid));
+      if (owner) { grade = owner; return openSubject(sid); }
+    }
+    const found = g && tree.find(x => x.id === Number(g[1]));
+    if (found) showGrade(found); else showGrades();
   });
 })();

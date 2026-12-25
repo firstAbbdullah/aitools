@@ -2132,3 +2132,19 @@ html[data-aud="staff"]:not([data-show-all]) .tc[data-aud]:not([data-aud~="staff"
 .eb-bank-units legend{font-size:.86rem;font-weight:700;padding:0 6px}
 .eb-bank-unit{padding:4px 0}.eb-bank-lessons{display:flex;flex-wrap:wrap;gap:2px 16px;padding-inline-start:26px;font-size:.9rem}
 .eb-swap{margin:4px 0 0;font-size:.8rem}
+/* بنك الأسئلة: grades › subjects › terms, each grade in one of the four colours */
+.qb-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-size:.92rem}
+.qb-crumbs a{color:var(--ink-2)}.qb-crumbs b{color:var(--ink)}.qb-crumbs span{color:var(--faint)}
+.qb-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:12px 0 16px}
+.qb-tile{--tc:var(--accent);position:relative;display:flex;flex-direction:column;gap:4px;text-align:start;padding:16px 16px 14px;border:1px solid var(--line);border-top:5px solid var(--tc);border-radius:var(--radius);background:color-mix(in srgb,var(--tc) 6%,var(--paper));font:inherit;color:inherit;cursor:pointer;min-height:96px;transition:transform .12s,box-shadow .12s}
+.qb-tile:hover{transform:translateY(-2px);box-shadow:0 6px 18px color-mix(in srgb,var(--tc) 18%,transparent)}
+.qb-tile b{font-size:1.08rem;color:var(--tc)}.qb-tile small{font-size:.8rem;color:var(--muted)}
+.qb-add-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;border-top:1px dashed var(--line-2);padding-top:14px}
+.qb-add-row .field{flex:1 1 260px;margin:0}
+.qb-tinted{--tc:var(--accent);border-top:5px solid var(--tc)}
+.qb-tinted h2{color:var(--tc)}
+.qb-view-head{align-items:flex-start;gap:10px;flex-wrap:wrap}.qb-view-head h2{margin:0}.qb-view-head .row{gap:8px;flex-wrap:wrap;align-items:center}
+.seg.qb-terms{grid-template-columns:repeat(3,auto);margin:12px 0 4px;width:max-content;max-width:100%}
+.qb-terms .seg-btn small{font-weight:400;color:var(--muted)}
+.qb-tinted .qb-lesson-item.on{background:color-mix(in srgb,var(--tc) 12%,transparent)}.qb-tinted .qb-lesson-item.on .qb-lesson-btn{color:var(--tc)}
+@media (max-width:640px){.seg.qb-terms{grid-template-columns:repeat(3,1fr);width:100%}.qb-terms .seg-btn{font-size:.8rem;padding:6px 4px}}

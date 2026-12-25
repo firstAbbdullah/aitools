@@ -3,70 +3,65 @@
 {% block content %}
   <header class="page-head">
     <div>
-      <p class="kicker">للمعلم</p>
+      <p class="kicker">للمعلم والمدرب</p>
       <h1>بنك الأسئلة</h1>
-      <p class="muted qb-lead">احفظ أسئلتك مرتبةً بالصف والفصل الدراسي والمادة، ثم بالوحدة والدرس. وحين تُعد اختبارًا في «معد الأسئلة» تختار الدروس وعدد الأسئلة من كل نوع، فتُسحب من بنكك تلقائيًا.</p>
+      <p class="muted qb-lead">أضف صفوفك، ثم مواد كل صف، ثم في كل مادة الوحدات والدروس وأسئلتها لكل فصل دراسي. وحين تُعد اختبارًا في «معد الأسئلة» تختار الدروس وعدد الأسئلة من كل نوع، فتُسحب من بنكك تلقائيًا.</p>
     </div>
-    <div class="row"><a class="btn secondary sm" href="/#exam_builder">{{ icon("exam_builder", 16) }} معد الأسئلة</a>
-      <button type="button" class="btn sm" id="qb-new-btn">+ مادة جديدة</button></div>
+    <a class="btn secondary sm" href="/#exam_builder">{{ icon("exam_builder", 16) }} معد الأسئلة</a>
   </header>
 
-  <section class="card" id="qb-subjects" aria-labelledby="qb-subjects-h">
-    <div class="row between"><h2 id="qb-subjects-h">موادي</h2><span class="badge" id="qb-count">0</span></div>
-    <form class="qb-new hidden" id="qb-new" aria-label="مادة جديدة">
-      <label class="field">الصف
-        <select id="qb-grade">{% for g in qb.grades %}<option>{{ g }}</option>{% endfor %}<option value="__other">صف آخر…</option></select>
-        <input type="text" id="qb-grade-other" class="hidden" maxlength="{{ qb.limits.name }}" placeholder="اكتب الصف">
-      </label>
-      <label class="field">الفصل الدراسي
-        <select id="qb-term">{% for t in qb.terms %}<option>{{ t }}</option>{% endfor %}</select>
-      </label>
-      <label class="field">المادة
-        <select id="qb-subject">{% for s in qb.subjects %}<option>{{ s }}</option>{% endfor %}<option value="__other">مادة أخرى…</option></select>
-        <input type="text" id="qb-subject-other" class="hidden" maxlength="{{ qb.limits.name }}" placeholder="اكتب اسم المادة">
-      </label>
-      <div class="row qb-new-go"><button class="btn" type="submit" id="qb-create">إنشاء المادة</button><button class="btn secondary" type="button" id="qb-new-cancel">إلغاء</button></div>
+  <nav class="qb-crumbs" id="qb-crumbs" aria-label="مكانك في البنك"></nav>
+  <div id="qb-msg"></div>
+
+  {# 1. the grades #}
+  <section class="card" id="qb-grades-view" aria-labelledby="qb-grades-h">
+    <div class="row between"><h2 id="qb-grades-h">صفوفي</h2><span class="badge" id="qb-grades-count">0</span></div>
+    <p class="muted">أضف الصفوف أو الشُّعب أو الدورات التي تدرّسها بالأسماء التي تريدها، ثم افتح أي صف لتضيف مواده.</p>
+    <div class="qb-tiles" id="qb-grades"></div>
+    <form class="qb-add-row" id="qb-grade-add">
+      <label class="field">اسم الصف<input type="text" id="qb-grade-name" maxlength="{{ qb.limits.name }}" placeholder="مثال: أول متوسط، أو شعبة أ، أو دورة الإسعافات" required></label>
+      <button class="btn" type="submit">+ إضافة صف</button>
     </form>
-    <div id="qb-msg"></div>
-    <div id="qb-list" aria-live="polite"></div>
   </section>
 
-  <section class="card hidden" id="qb-editor" aria-labelledby="qb-ed-h">
-    <div class="row between qb-ed-head">
-      <div>
-        <h2 id="qb-ed-h"></h2>
-        <p class="muted" id="qb-ed-sub"></p>
-      </div>
+  {# 2. the subjects of a grade #}
+  <section class="card qb-tinted hidden" id="qb-subjects-view" aria-labelledby="qb-subjects-h">
+    <div class="row between qb-view-head">
+      <h2 id="qb-subjects-h"></h2>
+      <div class="row"><button type="button" class="btn ghost sm" id="qb-grade-rename">إعادة التسمية</button><button type="button" class="btn red sm" id="qb-grade-delete">حذف الصف</button></div>
+    </div>
+    <p class="muted">مواد هذا الصف. افتح المادة لتضيف وحداتها ودروسها وأسئلتها.</p>
+    <div class="qb-tiles" id="qb-subjects"></div>
+    <form class="qb-add-row" id="qb-subject-add">
+      <label class="field">اسم المادة<input type="text" id="qb-subject-name" maxlength="{{ qb.limits.name }}" placeholder="مثال: العلوم" required></label>
+      <button class="btn" type="submit">+ إضافة مادة</button>
+    </form>
+  </section>
+
+  {# 3. a subject: its terms, units, lessons and questions #}
+  <section class="card qb-tinted hidden" id="qb-editor" aria-labelledby="qb-ed-h">
+    <div class="row between qb-view-head">
+      <div><h2 id="qb-ed-h"></h2><p class="muted" id="qb-ed-sub"></p></div>
       <div class="row">
         <span class="muted qb-saved" id="qb-saved" aria-live="polite"></span>
-        <button type="button" class="btn secondary sm" id="qb-ed-edit">تعديل البيانات</button>
-        <button type="button" class="btn red sm" id="qb-ed-delete">حذف المادة</button>
+        <button type="button" class="btn ghost sm" id="qb-subject-rename">إعادة التسمية</button>
+        <button type="button" class="btn red sm" id="qb-subject-delete">حذف المادة</button>
       </div>
     </div>
-    <form class="qb-new hidden" id="qb-meta" aria-label="بيانات المادة">
-      <label class="field">الصف<input type="text" id="qb-m-grade" maxlength="{{ qb.limits.name }}" list="qb-grades"></label>
-      <label class="field">الفصل الدراسي<select id="qb-m-term">{% for t in qb.terms %}<option>{{ t }}</option>{% endfor %}</select></label>
-      <label class="field">المادة<input type="text" id="qb-m-subject" maxlength="{{ qb.limits.name }}" list="qb-subjects-list"></label>
-      <div class="row qb-new-go"><button class="btn" type="submit">حفظ</button><button class="btn secondary" type="button" id="qb-meta-cancel">إلغاء</button></div>
-    </form>
-    <datalist id="qb-grades">{% for g in qb.grades %}<option value="{{ g }}">{% endfor %}</datalist>
-    <datalist id="qb-subjects-list">{% for s in qb.subjects %}<option value="{{ s }}">{% endfor %}</datalist>
+    <div class="seg qb-terms" role="tablist" aria-label="الفصل الدراسي">
+      {% for k, label in qb.terms.items() %}<button type="button" class="seg-btn{% if loop.first %} active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-term="{{ k }}">{{ label }} <small data-term-count="{{ k }}"></small></button>{% endfor %}
+    </div>
     <div id="qb-ed-msg"></div>
     <div class="qb-layout">
       <nav class="qb-tree" aria-label="الوحدات والدروس">
-        <div class="row between"><h3>الوحدات والدروس</h3></div>
+        <h3>الوحدات والدروس</h3>
         <div id="qb-units"></div>
         <button type="button" class="btn secondary sm" id="qb-add-unit">+ وحدة</button>
       </nav>
       <div class="qb-lesson" id="qb-lesson">
-        <div class="qb-pick-lesson" id="qb-no-lesson">
-          <p class="muted">أضف وحدة ثم درسًا، واختر الدرس لتكتب أسئلته.</p>
-        </div>
+        <div class="qb-pick-lesson" id="qb-no-lesson"><p class="muted">أضف وحدة ثم درسًا، واختر الدرس لتكتب أسئلته.</p></div>
         <div class="hidden" id="qb-lesson-body">
-          <div class="row between qb-lesson-head">
-            <h3 id="qb-lesson-h"></h3>
-            <span class="muted" id="qb-lesson-count"></span>
-          </div>
+          <div class="row between qb-lesson-head"><h3 id="qb-lesson-h"></h3><span class="muted" id="qb-lesson-count"></span></div>
           <p class="hint hidden" id="qb-voice-off">الإملاء بالصوت غير متاح في هذا المتصفح؛ استخدم Chrome أو Edge أو Safari.</p>
           <ol class="qb-qs" id="qb-qs"></ol>
           <div class="eb-add" role="group" aria-label="إضافة سؤال">
