@@ -322,9 +322,12 @@ USER_COLUMNS = {
 }
 
 
+GRADE_COLUMNS = {"archived": "TEXT"}  # the school year a grade was archived in (ترحيل الصفوف); NULL: a grade of this year
+
+
 def _migrate(conn) -> None:
     """Add columns introduced after the first release to existing tables."""
-    for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS)):
+    for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS), ("qb_grades", GRADE_COLUMNS)):
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         with conn:
             for name, decl in columns.items():
@@ -1340,7 +1343,7 @@ def delete_form(uid: int, form_id: int) -> str | None:
 def bank_tree(uid: int) -> list[dict]:
     """The grades in order, each with its subjects (without their questions, but with the data for counting)."""
     with connect() as conn:
-        grades = [dict(r) for r in conn.execute("SELECT id, name, position FROM qb_grades WHERE user_id=? ORDER BY position, id", (uid,))]
+        grades = [dict(r) for r in conn.execute("SELECT id, name, position, archived FROM qb_grades WHERE user_id=? ORDER BY position, id", (uid,))]
         subs = conn.execute("SELECT id, grade_id, name, data, updated_at FROM qb_subjects WHERE user_id=? ORDER BY id", (uid,)).fetchall()
     by = {g["id"]: g for g in grades}
     for g in grades:
@@ -1356,7 +1359,7 @@ def add_grade(uid: int, name: str, limit: int) -> dict:
     with connect() as conn:
         if conn.execute("SELECT 1 FROM qb_grades WHERE user_id=? AND name=?", (uid, name)).fetchone():
             raise ValueError("taken")
-        if conn.execute("SELECT COUNT(*) FROM qb_grades WHERE user_id=?", (uid,)).fetchone()[0] >= limit:
+        if conn.execute("SELECT COUNT(*) FROM qb_grades WHERE user_id=? AND archived IS NULL", (uid,)).fetchone()[0] >= limit:
             raise ValueError("full")
         pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM qb_grades WHERE user_id=?", (uid,)).fetchone()[0]
         cur = conn.execute("INSERT INTO qb_grades (user_id, name, position, created_at) VALUES (?, ?, ?, ?)", (uid, name, pos, _now()))
@@ -1387,8 +1390,43 @@ def delete_grade(uid: int, gid: int) -> bool:
 
 def own_grade(uid: int, gid: int) -> dict | None:
     with connect() as conn:
-        row = conn.execute("SELECT id, name FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).fetchone()
+        row = conn.execute("SELECT id, name, archived FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).fetchone()
     return dict(row) if row else None
+
+
+def _free_name(conn, uid: int, name: str, gid: int | None = None) -> str:
+    base, n, out = name, 2, name
+    while conn.execute("SELECT 1 FROM qb_grades WHERE user_id=? AND name=? AND id IS NOT ?", (uid, out, gid)).fetchone():
+        out = f"{base} ({n})"
+        n += 1
+    return out
+
+
+def archive_grade(uid: int, gid: int, label: str) -> str:
+    """Moves a grade to the archive of a school year; its name gets the year so a new grade can take the old name."""
+    with connect() as conn:
+        row = conn.execute("SELECT name FROM qb_grades WHERE user_id=? AND id=? AND archived IS NULL", (uid, gid)).fetchone()
+        if not row:
+            raise ValueError("missing")
+        name = _free_name(conn, uid, f"{row['name']} — {label}"[:120], gid)
+        conn.execute("UPDATE qb_grades SET archived=?, name=? WHERE id=?", (label, name, gid))
+        return name
+
+
+def restore_grade(uid: int, gid: int, limit: int) -> str:
+    """Back from the archive, under its old name when it is free."""
+    with connect() as conn:
+        row = conn.execute("SELECT name, archived FROM qb_grades WHERE user_id=? AND id=? AND archived IS NOT NULL", (uid, gid)).fetchone()
+        if not row:
+            raise ValueError("missing")
+        if conn.execute("SELECT COUNT(*) FROM qb_grades WHERE user_id=? AND archived IS NULL", (uid,)).fetchone()[0] >= limit:
+            raise ValueError("full")
+        old = row["name"]
+        suffix = f" — {row['archived']}"
+        base = old[: -len(suffix)] if old.endswith(suffix) else old
+        name = _free_name(conn, uid, base, gid)
+        conn.execute("UPDATE qb_grades SET archived=NULL, name=? WHERE id=?", (name, gid))
+        return name
 
 
 def class_doc(uid: int, gid: int, kind: str):

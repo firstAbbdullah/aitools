@@ -85,7 +85,14 @@
     grade = g; cur = null;
     mark(`#g${g.id}`);
     $('hub-h').innerHTML = `<bdi>${esc(g.name)}</bdi>`;
-    $('hub-sub').textContent = 'اختر ما تريد العمل عليه في هذا الصف.';
+    $('hub-sub').innerHTML = g.archived
+      ? `<span class="qb-archived">صف في أرشيف ${esc(g.archived)}: تفتح أدواته وتنزّل تقاريره، ولا يُعدَّل.</span> <button type="button" class="btn ghost sm" id="qb-restore">إرجاعه من الأرشيف</button>`
+      : 'اختر ما تريد العمل عليه في هذا الصف.';
+    if (g.archived) $('hub-sub').querySelector('#qb-restore').onclick = async () => {
+      if (!await ask(`إرجاع «${g.name}» إلى صفوف هذا العام لتعدّل فيه؟`, {title: 'إرجاع من الأرشيف؟', ok: 'إرجاع'})) return;
+      try { const r = await call(`/profile/classes/${g.id}/restore`, {method: 'POST'}); g.archived = null; g.name = r.name; showHub(g); }
+      catch (err) { msg('msg', err.message, true); }
+    };
     const first = gIndex(g);  // the grade's own colour first, then the other three in turn
     $('hub').innerHTML = HUB.map((h, i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${tone(first + i)})" data-tool="${h.k}">
         <span class="qb-hub-ico">${SVG(h.icon)}</span><b>${esc(h.label)}</b><small>${esc(h.hint(g))}</small></button>`).join('');
@@ -118,15 +125,69 @@
   function showGrades() {
     grade = null; cur = null;
     mark('');
-    $('grades-count').textContent = String(tree.length);
-    $('grades').innerHTML = tree.length ? tree.map((g, gi) => tile(g.name,
+    const live = tree.filter(g => !g.archived);
+    $('grades-count').textContent = String(live.length);
+    $('grades').innerHTML = live.length ? live.map((g, gi) => tile(g.name,
         [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`)).join('')
       : `<div class="qb-empty qb-start"><p><b>ابدأ بإضافة أول صف تدرّسه</b> — اكتب اسمه في الأسفل، مثل «أول متوسط» أو «شعبة أ».</p>
           <ol class="qb-start-steps"><li><b>أضف الصف</b><span>ثم افتح الصف لتجد أدواته الثمانية.</span></li>
             <li><b>أضف طلابه</b><span>كتابة أو بالصوت أو من ملف Excel مثل كشف نور.</span></li>
             <li><b>استخدمه كل يوم</b><span>الغياب، والدرجات، والشهادات، والألعاب ولوحة الشرف على شاشة الفصل.</span></li></ol></div>`;
     $('grades').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => showHub(tree.find(g => g.id === Number(b.dataset.g))); });
+    showYear();
     view('grades');
+  }
+
+  // ---------- ترحيل الصفوف: a new school year, and the archive of the past ones ----------
+  const ORD = ['أول', 'ثاني', 'ثالث', 'رابع', 'خامس', 'سادس'];
+  const ORD_AL = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
+  // «رابع أ» → «خامس أ», «الصف الثالث» → «الصف الرابع»; the last year of a stage stays as it is
+  const nextName = n => {
+    const top = /متوسط|ثانوي/.test(n) ? 3 : 6;  // three years in the middle and secondary stages, six in the primary
+    for (const list of [ORD_AL, ORD]) for (let i = 0; i < top - 1; i++) {
+      const re = new RegExp(`(^|\\s)${list[i]}(?=\\s|$)`);
+      if (re.test(n)) return n.replace(re, `$1${list[i + 1]}`);
+    }
+    return n;
+  };
+  function showYear() {
+    const box = $('year'); if (!box) return;
+    const live = tree.filter(g => !g.archived), past = tree.filter(g => g.archived);
+    const years = [...new Set(past.map(g => g.archived))];
+    box.innerHTML = `${live.length ? '<button type="button" class="btn ghost sm" id="qb-year-new">بداية عام دراسي جديد…</button>' : ''}
+      ${past.length ? `<details class="qb-archive"><summary>أرشيف الأعوام السابقة (${past.length})</summary>${years.map(y => `<h3>${esc(y)}</h3>
+        <div class="qb-tiles">${past.filter(g => g.archived === y).map(g => tile(g.name, [HUB[1].hint(g), 'للعرض والتقارير'], 'fourth', `data-ag="${g.id}"`)).join('')}</div>`).join('')}</details>` : ''}`;
+    box.querySelectorAll('[data-ag]').forEach(b => { b.onclick = () => showHub(tree.find(g => g.id === Number(b.dataset.ag))); });
+    const btn = box.querySelector('#qb-year-new');
+    if (btn) btn.onclick = () => newYear(box);
+  }
+  async function newYear(box) {
+    let label = '';
+    try { label = ((await call('/api/school-calendar')).year || '').split(' ')[0]; } catch { /* the teacher writes it */ }
+    const live = tree.filter(g => !g.archived);
+    box.innerHTML = `<div class="card qb-roll"><h3 style="margin-top:0">بداية عام دراسي جديد</h3>
+      <p class="muted">صفوف العام المنتهي تنتقل إلى الأرشيف بكل غيابها ودرجاتها وملاحظاتها، تفتحها وتنزّل تقاريرها في أي وقت ولا تُعدَّل. والصفوف التي تختارها تبدأ من جديد بأسماء طلابها وأزرار الملاحظات والخطط العلاجية (بدون طلاب)، ويتبعها جدول حصصي. بنك الأسئلة يبقى مع الصف في الأرشيف.</p>
+      <label class="field" style="max-width:260px">العام المنتهي<input type="text" id="qb-roll-label" maxlength="40" value="${esc(label)}" placeholder="مثال: 1448هـ"></label>
+      <div class="qb-roll-rows">${live.map(g => `<div class="qb-roll-row"><label class="check-row"><input type="checkbox" data-carry="${g.id}" checked> <b><bdi>${esc(g.name)}</bdi></b> <span class="muted">${esc(HUB[1].hint(g))}</span></label>
+        <label class="field">الاسم في العام الجديد<input type="text" data-name="${g.id}" maxlength="${L.name}" value="${esc(nextName(g.name))}"></label></div>`).join('')}</div>
+      <div class="row"><button type="button" class="btn" id="qb-roll-go">ترحيل الصفوف</button><button type="button" class="btn ghost" id="qb-roll-cancel">إلغاء</button></div></div>`;
+    box.querySelectorAll('[data-carry]').forEach(c => { c.onchange = () => { box.querySelector(`[data-name="${c.dataset.carry}"]`).disabled = !c.checked; }; });
+    box.querySelector('#qb-roll-cancel').onclick = showYear;
+    box.querySelector('#qb-roll-go').onclick = async e => {
+      const go = e.currentTarget;
+      const lab = box.querySelector('#qb-roll-label').value.trim();
+      if (!lab) { box.querySelector('#qb-roll-label').focus(); return msg('msg', 'اكتب اسم العام المنتهي، مثل 1448هـ.', true); }
+      const grades = live.map(g => ({id: g.id, carry: box.querySelector(`[data-carry="${g.id}"]`).checked, name: box.querySelector(`[data-name="${g.id}"]`).value.trim()}));
+      const kept = grades.filter(g => g.carry).length;
+      if (!await ask(`تنتقل ${live.length === 1 ? 'الصف' : 'الصفوف'} (${live.length}) إلى أرشيف «${lab}»، ويبدأ ${kept ? `${kept} منها من جديد` : 'العام الجديد بدون صفوف'}. متابعة؟`, {title: 'ترحيل الصفوف؟', ok: 'ترحيل'})) return;
+      go.disabled = true;
+      try {
+        const r = await call('/profile/classes/rollover', {method: 'POST', json: {label: lab, grades}});
+        try { localStorage.removeItem('mj-timetable'); } catch { /* */ }
+        await load(); showGrades(); msg('msg', '');
+        if (window.platformToast) window.platformToast(`رُحّلت الصفوف: ${r.archived} إلى الأرشيف، و${r.carried} تبدأ العام الجديد.`);
+      } catch (err) { msg('msg', err.message, true); go.disabled = false; }
+    };
   }
   $('grade-add').onsubmit = async e => {
     e.preventDefault(); msg('msg', '');

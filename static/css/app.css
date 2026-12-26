@@ -3032,3 +3032,12 @@ main > section.card[hidden]{display:none}
 .sc-add{border-top:1px dashed var(--line,#e2e7e3);padding-top:12px}
 @media (max-width:560px){.sc-list li{flex-wrap:wrap}.sc-kind{min-width:0;width:100%}}
 .cal-rows{display:grid;gap:6px;margin-bottom:8px}.cal-row{align-items:flex-end;flex-wrap:wrap;gap:6px}.cal-row>input[type=text]{flex:1;min-width:180px}
+/* ---------- ترحيل الصفوف ---------- */
+.qb-year{margin-top:14px;display:grid;gap:10px}
+.qb-year>.btn{justify-self:start}
+.qb-archive summary{cursor:pointer;font-weight:600}
+.qb-archive h3{margin:12px 0 6px}
+.qb-roll-rows{display:grid;gap:8px;margin:10px 0}
+.qb-roll-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;padding:8px 10px;border:1px solid var(--line,#e2e7e3);border-radius:10px}
+.qb-archived{color:#8a5a00;font-weight:600}
+@media (max-width:560px){.qb-roll-row{grid-template-columns:1fr}}

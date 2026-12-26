@@ -1936,7 +1936,7 @@ async def bank_tree(request: Request):
     user = auth.require_user(request)
     grades = await run_in_threadpool(db.bank_tree, user["id"])
     sizes = await run_in_threadpool(db.class_sizes, user["id"])
-    return {"grades": [{"id": g["id"], "name": g["name"], "students": sizes.get(g["id"], 0),
+    return {"grades": [{"id": g["id"], "name": g["name"], "students": sizes.get(g["id"], 0), "archived": g["archived"],
                         "subjects": [_subject_json(s) for s in g["subjects"]]} for g in grades],
             "terms": question_bank.TERMS}
 
@@ -2035,7 +2035,13 @@ async def _class(request: Request, grade_id: int) -> tuple[dict, dict]:
     grade = await run_in_threadpool(db.own_grade, user["id"], grade_id)
     if not grade:
         raise HTTPException(404, "الصف غير موجود.")
+    if grade["archived"] and request.method != "GET" and not _ARCHIVE_READS.search(request.url.path):
+        raise HTTPException(409, "هذا الصف في الأرشيف للعرض وتنزيل التقارير فقط؛ أرجعه من الأرشيف لتعدّل فيه.")
     return user, grade
+
+
+# what an archived grade still allows besides reading: its reports and files (POST because they carry options)
+_ARCHIVE_READS = re.compile(r"/(?:export/\w+|file|report)$")
 
 
 async def _roster(user: dict, grade_id: int) -> list[dict]:
@@ -2269,6 +2275,73 @@ async def class_honor_file(grade_id: int, request: Request):
     return _class_file(data, "pdf", f"لوحة-الشرف-{grade['name']}")
 
 
+# ---------- ترحيل الصفوف: a new school year. The grades go to the archive of the year that ended (to read and print
+# reports from); the ones the teacher keeps start again under a new name with their students, their note buttons and
+# their remedial plans as templates, and the timetable follows them. ----------
+
+@app.post("/profile/classes/rollover")
+async def classes_rollover(request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    label = classes.text(body.get("label"), 40)
+    if not label:
+        raise HTTPException(400, "اكتب اسم العام الدراسي المنتهي، مثل 1448هـ.")
+    items = body.get("grades") if isinstance(body.get("grades"), list) else []
+    tree = {g["id"]: g for g in await run_in_threadpool(db.bank_tree, user["id"]) if not g["archived"]}
+    picked = []
+    for it in items:
+        try:
+            gid = int(it.get("id"))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if gid in tree and gid not in [p[0] for p in picked]:
+            name = classes.text(it.get("name"), question_bank.MAX_NAME) or tree[gid]["name"]
+            picked.append((gid, bool(it.get("carry")), name))
+    if not picked:
+        raise HTTPException(400, "اختر صفًا واحدًا على الأقل.")
+    names = [n for _, carry, n in picked if carry]
+    if len(set(names)) != len(names):
+        raise HTTPException(400, "اسمان متشابهان للصفوف الجديدة؛ غيّر أحدهما.")
+    uid, moved = user["id"], {}
+    for gid, carry, name in picked:
+        await run_in_threadpool(db.archive_grade, uid, gid, label)
+        if not carry:
+            continue
+        try:
+            g = await run_in_threadpool(db.add_grade, uid, name, question_bank.MAX_GRADES)
+        except ValueError as exc:
+            raise _bank_error(exc, "صف")
+        moved[gid] = g["id"]
+        roster = await _roster(user, gid)
+        if roster:
+            await run_in_threadpool(db.save_class_doc, uid, g["id"], "students", roster)
+        presets = await run_in_threadpool(db.class_doc, uid, gid, "note_presets")
+        if presets:
+            await run_in_threadpool(db.save_class_doc, uid, g["id"], "note_presets", presets)
+        plans = remedial.plans(await run_in_threadpool(db.class_doc, uid, gid, "remedial"), roster)
+        if plans:
+            templates_ = [dict(p, students=[], start="", end="", created="") for p in plans]
+            await run_in_threadpool(db.save_class_doc, uid, g["id"], "remedial", templates_)
+    saved = await run_in_threadpool(db.get_tool_data, uid, timetable.TOOL_ID)
+    if saved and isinstance(saved["data"], dict) and isinstance(saved["data"].get("cells"), dict):
+        cells = {k: dict(c, grade=moved[c["grade"]]) for k, c in saved["data"]["cells"].items()
+                 if isinstance(c, dict) and c.get("grade") in moved}
+        await run_in_threadpool(db.set_tool_data, uid, timetable.TOOL_ID, dict(saved["data"], cells=cells))
+    return {"ok": True, "archived": len(picked), "carried": len(moved)}
+
+
+@app.post("/profile/classes/{grade_id}/restore")
+async def classes_restore(grade_id: int, request: Request):
+    user = auth.require_user(request)
+    try:
+        name = await run_in_threadpool(db.restore_grade, user["id"], grade_id, question_bank.MAX_GRADES)
+    except ValueError as exc:
+        if str(exc) == "full":
+            raise HTTPException(400, "وصلت إلى حد الصفوف؛ احذف صفًا أو أرشفه أولًا.")
+        raise HTTPException(404, "الصف غير موجود في الأرشيف.")
+    return {"ok": True, "name": name}
+
+
 # ---------- التقويم الدراسي (school_calendar.py): the official year for everyone, the teacher's own days on top ----------
 
 @app.get("/api/school-calendar")
@@ -2321,7 +2394,7 @@ async def admin_school_calendar_reset(request: Request):
 
 async def _timetable(user) -> tuple[dict, list[dict]]:
     grades = [{"id": g["id"], "name": g["name"], "subjects": [x["name"] for x in g["subjects"]]}
-              for g in await run_in_threadpool(db.bank_tree, user["id"])]
+              for g in await run_in_threadpool(db.bank_tree, user["id"]) if not g["archived"]]
     saved = await run_in_threadpool(db.get_tool_data, user["id"], timetable.TOOL_ID)
     return timetable.clean(saved["data"] if saved else None, {g["id"] for g in grades}), grades
 

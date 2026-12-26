@@ -8,7 +8,7 @@
   const subjects = n => !n ? 'لا مواد' : n === 1 ? 'مادة واحدة' : n === 2 ? 'مادتان' : n <= 10 ? `${n} مواد` : `${n} مادة`;
   const qs = n => !n ? 'لا أسئلة' : n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? `${n} أسئلة` : `${n} سؤالًا`;
   fetch('/profile/question-bank').then(r => r.ok ? r.json() : Promise.reject()).then(body => {
-    const grades = body.grades || [];
+    const grades = (body.grades || []).filter(g => !g.archived);
     box.innerHTML = grades.length ? grades.map((g, i) => `<a class="qb-tile" style="--tc:var(--${TONES[i % 4]})" href="/classes#g${g.id}">
         <b><bdi>${esc(g.name)}</bdi></b><small>${esc(students(g.students))}</small>
         <small>${esc(subjects(g.subjects.length))} · ${esc(qs(g.subjects.reduce((n, s) => n + s.counts.questions, 0)))}</small></a>`).join('')
