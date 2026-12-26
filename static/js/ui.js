@@ -111,8 +111,27 @@
     if (opts.scroll !== false) ws.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
     const name = NAV.tools.find(t => t.id === id)?.name;
     if (name) document.title = `${name} — منجزي`;
+    remember(id);
     return true;
   }
+  // ---------- «آخر ما استخدمت»: the last four tools, on this device ----------
+  const RECENT = 'mj-recent';
+  const recentList = () => { try { const v = JSON.parse(localStorage.getItem(RECENT) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+  function remember(id) {
+    try { localStorage.setItem(RECENT, JSON.stringify([id, ...recentList().filter(x => x !== id)].slice(0, 4))); } catch { /* */ }
+    drawRecent();
+  }
+  function drawRecent() {
+    const box = $('recent'), list = $('recent-list'); if (!box) return;
+    const items = recentList().map(id => id === 'portfolio' ? {id, name: 'ملف الإنجاز', href: '/portfolio'}
+      : (NAV.tools.find(t => t.id === id) && document.querySelector(`.tool-card[data-tool="${id}"]`) ? {id, name: NAV.tools.find(t => t.id === id).name} : null)).filter(Boolean);
+    box.classList.toggle('hidden', !items.length);
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    list.innerHTML = items.map(t => t.href ? `<a class="recent-it" href="${t.href}">${esc(t.name)}</a>` : `<button type="button" class="recent-it" data-recent-open="${t.id}">${esc(t.name)}</button>`).join('');
+  }
+  $('recent-list')?.addEventListener('click', e => { const b = e.target.closest('[data-recent-open]'); if (b) openTool(b.dataset.recentOpen); });
+  document.querySelector('[data-recent="portfolio"]')?.addEventListener('click', () => { try { localStorage.setItem(RECENT, JSON.stringify(['portfolio', ...recentList().filter(x => x !== 'portfolio')].slice(0, 4))); } catch { /* */ } });
+  drawRecent();
   function closeTool(opts = {}) {
     if (!ws) return;
     ws.classList.add('hidden');

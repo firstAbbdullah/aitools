@@ -41,8 +41,14 @@
     <button type="button" class="quick-search" data-open-palette>
       {{ icon("search", 20) }}<span>ابحث عن أداة أو صفحة وانتقل إليها مباشرة</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
     </button>
+    {% if user and not (user.full_name and user.organization and profile.logo_url) %}
+    {%- set miss = [] %}{% if not user.full_name %}{% set _ = miss.append("الاسم") %}{% endif %}{% if not user.organization %}{% set _ = miss.append("الجهة") %}{% endif %}{% if not profile.logo_url %}{% set _ = miss.append("الشعار") %}{% endif %}
+    <p class="id-slim">{{ icon("id", 16) }}<span>هويتك ناقصة: أضف {{ miss | join(" و") }} لتظهر في كل ملف تصدّره.</span><a href="/profile">إكمال</a></p>
+    {% endif %}
+    {# the tools opened last, kept on this device (ui.js); empty on a first visit, so nothing shows #}
+    <div class="recent hidden" id="recent"><b>آخر ما استخدمت</b><div class="recent-list" id="recent-list"></div></div>
   </div>
-  <aside class="mast-side" aria-label="حالة الحساب">
+  <aside class="mast-side{{ ' mast-side-user' if user else '' }}" aria-label="حالة الحساب">
     {% if user %}
     <div class="id-card">
       <div class="id-card-top">
@@ -53,7 +59,6 @@
         <div><dt>ملفاتي المحفوظة</dt><dd>{{ files_count }}</dd></div>
         <div><dt>الهوية في الأدوات</dt><dd>{{ "مكتملة" if user.full_name and user.organization and profile.logo_url else "ناقصة" }}</dd></div>
       </dl>
-      {% if not (user.full_name and user.organization and profile.logo_url) %}<p class="id-hint">أكمل الاسم والجهة والشعار في «الملف» لتظهر تلقائيًا في كل ملف تصدّره.</p>{% endif %}
       <div class="id-actions"><a class="btn sm" href="/profile">فتح الملف</a><a class="btn secondary sm" href="/my-files">ملفاتي</a></div>
     </div>
     {% else %}
@@ -86,11 +91,10 @@
   <ol class="tool-grid" id="toolList">
     {# 01: the portfolio, a page of its own that chains the other tools #}
     <li class="tc tc-portfolio {{ grid_at(1, tools | length + 1) }}" data-aud="{{ aud_of('portfolio') }}" data-cat="{{ cat_of('portfolio') }}" style="--tc:var(--{{ hue_at(1) }})">
-      <a class="tool-card" href="/portfolio">
+      <a class="tool-card" href="/portfolio" data-recent="portfolio">
         <span class="tc-head">
           <span class="tool-ico">{{ icon("portfolio", 28) }}</span>
           <span class="tc-kind">مسار من 8 خطوات</span>
-          <span class="idx" aria-hidden="true">01</span>
         </span>
         <span class="tc-art">{{ art("portfolio") }}</span>
         <span class="tool-text"><strong class="tool-name">ملف الإنجاز</strong><span class="tool-desc">ارفع مؤهلك وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول ووزّع المنهج على أيام تدريسك وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك وأسئلة اختباراتك ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصفحة عنوان وفهرس وملاحق.</span></span>
@@ -107,7 +111,6 @@
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
           <span class="tc-kind">{{ kit.kind }}</span>
-          <span class="idx" aria-hidden="true">{{ "%02d" | format(loop.index + 1) }}</span>
         </span>
         <span class="tc-art">{{ art(t.id) }}</span>
         <span class="tool-text"><strong class="tool-name">{{ t.name }}</strong><span class="tool-desc">{{ t.description }}</span></span>
