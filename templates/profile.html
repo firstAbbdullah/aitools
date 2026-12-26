@@ -315,6 +315,19 @@
     <div id="dv-msg"></div>
   </section>
 
+  <section class="card" id="delete-account">
+    <h2>طلب حذف الحساب</h2>
+    <p class="muted">يُحذف الحساب وكل بياناته نهائيًا: الملفات، وملف الإنجاز، والصفوف والطلاب والدرجات، والسجل. ولا يمكن استرجاعها بعد الحذف، فنزّل نسخة من بياناتك أولًا من «تحميل أرشيف حسابي» أعلاه.</p>
+    <div id="dl-state"></div>
+    <form id="dl-form" class="grid pw-form" hidden>
+      <label class="field">اكتب اسم المستخدم للتأكيد<input type="text" name="username" required maxlength="64" dir="ltr" autocomplete="off"></label>
+      <label class="field">كلمة المرور<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
+      <label class="field">سبب الطلب أو ملاحظة (اختياري)<input type="text" name="note" maxlength="300"></label>
+      <button class="btn danger" type="submit" style="justify-self:start">طلب حذف حسابي نهائيًا</button>
+    </form>
+    <div id="dl-msg"></div>
+  </section>
+
   <section class="card" id="appearance">
     <h2>المظهر</h2>
     <p class="muted">لون التمييز وكثافة العرض وحجم الخط. يُطبَّق التغيير فورًا ويُحفظ في حسابك.</p>
@@ -1320,11 +1333,49 @@
     loadDevices();
   }
 
+  // ---------- طلب حذف الحساب: the admin deletes it; a member's principal sees the request ----------
+  {
+    const form = document.getElementById('dl-form'), box = document.getElementById('dl-state');
+    const note = (t, err) => document.getElementById('dl-msg').innerHTML = t ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(t)}</div>` : '';
+    const when = v => new Date(v).toLocaleDateString('ar-SA-u-ca-gregory', {year: 'numeric', month: 'long', day: 'numeric'});
+    async function loadDel() {
+      let d; try { d = await call('/profile/delete-request'); } catch (_) { return; }
+      const who = d.orgs.length ? `إدارة المنصة ومدير ${d.orgs.map(esc).join(' و')}` : 'إدارة المنصة';
+      if (d.request) {
+        form.hidden = true;
+        box.innerHTML = `<div class="alert warn" role="status">أرسلت طلب حذف حسابك في ${esc(when(d.request.created_at))}، ويصل إلى ${who}. يبقى حسابك يعمل حتى تحذفه الإدارة.</div>
+          <button class="btn secondary sm" type="button" id="dl-cancel">إلغاء الطلب</button>`;
+        document.getElementById('dl-cancel').onclick = async () => {
+          try { await call('/profile/delete-request', {method: 'DELETE'}); note('أُلغي طلب الحذف.'); loadDel(); } catch (err) { note(err.message, true); }
+        };
+      } else {
+        const warn = [];
+        if (d.leads.length) warn.push(`أنت مدير ${d.leads.map(esc).join(' و')}. قبل حذف حسابك تنقل إدارة المنصة الإدارة إلى شخص آخر أو تحذف الجهة؛ اذكر في الملاحظة ما تريده.`);
+        if (d.orgs.length) warn.push(`بعد الحذف تخرج من ${d.orgs.map(esc).join(' و')}، ويفرغ مقعدك فيها.`);
+        if (d.subscribed) warn.push('عندك اشتراك فعّال، ويذهب مع الحساب، ولا يُسترد المبلغ المدفوع.');
+        box.innerHTML = (warn.length ? `<div class="alert warn" role="note"><ul class="dl-warn">${warn.map(w => `<li>${w}</li>`).join('')}</ul></div>` : '')
+          + `<p class="muted">يصل طلبك إلى ${who}، ويبقى حسابك يعمل حتى يُحذف.</p>`;
+        form.hidden = false;
+      }
+    }
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+      try {
+        await call('/profile/delete-request', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({username: form.username.value.trim(), password: form.password.value, note: form.note.value.trim()})});
+        form.reset(); note('وصل طلبك.'); loadDel();
+      } catch (err) { note(err.message, true); }
+      finally { btn.disabled = false; }
+    };
+    loadDel();
+  }
+
   // ---------- one section at a time: the links at the top are tabs (the address keeps the section, #my-files…) ----------
   const nav = document.querySelector('.page-nav');
   const links = [...nav.querySelectorAll('a[href^="#"]')];
   // five tabs; the other sections are shown inside one of them (an old address such as #storage still opens its tab)
-  const TAB = {forms: 'identity', storage: 'security', devices: 'security', appearance: 'security', audience: 'security', shares: 'activity'};
+  const TAB = {forms: 'identity', storage: 'security', devices: 'security', 'delete-account': 'security', appearance: 'security', audience: 'security', shares: 'activity'};
   const sections = [...document.querySelectorAll('main > section.card[id]')];
   nav.setAttribute('role', 'tablist');
   links.forEach(a => { a.setAttribute('role', 'tab'); a.id = 'tab-' + a.hash.slice(1); });

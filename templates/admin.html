@@ -59,6 +59,12 @@
     <div class="table-wrap"><table class="list"><thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>طريقة التواصل</th><th>وقت الطلب</th><th>إجراءات</th></tr></thead><tbody id="pwreq-body"></tbody></table></div>
   </section>
 
+  <section class="card" id="sec-delreq" hidden>
+    <div class="row between"><h2>طلبات حذف الحساب</h2><span class="badge no" id="delreq-count">0</span></div>
+    <p class="muted">مستخدمون طلبوا حذف حساباتهم وبياناتهم. «حذف الحساب» يحذفه نهائيًا بكل ملفاته وبياناته.</p>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المستخدم</th><th>الجهة</th><th>الملاحظة</th><th>وقت الطلب</th><th>إجراءات</th></tr></thead><tbody id="delreq-body"></tbody></table></div>
+  </section>
+
   <section class="card" id="sec-devices">
     <div class="row between"><h2>الأجهزة ومشاركة الحسابات</h2><span class="badge" id="dv-count">0</span></div>
     <p class="muted">كل حساب يُفتح على عدد محدود من الأجهزة في وقت واحد. إذا دخل من جهاز زائد يخرج أقدمها تلقائيًا. الحسابات التي يتكرر فيها ذلك قد يستخدمها أكثر من شخص.</p>
@@ -352,6 +358,32 @@ async function loadInsights() {
   $('in-updated').textContent = 'محدّث الآن';
 }
 loadInsights();
+
+// ---------- deletion requests ----------
+let DELREQ = [];
+async function loadDelReq() {
+  try { DELREQ = (await api('/admin/api/deletion-requests')).requests; } catch (_) { return; }
+  $('sec-delreq').hidden = !DELREQ.length;
+  $('delreq-count').textContent = DELREQ.length;
+  $('delreq-body').innerHTML = DELREQ.map(r => `<tr><td><b>${esc(r.username)}</b> ${esc(r.full_name)}</td><td>${esc(r.orgs.join('، ')) || '—'}</td><td>${esc(r.note) || '—'}</td>
+    <td>${esc(new Date(r.created_at).toLocaleString('ar'))}</td>
+    <td class="actions"><button class="btn sm danger" data-del-do="${r.user_id}">حذف الحساب</button><button class="btn ghost sm" data-del-drop="${r.user_id}">تجاهل</button></td></tr>`).join('');
+}
+$('delreq-body').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const r = DELREQ.find(x => x.user_id === +(b.dataset.delDo || b.dataset.delDrop)); if (!r) return;
+  try {
+    if (b.dataset.delDo) {
+      if (!confirm(`حذف حساب «${r.username}» نهائيًا بكل ملفاته وبياناته؟ لا يمكن التراجع.`)) return;
+      await api('/admin/api/users/' + r.user_id, {method: 'DELETE'});
+    } else {
+      if (!confirm(`تجاهل طلب «${r.username}»؟`)) return;
+      await api('/admin/api/deletion-requests/' + r.user_id, {method: 'DELETE'});
+    }
+    loadDelReq(); load();
+  } catch (err) { alert(err.message); }
+};
+loadDelReq();
 
 // ---------- devices: the limit per account, and the accounts signed out of old devices often ----------
 async function loadDevices() {

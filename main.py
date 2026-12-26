@@ -646,9 +646,11 @@ async def school_calendar_of_institute_save(request: Request):
 
 
 def _with_timetables(school: dict) -> dict:
-    """Each member with when their timetable was last sent (for the members table)."""
+    """Each member with when their timetable was last sent (for the members table), and whether they asked
+    for their account to be deleted (the admin deletes it; the principal sees the request)."""
     sent = {uid: m.get("sent_at") or "" for uid, m in org_timetable.state(school["id"])["members"].items()}
-    return dict(school, members=[dict(m, tt_sent=sent.get(str(m["id"]), "")) for m in school["members"]])
+    asked = db.deletion_requested(m["id"] for m in school["members"])
+    return dict(school, members=[dict(m, tt_sent=sent.get(str(m["id"]), ""), delete_asked=m["id"] in asked) for m in school["members"]])
 
 
 @app.get("/school/api")
@@ -1061,6 +1063,61 @@ async def recovery_code_new(request: Request):
     code = await run_in_threadpool(db.new_recovery_code, user["id"])
     await run_in_threadpool(activity.record, request, user["id"], "recovery_code")
     return {"ok": True, "recovery_code": code}
+
+
+@app.get("/profile/delete-request")
+async def profile_delete_state(request: Request):
+    user = auth.require_user(request)
+    orgs = await run_in_threadpool(billing.orgs_of, user["id"]) if user.get("school_id") else []
+    heads = [o["name"] for o in orgs if o.get("role") != "principal"]
+    led = [o["name"] for o in orgs if o.get("role") == "principal"]
+    st = await run_in_threadpool(billing.status, user["id"])
+    subscribed = any(a.get("via") == "plan" for a in st["access"].values())
+    return {"request": await run_in_threadpool(db.deletion_request, user["id"]), "orgs": heads, "leads": led,
+            "subscribed": subscribed}
+
+
+@app.post("/profile/delete-request")
+async def profile_delete_ask(request: Request):
+    """The account and its data are deleted by the admin; the user asks, with their password."""
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    auth._guard(request, "user", user["username"])
+    row = await run_in_threadpool(db.get_user, user["id"])
+    if str(body.get("username") or "").strip().lower() != user["username"].lower():
+        raise HTTPException(400, "اكتب اسم المستخدم كما هو للتأكيد.")
+    if not row or not db.verify_secret(str(body.get("password") or "")[:200], row["password_hash"]):
+        auth._record(request, "user", False, user["username"])
+        raise HTTPException(400, "كلمة المرور غير صحيحة.")
+    auth._record(request, "user", True, user["username"])
+    req = await run_in_threadpool(db.request_deletion, user["id"], str(body.get("note") or "")[:300])
+    await run_in_threadpool(activity.record, request, user["id"], "deletion_requested")
+    return {"ok": True, "request": req}
+
+
+@app.delete("/profile/delete-request")
+async def profile_delete_cancel(request: Request):
+    user = auth.require_user(request)
+    if await run_in_threadpool(db.cancel_deletion, user["id"]):
+        await run_in_threadpool(activity.record, request, user["id"], "deletion_cancelled")
+    return {"ok": True}
+
+
+@app.get("/admin/api/deletion-requests", dependencies=[Depends(auth.require_admin)])
+async def admin_deletion_requests():
+    def load():
+        out = []
+        for r in db.deletion_requests():
+            orgs = [o["name"] for o in billing.orgs_of(r["user_id"])]
+            out.append(dict(r, orgs=orgs))
+        return out
+    return {"requests": await run_in_threadpool(load)}
+
+
+@app.delete("/admin/api/deletion-requests/{user_id}", dependencies=[Depends(auth.require_admin)])
+async def admin_deletion_dismiss(user_id: int):
+    await run_in_threadpool(db.cancel_deletion, user_id)
+    return {"ok": True}
 
 
 @app.get("/profile/devices")

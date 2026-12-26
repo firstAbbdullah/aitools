@@ -98,3 +98,30 @@ def test_small_notes_of_the_review():
     sup.put(f"/school/api/timetables/{ids['t1']}", json={"cells": {"0-0": {"course": "أول أ", "subject": "", "room": ""}}})
     sent = {m["id"]: m["tt_sent"] for m in head.get("/school/api").json()["members"]}
     assert sent[ids["t1"]] and not sent[ids["t2"]]
+
+
+def test_deletion_request_reaches_the_principal_and_the_admin():
+    from test_billing import _admin
+    s, head, ids = _org("school", "dr")
+    t1 = browser("drt1")
+    st = t1.get("/profile/delete-request").json()
+    assert st["request"] is None and st["orgs"] and not st["leads"]
+    assert t1.post("/profile/delete-request", json={"username": "drt1", "password": "wrong"}).status_code == 400
+    assert t1.post("/profile/delete-request", json={"username": "other", "password": PASSWORD}).status_code == 400
+    assert t1.post("/profile/delete-request", json={"username": "DRT1", "password": PASSWORD, "note": "انتقلت"}).json()["ok"]
+    asked = {m["id"]: m["delete_asked"] for m in head.get("/school/api").json()["members"]}
+    assert asked[ids["t1"]] and not asked[ids["t2"]]
+    a = _admin()
+    reqs = a.get("/admin/api/deletion-requests").json()["requests"]
+    mine = next(r for r in reqs if r["user_id"] == ids["t1"])
+    assert mine["note"] == "انتقلت" and mine["orgs"]
+    # the head of the school has no one above them: the request goes to the admin only, with a word about the school
+    hs = head.get("/profile/delete-request").json()
+    assert hs["leads"] and not hs["orgs"]
+    # cancelled, then asked again and done by the admin: the account and its membership are gone
+    t1.delete("/profile/delete-request")
+    assert not any(r["user_id"] == ids["t1"] for r in a.get("/admin/api/deletion-requests").json()["requests"])
+    t1.post("/profile/delete-request", json={"username": "drt1", "password": PASSWORD})
+    assert a.delete(f"/admin/api/users/{ids['t1']}").status_code == 200
+    assert ids["t1"] not in [m["id"] for m in head.get("/school/api").json()["members"]]
+    assert not any(r["user_id"] == ids["t1"] for r in a.get("/admin/api/deletion-requests").json()["requests"])

@@ -20,6 +20,8 @@ EVENTS = {
     "password_recovered": ("تعيين كلمة مرور جديدة برمز الاسترداد", "warn"),
     "password_request": ("طلب استعادة كلمة المرور من الإدارة", "warn"),
     "recovery_code": ("إنشاء رمز استرداد جديد", "good"),
+    "deletion_requested": ("طلب حذف الحساب والبيانات", "warn"),
+    "deletion_cancelled": ("إلغاء طلب حذف الحساب", ""),
     "profile_updated": ("تحديث الاسم أو الجهة", ""),
     "plan_activated": ("تفعيل اشتراك برمز", "good"),
     "school_joined": ("الانضمام إلى مدرسة", ""),
@@ -36,7 +38,7 @@ EVENTS = {
 GROUPS = {
     "access": ("register", "login", "login_failed", "logout", "device_evicted", "devices_signed_out"),
     "security": ("password_changed", "password_failed", "password_reset", "account_status", "password_recovered",
-                 "password_request", "recovery_code"),
+                 "password_request", "recovery_code", "deletion_requested", "deletion_cancelled"),
     "files": ("file_deleted", "files_cleanup", "account_export", "profile_updated", "plan_activated", "school_joined", "school_left"),
     "shares": ("share_created", "share_revoked", "share_downloaded", "share_password_failed"),
 }

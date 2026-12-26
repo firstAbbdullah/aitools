@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS password_requests (
     note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deletion_requests (
+    user_id INTEGER PRIMARY KEY,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
@@ -744,7 +749,45 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM class_docs WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM class_attendance WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM qb_grades WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM memberships WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM user_devices WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM password_requests WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM deletion_requests WHERE user_id=?", (uid,))
     return True, row["logo_file"]
+
+
+# ---------- a user asks for their account and data to be deleted; the admin does it (and their principal sees it) ----------
+
+def request_deletion(uid: int, note: str) -> dict:
+    with connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO deletion_requests(user_id, note, created_at) VALUES(?,?,?)", (uid, (note or "")[:300], _now()))
+    return deletion_request(uid)
+
+
+def deletion_request(uid: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT note, created_at FROM deletion_requests WHERE user_id=?", (uid,)).fetchone()
+    return dict(row) if row else None
+
+
+def cancel_deletion(uid: int) -> bool:
+    with connect() as conn:
+        return conn.execute("DELETE FROM deletion_requests WHERE user_id=?", (uid,)).rowcount > 0
+
+
+def deletion_requests() -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute("""SELECT d.user_id, d.note, d.created_at, u.username, u.full_name, u.organization, u.is_active
+                               FROM deletion_requests d JOIN users u ON u.id=d.user_id ORDER BY d.created_at""").fetchall()
+    return [dict(r) for r in rows]
+
+
+def deletion_requested(uids) -> set:
+    uids = [int(x) for x in uids]
+    if not uids:
+        return set()
+    with connect() as conn:
+        return {r[0] for r in conn.execute(f"SELECT user_id FROM deletion_requests WHERE user_id IN ({','.join('?' * len(uids))})", uids)}
 
 
 # ---------- per-tool saved work (e.g. saved calculations) ----------

@@ -3255,3 +3255,4 @@ div.ot-gh{cursor:default}
 .cookie-bar .btn{flex:none}
 @media(max-width:600px){.cookie-bar{flex-direction:column;align-items:stretch;bottom:10px}.cookie-bar .btn{width:100%}}
 @media print{.cookie-bar{display:none}}
+.dl-warn{margin:0;padding-inline-start:18px;display:grid;gap:4px}
