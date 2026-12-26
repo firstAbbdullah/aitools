@@ -66,3 +66,10 @@ def test_sign_up_needs_the_terms_accepted(guest):
     ok = guest.post("/auth/register", json={"accept": True, "username": "noaccept", "password": PASSWORD})
     assert ok.status_code == 200
     assert "الموافقة على شروط الاستخدام" in guest.get("/profile/activity").text
+
+
+def test_health_address_for_an_outside_monitor(guest):
+    r = guest.get("/healthz")
+    assert r.status_code == 200 and r.json() == {"ok": True, "database": "ok", "disk": "ok"}
+    assert guest.head("/healthz").status_code == 200
+    assert "Disallow: /healthz" in guest.get("/robots.txt").text

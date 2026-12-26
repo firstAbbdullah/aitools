@@ -330,9 +330,42 @@ async def favicon():
     return FileResponse(BASE / "static" / "favicon.ico", media_type="image/x-icon", headers={"Cache-Control": "public, max-age=604800"})
 
 
+_health_log = __import__("logging").getLogger("platform.health")
+
+
+def _health() -> tuple[bool, dict]:
+    """Is the site able to serve: the database answers and the data folder can still be written."""
+    import shutil
+    checks = {}
+    try:
+        with db.connect() as conn:
+            conn.execute("SELECT 1").fetchone()
+        checks["database"] = "ok"
+    except Exception:  # noqa: BLE001 - any failure means unhealthy; the reason stays in the server log
+        _health_log.exception("health check: database")
+        checks["database"] = "fail"
+    try:
+        probe = storage.DATA_DIR / ".health"
+        probe.write_text("ok")
+        probe.unlink()
+        free = shutil.disk_usage(storage.DATA_DIR).free
+        checks["disk"] = "ok" if free > 200 * 1024 * 1024 else "low"
+    except OSError:
+        _health_log.exception("health check: disk")
+        checks["disk"] = "fail"
+    return all(v == "ok" for v in checks.values()), checks
+
+
+@app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
+async def healthz():
+    """For an outside monitor (UptimeRobot): 200 when healthy, 503 otherwise. Says nothing private."""
+    ok, checks = await run_in_threadpool(_health)
+    return JSONResponse({"ok": ok, **checks}, status_code=200 if ok else 503, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/robots.txt", include_in_schema=False)
 async def robots(request: Request):
-    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\nDisallow: /q/\n"
+    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /healthz\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\nDisallow: /q/\n"
                              f"Sitemap: {request.base_url}sitemap.xml\n")
 
 
