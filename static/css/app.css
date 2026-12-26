@@ -3107,3 +3107,11 @@ main > section.card[hidden]{display:none}
 .ps-review .link{background:none;border:0;padding:0;font:inherit;color:var(--accent,#164E3B);cursor:pointer;text-decoration:underline}
 .pf-drop.busy{opacity:.6;pointer-events:none}
 @media (max-width:880px){.ps-layout{grid-template-columns:1fr}.ps-nav{position:static}.ps-steps{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}}
+
+/* several schools or institutes on one account */
+.plan-orgs { margin-top: 1rem; display: grid; gap: .5rem; }
+.plan-orgs h3 { margin: 0; font-size: 1rem; }
+.plan-orgs .plan-school { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+.plan-orgs .plan-school.current { border-inline-start: 3px solid var(--accent, #1fa39a); padding-inline-start: .6rem; }
+.plan-orgs small { color: var(--muted, #667); margin-inline-start: .35rem; }
+.plan-org-acts { display: flex; gap: .4rem; }

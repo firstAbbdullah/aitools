@@ -32,6 +32,14 @@ CREATE TABLE IF NOT EXISTS schools (
     invite_hash TEXT,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS memberships (
+    user_id INTEGER NOT NULL,
+    school_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, school_id)
+);
+CREATE INDEX IF NOT EXISTS memberships_school ON memberships(school_id);
 CREATE TABLE IF NOT EXISTS activation_codes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     code_hash TEXT NOT NULL UNIQUE,
@@ -316,8 +324,8 @@ USER_COLUMNS = {
     "cleanup_at": "TEXT",  # when the last cleanup ran
     "brand_colors": "TEXT",
     "recovery_hash": "TEXT",
-    "school_id": "INTEGER",  # the school account the teacher belongs to (one at most)
-    "school_role": "TEXT",  # 'principal' or 'teacher' inside that school
+    "school_id": "INTEGER",  # the account's current school or institute (of its memberships; the menu switches it)
+    "school_role": "TEXT",  # its role there: 'principal', 'vice', 'counselor' or 'teacher' (as in memberships)
     "trial_ends": "TEXT",  # end of the free trial of the teacher plan (set when the account first picks «معلم»)  # the hash of the account's recovery code (shown once, used if the password is forgotten)  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
 }
 
@@ -335,6 +343,12 @@ def _migrate(conn) -> None:
                 if name not in have:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
                     log.info("%s table: added column %s", table, name)
+    with conn:  # one school per account came first: its membership is carried into the memberships table
+        n = conn.execute("""INSERT OR IGNORE INTO memberships(user_id, school_id, role, joined_at)
+                            SELECT u.id, u.school_id, COALESCE(u.school_role, 'teacher'), ? FROM users u
+                            JOIN schools s ON s.id=u.school_id WHERE u.school_id IS NOT NULL""", (_now(),)).rowcount
+        if n:
+            log.info("memberships: carried %s from users.school_id", n)
 
 
 def _put(conn, key: str, value: str) -> None:

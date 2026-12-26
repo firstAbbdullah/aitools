@@ -52,7 +52,8 @@ WORDS = {  # what the pages and the messages call things in each kind
 }
 
 
-def kind_of(s: dict | None) -> str:
+def kind_of(s) -> str:
+    s = dict(s) if s is not None and not isinstance(s, dict) else s
     return "institute" if s and s.get("kind") == "institute" else "school"
 
 
@@ -137,6 +138,10 @@ def status(uid: int) -> dict:
             raise LookupError("user not found")
         subs = [dict(r) for r in conn.execute("SELECT id, plan, starts, ends FROM subscriptions WHERE user_id=? ORDER BY ends DESC", (uid,))]
         school = _school(conn, u["school_id"])
+        orgs = _orgs(conn, uid)
+    # the personal subscription and each school's or institute's are separate: any one that is active opens the features
+    live = [o for o in orgs if (_parse(o["ends"]) or now) > now]
+    best_org = max(live, key=lambda o: o["ends"]) if live else None
     access = {}
     for feat in FEATURES:
         best = None
@@ -145,9 +150,9 @@ def status(uid: int) -> dict:
             if ends and ends > now and feat in PLANS.get(s["plan"], {}).get("covers", ()):
                 best = max(best or ends, ends)
         state = {"active": bool(best), "until": _iso(best) if best else None, "via": "plan" if best else None}
-        school_ends = _parse(school["ends"]) if school else None
-        if school_ends and school_ends > now and (not best or school_ends > best):
-            state = {"active": True, "until": school["ends"], "via": "school"}
+        school_ends = _parse(best_org["ends"]) if best_org else None
+        if school_ends and school_ends > now and not best:
+            state = {"active": True, "until": best_org["ends"], "via": "school"}
         trial = _parse(u["trial_ends"])
         if not state["active"] and trial and trial > now:
             state = {"active": True, "until": u["trial_ends"], "via": "trial"}
@@ -161,6 +166,7 @@ def status(uid: int) -> dict:
         "school": {"id": school["id"], "name": school["name"], "ends": school["ends"], "role": u["school_role"],
                    "kind": kind_of(school), "role_name": roles(kind_of(school)).get(u["school_role"], ""),
                    "active": (_parse(school["ends"]) or now) > now} if school else None,
+        "orgs": [dict(o, active=(_parse(o["ends"]) or now) > now, current=o["id"] == u["school_id"]) for o in orgs],
     }
 
 
@@ -247,6 +253,55 @@ def _user_by_name(conn, username: str):
     return conn.execute("SELECT id, username, school_id FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
 
 
+# ---------- memberships: one account can work in several schools and institutes ----------
+
+def _orgs(conn, uid: int) -> list[dict]:
+    """The account's schools and institutes, with its role in each (the current one first)."""
+    rows = conn.execute("""SELECT s.id, s.name, s.kind, s.ends, m.role FROM memberships m JOIN schools s ON s.id=m.school_id
+                           WHERE m.user_id=? ORDER BY s.id=(SELECT school_id FROM users WHERE id=?) DESC, m.joined_at""",
+                        (uid, uid)).fetchall()
+    out = []
+    for r in rows:
+        kind = kind_of(r)
+        out.append({"id": r["id"], "name": r["name"], "kind": kind, "ends": r["ends"], "role": r["role"],
+                    "role_name": roles(kind).get(r["role"], roles(kind)["teacher"]), "words": WORDS[kind]})
+    return out
+
+
+def orgs_of(uid: int) -> list[dict]:
+    with db.connect() as conn:
+        return _orgs(conn, uid)
+
+
+def _member(conn, uid: int, sid: int, role: str) -> None:
+    conn.execute("INSERT INTO memberships(user_id, school_id, role, joined_at) VALUES(?,?,?,?) "
+                 "ON CONFLICT(user_id, school_id) DO UPDATE SET role=excluded.role", (uid, sid, role, _iso(_now())))
+    conn.execute("UPDATE users SET school_id=?, school_role=? WHERE id=?", (sid, role, uid))  # the one just joined is current
+
+
+def _settle(conn, uid: int) -> None:
+    """After leaving: the current one stays if the account is still in it, else the next one, else none."""
+    u = conn.execute("SELECT school_id FROM users WHERE id=?", (uid,)).fetchone()
+    m = conn.execute("SELECT school_id, role FROM memberships WHERE user_id=? ORDER BY school_id=? DESC, joined_at LIMIT 1",
+                     (uid, u["school_id"] if u else None)).fetchone()
+    conn.execute("UPDATE users SET school_id=?, school_role=? WHERE id=?", (m["school_id"] if m else None, m["role"] if m else None, uid))
+
+
+def switch_org(uid: int, sid: int) -> dict:
+    """Make one of the account's schools or institutes the current one (its words, calendar and pages)."""
+    with db.connect() as conn:
+        m = conn.execute("SELECT role FROM memberships WHERE user_id=? AND school_id=?", (uid, sid)).fetchone()
+        if not m:
+            raise BillingError("لست عضوًا في هذه الجهة.")
+        conn.execute("UPDATE users SET school_id=?, school_role=? WHERE id=?", (sid, m["role"], uid))
+    return status(uid)
+
+
+def _count(conn, sid: int, roles_: tuple) -> int:
+    return conn.execute(f"SELECT COUNT(*) FROM memberships WHERE school_id=? AND role IN ({','.join('?' * len(roles_))})",
+                        (sid, *roles_)).fetchone()[0]
+
+
 def create_school(name: str, plan: str, principal: str, kind: str = "school") -> dict:
     """Made by the admin for a school (or an institute) that paid: a year of the plan, with the given account as its head."""
     kind = kind if kind in KINDS else "school"
@@ -260,12 +315,10 @@ def create_school(name: str, plan: str, principal: str, kind: str = "school") ->
         p = _user_by_name(conn, principal)
         if not p:
             raise BillingError("لا يوجد حساب بهذا الاسم للمدير.")
-        if p["school_id"] and _school(conn, p["school_id"]):
-            raise BillingError("هذا الحساب عضو في مدرسة أو معهد آخر.")
         cur = conn.execute("INSERT INTO schools(name, plan, seats, ends, created_at, kind) VALUES(?,?,?,?,?,?)",
                            (name, plan, PLANS[plan]["seats"], _iso(_now() + timedelta(days=YEAR_DAYS)), _iso(_now()), kind))
         sid = cur.lastrowid
-        conn.execute("UPDATE users SET school_id=?, school_role='principal' WHERE id=?", (sid, p["id"]))
+        _member(conn, p["id"], sid, "principal")
     log.info("school id=%s created (plan %s)", sid, plan)
     return get_school(sid)
 
@@ -275,8 +328,9 @@ def get_school(sid: int) -> dict | None:
         s = _school(conn, sid)
         if not s:
             return None
-        members = [dict(r) for r in conn.execute("""SELECT id, username, full_name, school_role AS role, last_login FROM users
-                                                    WHERE school_id=? ORDER BY school_role='principal' DESC, full_name, username""", (sid,))]
+        members = [dict(r) for r in conn.execute("""SELECT u.id, u.username, u.full_name, m.role, u.last_login
+                                                    FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=?
+                                                    ORDER BY m.role='principal' DESC, u.full_name, u.username""", (sid,))]
     s.pop("invite_hash", None)
     s.pop("calendar", None)
     s.pop("timetable", None)
@@ -322,17 +376,19 @@ def update_school(sid: int, *, plan: str | None = None, extend: bool = False, na
 def delete_school(sid: int) -> bool:
     """The teachers keep their accounts and everything in them; they only leave the school."""
     with db.connect() as conn:
-        conn.execute("UPDATE users SET school_id=NULL, school_role=NULL WHERE school_id=?", (sid,))
+        uids = [r["user_id"] for r in conn.execute("SELECT user_id FROM memberships WHERE school_id=?", (sid,))]
+        conn.execute("DELETE FROM memberships WHERE school_id=?", (sid,))
+        for uid in uids:
+            _settle(conn, uid)
         return conn.execute("DELETE FROM schools WHERE id=?", (sid,)).rowcount > 0
 
 
 def principal_school(uid: int) -> dict | None:
-    """The school this account runs, or None."""
+    """The school or institute this account runs, of its current one (the menu switches between them), or None."""
     with db.connect() as conn:
-        u = conn.execute("SELECT school_id, school_role FROM users WHERE id=?", (uid,)).fetchone()
-    if not u or u["school_role"] != "principal" or not u["school_id"]:
-        return None
-    return get_school(u["school_id"])
+        u = conn.execute("""SELECT m.school_id FROM users u JOIN memberships m ON m.user_id=u.id AND m.school_id=u.school_id
+                            WHERE u.id=? AND m.role='principal'""", (uid,)).fetchone()
+    return get_school(u["school_id"]) if u else None
 
 
 def new_invite(sid: int) -> str:
@@ -359,32 +415,39 @@ def join_school(uid: int, token: str) -> dict:
     if not s["active"]:
         raise BillingError("انتهى اشتراك هذا المعهد." if s["kind"] == "institute" else "انتهى اشتراك هذه المدرسة.")
     with db.connect() as conn:
-        u = conn.execute("SELECT school_id FROM users WHERE id=?", (uid,)).fetchone()
-        if u["school_id"] == s["id"]:
+        if conn.execute("SELECT 1 FROM memberships WHERE user_id=? AND school_id=?", (uid, s["id"])).fetchone():
+            conn.execute("UPDATE users SET school_id=?, school_role=(SELECT role FROM memberships WHERE user_id=? AND school_id=?) WHERE id=?",
+                         (s["id"], uid, s["id"], uid))
             return s
-        if u["school_id"] and _school(conn, u["school_id"]):
-            raise BillingError("حسابك عضو في مدرسة أو معهد آخر؛ اخرج منه أولًا من «الملف ← اشتراكي».")
-        n = conn.execute("SELECT COUNT(*) FROM users WHERE school_id=? AND school_role='teacher'", (s["id"],)).fetchone()[0]
-        if n >= s["seats"]:
+        if _count(conn, s["id"], ("teacher",)) >= s["seats"]:
             raise BillingError(f"اكتمل عدد {w['members']} في باقة {'هذا المعهد' if s['kind'] == 'institute' else 'هذه المدرسة'}.")
-        conn.execute("UPDATE users SET school_id=?, school_role='teacher' WHERE id=?", (s["id"], uid))
+        _member(conn, uid, s["id"], "teacher")
     log.info("user id=%s joined school id=%s", uid, s["id"])
     return get_school(s["id"])
 
 
-def leave_school(uid: int) -> None:
+def leave_school(uid: int, sid: int | None = None) -> None:
+    """Leave one school or institute (the current one when none is named); the others stay."""
     with db.connect() as conn:
-        u = conn.execute("SELECT school_role, school_id FROM users WHERE id=?", (uid,)).fetchone()
-        if u and u["school_role"] == "principal":
-            w = WORDS[kind_of(_school(conn, u["school_id"]))]
+        if sid is None:
+            u = conn.execute("SELECT school_id FROM users WHERE id=?", (uid,)).fetchone()
+            sid = u["school_id"] if u else None
+        m = conn.execute("SELECT role FROM memberships WHERE user_id=? AND school_id=?", (uid, sid)).fetchone()
+        if not m:
+            return
+        if m["role"] == "principal":
+            w = WORDS[kind_of(_school(conn, sid))]
             raise BillingError(f"{w['head']} لا يخرج من {w['org']}؛ تواصل مع إدارة المنصة.")
-        conn.execute("UPDATE users SET school_id=NULL, school_role=NULL WHERE id=?", (uid,))
+        conn.execute("DELETE FROM memberships WHERE user_id=? AND school_id=?", (uid, sid))
+        _settle(conn, uid)
 
 
 def remove_member(sid: int, member_id: int) -> bool:
     with db.connect() as conn:
-        return conn.execute("UPDATE users SET school_id=NULL, school_role=NULL WHERE id=? AND school_id=? AND school_role!='principal'",
-                            (member_id, sid)).rowcount > 0
+        gone = conn.execute("DELETE FROM memberships WHERE user_id=? AND school_id=? AND role!='principal'", (member_id, sid)).rowcount > 0
+        if gone:
+            _settle(conn, member_id)
+        return gone
 
 
 def set_role(sid: int, member_id: int, role: str) -> dict:
@@ -393,21 +456,18 @@ def set_role(sid: int, member_id: int, role: str) -> dict:
         raise BillingError("دور غير معروف.")
     with db.connect() as conn:
         s = _school(conn, sid)
-        m = conn.execute("SELECT school_role FROM users WHERE id=? AND school_id=?", (member_id, sid)).fetchone()
-        if not s or not m or m["school_role"] == "principal":
+        m = conn.execute("SELECT role FROM memberships WHERE user_id=? AND school_id=?", (member_id, sid)).fetchone()
+        if not s or not m or m["role"] == "principal":
             raise LookupError("member not found")
         w = WORDS[kind_of(s)]
-        if m["school_role"] != role:
+        if m["role"] != role:
             if role == "teacher":
-                n = conn.execute("SELECT COUNT(*) FROM users WHERE school_id=? AND school_role='teacher'", (sid,)).fetchone()[0]
-                if n >= s["seats"]:
+                if _count(conn, sid, ("teacher",)) >= s["seats"]:
                     raise BillingError(f"اكتمل عدد {w['members']} في الباقة.")
-            else:
-                n = conn.execute(f"SELECT COUNT(*) FROM users WHERE school_id=? AND school_role IN ({','.join('?' * len(STAFF_ROLES))})",
-                                 (sid, *STAFF_ROLES)).fetchone()[0]
-                if m["school_role"] not in STAFF_ROLES and n >= MAX_STAFF:
-                    raise BillingError(f"الحد الأعلى لـ{w['staff']} {MAX_STAFF}.")
-            conn.execute("UPDATE users SET school_role=? WHERE id=?", (role, member_id))
+            elif m["role"] not in STAFF_ROLES and _count(conn, sid, STAFF_ROLES) >= MAX_STAFF:
+                raise BillingError(f"الحد الأعلى لـ{w['staff']} {MAX_STAFF}.")
+            conn.execute("UPDATE memberships SET role=? WHERE user_id=? AND school_id=?", (role, member_id, sid))
+            conn.execute("UPDATE users SET school_role=? WHERE id=? AND school_id=?", (role, member_id, sid))
     return get_school(sid)
 
 
@@ -420,10 +480,10 @@ def public_plans() -> dict:
 # ---------- an institute's own year: quarters or semesters, set by its manager ----------
 
 def org_of(uid: int) -> dict | None:
-    """The school or institute the account belongs to (id, kind, calendar), or None."""
+    """The account's current school or institute (id, kind, calendar), or None."""
     with db.connect() as conn:
-        row = conn.execute("SELECT s.id, s.kind, s.calendar, s.ends FROM users u JOIN schools s ON s.id=u.school_id WHERE u.id=?",
-                           (uid,)).fetchone()
+        row = conn.execute("""SELECT s.id, s.kind, s.calendar, s.ends FROM users u JOIN schools s ON s.id=u.school_id
+                              JOIN memberships m ON m.user_id=u.id AND m.school_id=s.id WHERE u.id=?""", (uid,)).fetchone()
     return dict(row) if row else None
 
 

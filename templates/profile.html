@@ -1262,17 +1262,26 @@
         const a = st.access[k];
         return `<li><b>${label}</b><span class="badge ${a.active ? 'ok' : 'no'}">${a.active ? `${VIA[a.via]} حتى ${day(a.until)}` : 'غير مشترك'}</span></li>`;
       }).join('');
-      const sc = st.school;
+      const orgs = st.orgs || [];
       planBox.innerHTML = (st.paywall ? '' : '<div class="alert ok" role="status">كل الأدوات مفتوحة مجانًا حاليًا؛ الاشتراكات لم تبدأ بعد.</div>')
         + `<ul class="plan-rows">${rows}</ul>`
-        + (sc ? `<div class="plan-school"><span>مدرستك: <b>${esc(sc.name)}</b>${sc.active ? '' : ' (انتهى اشتراكها)'}</span>
-             ${sc.role === 'principal' ? '<a class="btn secondary sm" href="/school">إدارة المدرسة</a>' : '<button class="btn ghost sm" type="button" id="plan-leave">الخروج من المدرسة</button>'}</div>` : '');
-      const leave = document.getElementById('plan-leave');
-      if (leave) leave.onclick = async () => {
-        if (!confirm(`الخروج من «${sc.name}»؟ يبقى حسابك وبياناتك كما هي.`)) return;
-        try { const r = await api('/profile/plan/leave-school', {method: 'POST', body: '{}'}); renderPlan(r.status); planMsg('خرجت من المدرسة.'); }
+        + (orgs.length ? `<div class="plan-orgs" data-noterms><h3>جهات العمل</h3>
+             ${orgs.length > 1 ? '<p class="muted">حسابك في أكثر من جهة. «الحالية» هي التي تظهر صفحاتها وجدولها وتقويمها؛ بدّل بينها متى شئت. واشتراكك الشخصي منفصل عن اشتراكات الجهات.</p>' : ''}
+             ${orgs.map(o => `<div class="plan-school${o.current ? ' current' : ''}"><span>${o.kind === 'institute' ? 'المعهد' : 'المدرسة'}: <b>${esc(o.name)}</b>
+               <small>${esc(o.role_name)}${o.active ? '' : ' · انتهى اشتراكها'}</small>${o.current && orgs.length > 1 ? ' <span class="badge ok">الحالية</span>' : ''}</span>
+               <span class="plan-org-acts">${!o.current ? `<button class="btn secondary sm" type="button" data-switch="${o.id}">اجعلها الحالية</button>` : ''}
+               ${o.role === 'principal' ? (o.current ? `<a class="btn secondary sm" href="/school">${esc(o.words.my)}</a>` : '')
+                 : `<button class="btn ghost sm" type="button" data-leave="${o.id}">الخروج منها</button>`}</span></div>`).join('')}</div>` : '');
+      planBox.querySelectorAll('[data-switch]').forEach(b => b.onclick = async () => {
+        try { await api('/profile/org/switch', {method: 'POST', body: JSON.stringify({school: +b.dataset.switch})}); location.reload(); }
         catch (err) { planMsg(err.message, true); }
-      };
+      });
+      planBox.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => {
+        const o = orgs.find(x => x.id === +b.dataset.leave);
+        if (!confirm(`الخروج من «${o.name}»؟ يبقى حسابك وبياناتك كما هي.`)) return;
+        try { const r = await api('/profile/plan/leave-school', {method: 'POST', body: JSON.stringify({school: o.id})}); if (o.current) { location.reload(); return; } renderPlan(r.status); planMsg(`خرجت من «${o.name}».`); }
+        catch (err) { planMsg(err.message, true); }
+      });
     }
     api('/profile/plan').then(renderPlan).catch(err => planBox.innerHTML = `<p class="muted">${esc(err.message)}</p>`);
     document.getElementById('plan-form').onsubmit = async e => {

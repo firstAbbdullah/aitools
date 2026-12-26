@@ -373,12 +373,26 @@ async def activate_plan(request: Request):
 @app.post("/profile/plan/leave-school")
 async def leave_school(request: Request):
     user = auth.require_user(request)
+    body = await _json_body(request)
+    sid = body.get("school") if isinstance(body, dict) and isinstance(body.get("school"), int) else None
     try:
-        await run_in_threadpool(billing.leave_school, user["id"])
+        await run_in_threadpool(billing.leave_school, user["id"], sid)
     except billing.BillingError as exc:
         raise HTTPException(400, str(exc))
     await run_in_threadpool(activity.record, request, user["id"], "school_left")
     return {"ok": True, "status": await run_in_threadpool(billing.status, user["id"])}
+
+
+@app.post("/profile/org/switch")
+async def org_switch(request: Request):
+    """The account's current school or institute: its words, calendar and pages follow it."""
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    try:
+        st = await run_in_threadpool(billing.switch_org, user["id"], int(body.get("school") or 0))
+    except (billing.BillingError, ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc) if isinstance(exc, billing.BillingError) else "طلب غير صالح")
+    return {"ok": True, "status": st}
 
 
 def _principal(request: Request) -> tuple[dict, dict]:
