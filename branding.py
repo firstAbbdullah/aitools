@@ -343,7 +343,9 @@ def pdf_paragraph(text: str, font: str = "Amiri", size: float = 10.5, align: int
     from reportlab.platypus import Paragraph
     st = ParagraphStyle(f"b{font}{size}{align}{color}", fontName=font, fontSize=size, leading=size * 1.5,
                         alignment=align, textColor=colors.HexColor("#" + color))
-    lines = wrap(str(text), font, size, width).split("\n") if width else [ar(str(text))]
+    import terms
+    text = terms.apply(str(text))  # an institute's words (المدرب، المتدرب، الدورة) in its files
+    lines = wrap(text, font, size, width).split("\n") if width else [ar(text)]
     return Paragraph("<br/>".join(escape(x) for x in lines), st)
 
 
@@ -473,14 +475,15 @@ def xl_letterhead(ws, ncols: int, ident: Identity, heading: str | None = None, w
         ws.row_dimensions[1].height = h * 0.78 + 6
         row = 2
     ws.merge_cells(f"A{row}:{last}{row}")
-    c = ws.cell(row, 1, heading or ident.title or PLATFORM)
+    import terms
+    c = ws.cell(row, 1, terms.apply(heading or ident.title or PLATFORM))
     c.font, c.alignment = Font(name="Arial", size=16, bold=True, color=ACCENT), center
     ws.row_dimensions[row].height = 30
     row += 1
     info = ident.line("   |   ", with_date)
     if info:
         ws.merge_cells(f"A{row}:{last}{row}")
-        c = ws.cell(row, 1, info)
+        c = ws.cell(row, 1, terms.apply(info))
         c.font, c.alignment = Font(name="Arial", size=10, color=MUTED), center
         ws.row_dimensions[row].height = max(18, 16 * (len(info) // max(ncols * 14, 40) + 1))
         row += 1

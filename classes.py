@@ -410,7 +410,8 @@ def _pdf_table(rows: list[list], widths: list[float], ident: Identity, size: flo
     """A right-to-left table: rows given in reading order, the first row a header in the identity colour."""
     from reportlab.lib import colors
     from reportlab.platypus import Table, TableStyle
-    data = [_rtl([ar(str(c)) if isinstance(c, str) else c for c in r]) for r in rows]
+    import terms
+    data = [_rtl([ar(terms.apply(str(c)) if k == 0 else str(c)) if isinstance(c, str) else c for c in r]) for k, r in enumerate(rows)]
     t = Table(data, colWidths=_rtl(widths), repeatRows=1)
     pal = ident.palette
     style = [("FONTNAME", (0, 0), (-1, -1), "Amiri"), ("FONTSIZE", (0, 0), (-1, -1), size),
@@ -447,8 +448,9 @@ def _xl_head(ws, ncols: int, ident: Identity, header: list[str], widths: list[in
     branding.xl_page(ws, ident)
     row = branding.xl_letterhead(ws, ncols, ident)
     thin = Side(style="thin", color=branding.GRID)
+    import terms
     for i, (h, w) in enumerate(zip(header, widths), 1):
-        c = ws.cell(row, i, h)
+        c = ws.cell(row, i, terms.apply(h))
         c.font = Font(name="Arial", bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor=ident.palette.primary)
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True, readingOrder=2)

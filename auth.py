@@ -278,7 +278,15 @@ def current_user(request: Request) -> dict | None:
             "organization": user["organization"], "has_logo": bool(user["logo_file"]), "logo_file": user["logo_file"],
             "brand_at": user.get("brand_at"), "cleanup_days": int(user.get("cleanup_days") or 0),
             "cleanup_at": user.get("cleanup_at"), "prefs": db.get_prefs(user),
-            "brand_colors": db.brand_colors(user), "school_role": user.get("school_role")}
+            "brand_colors": db.brand_colors(user), "school_role": user.get("school_role"), "school_id": user.get("school_id"),
+            **_terms_seen(user["id"])}
+
+
+def _terms_seen(uid: int) -> dict:
+    """This request is this account's: the words of the pages and files follow its school or institute (terms.py)."""
+    import terms
+    terms.UID.set(uid)
+    return {}
 
 
 class LoginRequired(HTTPException):

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}الباقات والاشتراك — منجزي{% endblock %}
-{% block meta %}<meta name="description" content="باقات منجزي: أدوات الملفات مجانية للجميع، وباقة المعلم، وملف الإنجاز، وباقات المدارس.">{% endblock %}
+{% block meta %}<meta name="description" content="باقات منجزي: أدوات الملفات مجانية للجميع، وباقة المعلم، وملف الإنجاز، وباقات المدارس والمعاهد.">{% endblock %}
 {% block content %}
 {% set P = b.plans %}
   <header class="page-head">
@@ -38,8 +38,9 @@
   </div>
 
   <section class="card" id="schools">
-    <h2>باقات المدارس</h2>
+    <h2>باقات المدارس والمعاهد</h2>
     <p class="muted">باقة المعلم لكل معلمي المدرسة، ومعها صفحة لمدير المدرسة يضيف منها المعلمين برابط دعوة. المدير والوكلاء والمرشدون خارج عدد المعلمين.</p>
+    <p class="muted">والمعاهد ومراكز التدريب بنفس الباقات: الحساب بكلمات المعهد (المدرب، المتدرب، الدورة)، ومدير المعهد يضع تقويم المعهد (نظام فصلي أو ربعي) ويعمل به كل المدربين.</p>
     <div class="table-wrap"><table class="list"><thead><tr><th>الباقة</th><th>عدد المعلمين</th><th>السعر في السنة</th><th>المعلم الواحد تقريبًا</th></tr></thead><tbody>
       {% for k in ("school_s", "school_m", "school_l") %}<tr><td><b>{{ P[k].name }}</b></td><td>حتى {{ P[k].seats }}</td><td>{{ "{:,}".format(P[k].price) }} ريال</td><td>{{ (P[k].price / P[k].seats) | round | int }} ريال</td></tr>{% endfor %}
     </tbody></table></div>
@@ -52,7 +53,7 @@
       <li><b>يصلك رمز تفعيل</b> من إدارة المنصة بعد التأكد من التحويل.</li>
       <li><b>اكتب الرمز</b> في «الملف ← اشتراكي» فيتفعّل اشتراكك سنة كاملة.</li>
     </ol>
-    <p class="muted">للمدارس: بعد التحويل تُنشئ الإدارة حساب المدرسة، ويصل للمدير رابط يدعو به المعلمين.</p>
+    <p class="muted">للمدارس والمعاهد: بعد التحويل تُنشئ الإدارة الحساب، ويصل للمدير رابط يدعو به المعلمين أو المدربين.</p>
     {% if b.pay_info %}<div class="pay-info">{{ b.pay_info }}</div>{% else %}<p class="muted">تُعلن طريقة التحويل هنا عند بدء الاشتراكات.</p>{% endif %}
     <div class="row">{% if user %}<a class="btn" href="/profile#plan">إدخال رمز التفعيل</a>{% else %}<a class="btn" href="/profile#plan" data-login-next="/profile#plan">سجّل الدخول لإدخال الرمز</a>{% endif %}</div>
   </section>

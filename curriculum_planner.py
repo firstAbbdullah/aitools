@@ -92,7 +92,8 @@ def weeks(start: str | None, count, calendar: str = "gregorian") -> dict:
 def _off_days() -> dict[str, str]:
     try:
         import school_calendar
-        return school_calendar.off_days()
+        import terms
+        return school_calendar.off_days(None, school_calendar.calendar_for(terms.UID.get()))
     except Exception:  # the plan still works without the calendar
         log.exception("school calendar unavailable")
         return {}

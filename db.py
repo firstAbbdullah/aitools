@@ -322,12 +322,13 @@ USER_COLUMNS = {
 }
 
 
+SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
 GRADE_COLUMNS = {"archived": "TEXT"}  # the school year a grade was archived in (ترحيل الصفوف); NULL: a grade of this year
 
 
 def _migrate(conn) -> None:
     """Add columns introduced after the first release to existing tables."""
-    for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS), ("qb_grades", GRADE_COLUMNS)):
+    for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS), ("qb_grades", GRADE_COLUMNS), ("schools", SCHOOL_COLUMNS)):
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         with conn:
             for name, decl in columns.items():

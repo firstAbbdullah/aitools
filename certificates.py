@@ -367,6 +367,8 @@ def render(ident: Identity, grade: str, names: list[str], title: str, body: str,
     if not names:
         raise CertError("اختر طالبًا واحدًا على الأقل.")
     style = clean_style(style)
+    import terms
+    title, body, role = terms.apply(title), terms.apply(body), terms.apply(role or "")
     branding.register_fonts()
     W, H = landscape(A4)
     buf = io.BytesIO()
@@ -429,7 +431,7 @@ def render(ident: Identity, grade: str, names: list[str], title: str, body: str,
             c.setFont("Amiri-Bold", 32); c.setFillColor(hx(INK)); c.drawCentredString(W / 2, top - 48 * mm, ar(name))
             y = top - 66 * mm
             yf = 34 * mm
-        filled = body.replace("{الاسم}", name).replace("{الصف}", grade)
+        filled = body.replace("{الاسم}", name).replace("{الصف}", grade).replace("{الدورة}", grade)
         size = 18
         lines = branding.wrap(filled, "Amiri", size, W - 2 * margin).split("\n")
         c.setFont("Amiri", size); c.setFillColor(hx(body_ink))
@@ -442,7 +444,7 @@ def render(ident: Identity, grade: str, names: list[str], title: str, body: str,
             c.setFillColor(hx(soft)); c.drawCentredString(right, yf + 8 * mm, ar("التاريخ"))
             c.setFillColor(hx(ink if custom else INK)); c.drawCentredString(right, yf, ar(when))
         if signer or role:
-            c.setFillColor(hx(soft)); c.drawCentredString(left, yf + 8 * mm, ar(role or "المعلم"))
+            c.setFillColor(hx(soft)); c.drawCentredString(left, yf + 8 * mm, ar(role or terms.apply("المعلم")))
             c.setFillColor(hx(ink if custom else INK)); c.drawCentredString(left, yf, ar(signer))
             c.setStrokeColor(hx(branding.GRID)); c.line(left - 25 * mm, yf - 4 * mm, left + 25 * mm, yf - 4 * mm)
         if not custom:

@@ -26,7 +26,9 @@
     if (n.next_holiday) state.push(`الإجازة الجاية: <b>${esc(n.next_holiday.title)}</b> بعد ${days(n.next_holiday.in_days)}`);
     const all = [...d.terms.map(x => ({...x, kind: 'term', title: x.name})), ...d.events, ...d.own.map(x => ({...x, own: true}))]
       .sort((a, b) => a.start.localeCompare(b.start) || (a.kind === 'term' ? -1 : 1));
-    box.innerHTML = `<div class="row between"><h2 style="margin:0">التقويم الدراسي <small class="muted">${esc(d.year)}</small></h2></div>
+    const empty = d.institute && !d.terms.length;
+    box.innerHTML = `<div class="row between"><h2 style="margin:0">التقويم الدراسي <small class="muted">${esc(d.year)}${d.system ? ` · ${esc(d.system)}` : ''}</small></h2></div>
+      ${d.institute ? `<p class="muted">${empty ? 'لم يضع مدير المعهد تقويم المعهد بعد؛ يضعه من صفحة «معهدي»، ويظهر هنا لكل المدربين.' : 'تقويم المعهد كما وضعه مدير المعهد.'}</p>` : ''}
       <p class="sc-now">${state.join(' <span class="muted">·</span> ') || 'لا يوجد فصل دراسي الآن.'}</p>
       <p class="muted">الإجازات لا تُحسب في تقرير الغياب، ولا يظهر فيها شريط الحصة، وتتخطاها «توزيع المنهج». أضف أيامك الخاصة (إجازة طارئة أو اختبار) وتُحسب مثلها.</p>
       <ol class="sc-list">${all.map(e => `<li class="sc-${e.kind}${e.end < t ? ' past' : ''}${e.start <= t && t <= e.end ? ' now' : ''}">

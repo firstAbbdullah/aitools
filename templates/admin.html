@@ -81,14 +81,15 @@
     <h3>الاشتراكات</h3>
     <div class="table-wrap"><table class="list"><thead><tr><th>المستخدم</th><th>الباقة</th><th>من</th><th>إلى</th><th></th></tr></thead><tbody id="bl-subs-body"></tbody></table></div>
     <hr class="sep">
-    <h3>المدارس</h3>
+    <h3>المدارس والمعاهد</h3>
     <form id="bl-school" class="row bl-form">
-      <label class="field">اسم المدرسة<input type="text" name="name" required maxlength="120"></label>
-      <label class="field">الباقة<select name="plan"><option value="school_s">الصغيرة (15 معلمًا)</option><option value="school_m">المتوسطة (40)</option><option value="school_l">الكبيرة (80)</option></select></label>
+      <label class="field">النوع<select name="kind"><option value="school">مدرسة</option><option value="institute">معهد أو مركز تدريب</option></select></label>
+      <label class="field">الاسم<input type="text" name="name" required maxlength="120"></label>
+      <label class="field">الباقة<select name="plan"><option value="school_s">الصغيرة (15 معلمًا أو مدربًا)</option><option value="school_m">المتوسطة (40)</option><option value="school_l">الكبيرة (80)</option></select></label>
       <label class="field">اسم مستخدم المدير<input type="text" name="principal" required maxlength="64" dir="ltr"></label>
-      <button class="btn" type="submit">إنشاء حساب المدرسة</button>
+      <button class="btn" type="submit">إنشاء الحساب</button>
     </form>
-    <div class="table-wrap"><table class="list"><thead><tr><th>المدرسة</th><th>المدير</th><th>الباقة</th><th>المعلمون</th><th>ينتهي</th><th>إجراءات</th></tr></thead><tbody id="bl-schools-body"></tbody></table></div>
+    <div class="table-wrap"><table class="list"><thead><tr><th>الاسم</th><th>المدير</th><th>الباقة</th><th>المعلمون أو المدربون</th><th>ينتهي</th><th>إجراءات</th></tr></thead><tbody id="bl-schools-body"></tbody></table></div>
     <div id="bl-smsg"></div>
   </section>
 
@@ -309,10 +310,10 @@ async function loadBilling() {
     <td>${c.used_at ? '' : `<button class="btn ghost sm" data-code-drop="${c.id}">حذف</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد رموز بعد</td></tr>';
   $('bl-subs-body').innerHTML = BL.subscriptions.map(x => `<tr><td><b>${esc(x.username)}</b> ${esc(x.full_name)}</td><td>${esc(x.name)}</td><td>${blDay(x.starts)}</td>
     <td>${blDay(x.ends)} ${x.active ? '' : '<span class="badge no">منتهٍ</span>'}</td><td><button class="btn ghost sm" data-sub-drop="${x.id}">إلغاء</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">لا توجد اشتراكات بعد</td></tr>';
-  $('bl-schools-body').innerHTML = BL.schools.map(x => `<tr><td><b>${esc(x.name)}</b></td><td dir="ltr">${esc(x.principal) || '—'}</td><td>${esc(x.name_plan)}</td><td>${x.used} من ${x.seats}</td>
+  $('bl-schools-body').innerHTML = BL.schools.map(x => `<tr><td><b>${esc(x.name)}</b> <span class="badge">${x.kind === 'institute' ? 'معهد' : 'مدرسة'}</span></td><td dir="ltr">${esc(x.principal) || '—'}</td><td>${esc(x.name_plan)}</td><td>${x.used} من ${x.seats}</td>
     <td>${blDay(x.ends)} ${x.active ? '' : '<span class="badge no">منتهٍ</span>'}</td>
     <td class="actions"><select data-school-plan="${x.id}" aria-label="باقة ${esc(x.name)}">${['school_s', 'school_m', 'school_l'].map(k => `<option value="${k}" ${k === x.plan ? 'selected' : ''}>${esc(BL.plans[k].name)}</option>`).join('')}</select>
-    <button class="btn secondary sm" data-school-extend="${x.id}">تمديد سنة</button><button class="btn ghost sm" data-school-drop="${x.id}">حذف</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد مدارس بعد</td></tr>';
+    <button class="btn secondary sm" data-school-extend="${x.id}">تمديد سنة</button><button class="btn ghost sm" data-school-drop="${x.id}">حذف</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد مدارس ولا معاهد بعد</td></tr>';
 }
 $('bl-paywall').onchange = async e => {
   const on = e.target.checked;
@@ -338,8 +339,9 @@ $('bl-school').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
   try {
-    await api('/admin/api/billing/schools', {method: 'POST', body: JSON.stringify({name: f.name.value, plan: f.plan.value, principal: f.principal.value})});
-    f.reset(); msg('bl-smsg', 'أُنشئ حساب المدرسة. يفتح المدير صفحة «مدرستي» من قائمة حسابه ويدعو المعلمين.'); loadBilling();
+    await api('/admin/api/billing/schools', {method: 'POST', body: JSON.stringify({name: f.name.value, plan: f.plan.value, principal: f.principal.value, kind: f.kind.value})});
+    const inst = f.kind.value === 'institute';
+    f.reset(); msg('bl-smsg', inst ? 'أُنشئ حساب المعهد. يفتح المدير صفحة «معهدي» من قائمة حسابه، ويضع تقويم المعهد ويدعو المدربين.' : 'أُنشئ حساب المدرسة. يفتح المدير صفحة «مدرستي» من قائمة حسابه ويدعو المعلمين.'); loadBilling();
   } catch (err) { msg('bl-smsg', err.message, true); }
 };
 $('sec-billing').addEventListener('click', async e => {

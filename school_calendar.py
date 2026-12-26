@@ -105,6 +105,43 @@ def official() -> dict:
     return clean(DEFAULT)
 
 
+SYSTEMS = {"semester": "نظام فصلي (فصلان)", "quarter": "نظام ربعي (أربعة أرباع)", "other": "نظام آخر"}
+
+
+def calendar_for(uid: int | None) -> dict:
+    """The year an account works by: an institute's own (set by its manager), or the official school year."""
+    if uid:
+        import billing
+        org = billing.org_of(uid)
+        if org and org.get("kind") == "institute":
+            return institute(org["id"])
+    return official()
+
+
+def institute(sid: int) -> dict:
+    import billing
+    raw = billing.org_calendar(sid)
+    try:
+        cal = clean(json.loads(raw)) if raw else None
+        system = json.loads(raw).get("system") if raw else None
+    except ValueError:
+        cal, system = None, None
+    cal = cal or {"year": "", "terms": [], "events": []}
+    cal["system"] = system if system in SYSTEMS else "semester"
+    cal["institute"] = True
+    return cal
+
+
+def set_institute(sid: int, data) -> dict:
+    import billing
+    cal = clean(data, strict=True)
+    if not cal["terms"]:
+        raise ClassError("أضف فصلًا تدريبيًا واحدًا على الأقل بتاريخ بدايته ونهايته.")
+    cal["system"] = data.get("system") if isinstance(data, dict) and data.get("system") in SYSTEMS else "semester"
+    billing.set_org_calendar(sid, json.dumps(cal, ensure_ascii=False))
+    return institute(sid)
+
+
 def set_official(data) -> dict:
     cal = clean(data, strict=True)
     if not cal["terms"]:
@@ -152,7 +189,7 @@ def _days(a: str, b: str):
 
 def off_days(uid: int | None = None, cal: dict | None = None) -> dict[str, str]:
     """Every holiday day (official, and the teacher's own) → its name."""
-    cal = cal or official()
+    cal = cal or calendar_for(uid)
     out = {}
     for e in cal["events"] + (own(uid) if uid else []):
         if e["kind"] == "holiday":
@@ -163,7 +200,7 @@ def off_days(uid: int | None = None, cal: dict | None = None) -> dict[str, str]:
 
 def holidays(uid: int | None = None, cal: dict | None = None) -> list[list[str]]:
     """The holiday ranges [[start, end, title]], for the pages to check a day without the whole list of days."""
-    cal = cal or official()
+    cal = cal or calendar_for(uid)
     return [[e["start"], e["end"], e["title"]] for e in cal["events"] + (own(uid) if uid else []) if e["kind"] == "holiday"]
 
 
@@ -186,7 +223,7 @@ def school_weeks(term: dict, off: dict[str, str]) -> list[str]:
 def summary(uid: int | None, today: date | None = None) -> dict:
     """What the page shows: the year, every term with its school weeks, all events, and where today falls."""
     today = today or date.today()
-    cal = official()
+    cal = calendar_for(uid)
     mine = own(uid) if uid else []
     off = off_days(uid, cal)
     terms = [{**t, "weeks": school_weeks(t, off)} for t in cal["terms"]]
@@ -202,4 +239,5 @@ def summary(uid: int | None, today: date | None = None) -> dict:
     if nxt:
         now["next_holiday"] = {"title": nxt["title"], "start": nxt["start"], "in_days": (date.fromisoformat(nxt["start"]) - today).days}
     return {"year": cal["year"], "terms": terms, "events": cal["events"], "own": mine, "now": now,
-            "holidays": holidays(uid, cal), "kinds": KINDS}
+            "holidays": holidays(uid, cal), "kinds": KINDS, "institute": bool(cal.get("institute")),
+            "system": SYSTEMS.get(cal.get("system"), "") if cal.get("institute") else ""}

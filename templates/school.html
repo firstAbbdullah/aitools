@@ -1,35 +1,53 @@
 {% extends "base.html" %}
 {% block meta %}<meta name="robots" content="noindex">{% endblock %}
-{% block title %}مدرستي — منجزي{% endblock %}
+{% block title %}{{ school.words.my if school else "مدرستي" }} — منجزي{% endblock %}
 {% block content %}
 {% if not school %}
   <section class="notfound">
-    <h1>هذه الصفحة لمدير المدرسة</h1>
-    <p class="muted">حساب المدرسة تُنشئه إدارة المنصة بعد الاشتراك. إن كنت معلمًا فاطلب من مدير مدرستك رابط الدعوة.</p>
-    <div class="row notfound-go"><a class="btn" href="/pricing#schools">باقات المدارس</a><a class="btn secondary" href="/profile#plan">اشتراكي</a></div>
+    <h1>هذه الصفحة لمدير المدرسة أو المعهد</h1>
+    <p class="muted">حساب المدرسة أو المعهد تُنشئه إدارة المنصة بعد الاشتراك. إن كنت معلمًا أو مدربًا فاطلب من المدير رابط الدعوة.</p>
+    <div class="row notfound-go"><a class="btn" href="/pricing#schools">باقات المدارس والمعاهد</a><a class="btn secondary" href="/profile#plan">اشتراكي</a></div>
   </section>
 {% else %}
   <header class="page-head">
     <div>
-      <p class="kicker">حساب المدرسة</p>
+      <p class="kicker">حساب {{ school.words.org }}</p>
       <h1 id="sc-name">{{ school.name }}</h1>
       <p class="muted" id="sc-line"></p>
     </div>
   </header>
   <div id="sc-warn"></div>
   <section class="card" id="sc-invite">
-    <h2>دعوة المعلمين</h2>
-    <p class="muted">أنشئ رابط الدعوة وأرسله في مجموعة المعلمين. من يفتحه ويسجّل دخوله ينضم للمدرسة وتُفتح له باقة المعلم. إنشاء رابط جديد يوقف الرابط السابق.</p>
+    <h2>دعوة {{ school.words.members }}</h2>
+    <p class="muted">أنشئ رابط الدعوة وأرسله في مجموعة {{ school.words.members }}. من يفتحه ويسجّل دخوله ينضم لـ{{ school.words.org }} وتُفتح له الباقة. إنشاء رابط جديد يوقف الرابط السابق.</p>
     <div class="row"><button class="btn" type="button" id="sc-make">إنشاء رابط دعوة</button></div>
     <div class="row invite-row" id="sc-link-row" hidden><input type="text" id="sc-link" readonly dir="ltr" aria-label="رابط الدعوة"><button class="btn secondary sm" type="button" id="sc-copy">نسخ الرابط</button></div>
     <div id="sc-msg"></div>
   </section>
   <section class="card">
-    <div class="row between"><h2>أعضاء المدرسة</h2><span class="badge" id="sc-count"></span></div>
-    <p class="muted">المدير والوكلاء والمرشدون خارج عدد المعلمين في الباقة (حتى {{ school.max_staff }} وكلاء ومرشدين).</p>
+    <div class="row between"><h2>أعضاء {{ school.words.org }}</h2><span class="badge" id="sc-count"></span></div>
+    <p class="muted">المدير و{{ school.words.staff }} خارج عدد {{ school.words.members }} في الباقة (حتى {{ school.max_staff }} من {{ school.words.staff }}).</p>
     <div class="table-wrap"><table class="list"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody id="sc-body"></tbody></table></div>
     <div id="sc-mmsg"></div>
   </section>
+  {% if school.kind == 'institute' %}
+  <section class="card" id="ic-box" data-noterms>
+    <h2>تقويم المعهد</h2>
+    <p class="muted">التقويم الذي يعمل به مدربو المعهد بدل التقويم الدراسي الرسمي: فصوله وإجازاته. تُتخطى الإجازات في تقرير الغياب و«توزيع المنهج» وشريط الحصة.</p>
+    <div class="ct-range">
+      <label class="field">العام التدريبي<input type="text" id="ic-year" maxlength="60" placeholder="مثال: 1448هـ"></label>
+      <label class="field">النظام<select id="ic-system">{% for k, v in systems.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <h3>الفصول التدريبية</h3>
+    <div id="ic-terms" class="ic-rows"></div>
+    <div class="row"><button type="button" class="btn ghost sm" id="ic-term-add">+ فصل</button><button type="button" class="btn ghost sm" id="ic-fill">تعبئة الأسماء حسب النظام</button></div>
+    <h3>الإجازات والمناسبات</h3>
+    <div id="ic-events" class="ic-rows"></div>
+    <div class="row"><button type="button" class="btn ghost sm" id="ic-event-add">+ إجازة أو مناسبة</button></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn" id="ic-save">حفظ تقويم المعهد</button></div>
+    <div id="ic-msg"></div>
+  </section>
+  {% endif %}
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if school %}
@@ -48,13 +66,14 @@
   const day = v => v ? new Date(v).toLocaleDateString('ar-SA-u-ca-gregory', {year: 'numeric', month: 'long', day: 'numeric'}) : '—';
   function render(s) {
     $('sc-line').textContent = `${s.name_plan} · ينتهي الاشتراك ${day(s.ends)}`;
-    $('sc-count').textContent = `المعلمون ${s.used} من ${s.seats}`;
-    $('sc-warn').innerHTML = s.active ? (s.used >= s.seats ? '<div class="alert" role="status">اكتمل عدد المعلمين في الباقة؛ لترقيتها تواصل مع إدارة المنصة.</div>' : '')
-      : '<div class="alert error" role="alert">انتهى اشتراك المدرسة؛ تواصل مع إدارة المنصة للتجديد.</div>';
+    const W = s.words;
+    $('sc-count').textContent = `${W.members_n} ${s.used} من ${s.seats}`;
+    $('sc-warn').innerHTML = s.active ? (s.used >= s.seats ? `<div class="alert" role="status">اكتمل عدد ${W.members} في الباقة؛ لترقيتها تواصل مع إدارة المنصة.</div>` : '')
+      : `<div class="alert error" role="alert">انتهى اشتراك ${W.org}؛ تواصل مع إدارة المنصة للتجديد.</div>`;
     $('sc-body').innerHTML = s.members.map(m => `<tr><td><b>${esc(m.full_name) || '—'}</b></td><td dir="ltr">${esc(m.username)}</td>
       <td>${m.role === 'principal' ? esc(m.role_name) : `<select data-role="${m.id}" aria-label="دور ${esc(m.username)}">${['teacher', 'vice', 'counselor'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>`}</td>
       <td>${m.last_login ? esc(new Date(m.last_login).toLocaleDateString('ar')) : '—'}</td>
-      <td>${m.role === 'principal' ? '' : `<button class="btn ghost sm" data-drop="${m.id}">إخراج من المدرسة</button>`}</td></tr>`).join('');
+      <td>${m.role === 'principal' ? '' : `<button class="btn ghost sm" data-drop="${m.id}">إخراج من ${W.org}</button>`}</td></tr>`).join('');
     S = s;
   }
   let S = null;
@@ -62,7 +81,7 @@
   $('sc-make').onclick = async () => {
     try {
       const r = await api('/school/api/invite', {method: 'POST', body: '{}'});
-      $('sc-link').value = r.link; $('sc-link-row').hidden = false; say('sc-msg', 'أُنشئ الرابط. أرسله للمعلمين؛ الرابط السابق لم يعد يعمل.');
+      $('sc-link').value = r.link; $('sc-link-row').hidden = false; say('sc-msg', `أُنشئ الرابط. أرسله لـ${S ? S.words.members : 'المعلمين'}؛ الرابط السابق لم يعد يعمل.`);
     } catch (e) { say('sc-msg', e.message, true); }
   };
   $('sc-copy').onclick = async () => {
@@ -77,11 +96,53 @@
   $('sc-body').onclick = async e => {
     const b = e.target.closest('[data-drop]'); if (!b) return;
     const m = S.members.find(x => x.id === +b.dataset.drop);
-    if (!confirm(`إخراج «${m.full_name || m.username}» من المدرسة؟ يبقى حسابه وبياناته كما هي.`)) return;
-    try { render(await api('/school/api/members/' + m.id, {method: 'DELETE'})); say('sc-mmsg', 'أُخرج من المدرسة.'); }
+    if (!confirm(`إخراج «${m.full_name || m.username}» من ${S.words.org}؟ يبقى حسابه وبياناته كما هي.`)) return;
+    try { render(await api('/school/api/members/' + m.id, {method: 'DELETE'})); say('sc-mmsg', `أُخرج من ${S.words.org}.`); }
     catch (err) { say('sc-mmsg', err.message, true); }
   };
   load().catch(e => say('sc-mmsg', e.message, true));
+
+  // ---- تقويم المعهد: the manager sets the institute's terms (two semesters, four quarters, …) and holidays ----
+  if (!$('ic-box')) return;
+  const NAMES = {semester: ['الفصل التدريبي الأول', 'الفصل التدريبي الثاني'], quarter: ['الربع الأول', 'الربع الثاني', 'الربع الثالث', 'الربع الرابع']};
+  let C = {year: '', system: 'semester', terms: [], events: []}, KINDS = {};
+  const row = (x, i, kind) => kind === 'term'
+    ? `<div class="ic-row" data-i="${i}"><label class="field">الاسم<input type="text" data-k="name" maxlength="60" value="${esc(x.name)}"></label>
+        <label class="field">من<input type="date" data-k="start" value="${esc(x.start)}"></label><label class="field">إلى<input type="date" data-k="end" value="${esc(x.end)}"></label>
+        <button type="button" class="icon-btn" data-del aria-label="حذف">×</button></div>`
+    : `<div class="ic-row" data-i="${i}"><label class="field">الاسم<input type="text" data-k="title" maxlength="80" value="${esc(x.title)}"></label>
+        <label class="field">النوع<select data-k="kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === x.kind ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        <label class="field">من<input type="date" data-k="start" value="${esc(x.start)}"></label><label class="field">إلى<input type="date" data-k="end" value="${esc(x.end)}"></label>
+        <button type="button" class="icon-btn" data-del aria-label="حذف">×</button></div>`;
+  const draw = () => {
+    $('ic-year').value = C.year || ''; $('ic-system').value = C.system || 'semester';
+    $('ic-terms').innerHTML = C.terms.map((x, i) => row(x, i, 'term')).join('') || '<p class="muted">لا فصول بعد.</p>';
+    $('ic-events').innerHTML = C.events.map((x, i) => row(x, i, 'event')).join('') || '<p class="muted">لا إجازات بعد.</p>';
+  };
+  const bind = (box, list) => {
+    box.oninput = box.onchange = e => { const r = e.target.closest('.ic-row'), k = e.target.dataset.k; if (r && k) list()[+r.dataset.i][k] = e.target.value; };
+    box.onclick = e => { const b = e.target.closest('[data-del]'); if (!b) return; list().splice(+b.closest('.ic-row').dataset.i, 1); draw(); };
+  };
+  bind($('ic-terms'), () => C.terms); bind($('ic-events'), () => C.events);
+  $('ic-year').oninput = e => { C.year = e.target.value; };
+  $('ic-system').onchange = e => { C.system = e.target.value; };
+  $('ic-term-add').onclick = () => { C.terms.push({name: (NAMES[C.system] || [])[C.terms.length] || `الفصل ${C.terms.length + 1}`, start: '', end: ''}); draw(); };
+  $('ic-event-add').onclick = () => { C.events.push({title: '', kind: 'holiday', start: '', end: ''}); draw(); };
+  $('ic-fill').onclick = () => {
+    const names = NAMES[C.system]; if (!names) return;
+    names.forEach((n, i) => { if (C.terms[i]) C.terms[i].name = n; else C.terms.push({name: n, start: '', end: ''}); });
+    draw();
+  };
+  $('ic-save').onclick = async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const cal = {...C, terms: C.terms.filter(x => x.start || x.end), events: C.events.filter(x => x.title || x.start)};
+      C = (await api('/school/api/calendar', {method: 'PUT', body: JSON.stringify({calendar: cal})})).calendar; draw();
+      say('ic-msg', 'حُفظ تقويم المعهد، ويظهر الآن لكل المدربين.');
+    } catch (err) { say('ic-msg', err.message, true); }
+    btn.disabled = false;
+  };
+  api('/school/api/calendar').then(r => { C = r.calendar; KINDS = r.kinds; draw(); }).catch(err => say('ic-msg', err.message, true));
 })();
 </script>
 {% endif %}{% endblock %}

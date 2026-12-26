@@ -3072,3 +3072,8 @@ main > section.card[hidden]{display:none}
 .ct-bg-up{justify-self:start;cursor:pointer}
 .ct-cd-pos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 14px;align-items:end}
 .ct-tpl-form{align-items:end;margin-top:8px}
+/* ---------- تقويم المعهد ---------- */
+.ic-rows{display:grid;gap:8px;margin:6px 0 8px}
+.ic-row{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;padding:8px;border:1px solid var(--line,#e2e7e3);border-radius:10px}
+#ic-events .ic-row{grid-template-columns:2fr 1fr 1fr 1fr auto}
+@media (max-width:640px){.ic-row,#ic-events .ic-row{grid-template-columns:1fr 1fr}}

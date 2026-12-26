@@ -48,6 +48,7 @@ import remedial
 import timetable
 import school_calendar
 import monthly
+import terms
 import certificates
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
@@ -108,6 +109,15 @@ def static_url(path: str) -> str:
 
 
 templates.env.globals["static_url"] = static_url
+
+
+def _terms_config(kind: str | None = None) -> dict | None:
+    """The words of the page (terms.py) for the signed-in account's school or institute; None: the general words."""
+    kind = terms.current() if kind is None else kind
+    return {"kind": kind, "rules": terms.for_js()} if kind else None
+
+
+templates.env.globals["terms_config"] = _terms_config
 templates.env.globals["password_policy"] = passwords.policy
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description, "accept": t.accept,
                                                 "max_files": t.max_files, "sample": samples.info(t.id),
@@ -373,7 +383,7 @@ def _principal(request: Request) -> tuple[dict, dict]:
     user = auth.require_user(request)
     school = billing.principal_school(user["id"])
     if not school:
-        raise HTTPException(403, "هذه الصفحة لمدير المدرسة.")
+        raise HTTPException(403, "هذه الصفحة لمدير المدرسة أو المعهد.")
     return user, school
 
 
@@ -384,7 +394,29 @@ async def school_page(request: Request):
         return login_redirect("/school")
     school = await run_in_threadpool(billing.principal_school, user["id"])
     return templates.TemplateResponse(request, "school.html", {
-        "user": user, "is_admin": auth.is_admin(request), "page": "school", "school": school, "roles": billing.ROLES})
+        "user": user, "is_admin": auth.is_admin(request), "page": "school", "school": school,
+        "roles": school["roles"] if school else billing.ROLES, "systems": school_calendar.SYSTEMS})
+
+
+@app.get("/school/api/calendar")
+async def school_calendar_of_institute(request: Request):
+    _, school = await run_in_threadpool(_principal, request)
+    if school["kind"] != "institute":
+        raise HTTPException(400, "المدارس تتبع التقويم الدراسي الرسمي.")
+    return {"calendar": await run_in_threadpool(school_calendar.institute, school["id"]), "kinds": school_calendar.KINDS,
+            "systems": school_calendar.SYSTEMS}
+
+
+@app.put("/school/api/calendar")
+async def school_calendar_of_institute_save(request: Request):
+    _, school = await run_in_threadpool(_principal, request)
+    if school["kind"] != "institute":
+        raise HTTPException(400, "المدارس تتبع التقويم الدراسي الرسمي.")
+    try:
+        cal = await run_in_threadpool(school_calendar.set_institute, school["id"], (await _json_body(request)).get("calendar"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "calendar": cal}
 
 
 @app.get("/school/api")
@@ -426,7 +458,7 @@ async def school_join_page(token: str, request: Request):
     mine = (await run_in_threadpool(billing.status, user["id"]))["school"] if user else None
     return templates.TemplateResponse(request, "school_join.html", {
         "user": user, "is_admin": auth.is_admin(request), "page": "school", "school": school, "token": token, "mine": mine,
-        "full": bool(school and school["used"] >= school["seats"])})
+        "full": bool(school and school["used"] >= school["seats"]), "terms_kind": school["kind"] if school else None})
 
 
 @app.post("/school/join/{token}")
@@ -490,7 +522,7 @@ async def admin_create_school(request: Request):
     body = await _json_body(request)
     try:
         return await run_in_threadpool(billing.create_school, str(body.get("name") or ""), str(body.get("plan") or ""),
-                                       str(body.get("principal") or "")[:64])
+                                       str(body.get("principal") or "")[:64], str(body.get("kind") or "school"))
     except billing.BillingError as exc:
         raise HTTPException(400, str(exc))
 
@@ -2709,8 +2741,11 @@ async def class_quiz_to_marks(grade_id: int, qid: int, request: Request):
 @app.get("/q/{token}", response_class=HTMLResponse)
 async def quiz_page(token: str, request: Request):
     q = await run_in_threadpool(quizzes.by_token, token)
+    user = auth.current_user(request)
+    owner_kind = await run_in_threadpool(billing.kind_for, q["user_id"]) if q and q.get("user_id") else ""
     return templates.TemplateResponse(request, "quiz.html", {
-        "user": auth.current_user(request), "is_admin": False, "page": "quiz", "quiz": quizzes.public(q) if q else None},
+        "user": user, "is_admin": False, "page": "quiz", "quiz": quizzes.public(q) if q else None,
+        "terms_kind": owner_kind},  # the student sees their teacher's words (a trainee: «مدربك»)
         status_code=200 if q else 404, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 

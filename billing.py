@@ -41,6 +41,28 @@ FEATURES = ("teacher", "portfolio")
 
 # roles inside a school: the seats of a plan count the teachers only; the principal and a few staff are outside them
 ROLES = {"principal": "مدير المدرسة", "vice": "وكيل", "counselor": "مرشد طلابي", "teacher": "معلم"}
+# an institute (معهد أو مركز تدريب) is the same account with its own words: trainers, trainees, courses
+KINDS = {"school": "مدرسة", "institute": "معهد"}
+INSTITUTE_ROLES = {"principal": "مدير المعهد", "vice": "مشرف التدريب", "counselor": "منسق شؤون المتدربين", "teacher": "مدرب"}
+WORDS = {  # what the pages and the messages call things in each kind
+    "school": {"org": "المدرسة", "org_a": "مدرسة", "member": "معلم", "members": "المعلمين", "members_n": "المعلمون",
+               "plan": "باقة المعلم", "head": "مدير المدرسة", "my": "مدرستي", "staff": "الوكلاء والمرشدين"},
+    "institute": {"org": "المعهد", "org_a": "معهد", "member": "مدرب", "members": "المدربين", "members_n": "المدربون",
+                  "plan": "باقة المعلم والمدرب", "head": "مدير المعهد", "my": "معهدي", "staff": "المشرفين والمنسقين"},
+}
+
+
+def kind_of(s: dict | None) -> str:
+    return "institute" if s and s.get("kind") == "institute" else "school"
+
+
+def roles(kind: str) -> dict:
+    return INSTITUTE_ROLES if kind == "institute" else ROLES
+
+
+def plan_name(plan: str, kind: str) -> str:
+    name = PLANS.get(plan, {}).get("name", plan)
+    return name.replace("المدرسة", "المعهد") if kind == "institute" else name
 STAFF_ROLES = ("vice", "counselor")
 MAX_STAFF = 4  # vice-principals and counsellors together, besides the seats
 
@@ -137,6 +159,7 @@ def status(uid: int) -> dict:
         "subscriptions": [dict(s, name=PLANS.get(s["plan"], {}).get("name", s["plan"]),
                                active=(_parse(s["ends"]) or now) > now) for s in subs],
         "school": {"id": school["id"], "name": school["name"], "ends": school["ends"], "role": u["school_role"],
+                   "kind": kind_of(school), "role_name": roles(kind_of(school)).get(u["school_role"], ""),
                    "active": (_parse(school["ends"]) or now) > now} if school else None,
     }
 
@@ -224,21 +247,23 @@ def _user_by_name(conn, username: str):
     return conn.execute("SELECT id, username, school_id FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
 
 
-def create_school(name: str, plan: str, principal: str) -> dict:
-    """Made by the admin for a school that paid: a year of the plan, with the given account as its principal."""
+def create_school(name: str, plan: str, principal: str, kind: str = "school") -> dict:
+    """Made by the admin for a school (or an institute) that paid: a year of the plan, with the given account as its head."""
+    kind = kind if kind in KINDS else "school"
+    w = WORDS[kind]
     name = " ".join((name or "").split())[:MAX_SCHOOL_NAME]
     if not name:
-        raise BillingError("اكتب اسم المدرسة.")
+        raise BillingError(f"اكتب اسم {w['org']}.")
     if plan not in SCHOOL_PLANS:
-        raise BillingError("اختر باقة المدرسة.")
+        raise BillingError("اختر الباقة.")
     with db.connect() as conn:
         p = _user_by_name(conn, principal)
         if not p:
             raise BillingError("لا يوجد حساب بهذا الاسم للمدير.")
         if p["school_id"] and _school(conn, p["school_id"]):
-            raise BillingError("هذا الحساب عضو في مدرسة أخرى.")
-        cur = conn.execute("INSERT INTO schools(name, plan, seats, ends, created_at) VALUES(?,?,?,?,?)",
-                           (name, plan, PLANS[plan]["seats"], _iso(_now() + timedelta(days=YEAR_DAYS)), _iso(_now())))
+            raise BillingError("هذا الحساب عضو في مدرسة أو معهد آخر.")
+        cur = conn.execute("INSERT INTO schools(name, plan, seats, ends, created_at, kind) VALUES(?,?,?,?,?,?)",
+                           (name, plan, PLANS[plan]["seats"], _iso(_now() + timedelta(days=YEAR_DAYS)), _iso(_now()), kind))
         sid = cur.lastrowid
         conn.execute("UPDATE users SET school_id=?, school_role='principal' WHERE id=?", (sid, p["id"]))
     log.info("school id=%s created (plan %s)", sid, plan)
@@ -253,10 +278,13 @@ def get_school(sid: int) -> dict | None:
         members = [dict(r) for r in conn.execute("""SELECT id, username, full_name, school_role AS role, last_login FROM users
                                                     WHERE school_id=? ORDER BY school_role='principal' DESC, full_name, username""", (sid,))]
     s.pop("invite_hash", None)
+    s.pop("calendar", None)
     now = _now()
+    kind = kind_of(s)
+    names = roles(kind)
     for m in members:
-        m["role_name"] = ROLES.get(m["role"], "معلم")
-    return dict(s, name_plan=PLANS.get(s["plan"], {}).get("name", s["plan"]), members=members,
+        m["role_name"] = names.get(m["role"], names["teacher"])
+    return dict(s, kind=kind, words=WORDS[kind], roles=names, name_plan=plan_name(s["plan"], kind), members=members,
                 used=sum(m["role"] == "teacher" for m in members), staff=sum(m["role"] in STAFF_ROLES for m in members),
                 max_staff=MAX_STAFF,
                 active=(_parse(s["ends"]) or now) > now)
@@ -325,18 +353,19 @@ def school_by_invite(token: str) -> dict | None:
 def join_school(uid: int, token: str) -> dict:
     s = school_by_invite(token)
     if not s:
-        raise BillingError("رابط الدعوة غير صحيح أو تغيّر؛ اطلب رابطًا جديدًا من مدير المدرسة.")
+        raise BillingError("رابط الدعوة غير صحيح أو تغيّر؛ اطلب رابطًا جديدًا من مدير المدرسة أو المعهد.")
+    w = s["words"]
     if not s["active"]:
-        raise BillingError("انتهى اشتراك هذه المدرسة.")
+        raise BillingError("انتهى اشتراك هذا المعهد." if s["kind"] == "institute" else "انتهى اشتراك هذه المدرسة.")
     with db.connect() as conn:
         u = conn.execute("SELECT school_id FROM users WHERE id=?", (uid,)).fetchone()
         if u["school_id"] == s["id"]:
             return s
         if u["school_id"] and _school(conn, u["school_id"]):
-            raise BillingError("حسابك عضو في مدرسة أخرى؛ اخرج منها أولًا من «الملف ← اشتراكي».")
+            raise BillingError("حسابك عضو في مدرسة أو معهد آخر؛ اخرج منه أولًا من «الملف ← اشتراكي».")
         n = conn.execute("SELECT COUNT(*) FROM users WHERE school_id=? AND school_role='teacher'", (s["id"],)).fetchone()[0]
         if n >= s["seats"]:
-            raise BillingError("اكتمل عدد المعلمين في باقة هذه المدرسة.")
+            raise BillingError(f"اكتمل عدد {w['members']} في باقة {'هذا المعهد' if s['kind'] == 'institute' else 'هذه المدرسة'}.")
         conn.execute("UPDATE users SET school_id=?, school_role='teacher' WHERE id=?", (s["id"], uid))
     log.info("user id=%s joined school id=%s", uid, s["id"])
     return get_school(s["id"])
@@ -344,9 +373,10 @@ def join_school(uid: int, token: str) -> dict:
 
 def leave_school(uid: int) -> None:
     with db.connect() as conn:
-        u = conn.execute("SELECT school_role FROM users WHERE id=?", (uid,)).fetchone()
+        u = conn.execute("SELECT school_role, school_id FROM users WHERE id=?", (uid,)).fetchone()
         if u and u["school_role"] == "principal":
-            raise BillingError("مدير المدرسة لا يخرج منها؛ تواصل مع إدارة المنصة.")
+            w = WORDS[kind_of(_school(conn, u["school_id"]))]
+            raise BillingError(f"{w['head']} لا يخرج من {w['org']}؛ تواصل مع إدارة المنصة.")
         conn.execute("UPDATE users SET school_id=NULL, school_role=NULL WHERE id=?", (uid,))
 
 
@@ -365,16 +395,17 @@ def set_role(sid: int, member_id: int, role: str) -> dict:
         m = conn.execute("SELECT school_role FROM users WHERE id=? AND school_id=?", (member_id, sid)).fetchone()
         if not s or not m or m["school_role"] == "principal":
             raise LookupError("member not found")
+        w = WORDS[kind_of(s)]
         if m["school_role"] != role:
             if role == "teacher":
                 n = conn.execute("SELECT COUNT(*) FROM users WHERE school_id=? AND school_role='teacher'", (sid,)).fetchone()[0]
                 if n >= s["seats"]:
-                    raise BillingError("اكتمل عدد المعلمين في الباقة.")
+                    raise BillingError(f"اكتمل عدد {w['members']} في الباقة.")
             else:
                 n = conn.execute(f"SELECT COUNT(*) FROM users WHERE school_id=? AND school_role IN ({','.join('?' * len(STAFF_ROLES))})",
                                  (sid, *STAFF_ROLES)).fetchone()[0]
                 if m["school_role"] not in STAFF_ROLES and n >= MAX_STAFF:
-                    raise BillingError(f"الحد الأعلى للوكلاء والمرشدين {MAX_STAFF}.")
+                    raise BillingError(f"الحد الأعلى لـ{w['staff']} {MAX_STAFF}.")
             conn.execute("UPDATE users SET school_role=? WHERE id=?", (role, member_id))
     return get_school(sid)
 
@@ -383,3 +414,30 @@ def public_plans() -> dict:
     """What the pricing page shows."""
     return {"plans": PLANS, "trial_days": TRIAL_DAYS, "teacher_features": TEACHER_FEATURES, "free_features": FREE_FEATURES,
             "pay_info": pay_info(), "paywall": paywall_on()}
+
+
+# ---------- an institute's own year: quarters or semesters, set by its manager ----------
+
+def org_of(uid: int) -> dict | None:
+    """The school or institute the account belongs to (id, kind, calendar), or None."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT s.id, s.kind, s.calendar, s.ends FROM users u JOIN schools s ON s.id=u.school_id WHERE u.id=?",
+                           (uid,)).fetchone()
+    return dict(row) if row else None
+
+
+def kind_for(uid: int | None) -> str:
+    """'school', 'institute', or '' for an account in neither."""
+    org = org_of(uid) if uid else None
+    return kind_of(org) if org else ""
+
+
+def org_calendar(sid: int) -> str | None:
+    with db.connect() as conn:
+        row = conn.execute("SELECT calendar FROM schools WHERE id=?", (sid,)).fetchone()
+    return row["calendar"] if row else None
+
+
+def set_org_calendar(sid: int, raw: str) -> None:
+    with db.connect() as conn:
+        conn.execute("UPDATE schools SET calendar=? WHERE id=?", (raw, sid))
