@@ -113,6 +113,7 @@
       S = r.state; cells = JSON.parse(JSON.stringify((S.members[member] || {}).cells || {})); drawWeek();
       const bits = ['أُرسل الجدول، ويظهر الآن في «صفوفي» عنده.'];
       if (r.made.length) bits.push(`أُضيفت له: ${r.made.join('، ')}.`);
+      if ((r.subjects || []).length) bits.push(`وفي بنك الأسئلة: ${r.subjects.join('، ')}.`);
       if (r.skipped.length) bits.push(`لم تُضف: ${r.skipped.join('، ')} (مؤرشفة عنده أو اكتمل عدد صفوفه).`);
       if (r.conflicts.length) bits.push(`تنبيه: ${r.conflicts.map(c => `${c.room} يوم ${c.day} الحصة ${c.period} محجوزة لـ${c.with}`).join('؛ ')}.`);
       say('ot-msg', bits.join(' '), !!r.conflicts.length);

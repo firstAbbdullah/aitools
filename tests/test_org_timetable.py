@@ -33,6 +33,13 @@ def test_supervisor_sends_a_week(tmp_path):
         "0-0": {"course": "دورة الإسعافات", "subject": "الإنعاش", "room": "قاعة 1"},
         "1-1": {"course": "دورة السلامة", "subject": "", "room": "قاعة 9"}}}).json()
     assert r["made"] == ["دورة السلامة"] and not r["conflicts"]
+    assert r["subjects"] == ["الإنعاش (دورة الإسعافات)"]  # the subject is made in the trainer's course, for its bank
+    bank = {g["name"]: [x["name"] for x in g["subjects"]] for g in t1.get("/profile/question-bank").json()["grades"]}
+    assert bank["دورة الإسعافات"] == ["الإنعاش"] and bank["دورة السلامة"] == []
+    again = sup.put(f"/school/api/timetables/{ids['t1']}", json={"cells": {
+        "0-0": {"course": "دورة الإسعافات", "subject": "الإنعاش", "room": "قاعة 1"},
+        "1-1": {"course": "دورة السلامة", "subject": "", "room": "قاعة 9"}}}).json()
+    assert again["subjects"] == []  # sent again: not made twice
     mine = t1.get("/profile/timetable").json()
     tt = mine["timetable"]
     names = {g["id"]: g["name"] for g in mine["grades"]}

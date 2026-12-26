@@ -116,7 +116,7 @@ def send(sid: int, member_id: int, raw_cells, by: str) -> dict:
     _store(sid, data)
     # the member's own timetable
     grades = {g["name"]: g for g in db.bank_tree(member_id)}
-    made, skipped, mine = [], [], {}
+    made, skipped, mine, subjects = [], [], {}, []
     for key, c in cells.items():
         g = grades.get(c["course"])
         if g and g["archived"]:
@@ -129,10 +129,21 @@ def send(sid: int, member_id: int, raw_cells, by: str) -> dict:
             grades[c["course"]] = g
             made.append(c["course"])
         mine[key] = {"grade": g["id"], "subject": c["subject"], "room": c["room"]}
+        # the subjects the supervisor (or the vice) set are made in the member's course too, for its question bank
+        sub = (c.get("subject") or "").strip()
+        if sub and sub not in {x["name"] for x in g.get("subjects") or []}:
+            try:
+                if db.add_subject(member_id, g["id"], sub[:question_bank.MAX_NAME], question_bank.empty(),
+                                  question_bank.MAX_SUBJECTS, question_bank.MAX_ALL_SUBJECTS):
+                    subjects.append(f"{sub} ({c['course']})")
+            except ValueError:  # already there, or the course is full
+                pass
+            g.setdefault("subjects", []).append({"name": sub})
     saved = db.get_tool_data(member_id, timetable.TOOL_ID)
     old = saved["data"] if saved and isinstance(saved["data"], dict) else {}
     tt = timetable.clean(dict(old, periods=st["periods"], cells=mine, sent={"by": text(by, 80), "at": now}),
                          {g["id"] for g in grades.values() if not g["archived"]})
     db.set_tool_data(member_id, timetable.TOOL_ID, tt)
     st = state(sid)
-    return {"state": st, "made": sorted(set(made)), "skipped": sorted(set(skipped)), "conflicts": conflicts(st, member_id, cells)}
+    return {"state": st, "made": sorted(set(made)), "subjects": subjects, "skipped": sorted(set(skipped)),
+            "conflicts": conflicts(st, member_id, cells)}
