@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}تجهيز الصفوف — منجزي{% endblock %}
+{% block content %}
+{% if not school %}
+  <section class="notfound">
+    <h1>تجهيز الصفوف للمدير والوكيل</h1>
+    <p class="muted">هذه الصفحة لمدير المدرسة ووكيلها، ولمدير المعهد ومشرف التدريب.</p>
+    <div class="row notfound-go"><a class="btn" href="/classes">صفوفي</a></div>
+  </section>
+{% else %}
+  {% set inst = school.kind == 'institute' %}
+  <header class="page-head">
+    <div>
+      <p class="kicker">{{ school.name }}</p>
+      <h1>تجهيز الصفوف</h1>
+      <p class="muted">جهّز كل صف: اسمه، وطلابه، ومواده ومن يدرّس كل مادة، ثم أرسله. يصل لكل معلم في «صفوفي» بطلابه ومادته هو، ويقدر يعدّل ويضيف بعدها. وإذا أرسلت مرة ثانية يُضاف الجديد فقط، ولا يُحذف شيء عدّله المعلم.</p>
+    </div>
+  </header>
+  <section class="card" id="oc-list-box">
+    <div class="row between"><h2>الصفوف المجهّزة</h2><span class="badge" id="oc-count">0</span></div>
+    <div id="oc-list"></div>
+    <button type="button" class="btn" id="oc-new">+ صف جديد</button>
+  </section>
+  <section class="card hidden" id="oc-edit" aria-labelledby="oc-edit-h">
+    <h2 id="oc-edit-h">صف جديد</h2>
+    <form id="oc-form" class="oc-form">
+      {% if inst %}<div class="oc-place" data-noterms>
+        <label class="field">الدبلوم (اختياري)<input type="text" name="diploma" maxlength="60" list="oc-diplomas" placeholder="مثال: دبلوم الحاسب"></label>
+        <label class="field">المستوى (اختياري)<input type="text" name="level" maxlength="60" list="oc-levels" placeholder="مثال: المستوى الأول"></label>
+        <datalist id="oc-diplomas"></datalist><datalist id="oc-levels"></datalist>
+      </div>{% endif %}
+      <label class="field">{% if inst %}<span data-noterms>اسم الشعبة أو الدورة</span>{% else %}اسم الصف{% endif %}<input type="text" name="name" maxlength="{{ limits.name }}" required placeholder="{% if inst %}مثال: شعبة 101{% else %}مثال: أول متوسط أ{% endif %}"></label>
+      <fieldset class="oc-subjects"><legend>المواد ومن يدرّسها</legend>
+        <div id="oc-subjects"></div>
+        <button type="button" class="btn ghost sm" id="oc-sub-add">+ مادة</button>
+      </fieldset>
+      <label class="field">الطلاب (اسم في كل سطر)<textarea name="students" rows="8" placeholder="اكتب أو الصق الأسماء، اسم في كل سطر"></textarea></label>
+      <div class="row"><label class="btn ghost sm oc-file">من ملف Excel (مثل كشف نور)<input type="file" id="oc-file" accept=".xlsx,.xls,.csv,.txt" hidden></label><span class="muted" id="oc-n"></span></div>
+      <div class="row">
+        <button class="btn" type="submit">حفظ</button>
+        <button class="btn secondary" type="button" id="oc-save-send">حفظ وإرسال</button>
+        <button class="btn ghost" type="button" id="oc-cancel">إلغاء</button>
+        <button class="btn red sm hidden" type="button" id="oc-delete">حذف من القائمة</button>
+      </div>
+    </form>
+    <div id="oc-msg"></div>
+  </section>
+  <script id="oc-data" type="application/json">{{ {"institute": inst, "limits": limits} | tojson }}</script>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if school %}<script src="{{ static_url('js/org_classes.js') }}" defer></script>{% endif %}{% endblock %}

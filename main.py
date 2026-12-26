@@ -47,6 +47,7 @@ import behaviour
 import remedial
 import timetable
 import org_timetable
+import org_classes
 import portfolio_school
 import school_calendar
 import monthly
@@ -444,7 +445,9 @@ async def org_timetables_courses(member_id: int, request: Request):
     _, school = await run_in_threadpool(_scheduler, request)
     if member_id not in {m["id"] for m in school["members"]}:
         raise HTTPException(404, "هذا الحساب ليس من الأعضاء.")
-    return {"courses": [g["name"] for g in await run_in_threadpool(db.bank_tree, member_id) if not g["archived"]]}
+    own = [g["name"] for g in await run_in_threadpool(db.bank_tree, member_id) if not g["archived"]]
+    prepared = await run_in_threadpool(org_classes.names_for, school["id"], member_id)
+    return {"courses": list(dict.fromkeys(prepared + own))}
 
 
 @app.put("/school/api/timetables/{member_id}")
@@ -455,6 +458,86 @@ async def org_timetables_send(member_id: int, request: Request):
         return await run_in_threadpool(org_timetable.send, school["id"], member_id, (await _json_body(request)).get("cells"), by)
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
+
+
+@app.get("/school/sections", response_class=HTMLResponse)
+async def org_sections_page(request: Request):
+    """The supervisor's or the vice's prepared sections: name, diploma and level, students, and who teaches each subject."""
+    user = auth.current_user(request)
+    if not user:
+        return login_redirect("/school/sections")
+    org = await run_in_threadpool(billing.org_of, user["id"])
+    school = await run_in_threadpool(billing.get_school, org["id"]) if org and user.get("school_role") in org_timetable.EDITORS else None
+    return templates.TemplateResponse(request, "org_classes.html", {
+        "user": user, "is_admin": auth.is_admin(request), "page": "org-sections", "school": school,
+        "limits": {"sections": org_classes.MAX_SECTIONS, "subjects": org_classes.MAX_SUBJECTS, "students": classes.MAX_STUDENTS,
+                   "name": question_bank.MAX_NAME}})
+
+
+@app.get("/school/api/sections")
+async def org_sections_get(request: Request):
+    _, school = await run_in_threadpool(_scheduler, request)
+    return await run_in_threadpool(org_classes.state, school["id"])
+
+
+async def _section_save(request: Request, sec_id: str | None):
+    _, school = await run_in_threadpool(_scheduler, request)
+    try:
+        sec = await run_in_threadpool(org_classes.save, school["id"], sec_id, (await _json_body(request)).get("section"),
+                                      school["kind"] == "institute")
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "section": sec}
+
+
+@app.post("/school/api/sections")
+async def org_sections_add(request: Request):
+    return await _section_save(request, None)
+
+
+@app.put("/school/api/sections/{sec_id}")
+async def org_sections_edit(sec_id: str, request: Request):
+    return await _section_save(request, sec_id[:16])
+
+
+@app.delete("/school/api/sections/{sec_id}")
+async def org_sections_delete(sec_id: str, request: Request):
+    _, school = await run_in_threadpool(_scheduler, request)
+    if not await run_in_threadpool(org_classes.delete, school["id"], sec_id[:16]):
+        raise HTTPException(404, "غير موجود.")
+    return {"ok": True}
+
+
+@app.post("/school/api/sections/{sec_id}/send")
+async def org_sections_send(sec_id: str, request: Request):
+    user, school = await run_in_threadpool(_scheduler, request)
+    try:
+        return await run_in_threadpool(org_classes.send, school["id"], sec_id[:16], user.get("full_name") or user["username"])
+    except LookupError:
+        raise HTTPException(404, "غير موجود.")
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/school/api/sections/import")
+async def org_sections_import(request: Request, file: UploadFile = File(...)):
+    """Names from an Excel or CSV file (كشف نور), for the section's students."""
+    await run_in_threadpool(_scheduler, request)
+    try:
+        data = await file.read(classes.MAX_IMPORT_BYTES + 1)
+        filename = Path(file.filename or "").name
+    finally:
+        await file.close()
+    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+    if ext in ("xlsx", "xls", "csv") and not safety.signature_ok(filename, data):
+        raise HTTPException(400, safety.signature_message(filename))
+    try:
+        names = await run_in_threadpool(classes.roster_from_file, filename, data)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    if not names:
+        raise HTTPException(400, "لم أجد أسماء في الملف؛ تأكد أن الأسماء في عمود واحد.")
+    return {"names": names}
 
 
 @app.get("/school", response_class=HTMLResponse)

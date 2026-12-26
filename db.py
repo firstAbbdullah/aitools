@@ -331,7 +331,7 @@ USER_COLUMNS = {
 }
 
 
-SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT", "timetable": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
+SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT", "timetable": "TEXT", "sections": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
 GRADE_COLUMNS = {"archived": "TEXT",
                  # an institute's order: the diploma and the level a section (شعبة) sits under; empty for a short course
                  "diploma": "TEXT NOT NULL DEFAULT ''", "level": "TEXT NOT NULL DEFAULT ''"}

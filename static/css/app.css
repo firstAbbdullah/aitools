@@ -3124,3 +3124,21 @@ main > section.card[hidden]{display:none}
 .qb-hub-path { display: block; font-size: .8rem; font-weight: 500; color: var(--muted, #667); margin-bottom: .15rem; }
 .qb-place { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
 .qb-place .field { min-width: 200px; }
+
+/* تجهيز الصفوف: the supervisor's or the vice's prepared sections */
+.oc-rows { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.oc-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) 2fr auto; gap: .8rem; align-items: center; text-align: start;
+  padding: .7rem .9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; font: inherit; color: inherit; }
+.oc-row:hover { border-color: var(--accent); }
+.oc-row-name small { display: block; color: var(--muted, #667); font-size: .8rem; }
+.oc-form { display: grid; gap: .8rem; }
+.oc-place { display: flex; flex-wrap: wrap; gap: .6rem; }
+.oc-place .field { min-width: 220px; flex: 1; }
+.oc-subjects { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; display: grid; gap: .5rem; }
+.oc-sub { display: flex; flex-wrap: nowrap; gap: .5rem; align-items: center; }
+.oc-sub input { flex: 1 1 auto; width: auto; min-width: 0; }
+.oc-sub select { flex: 0 1 220px; width: auto; min-width: 140px; }
+.oc-sub .btn { flex: none; }
+@media (max-width: 560px) { .oc-sub { flex-wrap: wrap; } .oc-sub input, .oc-sub select { flex: 1 1 100%; } }
+.oc-file { cursor: pointer; }
+@media (max-width: 640px) { .oc-row { grid-template-columns: 1fr; } }

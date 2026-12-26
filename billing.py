@@ -334,6 +334,7 @@ def get_school(sid: int) -> dict | None:
     s.pop("invite_hash", None)
     s.pop("calendar", None)
     s.pop("timetable", None)
+    s.pop("sections", None)
     now = _now()
     kind = kind_of(s)
     names = roles(kind)
