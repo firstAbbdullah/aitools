@@ -3221,3 +3221,7 @@ div.ot-gh{cursor:default}
 .pf-reset-row{display:flex;justify-content:flex-end;margin-top:10px}
 .btn.red-text{color:var(--danger,#B3261E)}
 .sc-user{display:block;font-size:.75rem}
+.dv-list{list-style:none;padding:0;margin:8px 0 12px;display:grid;gap:8px}
+.dv-list li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:10px}
+.dv-list small{flex-basis:100%}
+#dv-form .field{max-width:240px}

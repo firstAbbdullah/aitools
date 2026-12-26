@@ -254,12 +254,32 @@ def change_user_password(request: Request, user: dict, current: str, new: str, c
     log.info("password changed by user id=%s", user["id"])
 
 
-def start_user_session(response: Response, user: dict, request: Request | None = None) -> None:
-    token = _serializer("user-auth").dumps({"uid": user["id"], "fp": _fp(user["password_hash"])})
+def start_user_session(response: Response, user: dict, request: Request | None = None) -> str:
+    """A sign-in is a device of the account; past the limit (db.max_devices) the one used longest ago is signed out."""
+    import activity
+    agent = request.headers.get("user-agent", "") if request is not None else ""
+    ip = activity.mask_ip(_client_ip(request)) if request is not None else ""
+    did, evicted = db.device_add(user["id"], activity.device(agent), ip)
+    for _ in range(evicted):
+        activity.record(request, user["id"], "device_evicted")
+    token = _serializer("user-auth").dumps({"uid": user["id"], "fp": _fp(user["password_hash"]), "did": did})
     response.set_cookie(USER_COOKIE, token, max_age=USER_MAX_AGE, httponly=True, samesite="lax", secure=_secure(request), path="/")
+    return did
 
 
-def user_logout(response: Response) -> None:
+def device_id(request: Request) -> str:
+    """This browser's device of the signed-in account ("" for an older session)."""
+    try:
+        return str(_serializer("user-auth").loads(request.cookies.get(USER_COOKIE, ""), max_age=USER_MAX_AGE).get("did") or "")
+    except (BadSignature, SignatureExpired):
+        return ""
+
+
+def user_logout(response: Response, request: Request | None = None, uid: int | None = None) -> None:
+    if request is not None and uid:
+        did = device_id(request)
+        if did:
+            db.device_drop(uid, did)
     response.delete_cookie(USER_COOKIE, path="/")
 
 
@@ -274,6 +294,9 @@ def current_user(request: Request) -> dict | None:
     user = db.get_user(data.get("uid"))
     if not user or not user["is_active"] or not hmac.compare_digest(str(data.get("fp", "")), _fp(user["password_hash"])):
         return None
+    # a session from before devices were kept carries none and stays valid until it ends (30 days at most)
+    if data.get("did") and not db.device_ok(user["id"], str(data["did"])):
+        return None  # signed out: the account was opened on newer devices, or «الخروج من الأجهزة الأخرى»
     return {"id": user["id"], "username": user["username"], "full_name": user["full_name"],
             "organization": user["organization"], "has_logo": bool(user["logo_file"]), "logo_file": user["logo_file"],
             "brand_at": user.get("brand_at"), "cleanup_days": int(user.get("cleanup_days") or 0),

@@ -307,6 +307,14 @@
     </div>
   </section>
 
+  <section class="card" id="devices">
+    <h2>الأجهزة المسجّل دخولها</h2>
+    <p class="muted" id="dv-note">يُفتح الحساب على عدد محدود من الأجهزة في وقت واحد؛ إذا دخلت من جهاز جديد يخرج أقدمها تلقائيًا.</p>
+    <ul class="dv-list" id="dv-list"></ul>
+    <div class="row"><button class="btn secondary sm" type="button" id="dv-out">الخروج من الأجهزة الأخرى</button></div>
+    <div id="dv-msg"></div>
+  </section>
+
   <section class="card" id="appearance">
     <h2>المظهر</h2>
     <p class="muted">لون التمييز وكثافة العرض وحجم الخط. يُطبَّق التغيير فورًا ويُحفظ في حسابك.</p>
@@ -1290,11 +1298,33 @@
     };
   }
 
+  // ---------- الأجهزة: where this account is signed in, and a way to sign the others out ----------
+  {
+    const list = document.getElementById('dv-list'), out = document.getElementById('dv-out');
+    const when = v => v ? new Date(v).toLocaleString('ar-SA-u-ca-gregory', {day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit'}) : '';
+    async function loadDevices() {
+      try {
+        const d = await call('/profile/devices');
+        document.getElementById('dv-note').textContent = `يُفتح الحساب على ${d.max === 1 ? 'جهاز واحد' : d.max === 2 ? 'جهازين' : d.max + ' أجهزة'} بالكثير في وقت واحد؛ إذا دخلت من جهاز جديد يخرج أقدمها تلقائيًا.`;
+        list.innerHTML = d.devices.map(x => `<li><b>${esc(x.label)}</b>${x.current ? ' <span class="badge ok">هذا الجهاز</span>' : ''}
+          <small class="muted">${x.ip ? esc(x.ip) + ' · ' : ''}آخر استخدام ${esc(when(x.seen))}</small></li>`).join('') || '<li class="muted">هذا الجهاز فقط.</li>';
+        out.hidden = !d.devices.some(x => !x.current);
+      } catch (err) { list.innerHTML = ''; }
+    }
+    out.onclick = async () => {
+      out.disabled = true;
+      try { await call('/profile/devices/sign-out-others', {method: 'POST'}); toast('خرجت من الأجهزة الأخرى.'); await loadDevices(); }
+      catch (err) { toast(err.message, 'warn'); }
+      finally { out.disabled = false; }
+    };
+    loadDevices();
+  }
+
   // ---------- one section at a time: the links at the top are tabs (the address keeps the section, #my-files…) ----------
   const nav = document.querySelector('.page-nav');
   const links = [...nav.querySelectorAll('a[href^="#"]')];
   // five tabs; the other sections are shown inside one of them (an old address such as #storage still opens its tab)
-  const TAB = {forms: 'identity', storage: 'security', appearance: 'security', audience: 'security', shares: 'activity'};
+  const TAB = {forms: 'identity', storage: 'security', devices: 'security', appearance: 'security', audience: 'security', shares: 'activity'};
   const sections = [...document.querySelectorAll('main > section.card[id]')];
   nav.setAttribute('role', 'tablist');
   links.forEach(a => { a.setAttribute('role', 'tab'); a.id = 'tab-' + a.hash.slice(1); });

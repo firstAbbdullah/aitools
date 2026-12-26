@@ -34,9 +34,22 @@ PLANS = {
     "school_s": {"name": "باقة المدرسة الصغيرة", "price": 790, "seats": 15, "kind": "school"},
     "school_m": {"name": "باقة المدرسة المتوسطة", "price": 1690, "seats": 40, "kind": "school"},
     "school_l": {"name": "باقة المدرسة الكبيرة", "price": 2790, "seats": 80, "kind": "school"},
+    # institutes have fewer trainers: plans of their own (an institute made on a school plan before keeps it)
+    "inst_s": {"name": "باقة المعهد الصغيرة", "price": 390, "seats": 5, "kind": "school", "for": "institute"},
+    "inst_m": {"name": "باقة المعهد المتوسطة", "price": 890, "seats": 15, "kind": "school", "for": "institute"},
+    "inst_l": {"name": "باقة المعهد الكبيرة", "price": 1990, "seats": 40, "kind": "school", "for": "institute"},
 }
 USER_PLANS = tuple(k for k, v in PLANS.items() if v["kind"] == "user")
 SCHOOL_PLANS = tuple(k for k, v in PLANS.items() if v["kind"] == "school")
+
+
+def plans_for(kind: str) -> tuple:
+    """The org plans offered to a school or an institute (an institute on a school plan from before keeps it)."""
+    return tuple(k for k in SCHOOL_PLANS if PLANS[k].get("for", "school") == kind)
+
+
+def _fits(plan: str, kind: str) -> bool:
+    return plan in SCHOOL_PLANS and (kind == "institute" or PLANS[plan].get("for", "school") == "school")
 FEATURES = ("teacher", "portfolio")
 
 # roles inside a school: the seats of a plan count the teachers only; the principal and a few staff are outside them
@@ -309,7 +322,7 @@ def create_school(name: str, plan: str, principal: str, kind: str = "school") ->
     name = " ".join((name or "").split())[:MAX_SCHOOL_NAME]
     if not name:
         raise BillingError(f"اكتب اسم {w['org']}.")
-    if plan not in SCHOOL_PLANS:
+    if not _fits(plan, kind):
         raise BillingError("اختر الباقة.")
     with db.connect() as conn:
         p = _user_by_name(conn, principal)
@@ -363,7 +376,7 @@ def update_school(sid: int, *, plan: str | None = None, extend: bool = False, na
         if not s:
             raise LookupError("school not found")
         if plan is not None:
-            if plan not in SCHOOL_PLANS:
+            if not _fits(plan, kind_of(s)):
                 raise BillingError("اختر باقة المدرسة.")
             conn.execute("UPDATE schools SET plan=?, seats=? WHERE id=?", (plan, PLANS[plan]["seats"], sid))
         if extend:

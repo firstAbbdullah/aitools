@@ -665,7 +665,8 @@ async def admin_billing():
     def load():
         return {"paywall": billing.paywall_on(), "pay_info": billing.pay_info(), "codes": billing.list_codes(),
                 "subscriptions": billing.list_subscriptions(), "schools": billing.list_schools(),
-                "plans": {k: {"name": v["name"], "price": v["price"], "kind": v["kind"], "seats": v.get("seats")} for k, v in billing.PLANS.items()}}
+                "plans": {k: {"name": v["name"], "price": v["price"], "kind": v["kind"], "seats": v.get("seats")} for k, v in billing.PLANS.items()},
+                "org_plans": {k: list(billing.plans_for(k)) for k in billing.KINDS}}
     return await run_in_threadpool(load)
 
 
@@ -1011,13 +1012,54 @@ async def recovery_code_new(request: Request):
     return {"ok": True, "recovery_code": code}
 
 
+@app.get("/profile/devices")
+async def profile_devices(request: Request):
+    """The devices this account is signed in on, this one marked."""
+    user = auth.require_user(request)
+    here = auth.device_id(request)
+    rows = await run_in_threadpool(db.devices_of, user["id"])
+    return {"max": await run_in_threadpool(db.max_devices),
+            "devices": [{"label": r["label"] or "جهاز", "ip": r["ip"], "since": r["created_at"], "seen": r["last_seen"],
+                         "current": r["id"] == here} for r in rows]}
+
+
+@app.post("/profile/devices/sign-out-others")
+async def profile_devices_out(request: Request):
+    user = auth.require_user(request)
+    here = auth.device_id(request)
+    response = JSONResponse({"ok": True})
+    if here:
+        n = await run_in_threadpool(db.devices_keep_only, user["id"], here)
+    else:  # a session from before devices were kept: it becomes a device of its own, the only one
+        did = await run_in_threadpool(auth.start_user_session, response, await run_in_threadpool(db.get_user, user["id"]), request)
+        n = await run_in_threadpool(db.devices_keep_only, user["id"], did)
+    await run_in_threadpool(activity.record, request, user["id"], "devices_signed_out", f"{n} جهاز" if n else "")
+    return response
+
+
+@app.get("/admin/api/devices", dependencies=[Depends(auth.require_admin)])
+async def admin_devices():
+    return {"max": await run_in_threadpool(db.max_devices), "limit": db.DEVICES_MAX,
+            "shared": await run_in_threadpool(db.shared_accounts)}
+
+
+@app.post("/admin/api/devices", dependencies=[Depends(auth.require_admin)])
+async def admin_devices_set(request: Request):
+    try:
+        n = max(1, min(int((await _json_body(request)).get("max")), db.DEVICES_MAX))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "اكتب عدد الأجهزة.")
+    await run_in_threadpool(db.set_setting, "max_devices", str(n))
+    return {"ok": True, "max": n}
+
+
 @app.post("/auth/logout")
 async def user_logout(request: Request):
     user = auth.current_user(request)
     if user:
         await run_in_threadpool(activity.record, request, user["id"], "logout")
     response = JSONResponse({"ok": True})
-    auth.user_logout(response)
+    auth.user_logout(response, request, user["id"] if user else None)
     auth.logout(response)
     return response
 

@@ -38,11 +38,18 @@
   </div>
 
   <section class="card" id="schools">
-    <h2>باقات المدارس والمعاهد</h2>
+    <h2>باقات المدارس</h2>
     <p class="muted">باقة المعلم لكل معلمي المدرسة، ومعها صفحة لمدير المدرسة يضيف منها المعلمين برابط دعوة. المدير والوكلاء والمرشدون خارج عدد المعلمين.</p>
-    <p class="muted">والمعاهد ومراكز التدريب بنفس الباقات: الحساب بكلمات المعهد (المدرب، المتدرب، البرنامج التدريبي)، ومدير المعهد يضع تقويم المعهد (نظام فصلي أو ربعي) ويعمل به كل المدربين.</p>
     <div class="table-wrap"><table class="list"><thead><tr><th>الباقة</th><th>عدد المعلمين</th><th>السعر في السنة</th><th>المعلم الواحد تقريبًا</th></tr></thead><tbody>
       {% for k in ("school_s", "school_m", "school_l") %}<tr><td><b>{{ P[k].name }}</b></td><td>حتى {{ P[k].seats }}</td><td>{{ "{:,}".format(P[k].price) }} ريال</td><td>{{ (P[k].price / P[k].seats) | round | int }} ريال</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+
+  <section class="card" id="institutes" data-noterms>
+    <h2>باقات المعاهد ومراكز التدريب</h2>
+    <p class="muted">الحساب بكلمات المعهد (المدرب، المتدرب، البرنامج التدريبي)، ومدير المعهد يدعو المدربين برابط، ويضع تقويم المعهد (نظام فصلي أو ربعي) ويعمل به كل المدربين. المدير والمشرفون والمنسقون خارج عدد المدربين.</p>
+    <div class="table-wrap"><table class="list"><thead><tr><th>الباقة</th><th>عدد المدربين</th><th>السعر في السنة</th><th>المدرب الواحد تقريبًا</th></tr></thead><tbody>
+      {% for k in ("inst_s", "inst_m", "inst_l") %}<tr><td><b>{{ P[k].name }}</b></td><td>حتى {{ P[k].seats }}</td><td>{{ "{:,}".format(P[k].price) }} ريال</td><td>{{ (P[k].price / P[k].seats) | round | int }} ريال</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
 

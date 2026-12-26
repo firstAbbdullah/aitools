@@ -23,7 +23,7 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-cal">التقويم الدراسي</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-cal">التقويم الدراسي</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
@@ -42,6 +42,17 @@
     <div class="row between"><h2>طلبات استعادة كلمة المرور</h2><span class="badge no" id="pwreq-count">0</span></div>
     <p class="muted">مستخدمون نسوا كلمة المرور وليس معهم رمز الاسترداد. تأكد من هوية صاحب الطلب، ثم اضغط «تعيين كلمة مرور» وبلّغه بها بالطريقة التي كتبها. يُحذف الطلب تلقائيًا بعد التعيين.</p>
     <div class="table-wrap"><table class="list"><thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>طريقة التواصل</th><th>وقت الطلب</th><th>إجراءات</th></tr></thead><tbody id="pwreq-body"></tbody></table></div>
+  </section>
+
+  <section class="card" id="sec-devices">
+    <div class="row between"><h2>الأجهزة ومشاركة الحسابات</h2><span class="badge" id="dv-count">0</span></div>
+    <p class="muted">كل حساب يُفتح على عدد محدود من الأجهزة في وقت واحد. إذا دخل من جهاز زائد يخرج أقدمها تلقائيًا. الحسابات التي يتكرر فيها ذلك قد يستخدمها أكثر من شخص.</p>
+    <form id="dv-form" class="row bl-form">
+      <label class="field">أقصى عدد للأجهزة لكل حساب<input type="number" name="max" min="1" max="10" required></label>
+      <button class="btn secondary" type="submit">حفظ</button>
+    </form>
+    <h3>حسابات يُشتبه في مشاركتها (آخر 30 يومًا)</h3>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المستخدم</th><th>مرات الخروج التلقائي</th><th>شبكات مختلفة</th><th>آخر مرة</th><th>إجراءات</th></tr></thead><tbody id="dv-body"></tbody></table></div>
   </section>
 
   <section class="card" id="sec-cal">
@@ -85,7 +96,7 @@
     <form id="bl-school" class="row bl-form">
       <label class="field">النوع<select name="kind"><option value="school">مدرسة</option><option value="institute">معهد أو مركز تدريب</option></select></label>
       <label class="field">الاسم<input type="text" name="name" required maxlength="120"></label>
-      <label class="field">الباقة<select name="plan"><option value="school_s">الصغيرة (15 معلمًا أو مدربًا)</option><option value="school_m">المتوسطة (40)</option><option value="school_l">الكبيرة (80)</option></select></label>
+      <label class="field">الباقة<select name="plan" id="bl-school-plan"></select></label>
       <label class="field">اسم مستخدم المدير<input type="text" name="principal" required maxlength="64" dir="ltr"></label>
       <button class="btn" type="submit">إنشاء الحساب</button>
     </form>
@@ -296,6 +307,26 @@ $('pwreq-body').onclick = async e => {
 };
 loadRequests();
 
+// ---------- devices: the limit per account, and the accounts signed out of old devices often ----------
+async function loadDevices() {
+  let d; try { d = await api('/admin/api/devices'); } catch (_) { return; }
+  $('dv-form').max.value = d.max;
+  $('dv-count').textContent = d.shared.length;
+  $('dv-count').className = 'badge' + (d.shared.length ? ' no' : '');
+  $('dv-body').innerHTML = d.shared.map(x => `<tr><td><b>${esc(x.username)}</b> ${esc(x.full_name)}</td><td>${x.n}</td><td>${x.places}</td>
+    <td>${esc(new Date(x.last).toLocaleString('ar'))}</td><td class="actions"><button class="btn ghost sm" data-dv-user="${x.user_id}">فتح الحساب</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">لا توجد حسابات مشتبه بها</td></tr>';
+}
+$('dv-form').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/admin/api/devices', {method: 'POST', body: JSON.stringify({max: +e.target.max.value})}); loadDevices(); } catch (err) { alert(err.message); }
+};
+$('dv-body').onclick = e => {
+  const b = e.target.closest('[data-dv-user]'); if (!b) return;
+  const u = userById(+b.dataset.dvUser); if (u) openUser(u);
+};
+loadDevices();
+
 // ---------- subscriptions and schools ----------
 let BL = null;
 const blDay = v => v ? new Date(v).toLocaleDateString('ar-SA-u-ca-gregory') : '—';
@@ -310,9 +341,12 @@ async function loadBilling() {
     <td>${c.used_at ? '' : `<button class="btn ghost sm" data-code-drop="${c.id}">حذف</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد رموز بعد</td></tr>';
   $('bl-subs-body').innerHTML = BL.subscriptions.map(x => `<tr><td><b>${esc(x.username)}</b> ${esc(x.full_name)}</td><td>${esc(x.name)}</td><td>${blDay(x.starts)}</td>
     <td>${blDay(x.ends)} ${x.active ? '' : '<span class="badge no">منتهٍ</span>'}</td><td><button class="btn ghost sm" data-sub-drop="${x.id}">إلغاء</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">لا توجد اشتراكات بعد</td></tr>';
+  const kindSel = document.querySelector('#bl-school [name=kind]'), planSel = $('bl-school-plan');
+  const fillPlans = () => { planSel.innerHTML = (BL.org_plans[kindSel.value] || []).map(k => `<option value="${k}">${esc(BL.plans[k].name)} (${BL.plans[k].seats}، ${BL.plans[k].price} ريال)</option>`).join(''); };
+  if (!planSel.dataset.on) { planSel.dataset.on = '1'; kindSel.addEventListener('change', fillPlans); fillPlans(); }
   $('bl-schools-body').innerHTML = BL.schools.map(x => `<tr><td><b>${esc(x.name)}</b> <span class="badge">${x.kind === 'institute' ? 'معهد' : 'مدرسة'}</span></td><td dir="ltr">${esc(x.principal) || '—'}</td><td>${esc(x.name_plan)}</td><td>${x.used} من ${x.seats}</td>
     <td>${blDay(x.ends)} ${x.active ? '' : '<span class="badge no">منتهٍ</span>'}</td>
-    <td class="actions"><select data-school-plan="${x.id}" aria-label="باقة ${esc(x.name)}">${['school_s', 'school_m', 'school_l'].map(k => `<option value="${k}" ${k === x.plan ? 'selected' : ''}>${esc(BL.plans[k].name)}</option>`).join('')}</select>
+    <td class="actions"><select data-school-plan="${x.id}" aria-label="باقة ${esc(x.name)}">${[...new Set([...(BL.org_plans[x.kind] || BL.org_plans.school), x.plan])].filter(k => BL.plans[k]).map(k => `<option value="${k}" ${k === x.plan ? 'selected' : ''}>${esc(BL.plans[k].name)} (${BL.plans[k].seats})</option>`).join('')}</select>
     <button class="btn secondary sm" data-school-extend="${x.id}">تمديد سنة</button><button class="btn ghost sm" data-school-drop="${x.id}">حذف</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد مدارس ولا معاهد بعد</td></tr>';
 }
 $('bl-paywall').onchange = async e => {

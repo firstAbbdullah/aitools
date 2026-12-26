@@ -11,6 +11,8 @@ EVENTS = {
     "login": ("تسجيل الدخول", ""),
     "login_failed": ("محاولة دخول بكلمة مرور خاطئة", "warn"),
     "logout": ("تسجيل الخروج", ""),
+    "device_evicted": ("خروج تلقائي من جهاز قديم: فُتح الحساب على جهاز جديد", "warn"),
+    "devices_signed_out": ("تسجيل الخروج من الأجهزة الأخرى", "good"),
     "password_changed": ("تغيير كلمة المرور", "good"),
     "password_failed": ("محاولة تغيير كلمة المرور بكلمة حالية خاطئة", "warn"),
     "password_reset": ("أعاد المشرف تعيين كلمة المرور", "warn"),
@@ -32,7 +34,7 @@ EVENTS = {
 }
 # the filter chips in the profile page
 GROUPS = {
-    "access": ("register", "login", "login_failed", "logout"),
+    "access": ("register", "login", "login_failed", "logout", "device_evicted", "devices_signed_out"),
     "security": ("password_changed", "password_failed", "password_reset", "account_status", "password_recovered",
                  "password_request", "recovery_code"),
     "files": ("file_deleted", "files_cleanup", "account_export", "profile_updated", "plan_activated", "school_joined", "school_left"),

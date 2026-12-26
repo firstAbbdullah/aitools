@@ -130,6 +130,15 @@ CREATE TABLE IF NOT EXISTS share_links (
     last_access TEXT
 );
 CREATE INDEX IF NOT EXISTS share_links_owner ON share_links(user_id, file_id);
+CREATE TABLE IF NOT EXISTS user_devices (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    ip TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    last_seen TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS user_devices_owner ON user_devices(user_id, last_seen);
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -376,6 +385,74 @@ def set_setting(key: str, value: str) -> None:
         _put(conn, key, value)
 
 
+# ---------- devices: each sign-in is one; an account is open on a few at most (account sharing) ----------
+DEVICES_DEFAULT = 2
+DEVICES_MAX = 10
+
+
+def max_devices() -> int:
+    try:
+        return max(1, min(int(get_setting("max_devices") or DEVICES_DEFAULT), DEVICES_MAX))
+    except ValueError:
+        return DEVICES_DEFAULT
+
+
+def device_add(uid: int, label: str, ip: str) -> tuple[str, int]:
+    """A new signed-in device; past the limit the ones used longest ago are signed out. Returns (id, how many were)."""
+    did = secrets.token_urlsafe(18)
+    now = _now()
+    with connect() as conn:
+        conn.execute("INSERT INTO user_devices(id, user_id, label, ip, created_at, last_seen) VALUES(?,?,?,?,?,?)",
+                     (did, uid, label[:80], ip[:60], now, now))
+        extra = [r["id"] for r in conn.execute("SELECT id FROM user_devices WHERE user_id=? ORDER BY last_seen DESC, created_at DESC",
+                                               (uid,)).fetchall()][max_devices():]
+        for x in extra:
+            conn.execute("DELETE FROM user_devices WHERE id=?", (x,))
+    return did, len(extra)
+
+
+def device_ok(uid: int, did: str) -> bool:
+    """Still signed in on this device (and its last use, noted at most every ten minutes)."""
+    with connect() as conn:
+        row = conn.execute("SELECT last_seen FROM user_devices WHERE id=? AND user_id=?", (did, uid)).fetchone()
+        if not row:
+            return False
+        try:
+            stale = (datetime.now(timezone.utc) - datetime.fromisoformat(row["last_seen"])).total_seconds() > 600
+        except ValueError:
+            stale = True
+        if stale:
+            conn.execute("UPDATE user_devices SET last_seen=? WHERE id=?", (_now(), did))
+    return True
+
+
+def device_drop(uid: int, did: str) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM user_devices WHERE id=? AND user_id=?", (did, uid))
+
+
+def devices_of(uid: int) -> list[dict]:
+    with connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT id, label, ip, created_at, last_seen FROM user_devices WHERE user_id=? "
+                                              "ORDER BY last_seen DESC", (uid,)).fetchall()]
+
+
+def devices_keep_only(uid: int, did: str) -> int:
+    with connect() as conn:
+        return conn.execute("DELETE FROM user_devices WHERE user_id=? AND id<>?", (uid, did)).rowcount
+
+
+def shared_accounts(days: int = 30, at_least: int = 3) -> list[dict]:
+    """Accounts whose oldest device was signed out often lately: likely opened by more people than one."""
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    with connect() as conn:
+        rows = conn.execute("""SELECT a.user_id, COUNT(*) AS n, MAX(a.created_at) AS last, COUNT(DISTINCT a.ip) AS places,
+                               u.username, u.full_name FROM audit_log a JOIN users u ON u.id=a.user_id
+                               WHERE a.event='device_evicted' AND a.created_at>=? GROUP BY a.user_id HAVING n>=?
+                               ORDER BY n DESC LIMIT 100""", (since, at_least)).fetchall()
+    return [dict(r) for r in rows]
+
+
 # ---------- admin passcode ----------
 
 def admin_passcode_hash() -> str:
@@ -551,6 +628,7 @@ def set_password(uid: int, password: str) -> None:
         if conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_secret(password), uid)).rowcount == 0:
             raise LookupError("user not found")
         conn.execute("DELETE FROM password_requests WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM user_devices WHERE user_id=?", (uid,))  # its sessions end, so do its devices
     log.info("password reset for user id=%s", uid)
 
 

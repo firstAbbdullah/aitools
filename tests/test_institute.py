@@ -113,3 +113,20 @@ def test_ready_calendar_for_an_institute():
     saved = h.put("/school/api/calendar", json={"calendar": q}).json()["calendar"]
     assert len(saved["terms"]) == 4 and saved["system"] == "quarter"
     assert h.get("/school/api/calendar/template", params={"system": "x", "start": "2026-09-02"}).status_code == 400
+
+
+def test_institute_plans_of_their_own():
+    import billing as _b
+    import db as _db
+    from conftest import PASSWORD as _PW, browser as _br
+    assert _b.plans_for("institute") == ("inst_s", "inst_m", "inst_l") and "inst_s" not in _b.plans_for("school")
+    _db.create_user("ipl_head", _PW, "أ. مدير")
+    _db.create_user("ipl_head2", _PW, "أ. مدير")
+    s = _b.create_school("معهد", "inst_s", "ipl_head", "institute")
+    assert s["seats"] == 5 and _b.get_school(s["id"])["name_plan"] == "باقة المعهد الصغيرة"
+    try:
+        _b.create_school("مدرسة", "inst_m", "ipl_head2", "school"); assert False
+    except _b.BillingError:
+        pass
+    page = _br("ipl_head").get("/pricing").text
+    assert 'id="institutes"' in page and "390" in page and "باقة المعهد الكبيرة" in page
