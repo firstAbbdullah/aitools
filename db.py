@@ -1127,7 +1127,7 @@ def delete_user_files(uid: int) -> list[str]:
 # ---------- interface preferences ----------
 
 UI_PREFS = {"theme": ("light", "dark"), "accent": ("green", "teal", "ink", "clay"), "density": ("comfortable", "compact"), "size": ("s", "m", "l"),
-            "audience": ("teacher", "trainer", "student", "staff", "all")}
+            "audience": ("teacher", "trainer")}
 
 
 def clean_prefs(raw) -> dict:

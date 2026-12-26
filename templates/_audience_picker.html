@@ -8,9 +8,7 @@
     {%- for key, title, note, ico, hue in [
       ("teacher", "معلم", "في مدرسة: ملف الإنجاز، الدروس، الصفوف والخطط", "lesson_builder", "accent"),
       ("trainer", "مدرب", "في معهد أو مركز تدريب: البرامج التدريبية والمتدربون", "trainer_schedule", "accent-strong"),
-      ("student", "طالب", "مخطط المذاكرة، المؤقت، حساب المعدل", "study_planner", "second"),
-      ("staff", "موظف أو إداري", "جداول المدربين، البيانات، ملفات PDF", "trainer_schedule", "third"),
-      ("all", "كل الأدوات", "تظهر الأدوات كلها دون ترتيب", "sliders", "ink-2")] %}
+      ] %}
     <label class="aud-card" style="--tc:var(--{{ hue }})">
       <input type="radio" name="{{ name }}" value="{{ key }}"{% if current == key %} checked{% endif %}>
       <span class="aud-ico">{{ icon(ico, 22) }}</span>

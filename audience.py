@@ -3,7 +3,8 @@
 
 AUDIENCES = (("teacher", "معلم أو مدرب"), ("student", "طالب"), ("staff", "موظف أو إداري"))
 # the sign-up asks معلم or مدرب apart: the same tools (a trainer is shown the teacher's), the trainer with an institute's words
-CHOICES = tuple(k for k, _ in AUDIENCES) + ("trainer", "all")
+# (طالب and موظف are no longer offered: the platform is for teachers and trainers; a saved one is dropped)
+CHOICES = ("teacher", "trainer")
 TEACHING = ("teacher", "trainer")
 LABELS = dict(AUDIENCES) | {"all": "كل الأدوات"}
 
