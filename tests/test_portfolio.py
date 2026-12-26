@@ -78,7 +78,7 @@ def _guest_owner(client):
 # ---------------------------------------------------------------- the page
 
 def test_page_shows_eight_numbered_steps(guest):
-    html = guest.get("/portfolio").text
+    html = guest.get("/portfolio?v=institute").text
     assert [label for _, label in portfolio.STEPS] == ["الملفات الشخصية", "تقسيم الجدول", "توزيع المنهج",
                                                        "معدّ الدروس", "أنشطة الصف", "العروض والاختبارات",
                                                        "حالات الضعف وعلاجها", "المراجعة والتصدير"]
@@ -617,7 +617,7 @@ def test_a_visitor_who_signs_in_keeps_the_documents(guest):
     name = "visitor_then_teacher"
     db.create_user(name, PASSWORD, "أ. معلم")
     assert guest.post("/auth/login", json={"username": name, "password": PASSWORD}).status_code == 200
-    page = guest.get("/portfolio")
+    page = guest.get("/portfolio?v=institute")
     guest.headers["X-CSRF-Token"] = re.search(r'name="csrf-token" content="([^"]+)"', page.text).group(1)
     assert guest.post("/portfolio/api/files/check", json={"ids": [doc["id"]]}).json()["missing"] == []
     state = portfolio.blank_state()

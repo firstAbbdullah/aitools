@@ -471,8 +471,20 @@ BUILDERS = {"schedule": section_schedule, "curriculum": section_curriculum, "les
 WITH_FILES = {"personal": section_personal, "decks": section_decks, "remedial": section_remedial}
 
 
+def _edition(state: dict | None):
+    """The order, titles and file names of the parts: the institutes' steps, or the schools' eleven elements."""
+    import portfolio_school as ps
+    if ps.is_school(state):
+        order = [("personal", TITLES["personal"]), *[(k, t) for k, t, _a, _h in ps.STANDARDS]]
+        return order, {**TITLES, **ps.TITLES}, {**FILE_NAMES, **ps.FILE_NAMES}
+    return SECTIONS, TITLES, FILE_NAMES
+
+
 def sections(state: dict, owner: ev.Owner | None = None) -> dict:
     """Every output that has content, by key."""
+    import portfolio_school as ps
+    if ps.is_school(state):
+        return ps.sections(state, owner)
     out = {}
     for key, _title in SECTIONS:
         sec = WITH_FILES[key](state, owner) if key in WITH_FILES else BUILDERS[key](state)
@@ -821,6 +833,22 @@ class Part:
     documents: list = field(default_factory=list)  # (group, title, pdf bytes)
 
 
+def _SCHOOL_ABOUT() -> dict:
+    import portfolio_school as ps
+    return ps.ABOUT
+
+
+def part_label(n: int, part: Part, school: bool) -> tuple:
+    """The number and the line over a part's title: «القسم الثالث» in order, but in the schools' edition an element
+    keeps its own number in the performance evaluation («العنصر الثالث») and the teacher's documents have none."""
+    if school:
+        if part.key in _SCHOOL_ABOUT():
+            k = int(part.key[1:])
+            return k, f"العنصر {ORDINALS[k - 1]}" if k <= len(ORDINALS) else f"العنصر {eastern(k)}"
+        return None, "الملفات الشخصية"
+    return n, (f"القسم {ORDINALS[n - 1]}" if n <= len(ORDINALS) else f"القسم {eastern(n)}")
+
+
 def parts(pkg: Package) -> list[Part]:
     """The parts in the order of the file: each kind of the teacher's documents (qualification, CV, certificates),
     then the tools' sections."""
@@ -831,6 +859,8 @@ def parts(pkg: Package) -> list[Part]:
                 docs = [a for a in sec.attachments if a[0] == group]
                 if docs:
                     out.append(Part(cat, group, ABOUT[cat], None, docs))
+        elif sec.key in _SCHOOL_ABOUT():  # an element of the performance evaluation, then its evidence
+            out.append(Part(sec.key, sec.title, _SCHOOL_ABOUT()[sec.key], sec, sec.attachments))
         elif sec.key == "decks":  # the pages themselves; the divider names the lessons
             out.append(Part(sec.key, sec.title, ABOUT[sec.key], None, sec.attachments))
         else:  # a tool's content; the remedial work is followed by its evidence
@@ -874,11 +904,11 @@ def _contents(items: list, width: float, pal) -> list:
                        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
                        ("LINEBELOW", (0, 0), (-1, -1), 0.6, colors.HexColor("#" + D_LINE)),
                        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#" + pal.primary))]
-    for i, (title, about, page) in enumerate(items):
+    for i, (title, about, page, num) in enumerate(items):
         rows.append([branding.pdf_paragraph(eastern(page) if page else "", FB, 14, 1, pal.secondary, page_w - 12),
                      [branding.pdf_paragraph(title, FB, 13.5, 2, pal.primary, text_w - 14),
                       branding.pdf_paragraph(about, F, 9.5, 2, D_MUTED, text_w - 14)],
-                     branding.pdf_paragraph(eastern(i + 1), FX, 15, 1, "FFFFFF", num_w - 12)])
+                     branding.pdf_paragraph(eastern(num) if num else "", FX, 15, 1, "FFFFFF", num_w - 12)])
         if i % 2 == 0:
             style.append(("BACKGROUND", (0, i), (1, i), colors.HexColor("#" + pal.soft)))
     if rows:
@@ -889,13 +919,13 @@ def _contents(items: list, width: float, pal) -> list:
     return out
 
 
-def _divider(n: int, part: Part, width: float, pal) -> list:
+def _divider(n: int, part: Part, width: float, pal, school: bool = False) -> list:
     """The top of a part's first page: its band (number, «القسم …», title), its line, and its documents; the
     part's own content follows on the same page."""
     from reportlab.lib.units import mm
     from reportlab.platypus import Spacer
-    label = f"القسم {ORDINALS[n - 1]}" if n <= len(ORDINALS) else f"القسم {eastern(n)}"
-    out = [_Heading.mark(_Band.make(part.title, label, n, pal, MARGIN, TOP_MARGIN), part.title, 0, f"p{n}"),
+    num, label = part_label(n, part, school)
+    out = [_Heading.mark(_Band.make(part.title, label, num, pal, MARGIN, TOP_MARGIN), part.title, 0, f"p{n}"),
            Spacer(1, 3 * mm), branding.pdf_paragraph(part.about, F, 13, 2, D_MUTED, width)]
     if part.documents:
         out.append(Spacer(1, 4 * mm))
@@ -909,7 +939,10 @@ def divider_lines(part: Part) -> list[str]:
     """What the divider page lists under the title: each document, or how many when there are many."""
     docs = part.documents
     if part.section is not None:  # the evidence after a table: named once, not one by one
-        return [f"يليها: {EVIDENCE_GROUP} ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})"]
+        if not docs:
+            return []
+        group = "الشواهد" if part.key in _SCHOOL_ABOUT() else EVIDENCE_GROUP
+        return [f"يليها: {group} ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})"]
     if len(docs) > DIVIDER_LIST:
         return [f"{len(docs)} ملفًا ({branding.pages_text(sum(_pages(pdf) for _g, _t, pdf in docs))})."]
     if part.key == "decks":  # a lesson's presentation is one page: its name is enough
@@ -933,14 +966,15 @@ def _story(pkg: Package, width: float, height: float, pages: list | None) -> lis
     story = []
     if pkg.cover is not None:  # the combined file: title page, contents, then each part after its divider page
         found = parts(pkg)
+        school = any(p.key in _SCHOOL_ABOUT() for p in found)
         story += _cover_flowables(pkg, width, height)
-        story += _contents([(p.title, p.about, pages[i] if pages else 0) for i, p in enumerate(found)], width,
-                           pkg.ident.palette)
+        story += _contents([(p.title, p.about, pages[i] if pages else 0, part_label(i + 1, p, school)[0]) for i, p in enumerate(found)],
+                           width, pkg.ident.palette)
         index = 0
         for n, part in enumerate(found, 1):
             if n > 1:
                 story.append(PageBreak())
-            story += _divider(n, part, width, pkg.ident.palette)
+            story += _divider(n, part, width, pkg.ident.palette, school)
             if part.section is not None:  # on the same page, under the band
                 story += _pdf_blocks(part.section, width, pkg.ident.palette, f"s{n}")
             if part.documents:
@@ -957,7 +991,8 @@ def _story(pkg: Package, width: float, height: float, pages: list | None) -> lis
         head = Spacer(1, 1)
         head._toc = ("الملاحق", 0, "appendix")
         index = 0
-        for group in GROUP_ORDER:
+        import portfolio_school as ps
+        for group in GROUP_ORDER + ps.GROUPS:
             docs = [a for a in atts if a[0] == group]
             if docs:  # each kind starts on the page of its first document: [break, (appendix), kind, slot, ...]
                 slots = _slots(docs, index, 2)
@@ -970,7 +1005,9 @@ def _story(pkg: Package, width: float, height: float, pages: list | None) -> lis
 
 def _attachments(pkg: Package) -> list:
     """The documents drawn into the file, in its order (by kind, in the order of GROUP_ORDER)."""
-    return sorted([a for sec in pkg.sections for a in sec.attachments], key=lambda a: GROUP_ORDER.index(a[0]))
+    import portfolio_school as ps
+    order = GROUP_ORDER + ps.GROUPS
+    return sorted([a for sec in pkg.sections for a in sec.attachments], key=lambda a: order.index(a[0]) if a[0] in order else len(order))
 
 
 def render_pdf(pkg: Package) -> tuple[bytes, int]:
@@ -1060,10 +1097,11 @@ def place_documents(data: bytes, attachments: list, slots: list, pkg: Package) -
 
 
 def package(key: str, secs: dict, profile: dict | None, ident: branding.Identity, state: dict | None = None) -> Package:
+    import portfolio_school as ps
     if key == "all":
-        return Package("ملف الإنجاز", ident, _cover(profile, state), list(secs.values()), "all",
-                       " · ".join(sec.title for sec in secs.values()))
-    return Package(TITLES[key], ident, None, [secs[key]], key)
+        sub = "عناصر تقييم الأداء الوظيفي" if ps.is_school(state) else " · ".join(sec.title for sec in secs.values())
+        return Package("ملف الإنجاز", ident, _cover(profile, state), list(secs.values()), "all", sub)
+    return Package(_edition(state)[1][key], ident, None, [secs[key]], key)
 
 
 def human_size(n: int) -> str:
@@ -1083,16 +1121,17 @@ def build(state: dict, logo: bytes | None, profile: dict | None, wanted: list, b
     picked = chosen_colors(state.get("colors"))
     if picked:  # colours the teacher picked from the logo win over the ones read from it
         ident.palette = custom_palette(*picked)
-    keys = [k for k, _ in SECTIONS if k in secs and k in wanted]
+    order, titles, names = _edition(state)
+    keys = [k for k, _ in order if k in secs and k in wanted]
     out = []
 
     def add(key, fmt, content, pages, title):
-        out.append({"key": f"{key}-{fmt}", "name": f"{FILE_NAMES[key]}.{fmt}", "fmt": fmt, "content": content,
+        out.append({"key": f"{key}-{fmt}", "name": f"{names[key]}.{fmt}", "fmt": fmt, "content": content,
                     "pages": pages, "size": len(content), "size_text": human_size(len(content)), "title": title})
 
     for key in keys:
-        data, pages = render_pdf(package(key, secs, profile, ident))
-        add(key, "pdf", data, pages, TITLES[key])
+        data, pages = render_pdf(package(key, secs, profile, ident, state))
+        add(key, "pdf", data, pages, titles[key])
     whole = package("all", secs, profile, ident, state) if {"pdf", "docx"} & set(bundles) else None
     if "pdf" in bundles:
         data, pages = render_pdf(whole)
@@ -1106,9 +1145,9 @@ def build(state: dict, logo: bytes | None, profile: dict | None, wanted: list, b
     if "zip" in bundles:
         singles = [o for o in out if o["fmt"] == "pdf" and o["key"] != "all-pdf"]
         if not singles:  # a ZIP alone: every output
-            for key in [k for k, _ in SECTIONS if k in secs]:
-                data, _pages = render_pdf(package(key, secs, profile, ident))
-                singles.append({"name": f"{FILE_NAMES[key]}.pdf", "content": data})
+            for key in [k for k, _ in order if k in secs]:
+                data, _pages = render_pdf(package(key, secs, profile, ident, state))
+                singles.append({"name": f"{names[key]}.pdf", "content": data})
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for o in singles:

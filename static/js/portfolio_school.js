@@ -1,0 +1,262 @@
+/* ملف الإنجاز للمدارس: the teacher's documents, then the eleven elements of the performance evaluation, each with
+   its evidence and a note, then the files. The state is kept in sessionStorage; the files go to the same storage as
+   the other portfolio (/portfolio/api/files) and the build is the same (/portfolio/api/build, edition «school»). */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const CFG = JSON.parse($('ps-data').textContent);
+  const KEY = 'ps-state';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const confirmBox = (m, o) => (window.platformConfirm ? window.platformConfirm(m, o) : Promise.resolve(window.confirm(m)));
+  const stem = n => String(n || '').replace(/\.[A-Za-z0-9]{2,5}$/, '');
+  const kb = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  const STD = CFG.standards, ORDER = ['personal', ...STD.map(s => s.key), 'export'];
+  const CATS = CFG.categories;
+  const blank = () => ({edition: 'school', at: 'personal', personal: [], standards: Object.fromEntries(STD.map(s => [s.key, {note: '', files: []}])),
+    cover: {}, logo: null, bundles: ['pdf']});
+  let S = blank(), lastBuild = null;
+
+  function msg(text, kind) {
+    $('ps-msg').innerHTML = text ? `<div class="alert ${kind || ''}" role="${kind === 'error' ? 'alert' : 'status'}">${esc(text)}</div>` : '';
+    if (text && kind === 'error') $('ps-msg').scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  }
+  async function api(url, opts = {}) {
+    const init = {method: opts.method || 'GET', headers: {}};
+    if (opts.json !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.json); }
+    if (opts.form) init.body = opts.form;
+    const res = await fetch(url, init);
+    if (opts.blob && res.ok) return res;
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) throw new Error(data && typeof data.detail === 'string' ? data.detail : (res.status === 413 ? 'حجم الملف أكبر من المسموح.' : 'تعذّر إتمام الطلب، حاول مرة أخرى.'));
+    return data;
+  }
+  const busy = (btn, on, label) => {
+    if (!btn) return;
+    if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || 'جارٍ العمل…'; btn.disabled = true; }
+    else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
+  };
+  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* full */ } };
+  const listOf = key => key === 'personal' ? S.personal : S.standards[key].files;
+  const done = key => (key === 'personal' ? S.personal.length : (S.standards[key].files.length || S.standards[key].note.trim()));
+
+  // ---------------------------------------------------------------- navigation
+  function nav() {
+    const n = STD.filter(s => done(s.key)).length;
+    $('ps-progress-bar').style.width = (100 * n / STD.length) + '%';
+    $('ps-progress').setAttribute('aria-valuenow', n);
+    $('ps-progress-label').textContent = `عناصر فيها شواهد: ${n} من ${STD.length}`;
+    document.querySelectorAll('[data-n]').forEach(el => {
+      const k = el.dataset.n, c = listOf(k).length;
+      el.textContent = c ? `${c}` : '';
+      el.closest('.ps-step').classList.toggle('done', !!done(k));
+    });
+  }
+  function go(key, focus) {
+    S.at = ORDER.includes(key) ? key : 'personal'; save();
+    document.querySelectorAll('.ps-panel').forEach(p => { p.hidden = p.dataset.panel !== S.at; });
+    document.querySelectorAll('.ps-step').forEach(b => b.classList.toggle('on', b.dataset.go === S.at));
+    const i = ORDER.indexOf(S.at);
+    $('ps-prev').disabled = i === 0;
+    $('ps-next').hidden = i === ORDER.length - 1;
+    const std = STD.findIndex(s => s.key === S.at);
+    $('ps-where').textContent = std >= 0 ? `العنصر ${std + 1} من ${STD.length}` : (S.at === 'personal' ? 'البداية' : 'آخر خطوة');
+    if (S.at === 'export') renderExport();
+    if (focus) { const h = document.querySelector(`[data-panel="${S.at}"] h2`); h.setAttribute('tabindex', '-1'); h.focus(); window.scrollTo({top: 0, behavior: 'smooth'}); }
+  }
+  document.querySelectorAll('.ps-step').forEach(b => { b.onclick = () => go(b.dataset.go, true); });
+  $('ps-prev').onclick = () => go(ORDER[ORDER.indexOf(S.at) - 1], true);
+  $('ps-next').onclick = () => go(ORDER[ORDER.indexOf(S.at) + 1], true);
+
+  // ---------------------------------------------------------------- files of a part
+  function render(key) {
+    const list = document.querySelector(`[data-list="${key}"]`), docs = listOf(key);
+    list.innerHTML = docs.length ? '' : `<li class="muted">${key === 'personal' ? 'لم تُرفع ملفات بعد. هذه الخطوة اختيارية.' : 'لا شواهد بعد لهذا العنصر.'}</li>`;
+    docs.forEach((d, i) => {
+      const li = document.createElement('li');
+      li.className = 'pf-doc' + (d.missing ? ' missing' : '');
+      li.innerHTML = `<span class="pf-doc-file"><span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span> <span class="muted">${kb(d.size || 0)}</span>${d.missing ? '<span class="pf-doc-gone" role="alert">لم يعد هذا الملف على الخادم؛ احذفه وارفعه مرة أخرى.</span>' : ''}</span>
+        ${key === 'personal' ? `<label class="field">النوع<select data-k="category">${Object.entries(CATS).map(([k, l]) => `<option value="${k}"${d.category === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
+        <label class="field pf-doc-title">العنوان في ملف الإنجاز<input type="text" maxlength="160" data-k="title" value="${esc(d.title || '')}"></label>
+        <span class="row pf-doc-tools"><button type="button" class="btn ghost sm" data-up aria-label="للأعلى"${i ? '' : ' disabled'}>▲</button><button type="button" class="btn ghost sm" data-down aria-label="للأسفل"${i < docs.length - 1 ? '' : ' disabled'}>▼</button><button type="button" class="btn ghost sm" data-del>حذف</button></span>`;
+      li.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { d[el.dataset.k] = el.value; save(); }));
+      const move = to => { docs.splice(to, 0, docs.splice(i, 1)[0]); save(); render(key); };
+      li.querySelector('[data-up]').onclick = () => move(i - 1);
+      li.querySelector('[data-down]').onclick = () => move(i + 1);
+      li.querySelector('[data-del]').onclick = async () => {
+        if (!await confirmBox(`حذف «${d.title || d.name}» من ملف الإنجاز؟`, {ok: 'حذف', danger: true})) return;
+        docs.splice(i, 1); save(); render(key); nav();
+        if (!ORDER.some(k => k !== 'export' && listOf(k).some(x => x.id === d.id))) api('/portfolio/api/files/' + d.id, {method: 'DELETE'}).catch(() => {});
+      };
+      list.appendChild(li);
+    });
+    nav();
+  }
+  async function upload(file, role) {
+    const form = new FormData(); form.append('file', file); form.append('role', role);
+    return (await api('/portfolio/api/files', {method: 'POST', form})).file;
+  }
+  async function addFiles(key, files) {
+    const docs = listOf(key), max = key === 'personal' ? CFG.limits.personal : CFG.limits.per;
+    const drop = document.querySelector(`[data-drop="${key}"]`);
+    let n = 0;
+    drop.classList.add('busy');
+    try {
+      for (const f of files) {
+        if (docs.length >= max) { msg(`الحد ${max} ملفًا في هذا القسم.`, 'error'); break; }
+        try {
+          const meta = await upload(f, key === 'personal' ? 'personal' : 'evidence');
+          docs.push({...meta, title: stem(meta.name), ...(key === 'personal' ? {category: meta.category || 'certificate'} : {})});
+          n++; save(); render(key);
+        } catch (err) { msg(`«${f.name}»: ${err.message}`, 'error'); }
+      }
+    } finally { drop.classList.remove('busy'); }
+    if (n) msg(n === 1 ? 'أُضيف ملف واحد.' : `أُضيفت ${n} ملفات.`, 'ok');
+  }
+  document.querySelectorAll('[data-file]').forEach(inp => {
+    const key = inp.dataset.file;
+    inp.onchange = async () => { const files = [...inp.files]; inp.value = ''; key === 'logo' ? setLogo(files[0]) : addFiles(key, files); };
+    const drop = inp.closest('[data-drop]');
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const files = [...e.dataTransfer.files]; key === 'logo' ? setLogo(files[0]) : addFiles(key, files); });
+  });
+  document.querySelectorAll('[data-note]').forEach(t => { t.oninput = () => { S.standards[t.dataset.note].note = t.value; save(); nav(); }; });
+
+  // ---------------------------------------------------------------- evidence made from «صفوفي»: the page asks the class tools for the file
+  const KINDS = {attendance: 'تقرير الحضور والغياب', marks: 'سجل الدرجات', monthly: 'التقرير الشهري'};
+  const SUGGEST = {s9: 'attendance', s1: 'attendance', s10: 'monthly', s5: 'monthly', s3: 'monthly', s11: 'marks'};
+  let months = null;
+  function autoPanel(box) {
+    const key = box.dataset.auto, body = box.querySelector('.ps-auto-body');
+    const kind = SUGGEST[key] || 'monthly';
+    body.innerHTML = `<p class="muted">ملف من بيانات صفك في المنصة، يُضاف شاهدًا لهذا العنصر.</p>
+      <div class="ps-auto-grid">
+        <label class="field">الصف<select data-a="grade">${CFG.grades.map(g => `<option value="${g.id}">${esc(g.name)}${g.archived ? ' (مؤرشف)' : ''}</option>`).join('')}</select></label>
+        <label class="field">الملف<select data-a="kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="field" data-show="monthly attendance">الشهر<select data-a="month"></select></label>
+        <label class="field" data-show="marks">السجل<select data-a="book"></select></label>
+      </div>
+      <button type="button" class="btn secondary sm" data-a="go">إضافة الشاهد</button>`;
+    const pick = n => body.querySelector(`[data-a="${n}"]`);
+    const sync = async () => {
+      const k = pick('kind').value;
+      body.querySelectorAll('[data-show]').forEach(el => { el.hidden = !el.dataset.show.split(' ').includes(k); });
+      if (k !== 'marks' && !months) {
+        try { months = (await api(`/profile/classes/${pick('grade').value}/monthly`)).months; } catch (e) { months = []; }
+      }
+      if (k !== 'marks') pick('month').innerHTML = (months || []).map((m, i) => `<option value="${i}">${esc(m.label)}</option>`).join('');
+      if (k === 'marks') {
+        try {
+          const b = (await api(`/profile/classes/${pick('grade').value}/marks`)).books || [];
+          pick('book').innerHTML = b.length ? b.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('') : '<option value="">لا يوجد سجل درجات لهذا الصف</option>';
+        } catch (e) { pick('book').innerHTML = ''; }
+      }
+    };
+    pick('kind').onchange = sync; pick('grade').onchange = sync;
+    sync();
+    pick('go').onclick = async e => {
+      const btn = e.currentTarget, gid = pick('grade').value, k = pick('kind').value;
+      const grade = (CFG.grades.find(g => String(g.id) === gid) || {}).name || '';
+      const m = (months || [])[+pick('month').value];
+      let url, body2, name;
+      if (k === 'marks') {
+        if (!pick('book').value) { msg('لا يوجد سجل درجات لهذا الصف بعد.', 'error'); return; }
+        url = `/profile/classes/${gid}/marks/export/pdf`; body2 = {book: pick('book').value};
+        name = `سجل الدرجات - ${grade} - ${pick('book').selectedOptions[0].textContent}.pdf`;
+      } else {
+        if (!m) { msg('اختر الشهر.', 'error'); return; }
+        url = k === 'attendance' ? `/profile/classes/${gid}/attendance/export/pdf` : `/profile/classes/${gid}/monthly/file`;
+        body2 = {start: m.start, end: m.end, label: m.label, calendar: m.calendar};
+        name = `${KINDS[k]} - ${grade} - ${m.label}.pdf`;
+      }
+      busy(btn, true, 'جارٍ تجهيز الملف…');
+      try {
+        if (listOf(key).length >= CFG.limits.per) throw new Error(`الحد ${CFG.limits.per} ملفًا في هذا العنصر.`);
+        const res = await api(url, {method: 'POST', json: body2, blob: true});
+        const meta = await upload(new File([await res.blob()], name, {type: 'application/pdf'}), 'evidence');
+        listOf(key).push({...meta, title: stem(name)}); save(); render(key);
+        msg(`أُضيف «${stem(name)}».`, 'ok');
+      } catch (err) { msg(err.message, 'error'); }
+      busy(btn, false);
+    };
+  }
+  document.querySelectorAll('[data-auto]').forEach(box => box.addEventListener('toggle', () => { if (box.open && !box.dataset.ready) { box.dataset.ready = '1'; autoPanel(box); } }));
+
+  // ---------------------------------------------------------------- export
+  async function setLogo(file) {
+    if (!file) return;
+    try { const meta = await upload(file, 'logo'); S.logo = {id: meta.id, name: meta.name}; save(); renderExport(); msg('أُضيف الشعار.', 'ok'); }
+    catch (err) { msg(err.message, 'error'); }
+  }
+  $('ps-logo-remove').onclick = () => { S.logo = null; save(); renderExport(); };
+  function renderExport() {
+    const rows = [['personal', 'الملفات الشخصية'], ...STD.map((s, i) => [s.key, `${i + 1}. ${s.title}`])].map(([k, t]) => {
+      const n = listOf(k).length, note = k !== 'personal' && S.standards[k].note.trim();
+      return `<li class="${n || note ? 'ok' : 'empty'}"><button type="button" class="link" data-jump="${k}">${esc(t)}</button> <span class="muted">${n ? `${n} ${n === 1 ? 'ملف' : 'ملفات'}` : (note ? 'وصف فقط' : 'فارغ')}</span></li>`;
+    }).join('');
+    const empty = STD.filter(s => !done(s.key)).length;
+    $('ps-review').innerHTML = `<ul class="ps-review">${rows}</ul>${empty ? `<p class="alert" role="status">${empty} من العناصر بلا شواهد؛ لا تظهر في الملف. تقدر ترجع لها وتكمّلها.</p>` : ''}`;
+    $('ps-review').querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => go(b.dataset.jump, true); });
+    document.querySelectorAll('input[name=ps-bundle]').forEach(c => { c.checked = S.bundles.includes(c.value); c.onchange = () => { S.bundles = [...document.querySelectorAll('input[name=ps-bundle]:checked')].map(x => x.value); save(); }; });
+    document.querySelectorAll('[data-cover]').forEach(i => { i.value = S.cover[i.dataset.cover] || ''; i.oninput = () => { S.cover[i.dataset.cover] = i.value; save(); }; });
+    $('ps-logo-remove').hidden = !S.logo;
+    $('ps-logo-note').textContent = S.logo ? `الشعار: «${stem(S.logo.name)}». تأخذ الملفات ألوانه.` : 'تأخذ الملفات ألوان الشعار.' + (CFG.signed ? ' بدونه تُستخدم ألوان ملفك الشخصي.' : '');
+  }
+  $('ps-build').onclick = async e => {
+    const btn = e.currentTarget;
+    if (!S.bundles.length) { msg('اختر ملفًا واحدًا على الأقل.', 'error'); return; }
+    busy(btn, true, 'جارٍ توليد ملف الإنجاز…'); $('ps-out').innerHTML = '';
+    try {
+      const out = await api('/portfolio/api/build', {method: 'POST', json: {state: S, outputs: [], bundles: S.bundles}});
+      lastBuild = out;
+      const FMT = {pdf: 'PDF', zip: 'ZIP', docx: 'Word'};
+      $('ps-out').innerHTML = (out.warnings || []).map(w => `<div class="alert" role="status">${esc(w)}</div>`).join('') +
+        `<ul class="pf-built">${out.outputs.map(o => `<li><b>${esc(o.title)}</b> <span class="badge">${FMT[o.fmt]}</span> <span class="muted">${o.pages ? `${o.pages} صفحة · ` : ''}${esc(o.size_text)}</span>
+          <a class="btn sm" href="/portfolio/api/build/${encodeURIComponent(out.token)}/${encodeURIComponent(o.key)}" data-dl>تنزيل</a>
+          ${o.fmt === 'pdf' ? `<button type="button" class="btn ghost sm" data-pv="${esc(o.key)}">معاينة</button>` : ''}</li>`).join('')}</ul>` +
+        (out.guest ? '<p class="muted">بصفتك زائرًا يُحذف الملف من الخادم بعد تنزيله.</p>' : '<p class="muted">حُفظت نسخة PDF في «ملفاتي».</p>');
+      $('ps-out').querySelectorAll('[data-pv]').forEach(b => { b.onclick = () => preview(b.dataset.pv); });
+    } catch (err) { msg(err.message, 'error'); }
+    busy(btn, false);
+  };
+  async function preview(key) {
+    let d = $('ps-preview');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'ps-preview'; d.className = 'pf-preview';
+      d.innerHTML = '<div class="row between"><h2 style="margin:0">معاينة</h2><button type="button" class="btn ghost sm" data-close>إغلاق</button></div><div class="pf-preview-pages" id="ps-preview-pages"></div>';
+      document.body.appendChild(d); d.querySelector('[data-close]').onclick = () => d.close();
+    }
+    const pages = $('ps-preview-pages'); pages.innerHTML = '<p class="muted">جارٍ تجهيز المعاينة…</p>'; d.showModal();
+    try {
+      const out = await api(`/portfolio/api/build/${encodeURIComponent(lastBuild.token)}/${encodeURIComponent(key)}/preview?count=8`);
+      pages.innerHTML = out.kind === 'pages' ? out.pages.map(p => `<img src="${p.src}" alt="الصفحة ${p.n}" width="${p.width}" height="${p.height}">`).join('') : `<p class="muted">${esc(out.message || 'لا تتوفر معاينة.')}</p>`;
+    } catch (err) { pages.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; }
+  }
+
+  $('ps-reset').onclick = async () => {
+    if (!await confirmBox('البدء من جديد؟ تُمسح الشواهد والبيانات من هذه الصفحة.', {ok: 'البدء من جديد', danger: true})) return;
+    S = blank(); save(); load();
+  };
+
+  // ---------------------------------------------------------------- start
+  async function load() {
+    ORDER.filter(k => k !== 'export').forEach(render);
+    document.querySelectorAll('[data-note]').forEach(t => { t.value = S.standards[t.dataset.note].note || ''; });
+    go(S.at);
+    const ids = ORDER.filter(k => k !== 'export').flatMap(k => listOf(k).map(d => d.id));
+    if (!ids.length) return;
+    try {
+      const gone = new Set((await api('/portfolio/api/files/check', {method: 'POST', json: {ids}})).missing);
+      ORDER.filter(k => k !== 'export').forEach(k => { listOf(k).forEach(d => { d.missing = gone.has(d.id); }); render(k); });
+    } catch (e) { /* offline: checked at build */ }
+  }
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    if (saved && saved.edition === 'school') {
+      S = {...blank(), ...saved};
+      STD.forEach(s => { S.standards[s.key] = {note: '', files: [], ...(saved.standards || {})[s.key]}; });
+    }
+  } catch (e) { /* start blank */ }
+  load();
+})();

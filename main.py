@@ -47,6 +47,7 @@ import behaviour
 import remedial
 import timetable
 import org_timetable
+import portfolio_school
 import school_calendar
 import monthly
 import terms
@@ -3569,9 +3570,34 @@ def _pf_profile_colors(user: dict | None) -> dict | None:
     return portfolio_exporters.palette_json(logo) if logo else None
 
 
+@app.get("/portfolio/school", response_class=HTMLResponse)
+async def portfolio_school_page(request: Request):
+    """ملف الإنجاز للمدارس: the eleven elements of the teacher's performance evaluation."""
+    user = auth.current_user(request)
+    grades = []
+    if user and await run_in_threadpool(billing.can_use, user["id"], "teacher"):
+        grades = [{"id": g["id"], "name": g["name"], "archived": bool(g["archived"])}
+                  for g in await run_in_threadpool(db.bank_tree, user["id"])]
+    response = templates.TemplateResponse(request, "portfolio_school.html", {
+        "user": user, "is_admin": auth.is_admin(request), "page": "portfolio",
+        "standards": [{"key": k, "title": t, "about": a, "hints": h} for k, t, a, h in portfolio_school.STANDARDS],
+        "limits": {"per": portfolio_school.MAX_PER_STANDARD, "personal": portfolio.MAX_PERSONAL,
+                   "image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
+                   "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024), "note": portfolio_school.NOTE_LEN},
+        "grades": grades, "categories": portfolio.CATEGORIES})
+    response.headers["Cache-Control"] = "no-store"
+    if not user and not portfolio_evidence.GUEST_RE.match(request.cookies.get(PF_COOKIE, "")):
+        response.set_cookie(PF_COOKIE, secrets.token_urlsafe(32), httponly=True, samesite="strict",
+                            secure=auth._secure(request), path="/portfolio")
+    return response
+
+
 @app.get("/portfolio", response_class=HTMLResponse)
 async def portfolio_page(request: Request):
     user = auth.current_user(request)
+    # the schools' edition is arranged on the performance evaluation; the institutes keep this one
+    if request.query_params.get("v") != "institute" and await run_in_threadpool(billing.kind_for, user["id"] if user else None) != "institute":
+        return RedirectResponse("/portfolio/school", status_code=303)
     response = templates.TemplateResponse(request, "portfolio.html", {
         "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "portfolio",
         "steps": portfolio.STEPS,
@@ -3690,7 +3716,8 @@ def _pf_build(owner, state, user, wanted, bundles):
     if gone:
         warnings.append("لم يُضمَّن في الملف: " + "، ".join(f"«{g}»" for g in gone) +
                         "؛ لم يعد موجودًا على الخادم. ارفعه مرة أخرى في الخطوة 1 ثم ولّد الملف من جديد.")
-    for step, titles in portfolio.missing_files(state, owner):
+    gone_files = portfolio_school.missing(state, owner) if portfolio_school.is_school(state) else portfolio.missing_files(state, owner)
+    for step, titles in gone_files:
         warnings.append("لم يُضمَّن في الملف: " + "، ".join(f"«{g}»" for g in titles[:8]) +
                         (f" و{len(titles) - 8} غيرها" if len(titles) > 8 else "") +
                         f"؛ لم يعد موجودًا على الخادم. ارفعه مرة أخرى في {step} ثم ولّد الملف من جديد.")

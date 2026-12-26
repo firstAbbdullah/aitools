@@ -278,18 +278,20 @@ def contents(d: _Doc, parts: list, pages: list):
         cell_props(d, t.cell(i, 0), num_w, fill="primary", pad=(80, 60))
         cell_props(d, t.cell(i, 1), text_w, fill=fill, pad=(80, 160))
         cell_props(d, t.cell(i, 2), page_w, fill=fill, pad=(80, 60))
-        run(d, first_para(d, t.cell(i, 0), align="center", after=0), f"{i + 1:02d}", 15, True, "white")
+        num = px.part_label(i + 1, part, any(p.key in px._SCHOOL_ABOUT() for p in parts))[0]
+        run(d, first_para(d, t.cell(i, 0), align="center", after=0), f"{num:02d}" if num else "", 15, True, "white")
         run(d, first_para(d, t.cell(i, 1), after=1), part.title, 13.5, True)
         run(d, para(d, t.cell(i, 1), after=0), part.about, 9.5, False, "muted")
         field(d, first_para(d, t.cell(i, 2), align="center", after=0), f"PAGEREF part{i + 1} \\h",
               str(pages[i] if i < len(pages) and pages[i] else ""), 14, True, "secondary")
 
 
-def divider(d: _Doc, n: int, part):
+def divider(d: _Doc, n: int, part, school: bool = False):
     doc = d.doc
     para(d, doc, page_break=True, after=0)
     para(d, doc, before=120, after=0)
-    run(d, para(d, doc, after=0), f"{n:02d}", 72, True, "secondary")
+    num = px.part_label(n, part, school)[0]
+    run(d, para(d, doc, after=0), f"{num:02d}" if num else "", 72, True, "secondary")
     p = para(d, doc, after=10, bottom=("secondary", 24, "single", 10), outline=0, keep_next=True)
     run(d, p, part.title, 32, True, "primary")
     bookmark(d, p, f"part{n}")
@@ -472,7 +474,7 @@ def render_docx(pkg: px.Package, pages: list | None = None) -> bytes:
     cover(d, pkg)
     contents(d, found, pages or [])
     for n, part in enumerate(found, 1):
-        divider(d, n, part)
+        divider(d, n, part, any(p.key in px._SCHOOL_ABOUT() for p in found))
         if part.section is not None:
             para(d, d.doc, page_break=True, after=0)
             blocks(d, part.section)
