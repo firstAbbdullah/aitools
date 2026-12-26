@@ -27,6 +27,8 @@
     const tt = d && d.timetable; if (!tt) return null;
     const now = new Date(), day = now.getDay();  // 0 Sunday … 4 Thursday
     if (day > 4) return null;
+    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if ((d.holidays || []).some(([a, b]) => a <= iso && iso <= b)) return null;  // no periods on a holiday (التقويم الدراسي)
     const t = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
     const name = id => (d.grades.find(g => g.id === id) || {}).name || '';
     const list = tt.periods.map((p, i) => ({i, ...p, cell: tt.cells[`${day}-${i}`]})).filter(p => p.cell);

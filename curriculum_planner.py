@@ -66,15 +66,36 @@ def weeks(start: str | None, count, calendar: str = "gregorian") -> dict:
     except (TypeError, ValueError):
         count = DEFAULT_WEEKS
     first, note = parse_start(start)
-    out = []
-    for i in range(count):
-        s = first + timedelta(days=7 * i)
+    notes = [note] if note else []
+    off = _off_days()
+    out, s, skipped = [], first, []
+    while len(out) < count and len(skipped) < 20:
         e = s + timedelta(days=4)
+        labels = [off.get((s + timedelta(days=k)).isoformat(), "") for k in range(5)]
+        if all(labels):  # a whole week of holiday (التقويم الدراسي): the lessons go on the week after
+            skipped.append(labels[0])
+            s += timedelta(days=7)
+            continue
+        i = len(out)
         out.append({"index": i, "label": week_label(i), "start_iso": s.isoformat(), "end_iso": e.isoformat(),
                     "start": fmt_date(s, calendar), "end": fmt_date(e, calendar),
-                    "days": [fmt_date(s + timedelta(days=k), calendar) for k in range(5)]})
+                    "days": [fmt_date(s + timedelta(days=k), calendar) for k in range(5)], "off": labels})
+        s += timedelta(days=7)
+    if skipped:
+        notes.append("تُخطّيت أسابيع الإجازات حسب التقويم الدراسي: " + "، ".join(dict.fromkeys(skipped)) + ".")
+    if any(any(w["off"]) for w in out):
+        notes.append("أيام الإجازة داخل الأسابيع معلّمة في الجدول؛ اضغط «إزاحة الدروس عن الإجازات» لنقل ما فيها إلى ما بعدها.")
     return {"start": first.isoformat(), "calendar": calendar, "calendar_label": CALENDARS[calendar],
-            "weeks": out, "notes": [note] if note else []}
+            "weeks": out, "notes": notes}
+
+
+def _off_days() -> dict[str, str]:
+    try:
+        import school_calendar
+        return school_calendar.off_days()
+    except Exception:  # the plan still works without the calendar
+        log.exception("school calendar unavailable")
+        return {}
 
 
 def clean_title(line: str) -> str:

@@ -9,6 +9,7 @@
     <label class="field">الفصل الدراسي<input type="text" id="cp-term" maxlength="150" placeholder="مثال: الفصل الدراسي الثاني"></label>
   </div>
   <div class="row cp-fields" style="margin-top:12px">
+    <label class="field">من التقويم الدراسي<select id="cp-term-pick"><option value="">— اختر الفصل —</option></select></label>
     <label class="field">بداية الأسبوع الأول (الأحد)<input type="date" id="cp-start"></label>
     <label class="field">عدد الأسابيع<input type="number" id="cp-weeks" min="1" max="{{ cp_max_weeks }}" value="{{ cp_default_weeks }}"></label>
     <label class="field">التقويم

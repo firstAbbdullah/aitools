@@ -46,6 +46,7 @@
     current = which;
     $('back').classList.toggle('hidden', which === 'grades');
     for (const [k, id] of Object.entries(VIEWS)) $(id).classList.toggle('hidden', k !== which);
+    for (const id of ['tt-box', 'sc-box']) document.getElementById(id)?.classList.toggle('hidden', which !== 'grades');  // جدول حصصي والتقويم: with the grades only
     const t = grade ? tone(gIndex(grade)) : 'accent';
     for (const id of ['hub-view', 'subjects-view', 'editor', 'tool-view']) $(id).style.setProperty('--tc', `var(--${t})`);
     const link = (go, label) => `<a href="#" data-go="${go}"><bdi>${esc(label)}</bdi></a>`, here = label => `<b><bdi>${esc(label)}</bdi></b>`;

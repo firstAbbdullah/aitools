@@ -126,6 +126,8 @@
   }
 
   // ---------------------------------------------------------------- الغياب والحضور
+  // التقويم الدراسي: the name of the holiday a day falls in ([[start, end, title]]), or ''
+  const offOf = (d, hol) => ((hol || []).find(([a, b]) => a <= d && d <= b) || [])[2] || '';
   async function attendance() {
     if (!roster.length) { box().innerHTML = noRoster(); return; }
     let day = today(), marks = {};
@@ -191,8 +193,10 @@
     const load = async d => {
       await flush();
       day = d; $('#ct-day').value = d; $('#ct-dayname').textContent = dayName(d);
-      try { marks = (await ctx.call(url(`/attendance?start=${d}&end=${d}`))).days[d] || {}; }
+      let off = '';
+      try { const r = await ctx.call(url(`/attendance?start=${d}&end=${d}`)); marks = r.days[d] || {}; off = offOf(d, r.holidays); }
       catch (err) { msg(err.message, true); marks = {}; }
+      if (off) $('#ct-dayname').insertAdjacentHTML('beforeend', ` <span class="ct-off">إجازة: ${esc(off)} — لا يُحسب في التقرير</span>`);
       render();
     };
     $('#ct-day').onchange = e => { if (e.target.value) load(e.target.value); };
@@ -218,7 +222,7 @@
       if (!r.start || !r.end) return;
       await flush();
       let days;
-      try { days = (await ctx.call(url(`/attendance?start=${r.start}&end=${r.end}`))).days; }
+      try { const res = await ctx.call(url(`/attendance?start=${r.start}&end=${r.end}`)); days = Object.fromEntries(Object.entries(res.days).filter(([d]) => !offOf(d, res.holidays))); }
       catch (err) { $('#ct-summary').innerHTML = `<div class="alert error">${esc(err.message)}</div>`; return; }
       const n = Object.keys(days).length;
       if (!n) { $('#ct-summary').innerHTML = '<p class="muted">لم يُسجَّل حضور في هذه الفترة.</p>'; return; }

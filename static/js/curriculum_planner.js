@@ -73,8 +73,8 @@
       const dates = wk ? `<small>من الأحد ${esc(wk.start)} — إلى الخميس ${esc(wk.end)}</small>` : '';
       const days = row.map((txt, d) => `
         <div class="cp-day">
-          <div class="cp-day-head">${DAYS[d]}${wk ? `<small>${esc(wk.days[d])}</small>` : ''}</div>
-          <div class="cp-cell" data-i="${w * 5 + d}">
+          <div class="cp-day-head">${DAYS[d]}${wk ? `<small>${esc(wk.days[d])}</small>` : ''}${wk?.off?.[d] ? `<small class="cp-off-tag">${esc(wk.off[d])}</small>` : ''}</div>
+          <div class="cp-cell${wk?.off?.[d] ? ' cp-off' : ''}" data-i="${w * 5 + d}">
             <textarea rows="3" placeholder="—" aria-label="${esc(`${wk?.label || 'الأسبوع ' + (w + 1)} - ${DAYS[d]}`)}">${esc(txt)}</textarea>
             <button type="button" class="cp-handle" draggable="true" title="اسحب لتبديل الخانة">⠿</button>
             <button type="button" class="cp-insert" title="إدراج يوم فارغ هنا وإزاحة ما بعده">⤵</button>
@@ -155,6 +155,43 @@
   $('cp-start').addEventListener('change', () => { save(); refreshDates(); });
   $('cp-calendar').addEventListener('change', () => { save(); refreshDates(); });
   $('cp-weeks').addEventListener('change', () => { if (resizeGrid()) { save(); } refreshDates(); });
+  // التقويم الدراسي: a term sets the first Sunday and the number of school weeks (holiday weeks are skipped by the server)
+  (async () => {
+    const pick = $('cp-term-pick');
+    try {
+      const cal = await (await fetch('/api/school-calendar')).json();
+      cal.terms.forEach((t, i) => { pick.insertAdjacentHTML('beforeend', `<option value="${i}">${esc(t.name)} — ${esc(cal.year)}</option>`); });
+      pick.onchange = () => {
+        const t = cal.terms[+pick.value]; if (!t) return;
+        $('cp-start').value = t.start;
+        $('cp-weeks').value = Math.min(maxWeeks(), t.weeks.length);
+        if (!$('cp-term').value) $('cp-term').value = t.name;
+        if (resizeGrid()) save();
+        refreshDates();
+      };
+    } catch (_) { pick.closest('label').remove(); }
+  })();
+  // lessons written on a holiday move to the next school day, the rest shifting with them
+  function avoidOff() {
+    const weeks = state.cal?.weeks || [];
+    const off = i => !!weeks[Math.floor(i / 5)]?.off?.[i % 5];
+    const cells = flat();
+    let moved = 0;
+    for (let i = 0; i < cells.length; i++) {
+      if (off(i) && cells[i]) { cells.splice(i, 0, ''); moved++; }
+    }
+    while (cells.length > state.grid.length * 5 && !cells[cells.length - 1]) cells.pop();
+    if (cells.length > maxWeeks() * 5) { alert('لا تتسع الأسابيع لإزاحة الدروس؛ زد عدد الأسابيع أو احذف بعض الدروس.'); return; }
+    while (cells.length % 5) cells.push('');
+    setFlat(cells);
+    $('cp-weeks').value = state.grid.length;
+    save(); refreshDates();
+    if (window.platformToast) window.platformToast(moved ? `نُقلت ${moved} خانة عن أيام الإجازة.` : 'لا توجد دروس في أيام الإجازة.');
+  }
+  const avoidBtn = document.createElement('button');
+  avoidBtn.type = 'button'; avoidBtn.className = 'btn ghost sm'; avoidBtn.id = 'cp-avoid'; avoidBtn.textContent = 'إزاحة الدروس عن الإجازات';
+  avoidBtn.onclick = avoidOff;
+  $('cp-clear').after(avoidBtn);
   $('cp-clear').onclick = () => {
     if (!confirm('سيتم تفريغ جميع خانات الجدول. هل تريد المتابعة؟')) return;
     state.grid = state.grid.map(() => ['', '', '', '', '']);

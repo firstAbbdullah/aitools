@@ -45,6 +45,7 @@ import quizzes
 import behaviour
 import remedial
 import timetable
+import school_calendar
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -2099,7 +2100,8 @@ async def class_attendance(grade_id: int, request: Request, start: str, end: str
         a, b = classes.period(start, end)
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
-    return {"days": await run_in_threadpool(db.attendance, user["id"], grade_id, a.isoformat(), b.isoformat())}
+    return {"days": await run_in_threadpool(db.attendance, user["id"], grade_id, a.isoformat(), b.isoformat()),
+            "holidays": await run_in_threadpool(school_calendar.holidays, user["id"])}
 
 
 @app.put("/profile/classes/{grade_id}/attendance/{day}")
@@ -2127,8 +2129,9 @@ async def class_attendance_export(grade_id: int, fmt: str, request: Request):
         a, b = classes.period(body.get("start"), body.get("end"))
         days = {} if blank else await run_in_threadpool(db.attendance, user["id"], grade_id, a.isoformat(), b.isoformat())
         ident = await _identity(user, {}, "")
+        off = await run_in_threadpool(school_calendar.off_days, user["id"])
         data = await run_in_threadpool(classes.attendance_file, ident, grade["name"], await _roster(user, grade_id), days,
-                                       a.isoformat(), b.isoformat(), fmt, str(body.get("calendar") or "hijri"), blank)
+                                       a.isoformat(), b.isoformat(), fmt, str(body.get("calendar") or "hijri"), blank, off)
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
     storage.track("export")
@@ -2266,6 +2269,54 @@ async def class_honor_file(grade_id: int, request: Request):
     return _class_file(data, "pdf", f"لوحة-الشرف-{grade['name']}")
 
 
+# ---------- التقويم الدراسي (school_calendar.py): the official year for everyone, the teacher's own days on top ----------
+
+@app.get("/api/school-calendar")
+async def school_calendar_get(request: Request):
+    user = auth.current_user(request)
+    return await run_in_threadpool(school_calendar.summary, user["id"] if user else None)
+
+
+@app.post("/profile/school-calendar/own")
+async def school_calendar_own_add(request: Request):
+    user = auth.require_user(request)
+    try:
+        e = await run_in_threadpool(school_calendar.add_own, user["id"], await _json_body(request))
+    except (classes.ClassError, db.AccountError) as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "event": e}
+
+
+@app.delete("/profile/school-calendar/own/{eid}")
+async def school_calendar_own_delete(eid: str, request: Request):
+    user = auth.require_user(request)
+    if not await run_in_threadpool(school_calendar.delete_own, user["id"], eid):
+        raise HTTPException(404, "اليوم غير موجود.")
+    return {"ok": True}
+
+
+@app.get("/admin/api/school-calendar")
+async def admin_school_calendar(request: Request):
+    auth.require_admin(request)
+    return {"calendar": await run_in_threadpool(school_calendar.official), "kinds": school_calendar.KINDS}
+
+
+@app.put("/admin/api/school-calendar")
+async def admin_school_calendar_save(request: Request):
+    auth.require_admin(request)
+    try:
+        cal = await run_in_threadpool(school_calendar.set_official, (await _json_body(request)).get("calendar"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "calendar": cal}
+
+
+@app.post("/admin/api/school-calendar/reset")
+async def admin_school_calendar_reset(request: Request):
+    auth.require_admin(request)
+    return {"ok": True, "calendar": await run_in_threadpool(school_calendar.reset_official)}
+
+
 # ---------- جدول حصصي (timetable.py): one week for the teacher, read by the bar on every page ----------
 
 async def _timetable(user) -> tuple[dict, list[dict]]:
@@ -2281,7 +2332,8 @@ async def timetable_get(request: Request):
     if not await run_in_threadpool(billing.can_use, user["id"], "teacher"):
         return {"timetable": None}
     tt, grades = await _timetable(user)
-    return {"timetable": tt, "grades": grades, "days": timetable.DAYS, "notify": timetable.NOTIFY, "max_periods": timetable.MAX_PERIODS}
+    return {"timetable": tt, "grades": grades, "days": timetable.DAYS, "notify": timetable.NOTIFY, "max_periods": timetable.MAX_PERIODS,
+            "holidays": await run_in_threadpool(school_calendar.holidays, user["id"])}
 
 
 @app.put("/profile/timetable")

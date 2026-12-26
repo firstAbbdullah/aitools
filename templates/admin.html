@@ -23,7 +23,7 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-cal">التقويم الدراسي</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
@@ -42,6 +42,17 @@
     <div class="row between"><h2>طلبات استعادة كلمة المرور</h2><span class="badge no" id="pwreq-count">0</span></div>
     <p class="muted">مستخدمون نسوا كلمة المرور وليس معهم رمز الاسترداد. تأكد من هوية صاحب الطلب، ثم اضغط «تعيين كلمة مرور» وبلّغه بها بالطريقة التي كتبها. يُحذف الطلب تلقائيًا بعد التعيين.</p>
     <div class="table-wrap"><table class="list"><thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>طريقة التواصل</th><th>وقت الطلب</th><th>إجراءات</th></tr></thead><tbody id="pwreq-body"></tbody></table></div>
+  </section>
+
+  <section class="card" id="sec-cal">
+    <div class="row between"><h2>التقويم الدراسي</h2><button type="button" class="btn ghost sm" id="cal-reset">إرجاع التقويم الأصلي</button></div>
+    <p class="muted">التقويم الرسمي لكل المعلمين: الفصول والإجازات والاختبارات. عدّله إذا غيّرت الوزارة موعدًا، وكل معلم يضيف أيامه الخاصة فوقه. الإجازات لا تُحسب في تقرير الغياب، ولا يظهر فيها شريط الحصة، وتتخطاها «توزيع المنهج».</p>
+    <label class="field" style="max-width:320px">العام الدراسي<input type="text" id="cal-year" maxlength="60"></label>
+    <h3>الفصول الدراسية</h3><div id="cal-terms" class="cal-rows"></div>
+    <button type="button" class="btn ghost sm" id="cal-term-add">+ فصل</button>
+    <h3>الإجازات والاختبارات والمناسبات</h3><div id="cal-events" class="cal-rows"></div>
+    <div class="row"><button type="button" class="btn ghost sm" id="cal-ev-add">+ إضافة</button><button type="button" class="btn sm" id="cal-save">حفظ التقويم</button></div>
+    <div id="cal-msg"></div>
   </section>
 
   <section class="card" id="sec-billing">
@@ -348,6 +359,43 @@ $('sec-billing').addEventListener('change', async e => {
   catch (err) { msg('bl-smsg', err.message, true); loadBilling(); }
 });
 loadBilling();
+
+// ---------- التقويم الدراسي ----------
+let CAL = null, CAL_KINDS = {};
+function drawCal() {
+  $('cal-year').value = CAL.year;
+  $('cal-terms').innerHTML = CAL.terms.map((t, i) => `<div class="row cal-row"><input type="text" maxlength="60" data-tn="${i}" value="${esc(t.name)}" aria-label="اسم الفصل">
+    <label class="field">من<input type="date" data-ta="${i}" value="${t.start}"></label><label class="field">إلى<input type="date" data-tb="${i}" value="${t.end}"></label>
+    <button type="button" class="btn ghost sm" data-tdel="${i}" aria-label="حذف">✕</button></div>`).join('');
+  $('cal-events').innerHTML = CAL.events.map((e, i) => `<div class="row cal-row"><input type="text" maxlength="80" data-en="${i}" value="${esc(e.title)}" aria-label="الاسم">
+    <select data-ek="${i}" aria-label="النوع">${Object.entries(CAL_KINDS).map(([k, v]) => `<option value="${k}" ${k === e.kind ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <label class="field">من<input type="date" data-ea="${i}" value="${e.start}"></label><label class="field">إلى<input type="date" data-eb="${i}" value="${e.end}"></label>
+    <button type="button" class="btn ghost sm" data-edel="${i}" aria-label="حذف">✕</button></div>`).join('');
+}
+async function loadCal() { const r = await api('/admin/api/school-calendar'); CAL = r.calendar; CAL_KINDS = r.kinds; drawCal(); }
+$('sec-cal').addEventListener('input', e => {
+  const t = e.target, ds = t.dataset;
+  if (t.id === 'cal-year') CAL.year = t.value;
+  else if ('tn' in ds) CAL.terms[+ds.tn].name = t.value; else if ('ta' in ds) CAL.terms[+ds.ta].start = t.value; else if ('tb' in ds) CAL.terms[+ds.tb].end = t.value;
+  else if ('en' in ds) CAL.events[+ds.en].title = t.value; else if ('ek' in ds) CAL.events[+ds.ek].kind = t.value;
+  else if ('ea' in ds) CAL.events[+ds.ea].start = t.value; else if ('eb' in ds) CAL.events[+ds.eb].end = t.value;
+});
+$('sec-cal').addEventListener('change', e => { if ('ek' in e.target.dataset) CAL.events[+e.target.dataset.ek].kind = e.target.value; });
+$('sec-cal').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('tdel' in b.dataset) { CAL.terms.splice(+b.dataset.tdel, 1); drawCal(); }
+  else if ('edel' in b.dataset) { CAL.events.splice(+b.dataset.edel, 1); drawCal(); }
+  else if (b.id === 'cal-term-add') { CAL.terms.push({name: '', start: '', end: ''}); drawCal(); }
+  else if (b.id === 'cal-ev-add') { CAL.events.push({title: '', kind: 'holiday', start: '', end: ''}); drawCal(); }
+  else if (b.id === 'cal-save') {
+    try { CAL = (await api('/admin/api/school-calendar', {method: 'PUT', body: JSON.stringify({calendar: CAL})})).calendar; drawCal(); msg('cal-msg', 'حُفظ التقويم لكل المعلمين.'); }
+    catch (err) { msg('cal-msg', err.message, true); }
+  } else if (b.id === 'cal-reset') {
+    if (!confirm('إرجاع التقويم الأصلي؟ تُحذف تعديلاتك عليه.')) return;
+    CAL = (await api('/admin/api/school-calendar/reset', {method: 'POST'})).calendar; drawCal(); msg('cal-msg', 'رجع التقويم الأصلي.');
+  }
+});
+loadCal().catch(err => msg('cal-msg', err.message, true));
 
 let USERS = [], editing = null;
 const whenU = v => v ? new Date(v).toLocaleString('ar') : '—';

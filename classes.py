@@ -482,7 +482,7 @@ def _xlsx(wb, ident: Identity, subject: str) -> bytes:
 # ---------------------------------------------------------------- attendance
 
 def attendance_file(ident: Identity, grade: str, roster: list[dict], days: dict[str, dict], start: str, end: str,
-                    fmt: str, calendar: str = "hijri", blank: bool = False) -> bytes:
+                    fmt: str, calendar: str = "hijri", blank: bool = False, off: dict | None = None) -> bytes:
     """تقرير الحضور: a summary per student and a day-by-day sheet for the period.
     With blank, a كشف to print and fill by hand: the roster and an empty column for each school day (Sun–Thu)."""
     calendar = calendar if calendar in CALENDARS else "hijri"
@@ -491,8 +491,10 @@ def attendance_file(ident: Identity, grade: str, roster: list[dict], days: dict[
         raise ClassError("أضف طلاب الصف أولًا في «كشف الطلاب».")
     span = f"من {full_date(a, calendar)} إلى {full_date(b, calendar)}"
     if blank:
-        cols = [a + timedelta(n) for n in range((b - a).days + 1) if (a + timedelta(n)).weekday() in (6, 0, 1, 2, 3)][:31]
+        cols = [a + timedelta(n) for n in range((b - a).days + 1)
+                if (a + timedelta(n)).weekday() in (6, 0, 1, 2, 3) and (a + timedelta(n)).isoformat() not in (off or {})][:31]
     else:
+        days = {d: m for d, m in days.items() if d not in (off or {})}  # a day marked by mistake in a holiday is not counted
         cols = sorted(date.fromisoformat(d) for d in days if a.isoformat() <= d <= b.isoformat())
     ident.title = ident.title or ("كشف الحضور والغياب" if blank else "تقرير الحضور والغياب")
     ident.extra = [("الصف", grade), ("الفترة", span)] + ([("أيام مسجّلة", str(len(cols)))] if not blank else [])

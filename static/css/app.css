@@ -3010,3 +3010,25 @@ main > section.card[hidden]{display:none}
 #tt-copy-to{margin-top:6px}
 @media (max-width:560px){.tt-row{grid-template-columns:1fr 1fr}.tt-row .tt-num{grid-column:1/-1;flex-direction:row;gap:8px}}
 @media (max-width:560px){.tt-bar{font-size:.86rem}.tt-bar-in{flex-wrap:nowrap;align-items:center;gap:6px}.tt-bar-ic{display:none}.tt-bar-txt{min-width:0}.tt-bar .btn{white-space:nowrap}}
+.cp-off textarea{background:repeating-linear-gradient(135deg,transparent 0 8px,color-mix(in srgb,#c0392b 7%,transparent) 8px 16px)}
+.cp-off-tag{color:#c0392b;font-weight:600}
+.ct-off{display:inline-block;margin-inline-start:6px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#c0392b 12%,transparent);color:#c0392b;font-size:.85em}
+/* ---------- التقويم الدراسي ---------- */
+.sc-box{margin-top:16px}
+.sc-now{font-size:1.05rem;margin:8px 0}
+.sc-off{color:#c0392b}
+.sc-list{list-style:none;padding:0;margin:10px 0 16px;display:grid;gap:6px}
+.sc-list li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line,#e2e7e3);border-radius:10px;border-inline-start-width:4px}
+.sc-list li>div{flex:1;min-width:0}
+.sc-list li.past{opacity:.55}
+.sc-list li.now{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#164E3B) 35%,transparent)}
+.sc-list li.sc-term{border-inline-start-color:var(--accent,#164E3B);background:color-mix(in srgb,var(--accent,#164E3B) 6%,transparent)}
+.sc-list li.sc-holiday{border-inline-start-color:#c0392b}
+.sc-list li.sc-exam{border-inline-start-color:#b7791f}
+.sc-list li.sc-other{border-inline-start-color:#5a6b7b}
+.sc-kind{flex:none;min-width:84px;font-size:.85rem;font-weight:600;color:var(--muted,#667)}
+.sc-when{font-size:.92rem}
+.sc-when small{display:block;color:var(--muted,#667)}
+.sc-add{border-top:1px dashed var(--line,#e2e7e3);padding-top:12px}
+@media (max-width:560px){.sc-list li{flex-wrap:wrap}.sc-kind{min-width:0;width:100%}}
+.cal-rows{display:grid;gap:6px;margin-bottom:8px}.cal-row{align-items:flex-end;flex-wrap:wrap;gap:6px}.cal-row>input[type=text]{flex:1;min-width:180px}
