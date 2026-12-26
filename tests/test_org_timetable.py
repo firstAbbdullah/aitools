@@ -81,3 +81,20 @@ def test_one_management_page_with_tabs():
     assert "إدارة المدرسة</a>" not in t1.get("/").text  # a trainer has no management link
     _org("school", "on")
     assert browser("onhead").get("/school/calendar", follow_redirects=False).headers["location"] == "/school"
+
+
+def test_small_notes_of_the_review():
+    """A member sees only their workplace's portfolio edition; the profile has five tabs and no «صفوفي» copy;
+    the members table says whose timetable was sent."""
+    s, head, ids = _org("school", "sn")
+    t1 = browser("snt1")
+    assert "نسخة المعاهد" not in t1.get("/portfolio/school").text
+    db.create_user("snfree", PASSWORD, "أ. حر")
+    assert "نسخة المعاهد" in browser("snfree").get("/portfolio/school").text
+    prof = t1.get("/profile").text
+    nav = prof[prof.index('class="page-nav"'):prof.index("</nav>", prof.index('class="page-nav"'))]
+    assert nav.count("<a ") == 5 and 'id="question-bank"' not in prof and 'id="storage"' in prof
+    sup = browser("snvice")
+    sup.put(f"/school/api/timetables/{ids['t1']}", json={"cells": {"0-0": {"course": "أول أ", "subject": "", "room": ""}}})
+    sent = {m["id"]: m["tt_sent"] for m in head.get("/school/api").json()["members"]}
+    assert sent[ids["t1"]] and not sent[ids["t2"]]

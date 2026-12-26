@@ -9,13 +9,12 @@
     </div>
     <div class="row pf-head-actions">
       <button type="button" class="btn secondary sm" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
-      <a class="btn ghost sm" href="/portfolio/school" data-noterms>نسخة المدارس</a>
+      {% if not user or not user.school_id %}<a class="btn ghost sm" href="/portfolio/school" data-noterms>نسخة المدارس</a>{% endif %}
     </div>
   </header>
 
   <div class="pf-status row between" aria-live="polite">
     <span class="muted" id="pf-save-state">{% if user %}يُحفظ تقدّمك في هذه الجلسة تلقائيًا بعد كل خطوة، وتُحفظ الملفات التي تصدّرها في «ملفاتي».{% else %}أنت تستخدم المسار زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط. <a href="/login?next=/portfolio" data-login-next="/portfolio">سجّل الدخول</a> لتُحفظ الملفات التي تصدّرها في «ملفاتي».{% endif %}</span>
-    <button type="button" class="btn ghost sm" id="pf-reset">البدء من جديد</button>
   </div>
 
   <nav class="pf-stepper card" aria-label="خطوات المسار">
@@ -222,6 +221,7 @@
     <span class="muted" id="pf-where"></span>
     <button type="button" class="btn" id="pf-next">التالي ←</button>
   </div>
+  <div class="pf-reset-row"><button type="button" class="btn ghost sm red-text" id="pf-reset">البدء من جديد</button></div>
 
   <dialog id="pf-preview" class="pf-preview" aria-labelledby="pf-preview-title">
     <div class="dialog-head"><h3 id="pf-preview-title">معاينة</h3><button type="button" class="x" data-close aria-label="إغلاق">✕</button></div>

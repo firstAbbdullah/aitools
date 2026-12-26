@@ -599,10 +599,16 @@ async def school_calendar_of_institute_save(request: Request):
     return {"ok": True, "calendar": cal}
 
 
+def _with_timetables(school: dict) -> dict:
+    """Each member with when their timetable was last sent (for the members table)."""
+    sent = {uid: m.get("sent_at") or "" for uid, m in org_timetable.state(school["id"])["members"].items()}
+    return dict(school, members=[dict(m, tt_sent=sent.get(str(m["id"]), "")) for m in school["members"]])
+
+
 @app.get("/school/api")
 async def school_data(request: Request):
     _, school = await run_in_threadpool(_principal, request)
-    return school
+    return await run_in_threadpool(_with_timetables, school)
 
 
 @app.post("/school/api/invite")

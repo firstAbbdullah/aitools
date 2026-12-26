@@ -3218,3 +3218,6 @@ div.ot-gh{cursor:default}
 .mast-side-user{align-self:start}
 .mast-main{min-width:0}
 @media (max-width:900px){.recent-list{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;max-width:100%}.recent-it{white-space:nowrap;flex:none}}
+.pf-reset-row{display:flex;justify-content:flex-end;margin-top:10px}
+.btn.red-text{color:var(--danger,#B3261E)}
+.sc-user{display:block;font-size:.75rem}

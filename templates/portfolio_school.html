@@ -9,7 +9,8 @@
     <h1>ملف الإنجاز</h1>
     <p class="muted">مرتب على عناصر تقييم الأداء الوظيفي الأحد عشر: لكل عنصر شواهده، ثم ملف واحد بغلاف وفهرس وفاصل لكل عنصر.</p>
   </div>
-  <div class="row"><a class="btn ghost sm" href="/portfolio?v=institute" data-noterms>نسخة المعاهد</a><button type="button" class="btn ghost sm" id="ps-reset">البدء من جديد</button></div>
+  {# the other edition only for an account in no school or institute: a member's edition is its workplace's #}
+  {% if not user or not user.school_id %}<div class="row"><a class="btn ghost sm" href="/portfolio?v=institute" data-noterms>نسخة المعاهد</a></div>{% endif %}
 </header>
 <p class="muted" id="ps-save-state">{% if user %}يُحفظ تقدّمك في هذه الجلسة تلقائيًا، وتُحفظ الملفات التي تصدّرها في «ملفاتي».{% else %}أنت تستخدم الصفحة زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط. <a href="/login?next=/portfolio/school">سجّل الدخول</a> لتُحفظ ملفاتك.{% endif %}</p>
 
@@ -83,6 +84,7 @@
       <span class="muted" id="ps-where"></span>
       <button type="button" class="btn" id="ps-next">التالي</button>
     </div>
+    <div class="pf-reset-row"><button type="button" class="btn ghost sm red-text" id="ps-reset">البدء من جديد</button></div>
   </div>
 </div>
 <script id="ps-data" type="application/json">{{ {"standards": standards, "limits": limits, "grades": grades, "categories": categories, "signed": user is not none} | tojson }}</script>

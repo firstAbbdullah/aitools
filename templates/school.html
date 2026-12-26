@@ -23,7 +23,7 @@
   <section class="card">
     <div class="row between"><h2>أعضاء {{ school.words.org }}</h2><span class="badge" id="sc-count"></span></div>
     <p class="muted">المدير و{{ school.words.staff }} خارج عدد {{ school.words.members }} في الباقة (حتى {{ school.max_staff }} من {{ school.words.staff }}).</p>
-    <div class="table-wrap"><table class="list"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody id="sc-body"></tbody></table></div>
+    <div class="table-wrap"><table class="list"><thead><tr><th>الاسم</th><th>الدور</th><th>الجدول</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody id="sc-body"></tbody></table></div>
     <div id="sc-mmsg"></div>
   </section>
   {% endif %}
@@ -76,8 +76,9 @@
       : `<div class="alert error" role="alert">انتهى اشتراك ${W.org}؛ تواصل مع إدارة المنصة للتجديد.</div>`;
     if (!$('sc-body')) { S = s; return; }
     $('sc-count').textContent = `${W.members_n} ${s.used} من ${s.seats}`;
-    $('sc-body').innerHTML = s.members.map(m => `<tr><td><b>${esc(m.full_name) || '—'}</b></td><td dir="ltr">${esc(m.username)}</td>
+    $('sc-body').innerHTML = s.members.map(m => `<tr><td><b>${esc(m.full_name) || '—'}</b><small class="muted sc-user" dir="ltr">@${esc(m.username)}</small></td>
       <td>${m.role === 'principal' ? esc(m.role_name) : `<select data-role="${m.id}" aria-label="دور ${esc(m.username)}">${['teacher', 'vice', 'counselor'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>`}</td>
+      <td>${m.tt_sent ? `<span class="ot-chip ok">أُرسل ${esc(day(m.tt_sent))}</span>` : `<span class="ot-chip no">لم يُرسل</span>`}</td>
       <td>${m.last_login ? esc(new Date(m.last_login).toLocaleDateString('ar')) : '—'}</td>
       <td>${m.role === 'principal' ? '' : `<button class="btn ghost sm" data-drop="${m.id}">إخراج من ${W.org}</button>`}</td></tr>`).join('');
     S = s;
@@ -97,14 +98,14 @@
   };
   $('sc-body').onchange = async e => {
     const sel = e.target.closest('[data-role]'); if (!sel) return;
-    try { render(await api('/school/api/members/' + sel.dataset.role, {method: 'POST', body: JSON.stringify({role: sel.value})})); say('sc-mmsg', 'تم تغيير الدور.'); }
+    try { await api('/school/api/members/' + sel.dataset.role, {method: 'POST', body: JSON.stringify({role: sel.value})}); await load(); say('sc-mmsg', 'تم تغيير الدور.'); }
     catch (err) { say('sc-mmsg', err.message, true); render(S); }
   };
   $('sc-body').onclick = async e => {
     const b = e.target.closest('[data-drop]'); if (!b) return;
     const m = S.members.find(x => x.id === +b.dataset.drop);
     if (!confirm(`إخراج «${m.full_name || m.username}» من ${S.words.org}؟ يبقى حسابه وبياناته كما هي.`)) return;
-    try { render(await api('/school/api/members/' + m.id, {method: 'DELETE'})); say('sc-mmsg', `أُخرج من ${S.words.org}.`); }
+    try { await api('/school/api/members/' + m.id, {method: 'DELETE'}); await load(); say('sc-mmsg', `أُخرج من ${S.words.org}.`); }
     catch (err) { say('sc-mmsg', err.message, true); }
   };
   }

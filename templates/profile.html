@@ -7,7 +7,7 @@
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
       <nav class="page-nav" aria-label="أقسام الملف">
-        <a href="#identity">الهوية والبيانات</a><a href="#forms">نماذجي</a><a href="#question-bank">صفوفي</a><a href="#plan">اشتراكي</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
+        <a href="#identity">الهوية والنماذج</a><a href="#my-files">ملفاتي</a><a href="#plan">الاشتراك</a><a href="#security">الحساب والأمان</a><a href="#activity">السجل والمشاركة</a>
       </nav>
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
@@ -91,12 +91,6 @@
       <div id="fm-msg"></div>
     </form>
     <div id="fm-groups" aria-live="polite"></div>
-  </section>
-
-  <section class="card" id="question-bank">
-    <div class="row between"><h2>صفوفي</h2><a class="btn secondary sm" href="/classes">+ إضافة صف</a></div>
-    <p class="muted">اضغط أي صف لتدخله مباشرة: بنك الأسئلة، وكشف الطلاب، والغياب والحضور، وسجل الدرجات، وشهادات الشكر، والاختيار العشوائي والمجموعات، وتوزيع المنهج.</p>
-    <div class="qb-tiles" id="pf-classes"><p class="muted"><span class="spinner"></span></p></div>
   </section>
 
   <section class="card" id="plan">
@@ -327,7 +321,6 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ static_url('js/security_center.js') }}" defer></script>
-<script src="{{ static_url('js/my_classes.js') }}" defer></script>
 <script src="{{ static_url('js/inline_name.js') }}" defer></script>
 <script src="{{ static_url('js/my_forms.js') }}" defer></script>
 <script>
@@ -1300,7 +1293,8 @@
   // ---------- one section at a time: the links at the top are tabs (the address keeps the section, #my-files…) ----------
   const nav = document.querySelector('.page-nav');
   const links = [...nav.querySelectorAll('a[href^="#"]')];
-  const TAB = {audience: 'appearance'};  // sections shown with another tab
+  // five tabs; the other sections are shown inside one of them (an old address such as #storage still opens its tab)
+  const TAB = {forms: 'identity', storage: 'security', appearance: 'security', audience: 'security', shares: 'activity'};
   const sections = [...document.querySelectorAll('main > section.card[id]')];
   nav.setAttribute('role', 'tablist');
   links.forEach(a => { a.setAttribute('role', 'tab'); a.id = 'tab-' + a.hash.slice(1); });

@@ -727,7 +727,7 @@
   document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
   $('pf-reset').onclick = async () => {
-    if (!await confirmBox('البدء من جديد؟ ستُمسح خطوات هذه الجلسة' + (CFG.signed_in ? '، وتبقى الملفات التي صدّرتها في «ملفاتي».' : '.'), {ok: 'البدء من جديد'})) return;
+    if (!await confirmBox('البدء من جديد؟ ستُمسح خطوات هذه الجلسة' + (CFG.signed_in ? '، وتبقى الملفات التي صدّرتها في «ملفاتي».' : '.'), {ok: 'البدء من جديد', danger: true})) return;
     sessionStorage.removeItem(SS_STATE);
     load(blank());
   };
