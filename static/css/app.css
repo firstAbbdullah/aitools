@@ -3225,3 +3225,9 @@ div.ot-gh{cursor:default}
 .dv-list li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:10px}
 .dv-list small{flex-basis:100%}
 #dv-form .field{max-width:240px}
+.legal{max-width:860px}
+.legal .card ul{padding-inline-start:20px;margin:6px 0;display:grid;gap:6px}
+.legal .card p{line-height:1.9}
+.legal-head{margin:6px 0 18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.legal-head h1{margin:4px 0 6px}
+.legal-head .eyebrow{margin:0;color:var(--accent);font-weight:700;font-size:.85rem}

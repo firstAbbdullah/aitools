@@ -112,3 +112,15 @@ def test_paywall_on_locks_teacher_tools(make_user):
         assert "هذه الأدوات ضمن باقة المعلم" not in c.get("/classes").text
     finally:
         admin.post("/admin/api/billing/settings", json={"paywall": False})
+
+
+def test_privacy_and_terms_pages(guest):
+    p, t = guest.get("/privacy"), guest.get("/terms")
+    assert p.status_code == 200 and "سياسة الخصوصية" in p.text and "بيانات الطلاب" in p.text
+    assert t.status_code == 200 and "الاشتراكات والدفع" in t.text and 'href="/terms"' in guest.get("/").text
+    for page in (p.text, t.text):
+        body = page[page.index('<div class="legal"'):]
+        assert not any(w in body for w in ("ذكاء", "نموذج", "مفتاح", "API"))
+    a = _admin()
+    a.post("/admin/api/billing/settings", json={"contact_info": "واتساب 0500000000"})
+    assert "واتساب 0500000000" in guest.get("/privacy").text and "/privacy" in guest.get("/sitemap.xml").text

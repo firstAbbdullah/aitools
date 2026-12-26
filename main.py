@@ -339,12 +339,25 @@ async def robots(request: Request):
 @app.get("/sitemap.xml", include_in_schema=False)
 async def sitemap(request: Request):
     base = str(request.base_url).rstrip("/")
-    urls = "".join(f"<url><loc>{base}{p}</loc></url>" for p in ("/", "/pricing", "/portfolio", "/classes", "/pipelines"))
+    urls = "".join(f"<url><loc>{base}{p}</loc></url>" for p in ("/", "/pricing", "/portfolio", "/classes", "/pipelines", "/privacy", "/terms"))
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
                     media_type="application/xml")
 
 
 # ---------- plans, activation codes and school accounts (billing.py; nothing is locked until the admin turns it on) ----------
+
+LEGAL_UPDATED = "2026-12-26"
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+@app.get("/terms", response_class=HTMLResponse)
+async def legal_page(request: Request):
+    doc = "privacy" if request.url.path == "/privacy" else "terms"
+    return templates.TemplateResponse(request, "legal.html", {
+        "user": auth.current_user(request), "is_admin": auth.is_admin(request), "page": doc, "doc": doc,
+        "contact": await run_in_threadpool(billing.contact_info), "updated": LEGAL_UPDATED,
+        "external_reader": await run_in_threadpool(llm.available)})
+
 
 @app.get("/pricing", response_class=HTMLResponse)
 async def pricing_page(request: Request):
@@ -663,7 +676,7 @@ async def school_join(token: str, request: Request):
 @app.get("/admin/api/billing", dependencies=[Depends(auth.require_admin)])
 async def admin_billing():
     def load():
-        return {"paywall": billing.paywall_on(), "pay_info": billing.pay_info(), "codes": billing.list_codes(),
+        return {"paywall": billing.paywall_on(), "pay_info": billing.pay_info(), "contact_info": billing.contact_info(), "codes": billing.list_codes(),
                 "subscriptions": billing.list_subscriptions(), "schools": billing.list_schools(),
                 "plans": {k: {"name": v["name"], "price": v["price"], "kind": v["kind"], "seats": v.get("seats")} for k, v in billing.PLANS.items()},
                 "org_plans": {k: list(billing.plans_for(k)) for k in billing.KINDS}}
@@ -675,6 +688,8 @@ async def admin_billing_settings(request: Request):
     body = await _json_body(request)
     if "pay_info" in body:
         await run_in_threadpool(billing.set_pay_info, str(body.get("pay_info") or ""))
+    if "contact_info" in body:
+        await run_in_threadpool(billing.set_contact_info, str(body.get("contact_info") or ""))
     if "paywall" in body:
         await run_in_threadpool(billing.set_paywall, bool(body.get("paywall")))
     return {"ok": True, "paywall": billing.paywall_on()}

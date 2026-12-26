@@ -127,6 +127,15 @@ def set_pay_info(text: str) -> None:
     db.set_setting("pay_info", (text or "").strip()[:1500])
 
 
+def contact_info() -> str:
+    """How to reach the platform's management (shown in the privacy policy and the terms)."""
+    return db.get_setting("contact_info", "") or ""
+
+
+def set_contact_info(text: str) -> None:
+    db.set_setting("contact_info", (text or "").strip()[:300])
+
+
 # ---------- the free trial ----------
 
 def start_trial(uid: int) -> None:

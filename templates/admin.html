@@ -75,6 +75,7 @@
     </div>
     <form id="bl-pay" class="grid">
       <label class="field">طريقة التحويل (تظهر في صفحة الباقات)<textarea name="pay_info" rows="3" maxlength="1500" placeholder="مثال: تحويل بنكي إلى حساب … أو STC Pay على الرقم …، واكتب اسم المستخدم في الملاحظة."></textarea></label>
+      <label class="field">وسيلة التواصل مع الإدارة (تظهر في سياسة الخصوصية وشروط الاستخدام)<input type="text" name="contact_info" maxlength="300" placeholder="مثال: واتساب 05xxxxxxxx أو support@monjazy.com"></label>
       <button class="btn secondary sm" type="submit" style="justify-self:start">حفظ</button>
     </form>
     <div id="bl-msg"></div>
@@ -336,6 +337,7 @@ async function loadBilling() {
   $('bl-state').className = 'badge ' + (BL.paywall ? 'ok' : 'no');
   $('bl-state').textContent = BL.paywall ? 'القفل يعمل' : 'القفل مطفأ';
   $('bl-pay').pay_info.value = BL.pay_info;
+  $('bl-pay').contact_info.value = BL.contact_info || '';
   $('bl-codes-body').innerHTML = BL.codes.map(c => `<tr><td dir="ltr">••••-${esc(c.hint)}</td><td>${esc(c.name)}</td><td>${esc(c.note) || '—'}</td><td>${blDay(c.created_at)}</td>
     <td>${c.used_at ? `<span class="badge">استخدمه ${esc(c.used_by || 'حساب محذوف')} ${blDay(c.used_at)}</span>` : '<span class="badge ok">لم يُستخدم</span>'}</td>
     <td>${c.used_at ? '' : `<button class="btn ghost sm" data-code-drop="${c.id}">حذف</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد رموز بعد</td></tr>';
@@ -357,7 +359,7 @@ $('bl-paywall').onchange = async e => {
 };
 $('bl-pay').onsubmit = async e => {
   e.preventDefault();
-  try { await api('/admin/api/billing/settings', {method: 'POST', body: JSON.stringify({pay_info: e.target.pay_info.value})}); msg('bl-msg', 'حُفظت طريقة التحويل.'); }
+  try { await api('/admin/api/billing/settings', {method: 'POST', body: JSON.stringify({pay_info: e.target.pay_info.value, contact_info: e.target.contact_info.value})}); msg('bl-msg', 'حُفظت طريقة التحويل ووسيلة التواصل.'); }
   catch (err) { msg('bl-msg', err.message, true); }
 };
 $('bl-codes').onsubmit = async e => {
