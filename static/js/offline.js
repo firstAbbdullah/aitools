@@ -185,18 +185,32 @@
     const b = document.getElementById('account-install');
     if (b) { b.hidden = standalone || !(prompt || ios); b.onclick = install; }
   }
+  // a slim strip under the top bar (it covers nothing), from the second visit on; closed, it waits 30 days
+  const DAYS30 = 30 * 864e5, VISITS = 'mj-visits';
+  try {
+    if (!sessionStorage.getItem(VISITS)) { sessionStorage.setItem(VISITS, '1'); localStorage.setItem(VISITS, String((+localStorage.getItem(VISITS) || 0) + 1)); }
+  } catch { /* */ }
+  function quiet() {
+    try {
+      if ((+localStorage.getItem(VISITS) || 0) < 2) return true;
+      const v = localStorage.getItem(SEEN);
+      if (!v) return false;
+      const at = +v;
+      if (!at || at < 1e12) { localStorage.setItem(SEEN, String(Date.now())); return true; }  // an old «seen» mark: count from now
+      return Date.now() - at < DAYS30;
+    } catch { return true; }
+  }
   function bar(show) {
     let el = document.getElementById('mj-install');
-    if (!show) { if (el) el.remove(); try { localStorage.setItem(SEEN, '1'); } catch { /* */ } return; }
-    if (el || standalone || !phone) return;
-    try { if (localStorage.getItem(SEEN)) return; } catch { /* */ }
+    if (!show) { if (el) el.remove(); try { localStorage.setItem(SEEN, String(Date.now())); } catch { /* */ } return; }
+    if (el || standalone || !phone || quiet()) return;
+    const main = document.getElementById('main'); if (!main) return;
     el = document.createElement('div');
-    el.id = 'mj-install'; el.className = 'mj-install'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'تثبيت التطبيق');
-    el.innerHTML = `<img src="/static/img/icon-192.png" alt="" width="36" height="36"><p><b>ثبّت منجزي على شاشتك</b><span>يفتح أسرع، وتحضّر الغياب حتى بدون إنترنت.</span></p>
-      <button type="button" class="btn sm" data-i="go">تثبيت</button><button type="button" class="icon-btn" data-i="x" aria-label="إغلاق">✕</button>`;
+    el.id = 'mj-install'; el.className = 'mj-install no-print'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'تثبيت التطبيق');
+    el.innerHTML = `<p>ثبّت منجزي على شاشتك</p><button type="button" class="mj-install-go" data-i="go">تثبيت</button><button type="button" class="mj-install-x" data-i="x" aria-label="إغلاق">✕</button>`;
     el.querySelector('[data-i=go]').onclick = () => { install(); if (ios) bar(false); };
     el.querySelector('[data-i=x]').onclick = () => bar(false);
-    document.body.appendChild(el);
+    main.before(el);
   }
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; menuItem(); bar(true); });
   addEventListener('appinstalled', () => { prompt = null; menuItem(); bar(false); });
