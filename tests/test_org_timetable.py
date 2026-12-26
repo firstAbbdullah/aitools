@@ -59,3 +59,25 @@ def test_school_vice_too():
     s, head, ids = _org("school", "os")
     page = browser("osvice").get("/school/timetables").text
     assert "القاعات وأوقات الحصص" in page and "/school/timetables" in page
+
+
+def test_one_management_page_with_tabs():
+    """The management of the school or the institute is one page: its sections are tabs, and the menu links it once."""
+    _org("institute", "om")
+    head, sup, t1 = browser("omhead"), browser("omvice"), browser("omt1")
+    page = head.get("/school").text
+    for href in ('href="/school/sections"', 'href="/school/timetables"', 'href="/school/calendar"'):
+        assert href in page
+    assert 'id="sc-invite"' in page and 'id="ic-box"' not in page  # the calendar is its own tab
+    cal = head.get("/school/calendar").text
+    assert 'id="ic-box"' in cal and 'id="sc-invite"' not in cal and 'href="/school/calendar" aria-current="page"' in cal
+    assert page.count("إدارة المدرسة</a>") == 1 and "مدرستي</a>" not in page  # one link in the menu, no duplicate
+    # the supervisor manages without the members tab, and /school takes them to the sections
+    r = sup.get("/school", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/school/sections"
+    sec = sup.get("/school/sections").text
+    assert 'href="/school/timetables"' in sec and 'href="/school">' not in sec and 'href="/school/calendar"' not in sec
+    assert sec.count("إدارة المدرسة</a>") == 1
+    assert "إدارة المدرسة</a>" not in t1.get("/").text  # a trainer has no management link
+    _org("school", "on")
+    assert browser("onhead").get("/school/calendar", follow_redirects=False).headers["location"] == "/school"

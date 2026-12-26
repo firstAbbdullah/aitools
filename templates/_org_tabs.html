@@ -1,0 +1,14 @@
+{# One place for the school's or the institute's management: its sections are tabs, each a page of its own. #}
+{% set head = user.school_role == 'principal' %}
+<header class="page-head org-head">
+  <div>
+    <p class="kicker">{{ school.name }}</p>
+    <h1>إدارة {{ school.words.org }}</h1>
+  </div>
+</header>
+<nav class="org-tabs" aria-label="أقسام إدارة {{ school.words.org }}" data-noterms>
+  {% if head %}<a href="/school" {% if tab == 'members' %}aria-current="page"{% endif %}>الأعضاء والدعوة <em>{{ school.used }} من {{ school.seats }}</em></a>{% endif %}
+  <a href="/school/sections" {% if tab == 'sections' %}aria-current="page"{% endif %}>تجهيز {{ "البرامج" if school.kind == 'institute' else "الصفوف" }}</a>
+  <a href="/school/timetables" {% if tab == 'timetables' %}aria-current="page"{% endif %}>جداول {{ school.words.members }}</a>
+  {% if head and school.kind == 'institute' %}<a href="/school/calendar" {% if tab == 'calendar' %}aria-current="page"{% endif %}>تقويم المعهد</a>{% endif %}
+</nav>

@@ -540,15 +540,29 @@ async def org_sections_import(request: Request, file: UploadFile = File(...)):
     return {"names": names}
 
 
-@app.get("/school", response_class=HTMLResponse)
-async def school_page(request: Request):
+async def _school_page(request: Request, tab: str):
     user = auth.current_user(request)
     if not user:
-        return login_redirect("/school")
+        return login_redirect(request.url.path)
     school = await run_in_threadpool(billing.principal_school, user["id"])
+    if not school and user.get("school_role") in org_timetable.EDITORS and await run_in_threadpool(billing.org_of, user["id"]):
+        return RedirectResponse("/school/sections", status_code=303)  # the vice's management starts at its sections
+    if school and tab == "calendar" and school["kind"] != "institute":
+        return RedirectResponse("/school", status_code=303)
     return templates.TemplateResponse(request, "school.html", {
-        "user": user, "is_admin": auth.is_admin(request), "page": "school", "school": school,
+        "user": user, "is_admin": auth.is_admin(request), "page": "school", "school": school, "tab": tab,
         "roles": school["roles"] if school else billing.ROLES, "systems": school_calendar.SYSTEMS})
+
+
+@app.get("/school", response_class=HTMLResponse)
+async def school_page(request: Request):
+    return await _school_page(request, "members")
+
+
+@app.get("/school/calendar", response_class=HTMLResponse)
+async def school_calendar_page(request: Request):
+    """The institute's calendar, a tab of its management."""
+    return await _school_page(request, "calendar")
 
 
 @app.get("/school/api/calendar")

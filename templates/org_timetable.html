@@ -9,13 +9,8 @@
     <div class="row notfound-go"><a class="btn" href="/classes">صفوفي</a></div>
   </section>
 {% else %}
-  <header class="page-head">
-    <div>
-      <p class="kicker">{{ school.name }}</p>
-      <h1>جداول المعلمين</h1>
-      <p class="muted">ضع جدول كل معلم: الصف والمادة والقاعة لكل حصة، ثم أرسله. يصل لصفحة «صفوفي» عنده جاهزًا، ويقدر يعدّل عليه بعدها.</p>
-    </div>
-  </header>
+{% set tab = "timetables" %}{% include "_org_tabs.html" %}
+  <p class="muted org-lead">ضع جدول كل معلم: الصف والمادة والقاعة لكل حصة، ثم أرسله. يصل لصفحة «صفوفي» عنده جاهزًا، ويقدر يعدّل عليه بعدها.</p>
   <section class="card" id="ot-setup">
     <h2>القاعات وأوقات الحصص</h2>
     <p class="muted">القاعات التي تختار منها لكل حصة؛ أضف ما تحتاج منها. وأوقات الحصص واحدة لكل الجداول.</p>

@@ -341,7 +341,7 @@ $('bl-school').onsubmit = async e => {
   try {
     await api('/admin/api/billing/schools', {method: 'POST', body: JSON.stringify({name: f.name.value, plan: f.plan.value, principal: f.principal.value, kind: f.kind.value})});
     const inst = f.kind.value === 'institute';
-    f.reset(); msg('bl-smsg', inst ? 'أُنشئ حساب المعهد. يفتح المدير صفحة «إدارة المعهد» من قائمة حسابه، ويضع تقويم المعهد ويدعو المدربين.' : 'أُنشئ حساب المدرسة. يفتح المدير صفحة «مدرستي» من قائمة حسابه ويدعو المعلمين.'); loadBilling();
+    f.reset(); msg('bl-smsg', inst ? 'أُنشئ حساب المعهد. يفتح المدير صفحة «إدارة المعهد» من قائمة حسابه، ويضع تقويم المعهد من تبويب «تقويم المعهد» ويدعو المدربين.' : 'أُنشئ حساب المدرسة. يفتح المدير صفحة «إدارة المدرسة» من قائمة حسابه ويدعو المعلمين.'); loadBilling();
   } catch (err) { msg('bl-smsg', err.message, true); }
 };
 $('sec-billing').addEventListener('click', async e => {

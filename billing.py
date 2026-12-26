@@ -46,7 +46,7 @@ KINDS = {"school": "مدرسة", "institute": "معهد"}
 INSTITUTE_ROLES = {"principal": "مدير المعهد", "vice": "مشرف التدريب", "counselor": "منسق شؤون المتدربين", "teacher": "مدرب"}
 WORDS = {  # what the pages and the messages call things in each kind
     "school": {"org": "المدرسة", "org_a": "مدرسة", "member": "معلم", "members": "المعلمين", "members_n": "المعلمون",
-               "plan": "باقة المعلم", "head": "مدير المدرسة", "my": "مدرستي", "staff": "الوكلاء والمرشدين"},
+               "plan": "باقة المعلم", "head": "مدير المدرسة", "my": "إدارة المدرسة", "staff": "الوكلاء والمرشدين"},
     "institute": {"org": "المعهد", "org_a": "معهد", "member": "مدرب", "members": "المدربين", "members_n": "المدربون",
                   "plan": "باقة المعلم والمدرب", "head": "مدير المعهد", "my": "إدارة المعهد", "staff": "المشرفين والمنسقين"},
 }

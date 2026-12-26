@@ -3144,3 +3144,12 @@ main > section.card[hidden]{display:none}
 @media (max-width: 640px) { .oc-row { grid-template-columns: 1fr; } }
 .ic-ready { margin: .4rem 0 1rem; padding: .6rem .8rem; border: 1px dashed var(--line); border-radius: var(--radius); }
 .ic-ready summary { cursor: pointer; font-weight: 600; }
+/* management of the school or the institute: one header, its sections as tabs */
+.org-head{border-bottom:0;margin-bottom:8px;padding-bottom:0}
+.org-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--rule);margin-bottom:22px}
+.org-tabs a{padding:10px 14px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;font-weight:500}
+.org-tabs a:hover{color:var(--ink)}
+.org-tabs a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
+.org-tabs em{font-style:normal;font-size:.75rem;background:var(--accent-soft, rgba(22,78,59,.1));color:var(--accent);padding:1px 8px;border-radius:99px;margin-inline-start:6px}
+.org-lead{margin:-8px 0 18px}
+@media (max-width:640px){.org-tabs{flex-wrap:nowrap;overflow-x:auto}.org-tabs a{white-space:nowrap}}

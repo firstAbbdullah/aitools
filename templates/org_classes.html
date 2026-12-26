@@ -10,13 +10,8 @@
   </section>
 {% else %}
   {% set inst = school.kind == 'institute' %}
-  <header class="page-head">
-    <div>
-      <p class="kicker">{{ school.name }}</p>
-      <h1>تجهيز الصفوف</h1>
-      <p class="muted">جهّز كل صف: اسمه، وطلابه، ومواده ومن يدرّس كل مادة، ثم أرسله. يصل لكل معلم في «صفوفي» بطلابه ومادته هو، ويقدر يعدّل ويضيف بعدها. وإذا أرسلت مرة ثانية يُضاف الجديد فقط، ولا يُحذف شيء عدّله المعلم.</p>
-    </div>
-  </header>
+{% set tab = "sections" %}{% include "_org_tabs.html" %}
+  <p class="muted org-lead">جهّز كل صف: اسمه، وطلابه، ومواده ومن يدرّس كل مادة، ثم أرسله. يصل لكل معلم في «صفوفي» بطلابه ومادته هو، ويقدر يعدّل ويضيف بعدها. وإذا أرسلت مرة ثانية يُضاف الجديد فقط، ولا يُحذف شيء عدّله المعلم.</p>
   <section class="card" id="oc-list-box">
     <div class="row between"><h2>الصفوف المجهّزة</h2><span class="badge" id="oc-count">0</span></div>
     <div id="oc-list"></div>

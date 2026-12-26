@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block meta %}<meta name="robots" content="noindex">{% endblock %}
-{% block title %}{{ school.words.my if school else "مدرستي" }} — منجزي{% endblock %}
+{% block title %}{{ school.words.my if school else "إدارة المدرسة" }} — منجزي{% endblock %}
 {% block content %}
 {% if not school %}
   <section class="notfound">
@@ -9,18 +9,10 @@
     <div class="row notfound-go"><a class="btn" href="/pricing#schools">باقات المدارس والمعاهد</a><a class="btn secondary" href="/profile#plan">اشتراكي</a></div>
   </section>
 {% else %}
-  <header class="page-head">
-    <div>
-      <p class="kicker">حساب {{ school.words.org }}</p>
-      <h1 id="sc-name">{{ school.name }}</h1>
-      <p class="muted" id="sc-line"></p>
-    </div>
-  </header>
+  {% include "_org_tabs.html" %}
+  <p class="muted org-lead" id="sc-line"></p>
   <div id="sc-warn"></div>
-  <section class="card row between">
-    <div><h2 style="margin:0">جداول المعلمين</h2><p class="muted" style="margin:4px 0 0">ضع جدول كل معلم بالقاعات وأرسله له جاهزًا. يقدر يضعها {{ "مشرف التدريب" if school.kind == "institute" else "الوكيل" }} أيضًا.</p></div>
-    <a class="btn secondary" href="/school/timetables">فتح الجداول</a>
-  </section>
+  {% if tab == 'members' %}
   <section class="card" id="sc-invite">
     <h2>دعوة {{ school.words.members }}</h2>
     <p class="muted">أنشئ رابط الدعوة وأرسله في مجموعة {{ school.words.members }}. من يفتحه ويسجّل دخوله ينضم لـ{{ school.words.org }} وتُفتح له الباقة. إنشاء رابط جديد يوقف الرابط السابق.</p>
@@ -34,7 +26,8 @@
     <div class="table-wrap"><table class="list"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody id="sc-body"></tbody></table></div>
     <div id="sc-mmsg"></div>
   </section>
-  {% if school.kind == 'institute' %}
+  {% endif %}
+  {% if tab == 'calendar' and school.kind == 'institute' %}
   <section class="card" id="ic-box" data-noterms>
     <h2>تقويم المعهد</h2>
     <p class="muted">التقويم الذي يعمل به مدربو المعهد بدل التقويم الدراسي الرسمي: فصوله وإجازاته. تُتخطى الإجازات في تقرير الغياب و«توزيع المنهج» وشريط الحصة.</p>
@@ -79,9 +72,10 @@
   function render(s) {
     $('sc-line').textContent = `${s.name_plan} · ينتهي الاشتراك ${day(s.ends)}`;
     const W = s.words;
-    $('sc-count').textContent = `${W.members_n} ${s.used} من ${s.seats}`;
     $('sc-warn').innerHTML = s.active ? (s.used >= s.seats ? `<div class="alert" role="status">اكتمل عدد ${W.members} في الباقة؛ لترقيتها تواصل مع إدارة المنصة.</div>` : '')
       : `<div class="alert error" role="alert">انتهى اشتراك ${W.org}؛ تواصل مع إدارة المنصة للتجديد.</div>`;
+    if (!$('sc-body')) { S = s; return; }
+    $('sc-count').textContent = `${W.members_n} ${s.used} من ${s.seats}`;
     $('sc-body').innerHTML = s.members.map(m => `<tr><td><b>${esc(m.full_name) || '—'}</b></td><td dir="ltr">${esc(m.username)}</td>
       <td>${m.role === 'principal' ? esc(m.role_name) : `<select data-role="${m.id}" aria-label="دور ${esc(m.username)}">${['teacher', 'vice', 'counselor'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>`}</td>
       <td>${m.last_login ? esc(new Date(m.last_login).toLocaleDateString('ar')) : '—'}</td>
@@ -90,6 +84,7 @@
   }
   let S = null;
   const load = async () => render(await api('/school/api'));
+  if ($('sc-make')) {
   $('sc-make').onclick = async () => {
     try {
       const r = await api('/school/api/invite', {method: 'POST', body: '{}'});
@@ -112,7 +107,8 @@
     try { render(await api('/school/api/members/' + m.id, {method: 'DELETE'})); say('sc-mmsg', `أُخرج من ${S.words.org}.`); }
     catch (err) { say('sc-mmsg', err.message, true); }
   };
-  load().catch(e => say('sc-mmsg', e.message, true));
+  }
+  load().catch(e => say($('sc-mmsg') ? 'sc-mmsg' : 'sc-warn', e.message, true));
 
   // ---- تقويم المعهد: the manager sets the institute's terms (two semesters, four quarters, …) and holidays ----
   if (!$('ic-box')) return;
