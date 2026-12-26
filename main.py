@@ -790,7 +790,7 @@ async def user_register(request: Request):
     auth.record_register(request)
     if body.get("audience") in audience.CHOICES:  # asked once at sign-up; changed later from the profile
         user = dict(user, prefs=await run_in_threadpool(db.set_prefs, user["id"], {"audience": body["audience"]}))
-        if body["audience"] == "teacher":
+        if body["audience"] in audience.TEACHING:
             await run_in_threadpool(billing.start_trial, user["id"])
     storage.track("user_register")
     await run_in_threadpool(activity.record, request, user["id"], "register")
@@ -947,7 +947,7 @@ async def profile_prefs(request: Request):
     """Interface preferences (accent, density, text size); visitors keep them in localStorage only."""
     user = auth.require_user(request)
     prefs = await run_in_threadpool(db.set_prefs, user["id"], await _json_body(request))
-    if prefs.get("audience") == "teacher":
+    if prefs.get("audience") in audience.TEACHING:
         await run_in_threadpool(billing.start_trial, user["id"])
     return {"ok": True, "prefs": prefs}
 

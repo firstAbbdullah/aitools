@@ -41,3 +41,33 @@ def test_hidden_tools_still_work():
     c.post("/auth/register", json={"username": "aud_staff", "password": PASSWORD, "audience": "staff"})
     signed = browser("aud_staff")
     assert signed.get("/").status_code == 200 and 'data-tool-tab="study_timer"' in signed.get("/").text
+
+
+def test_teacher_and_trainer_apart():
+    """The sign-up asks معلم or مدرب: the same tools, the trainer with an institute's words and portfolio, until an
+    organisation's words take over."""
+    import billing
+    import db
+    c = _fresh()
+    page = c.get("/").text
+    assert 'value="teacher"' in page and 'value="trainer"' in page and "معلم أو مدرب" not in page.split('name="audience"')[0][-400:]
+    assert c.post("/auth/register", json={"username": "aud_trainer", "password": PASSWORD, "audience": "trainer"}).status_code == 200
+    t = browser("aud_trainer")
+    home = t.get("/").text
+    assert "aud = 'teacher'" in home  # shown the teacher's tools
+    assert '"kind": "institute"' in t.get("/classes").text
+    assert t.get("/portfolio", follow_redirects=False).status_code == 200  # the institutes' edition
+    with db.connect() as conn:
+        uid = conn.execute("SELECT id, trial_ends FROM users WHERE username='aud_trainer'").fetchone()
+    assert uid["trial_ends"]  # the two free weeks, like a teacher
+    # a teacher: a school's words and the schools' portfolio
+    t.post("/profile/prefs", json={"audience": "teacher"})
+    assert '"kind": "institute"' not in t.get("/classes").text
+    assert t.get("/portfolio", follow_redirects=False).status_code == 303
+    # an organisation's words win over the choice
+    t.post("/profile/prefs", json={"audience": "trainer"})
+    db.create_user("aud_head", PASSWORD, "أ. مدير")
+    s = billing.create_school("متوسطة النور", "school_s", "aud_head")
+    with db.connect() as conn:
+        billing._member(conn, uid["id"], s["id"], "teacher")
+    assert '"kind": "institute"' not in t.get("/classes").text

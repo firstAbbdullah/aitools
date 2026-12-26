@@ -488,9 +488,15 @@ def org_of(uid: int) -> dict | None:
 
 
 def kind_for(uid: int | None) -> str:
-    """'school', 'institute', or '' for an account in neither."""
+    """'school' or 'institute' from the account's current school or institute; for an account in neither, from what it
+    chose at sign-up (مدرب: an institute's words, معلم: a school's), else ''."""
     org = org_of(uid) if uid else None
-    return kind_of(org) if org else ""
+    if org:
+        return kind_of(org)
+    if not uid:
+        return ""
+    aud = db.get_prefs(db.get_user(uid)).get("audience")
+    return "institute" if aud == "trainer" else "school" if aud == "teacher" else ""
 
 
 def org_calendar(sid: int) -> str | None:

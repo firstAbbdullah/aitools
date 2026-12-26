@@ -2,7 +2,9 @@
 (hidden, never blocked: «عرض كل الأدوات» and the quick-jump palette, Ctrl+K, reach every tool)."""
 
 AUDIENCES = (("teacher", "معلم أو مدرب"), ("student", "طالب"), ("staff", "موظف أو إداري"))
-CHOICES = tuple(k for k, _ in AUDIENCES) + ("all",)
+# the sign-up asks معلم or مدرب apart: the same tools (a trainer is shown the teacher's), the trainer with an institute's words
+CHOICES = tuple(k for k, _ in AUDIENCES) + ("trainer", "all")
+TEACHING = ("teacher", "trainer")
 LABELS = dict(AUDIENCES) | {"all": "كل الأدوات"}
 
 _EVERYONE = {k for k, _ in AUDIENCES}
