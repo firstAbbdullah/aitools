@@ -651,7 +651,7 @@ section[id],div[id$=-setup]{scroll-margin-top:84px}
 .tt-moon,.tt-night{display:none}
 [data-theme=dark] .tt-track{background:var(--accent-tint)}
 [data-theme=dark] .tt-knob{inset-inline-start:22px;background:var(--accent)}
-[data-theme=dark] .tt-sun,[data-theme=dark] .tt-day{display:none}
+[data-theme=dark] .tt-sun,[data-theme=dark] .tt-label .tt-day{display:none}
 [data-theme=dark] .tt-moon{display:block}
 [data-theme=dark] .tt-night{display:inline}
 .theme-swap,.theme-swap *,.theme-swap *::before,.theme-swap *::after{transition:background-color .3s,color .3s,border-color .3s,fill .3s!important}
