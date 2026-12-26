@@ -375,7 +375,7 @@ def list_schools() -> list[dict]:
     for sid in ids:
         s = get_school(sid)
         principal = next((m for m in s["members"] if m["role"] == "principal"), None)
-        out.append({k: s[k] for k in ("id", "name", "plan", "name_plan", "seats", "used", "ends", "active")} | {"principal": principal["username"] if principal else ""})
+        out.append({k: s[k] for k in ("id", "name", "kind", "plan", "name_plan", "seats", "used", "ends", "active")} | {"principal": principal["username"] if principal else ""})
     return out
 
 

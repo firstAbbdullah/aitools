@@ -124,3 +124,13 @@ def test_privacy_and_terms_pages(guest):
     a = _admin()
     a.post("/admin/api/billing/settings", json={"contact_info": "واتساب 0500000000"})
     assert "واتساب 0500000000" in guest.get("/privacy").text and "/privacy" in guest.get("/sitemap.xml").text
+
+
+def test_admin_insights(make_user):
+    c, u = make_user()
+    c.get("/")
+    a = _admin()
+    d = a.get("/admin/api/insights").json()
+    assert d["users"] >= 1 and d["active"]["month"] >= 1 and len(d["days"]) == 30
+    assert {"people", "orgs", "institutes", "revenue", "expiring", "by_plan"} <= set(d["subs"])
+    assert browser().get("/admin/api/insights").status_code == 401

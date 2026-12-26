@@ -23,13 +23,28 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-cal">التقويم الدراسي</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-insights">نظرة عامة</a><a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-cal">التقويم الدراسي</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
   </header>
   <div id="pw-warn"></div>
   <div id="storage-warn"></div>
+
+  <section class="card" id="sec-insights">
+    <div class="row between"><h2>نظرة عامة</h2><span class="muted" id="in-updated"></span></div>
+    <div class="in-tiles" id="in-tiles"></div>
+    <div class="in-grid">
+      <div class="in-box"><h3>الزيارات اليومية (آخر 30 يومًا)</h3><div class="in-chart" id="in-visits" role="img"></div></div>
+      <div class="in-box"><h3>الحسابات الجديدة (آخر 30 يومًا)</h3><div class="in-chart" id="in-signups" role="img"></div></div>
+    </div>
+    <div class="in-grid">
+      <div class="in-box"><h3>استخدام الأدوات</h3><div class="table-wrap"><table class="list"><thead><tr><th>الأداة</th><th>مرات الاستخدام</th><th>التنزيلات</th></tr></thead><tbody id="in-tools"></tbody></table></div>
+        <p class="muted" id="in-unused"></p></div>
+      <div class="in-box"><h3>اشتراكات تنتهي خلال 30 يومًا</h3><div class="table-wrap"><table class="list"><thead><tr><th>المشترك</th><th>الباقة</th><th>ينتهي</th></tr></thead><tbody id="in-expiring"></tbody></table></div>
+        <h3>الاشتراكات الفعّالة حسب الباقة</h3><ul class="in-plans" id="in-plans"></ul></div>
+    </div>
+  </section>
 
   <section class="card" id="sec-users">
     <div class="row between"><h2>حسابات المستخدمين</h2><span class="badge" id="users-count">0</span></div>
@@ -307,6 +322,36 @@ $('pwreq-body').onclick = async e => {
   }
 };
 loadRequests();
+
+// ---------- نظرة عامة: counts only, from the server's own numbers ----------
+function inBars(el, days, key, label) {
+  const max = Math.max(1, ...days.map(d => d[key])), total = days.reduce((a, d) => a + d[key], 0);
+  const fmt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory', {day: 'numeric', month: 'short'});
+  el.setAttribute('aria-label', `${label}: ${total} في 30 يومًا`);
+  el.innerHTML = `<div class="in-bars">${days.map(d => `<span class="in-bar" tabindex="0" data-tip="${fmt(d.day)}: ${d[key]} ${label}"><i style="height:${d[key] ? Math.max(3, d[key] / max * 100) : 0}%"></i></span>`).join('')}</div>
+    <div class="in-axis"><span>${fmt(days[0].day)}</span><span>المجموع ${total} · أعلى يوم ${max === 1 && !total ? 0 : max}</span><span>${fmt(days[days.length - 1].day)}</span></div>`;
+}
+async function loadInsights() {
+  let d; try { d = await api('/admin/api/insights'); } catch (_) { return; }
+  const n = v => Number(v).toLocaleString('ar-SA');
+  const S = d.subs;
+  $('in-tiles').innerHTML = [
+    [n(d.users), 'كل الحسابات'], [n(d.active.day), 'نشطون اليوم'], [n(d.active.week), 'نشطون هذا الأسبوع'], [n(d.active.month), 'نشطون هذا الشهر'],
+    [n(S.people), 'اشتراكات أفراد فعّالة'], [n(S.orgs), 'مدارس مشتركة'], [n(S.institutes), 'معاهد مشتركة'], [n(S.revenue) + ' ريال', 'قيمة الاشتراكات الفعّالة في السنة (بأسعار اليوم)'],
+  ].map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  inBars($('in-visits'), d.days, 'visits', 'زيارة');
+  inBars($('in-signups'), d.days, 'signups', 'حساب جديد');
+  const top = Math.max(1, ...d.tools.map(t => t.uses));
+  $('in-tools').innerHTML = d.tools.map(t => `<tr><td>${esc(t.name)}</td><td><span class="in-meter"><i style="width:${t.uses / top * 100}%"></i></span> ${n(t.uses)}</td><td>${n(t.exports)}</td></tr>`).join('')
+    || '<tr><td colspan="3" class="muted">لم تُستخدم الأدوات بعد</td></tr>';
+  $('in-unused').textContent = d.unused.length ? `لم تُستخدم بعد: ${d.unused.join('، ')}` : '';
+  const day = v => new Date(v).toLocaleDateString('ar-SA-u-ca-gregory', {day: 'numeric', month: 'long'});
+  $('in-expiring').innerHTML = S.expiring.map(x => `<tr><td><b>${esc(x.name)}</b> <small class="muted" dir="ltr">@${esc(x.username)}</small> ${x.kind === 'org' ? '<span class="badge">جهة</span>' : ''}</td><td>${esc(x.plan)}</td><td>${day(x.ends)}</td></tr>`).join('')
+    || '<tr><td colspan="3" class="muted">لا شيء ينتهي قريبًا</td></tr>';
+  $('in-plans').innerHTML = S.by_plan.map(p => `<li><span>${esc(p.plan)}</span><b>${n(p.n)}</b></li>`).join('') || '<li class="muted">لا توجد اشتراكات فعّالة</li>';
+  $('in-updated').textContent = 'محدّث الآن';
+}
+loadInsights();
 
 // ---------- devices: the limit per account, and the accounts signed out of old devices often ----------
 async function loadDevices() {

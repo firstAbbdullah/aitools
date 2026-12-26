@@ -1088,6 +1088,13 @@ async def profile_devices_out(request: Request):
     return response
 
 
+@app.get("/admin/api/insights", dependencies=[Depends(auth.require_admin)])
+async def admin_insights():
+    import insights
+    names = {t.id: t.name for t in REGISTRY.values()}
+    return await run_in_threadpool(insights.report, names)
+
+
 @app.get("/admin/api/devices", dependencies=[Depends(auth.require_admin)])
 async def admin_devices():
     return {"max": await run_in_threadpool(db.max_devices), "limit": db.DEVICES_MAX,
