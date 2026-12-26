@@ -234,13 +234,14 @@ def honor_award(doc: dict, awards, roster: list[dict]) -> dict:
     return doc
 
 
-def honor_rows(roster: list[dict], pts: dict, doc: dict) -> list[dict]:
-    """Every student with their points, best first; equal totals share a rank."""
-    rows = []
+def honor_rows(roster: list[dict], pts: dict, doc: dict, notes: dict | None = None) -> list[dict]:
+    """Every student with their points (in class, in the games, and from behaviour notes), best first; equal totals share a rank."""
+    rows, notes = [], notes or {}
     for i, s in enumerate(roster):
         p = sum(pts["scores"].get(s["id"], {}).values())
         g = doc["games"].get(s["id"], 0)
-        rows.append({"id": s["id"], "name": s["name"], "points": p, "games": g, "total": p + g, "i": i})
+        n = notes.get(s["id"], 0)
+        rows.append({"id": s["id"], "name": s["name"], "points": p, "games": g, "notes": n, "total": p + g + n, "i": i})
     rows.sort(key=lambda r: (-r["total"], r["i"]))
     rank, prev = 0, None
     for k, r in enumerate(rows, 1):
@@ -277,9 +278,9 @@ def honor_file(ident: Identity, grade: str, term: str, rows: list[dict]) -> byte
                           ("BOX", (k, 0), (k, -1), 0.8, c)]
             t.setStyle(TableStyle(style))
             out += [t, Spacer(1, 6 * mm)]
-        data = [["الترتيب", "اسم الطالب", "نقاط الصف", "نقاط الألعاب", "المجموع"]] + [
-            [str(r["rank"]), r["name"], str(r["points"]), str(r["games"]), str(r["total"])] for r in rows]
-        t = _pdf_table(data, [18 * mm, width - 18 * mm - 3 * 28 * mm, 28 * mm, 28 * mm, 28 * mm], ident, 10.5)
+        data = [["الترتيب", "اسم الطالب", "نقاط الصف", "نقاط الألعاب", "الملاحظات", "المجموع"]] + [
+            [str(r["rank"]), r["name"], str(r["points"]), str(r["games"]), str(r.get("notes", 0)), str(r["total"])] for r in rows]
+        t = _pdf_table(data, [18 * mm, width - 18 * mm - 4 * 24 * mm, 24 * mm, 24 * mm, 24 * mm, 24 * mm], ident, 10.5)
         extra = []
         for k, r in enumerate(rows, 1):
             if r["rank"] <= 3 and r["total"] > 0:

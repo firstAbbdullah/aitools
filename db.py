@@ -172,6 +172,18 @@ CREATE TABLE IF NOT EXISTS qb_subjects (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS qb_subjects_owner ON qb_subjects(user_id, grade_id);
+CREATE TABLE IF NOT EXISTS class_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    grade_id INTEGER NOT NULL,
+    student_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS class_notes_grade ON class_notes(user_id, grade_id, day);
 CREATE TABLE IF NOT EXISTS quizzes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -587,6 +599,7 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM qb_subjects WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM quiz_answers WHERE quiz_id IN (SELECT id FROM quizzes WHERE user_id=?)", (uid,))
         conn.execute("DELETE FROM quizzes WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM class_notes WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM class_docs WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM class_attendance WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM qb_grades WHERE user_id=?", (uid,))
@@ -1364,6 +1377,7 @@ def delete_grade(uid: int, gid: int) -> bool:
         conn.execute("DELETE FROM qb_subjects WHERE user_id=? AND grade_id=?", (uid, gid))
         conn.execute("DELETE FROM quiz_answers WHERE quiz_id IN (SELECT id FROM quizzes WHERE user_id=? AND grade_id=?)", (uid, gid))
         conn.execute("DELETE FROM quizzes WHERE user_id=? AND grade_id=?", (uid, gid))
+        conn.execute("DELETE FROM class_notes WHERE user_id=? AND grade_id=?", (uid, gid))
         conn.execute("DELETE FROM class_docs WHERE user_id=? AND grade_id=?", (uid, gid))
         conn.execute("DELETE FROM class_attendance WHERE user_id=? AND grade_id=?", (uid, gid))
     return True

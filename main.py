@@ -42,6 +42,7 @@ import user_forms
 import question_bank
 import classes
 import quizzes
+import behaviour
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -2207,7 +2208,8 @@ async def class_honor(grade_id: int, request: Request):
     roster = await _roster(user, grade_id)
     pts = classes.points(await run_in_threadpool(db.class_doc, user["id"], grade_id, "points"), roster)
     doc = classes.honor(await run_in_threadpool(db.class_doc, user["id"], grade_id, "honor"), roster)
-    return {"term": doc["term"], "since": doc["since"] or pts["since"], "rows": classes.honor_rows(roster, pts, doc), "past": doc["past"]}
+    notes = await run_in_threadpool(behaviour.net, user["id"], grade_id, doc["since"] or pts["since"] or None)
+    return {"term": doc["term"], "since": doc["since"] or pts["since"], "rows": classes.honor_rows(roster, pts, doc, notes), "past": doc["past"]}
 
 
 @app.post("/profile/classes/{grade_id}/honor/award")
@@ -2234,7 +2236,7 @@ async def class_honor_term(grade_id: int, request: Request):
     pts_raw = await run_in_threadpool(db.class_doc, user["id"], grade_id, "points")
     pts = classes.points(pts_raw, roster)
     doc = classes.honor(await run_in_threadpool(db.class_doc, user["id"], grade_id, "honor"), roster)
-    rows = classes.honor_rows(roster, pts, doc)
+    rows = classes.honor_rows(roster, pts, doc, await run_in_threadpool(behaviour.net, user["id"], grade_id, doc["since"] or pts["since"] or None))
     today = date.today().isoformat()
     if any(r["total"] for r in rows):
         doc["past"] = (doc["past"] + [{"term": doc["term"], "since": doc["since"] or pts["since"], "until": today,
@@ -2254,11 +2256,74 @@ async def class_honor_file(grade_id: int, request: Request):
     doc = classes.honor(await run_in_threadpool(db.class_doc, user["id"], grade_id, "honor"), roster)
     try:
         ident = await _identity(user, {}, "")
-        data = await run_in_threadpool(classes.honor_file, ident, grade["name"], doc["term"], classes.honor_rows(roster, pts, doc))
+        notes = await run_in_threadpool(behaviour.net, user["id"], grade_id, doc["since"] or pts["since"] or None)
+        data = await run_in_threadpool(classes.honor_file, ident, grade["name"], doc["term"], classes.honor_rows(roster, pts, doc, notes))
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
     storage.track("export")
     return _class_file(data, "pdf", f"لوحة-الشرف-{grade['name']}")
+
+
+# ---------- سجل الملاحظات السلوكية (behaviour.py) ----------
+
+@app.get("/profile/classes/{grade_id}/notes")
+async def class_notes(grade_id: int, request: Request, student: str = "", start: str = "", end: str = ""):
+    user, _ = await _class(request, grade_id)
+    try:
+        a = classes.day(start) if start else None
+        b = classes.day(end) if end else None
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    return {"notes": await run_in_threadpool(behaviour.notes, user["id"], grade_id, student or None, a, b),
+            "counts": await run_in_threadpool(behaviour.counts, user["id"], grade_id),
+            "presets": behaviour.presets(await run_in_threadpool(db.class_doc, user["id"], grade_id, "note_presets"))}
+
+
+@app.post("/profile/classes/{grade_id}/notes")
+async def class_notes_add(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    body = await _json_body(request)
+    try:
+        ids = await run_in_threadpool(behaviour.add, user["id"], grade_id, await _roster(user, grade_id), body.get("students"),
+                                      str(body.get("kind") or ""), str(body.get("label") or ""), body.get("text") or "", body.get("day"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "added": len(ids)}
+
+
+@app.delete("/profile/classes/{grade_id}/notes/{nid}")
+async def class_notes_delete(grade_id: int, nid: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    if not await run_in_threadpool(behaviour.delete, user["id"], grade_id, nid):
+        raise HTTPException(404, "الملاحظة غير موجودة.")
+    return {"ok": True}
+
+
+@app.put("/profile/classes/{grade_id}/notes/presets")
+async def class_notes_presets(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    items = behaviour.presets((await _json_body(request)).get("presets") or [])
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "note_presets", items)
+    return {"ok": True, "presets": items}
+
+
+@app.post("/profile/classes/{grade_id}/notes/report")
+async def class_notes_report(grade_id: int, request: Request):
+    user, grade = await _class(request, grade_id)
+    body = await _json_body(request)
+    roster = await _roster(user, grade_id)
+    st = next((s for s in roster if s["id"] == body.get("student")), None)
+    if not st:
+        raise HTTPException(400, "اختر الطالب.")
+    try:
+        a, b = classes.period(body.get("start"), body.get("end"))
+        items = await run_in_threadpool(behaviour.notes, user["id"], grade_id, st["id"], a.isoformat(), b.isoformat(), behaviour.MAX_NOTES)
+        ident = await _identity(user, {}, "")
+        data = await run_in_threadpool(behaviour.report, ident, grade["name"], st, items, a.isoformat(), b.isoformat(), str(body.get("calendar") or "hijri"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, "pdf", f"ملاحظات-{st['name']}")
 
 
 # ---------- اختبار قصير بالجوال (quizzes.py): the teacher's side, then the student's page at /q/<token> ----------

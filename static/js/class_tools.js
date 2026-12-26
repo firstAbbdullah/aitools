@@ -639,7 +639,7 @@
         ${top.length ? `<div class="gx-podium">${order.map(place).join('')}</div>`
           : '<p class="ct-picked gx-none">لا توجد نقاط بعد هذا الفصل. أعطِ نقاطًا في «نقاط الطلاب» أو العبوا بالفرق، وتظهر هنا.</p>'}
         <ol class="gx-ranks">${rows.map(r => `<li class="${r.total > 0 && r.rank <= 3 ? 'm' + r.rank : ''}" style="--w:${Math.max(0, r.total) / best * 100}%">
-          <span class="gx-rank">${r.rank}</span><span class="gx-who"><bdi>${esc(r.name)}</bdi><small>الصف ${r.points} · الألعاب ${r.games}</small></span>
+          <span class="gx-rank">${r.rank}</span><span class="gx-who"><bdi>${esc(r.name)}</bdi><small>الصف ${r.points} · الألعاب ${r.games}${r.notes ? ` · الملاحظات ${r.notes}` : ''}</small></span>
           <span class="gx-bar" aria-hidden="true"><i></i></span><b>${r.total}</b></li>`).join('')}</ol>
       </div>
       <div class="row ct-points-tools">
@@ -666,7 +666,7 @@
     $('#ct-h-new').onsubmit = async e => {
       e.preventDefault();
       const name = $('#ct-h-name').value;
-      if (!await ctx.ask(`بدء «${name}»؟ تُحفظ اللوحة الحالية في «اللوحات السابقة»، ويبدأ كل الطلاب من الصفر في نقاط الصف ونقاط الألعاب.`, {title: 'فصل جديد؟', ok: 'ابدأ'})) return;
+      if (!await ctx.ask(`بدء «${name}»؟ تُحفظ اللوحة الحالية في «اللوحات السابقة»، ويبدأ كل الطلاب من الصفر في نقاط الصف ونقاط الألعاب والملاحظات.`, {title: 'فصل جديد؟', ok: 'ابدأ'})) return;
       try { await ctx.call(url('/honor/term'), {method: 'POST', json: {term: name}}); } catch (err) { return msg(err.message, true); }
       gameHonor();
     };
@@ -1501,7 +1501,100 @@
     };
   }
 
-  const TOOLS = {students, mquiz, attendance, marks, certificates, random, plan, games,
+  // ---------- سجل الملاحظات السلوكية: quick buttons or own words, for one student or several; a PDF per student ----------
+  async function notes() {
+    if (!roster.length) { box().innerHTML = noRoster(); return; }
+    let data, editing = false;
+    const picked = new Set();
+    const name = id => roster.find(s => s.id === id)?.name || 'طالب محذوف';
+    const load = async () => { data = await ctx.call(url('/notes')); };
+    try { await load(); } catch (err) { msg(err.message, true); return; }
+    box().innerHTML = `<p class="muted" style="margin-top:0">اختر طالبًا أو أكثر، ثم اضغط ملاحظة جاهزة أو اكتب ملاحظتك. الإيجابية تضيف نقطة في «لوحة الشرف» والسلبية تنقص نقطة.</p>
+      <div class="row between"><label class="field" style="margin:0">التاريخ<input type="date" id="nt-day" value="${today()}" max="${today()}"></label>
+        <div class="row"><button type="button" class="btn ghost sm" id="nt-all">تحديد الكل</button><button type="button" class="btn ghost sm" id="nt-none">إلغاء التحديد</button></div></div>
+      <div class="nt-students" id="nt-students"></div>
+      <div class="card nt-act">
+        <div class="row between"><b id="nt-who">لم تختر طالبًا بعد</b><button type="button" class="btn ghost sm" id="nt-edit">تعديل الأزرار</button></div>
+        <div class="nt-presets" id="nt-presets"></div>
+        <div class="nt-own"><textarea id="nt-text" rows="2" maxlength="300" placeholder="أو اكتب ملاحظتك…" aria-label="ملاحظة بكلامك"></textarea>
+          <div class="row"><button type="button" class="btn sm nt-good" data-own="good">+ إيجابية</button><button type="button" class="btn sm nt-bad" data-own="bad">− سلبية</button></div></div>
+      </div>
+      <h3 id="nt-list-h">آخر الملاحظات</h3>
+      <div id="nt-list"></div>
+      <div class="card nt-report"><h3 style="margin-top:0">تقرير طالب (PDF)</h3>
+        <div class="ct-range"><label class="field">الطالب<select id="nt-r-st">${roster.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>
+        <label class="field">من<input type="date" id="nt-r-a" value="${shift(today(), -90)}"></label><label class="field">إلى<input type="date" id="nt-r-b" value="${today()}"></label>
+        <label class="field">التاريخ في التقرير<select id="nt-r-cal"><option value="hijri">هجري</option><option value="gregorian">ميلادي</option></select></label></div>
+        <button type="button" class="btn secondary" id="nt-r-go">تنزيل التقرير</button></div>`;
+    const renderStudents = () => {
+      $('#nt-students').innerHTML = roster.map(s => {
+        const c = data.counts[s.id] || {good: 0, bad: 0};
+        return `<button type="button" class="nt-st${picked.has(s.id) ? ' on' : ''}" data-st="${esc(s.id)}" aria-pressed="${picked.has(s.id)}"><bdi>${esc(s.name)}</bdi>
+          <small>${c.good ? `<span class="nt-g" dir="ltr">+${c.good}</span>` : ''}${c.bad ? `<span class="nt-b" dir="ltr">−${c.bad}</span>` : ''}</small></button>`;
+      }).join('');
+      const n = picked.size;
+      $('#nt-who').textContent = !n ? 'لم تختر طالبًا بعد' : n === 1 ? `الملاحظة لـ ${name([...picked][0])}` : `الملاحظة لـ ${n === 2 ? 'طالبَين' : sWord(n)}`;
+      if (n === 1) $('#nt-r-st').value = [...picked][0];
+    };
+    const renderPresets = () => {
+      if (editing) {
+        $('#nt-presets').innerHTML = `<div class="nt-pedit">${data.presets.map((p, i) => `<div class="row"><input type="text" maxlength="40" value="${esc(p.label)}" data-pl="${i}" aria-label="نص الزر">
+            <select data-pk="${i}" aria-label="النوع"><option value="good" ${p.kind === 'good' ? 'selected' : ''}>إيجابية</option><option value="bad" ${p.kind === 'bad' ? 'selected' : ''}>سلبية</option></select>
+            <button type="button" class="btn ghost sm" data-pd="${i}" aria-label="حذف الزر">✕</button></div>`).join('')}
+          <div class="row"><button type="button" class="btn ghost sm" id="nt-padd">+ زر جديد</button><button type="button" class="btn sm" id="nt-psave">حفظ الأزرار</button></div></div>`;
+        $$('[data-pl]').forEach(i => { i.oninput = () => { data.presets[+i.dataset.pl].label = i.value; }; });
+        $$('[data-pk]').forEach(i => { i.onchange = () => { data.presets[+i.dataset.pk].kind = i.value; }; });
+        $$('[data-pd]').forEach(b => { b.onclick = () => { data.presets = data.presets.filter((_, k) => k !== +b.dataset.pd); renderPresets(); }; });
+        $('#nt-padd').onclick = () => { if (data.presets.length < 16) { data.presets.push({id: rid(), label: '', kind: 'good'}); renderPresets(); } };
+        $('#nt-psave').onclick = e => busy(e.currentTarget, async () => {
+          data.presets = (await ctx.call(url('/notes/presets'), {method: 'PUT', json: {presets: data.presets}})).presets;
+          editing = false; renderPresets(); toast('حُفظت الأزرار.');
+        });
+        return;
+      }
+      $('#nt-presets').innerHTML = data.presets.map((p, i) => `<button type="button" class="btn sm ${p.kind === 'good' ? 'nt-good' : 'nt-bad'}" data-p="${i}">${p.kind === 'good' ? '+' : '−'} ${esc(p.label)}</button>`).join('')
+        || '<p class="muted">لا توجد أزرار؛ اضغط «تعديل الأزرار».</p>';
+      $$('[data-p]').forEach(b => { b.onclick = () => { const p = data.presets[+b.dataset.p]; send(b, p.kind, p.label, ''); }; });
+    };
+    const renderList = () => {
+      const one = picked.size === 1 ? [...picked][0] : null;
+      const items = (one ? data.notes.filter(n => n.student_id === one) : data.notes).slice(0, 40);
+      $('#nt-list-h').textContent = one ? `ملاحظات ${name(one)}` : 'آخر الملاحظات';
+      $('#nt-list').innerHTML = items.length ? `<ul class="nt-items">${items.map(n => `<li class="${n.kind}"><span class="nt-dot" aria-hidden="true">${n.kind === 'good' ? '+' : '−'}</span>
+          <div><b><bdi>${esc(name(n.student_id))}</bdi></b> · <span class="muted">${esc(dayName(n.day))}</span><div><bdi>${esc([n.label, n.text].filter(Boolean).join(' — '))}</bdi></div></div>
+          <button type="button" class="btn ghost sm" data-del="${n.id}">حذف</button></li>`).join('')}</ul>`
+        : '<p class="muted">لا توجد ملاحظات بعد.</p>';
+      $$('[data-del]').forEach(b => { b.onclick = async () => {
+        if (!await ctx.ask('حذف هذه الملاحظة؟ تُرجع نقطتها في لوحة الشرف.', {title: 'حذف الملاحظة؟', ok: 'حذف'})) return;
+        try { await ctx.call(url('/notes/' + b.dataset.del), {method: 'DELETE'}); await load(); renderStudents(); renderList(); } catch (err) { msg(err.message, true); }
+      }; });
+    };
+    async function send(btn, kind, label, textv) {
+      if (!picked.size) { msg('اختر طالبًا واحدًا على الأقل.', true); return; }
+      await busy(btn, async () => {
+        const r = await ctx.call(url('/notes'), {method: 'POST', json: {students: [...picked], kind, label, text: textv, day: $('#nt-day').value || today()}});
+        await load(); renderStudents(); renderList(); msg('');
+        toast(`سُجّلت ملاحظة ${kind === 'good' ? 'إيجابية' : 'سلبية'} لـ ${r.added === 1 ? name([...picked][0]) : r.added === 2 ? 'طالبَين' : sWord(r.added)}.`);
+      });
+    }
+    $('#nt-students').onclick = e => {
+      const b = e.target.closest('[data-st]'); if (!b) return;
+      if (picked.has(b.dataset.st)) picked.delete(b.dataset.st); else picked.add(b.dataset.st);
+      renderStudents(); renderList();
+    };
+    $('#nt-all').onclick = () => { roster.forEach(s => picked.add(s.id)); renderStudents(); renderList(); };
+    $('#nt-none').onclick = () => { picked.clear(); renderStudents(); renderList(); };
+    $('#nt-edit').onclick = () => { editing = !editing; renderPresets(); };
+    $$('[data-own]').forEach(b => { b.onclick = async () => {
+      const t = $('#nt-text').value.trim();
+      if (!t) { $('#nt-text').focus(); msg('اكتب الملاحظة أولًا.', true); return; }
+      await send(b, b.dataset.own, '', t); $('#nt-text').value = '';
+    }; });
+    $('#nt-r-go').onclick = e => busy(e.currentTarget, () => download('/notes/report', {student: $('#nt-r-st').value, start: $('#nt-r-a').value, end: $('#nt-r-b').value, calendar: $('#nt-r-cal').value}, 'notes.pdf'));
+    renderStudents(); renderPresets(); renderList();
+  }
+
+  const TOOLS = {students, mquiz, notes, attendance, marks, certificates, random, plan, games,
     'games-honor': gameHonor, 'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here
