@@ -3050,3 +3050,25 @@ main > section.card[hidden]{display:none}
 .mj-install p span{color:var(--muted,#5f6b65)}
 .nt-wait{font-size:12px;color:#8a5a00;white-space:nowrap}
 #account-install[hidden]{display:none}
+/* ---------- قوالب الشهادات ---------- */
+.ct-cd{display:grid;gap:10px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px dashed var(--line,#e2e7e3)}
+.ct-cd-color{min-width:170px}
+.ct-cd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.ct-cd-tile{display:grid;gap:4px;padding:5px;border:2px solid var(--line,#e2e7e3);border-radius:10px;background:var(--surface,#fff);cursor:pointer;text-align:center;font:inherit}
+.ct-cd-tile img{width:100%;aspect-ratio:297/210;object-fit:cover;border-radius:6px;background:#f3f1ec}
+.ct-cd-tile small{font-size:12px}
+.ct-cd-tile.on{border-color:var(--accent,#164E3B);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#164E3B) 25%,transparent)}
+.ct-cd-own span{display:grid;place-items:center;aspect-ratio:297/210;border:1px dashed var(--line,#cfd6d1);border-radius:6px;font-size:28px;color:var(--muted,#5f6b65)}
+.ct-cd-mine{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ct-cd-mine:empty{display:none}
+.ct-tpl{display:inline-flex;align-items:center}
+.ct-cd-custom{display:grid;gap:10px;padding:10px;border:1px solid var(--line,#e2e7e3);border-radius:10px}
+.ct-bgs{display:flex;flex-wrap:wrap;gap:8px}
+.ct-bg{position:relative;border:2px solid transparent;border-radius:8px}
+.ct-bg.on{border-color:var(--accent,#164E3B)}
+.ct-bg [data-bg]{padding:0;border:0;background:none;cursor:pointer;display:block}
+.ct-bg img{width:120px;aspect-ratio:297/210;object-fit:cover;border-radius:6px;display:block}
+.ct-bg [data-bgdel]{position:absolute;top:2px;inset-inline-end:2px;background:rgba(255,255,255,.9)}
+.ct-bg-up{justify-self:start;cursor:pointer}
+.ct-cd-pos{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 14px;align-items:end}
+.ct-tpl-form{align-items:end;margin-top:8px}

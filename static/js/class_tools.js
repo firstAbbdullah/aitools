@@ -348,12 +348,35 @@
   }
 
   // ---------------------------------------------------------------- شهادات الشكر والتقدير
-  function certificates() {
+  async function certificates() {
     if (!roster.length) { box().innerHTML = noRoster(); return; }
+    let K;
+    try { K = await ctx.call('/profile/certificates/kit'); } catch (err) { msg(err.message, true); return; }
+    let style = {design: 'classic', color: 'design'};
     const hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn', {year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+    const colorOpts = () => `<option value="design">ألوان التصميم</option>${K.has_logo ? '<option value="logo">ألوان شعار مدرستي</option>' : ''}${Object.entries(K.colors).map(([k, c]) => `<option value="${k}">${esc(c.name)}</option>`).join('')}`;
     box().innerHTML = `
+      <section class="ct-cd" aria-labelledby="ct-cd-h">
+        <div class="row between"><h3 id="ct-cd-h" style="margin:0">التصميم</h3>
+          <span class="row"><label class="field ct-cd-color">اللون<select id="ct-color">${colorOpts()}</select></label></span></div>
+        <div class="ct-cd-mine" id="ct-mine"></div>
+        <div class="ct-cd-grid" id="ct-designs" role="radiogroup" aria-label="تصميم الشهادة"></div>
+        <div class="ct-cd-custom hidden" id="ct-custom">
+          <p class="muted" style="margin:0">ارفع صورة شهادتك الفاضية (من المدرسة أو مصمّمة)، بالعرض. الموقع يكتب فوقها اسم الطالب والنص والتوقيع في المكان الذي تحدده، وتشوفه في المعاينة.</p>
+          <div class="ct-bgs" id="ct-bgs"></div>
+          <label class="btn secondary sm ct-bg-up">رفع صورة خلفية (PNG أو JPG)<input type="file" id="ct-bg-file" accept="image/png,image/jpeg" hidden></label>
+          <div class="ct-cd-pos">
+            <label class="check-row"><input type="checkbox" id="ct-p-title" checked> اكتب عنوان الشهادة</label>
+            <label class="check-row"><input type="checkbox" id="ct-p-logo"> أضف شعار مدرستي</label>
+            <label class="field">لون الكتابة<select id="ct-p-ink"><option value="dark">داكن</option><option value="primary">لون التصميم</option><option value="white">أبيض</option></select></label>
+            ${[['title', 'مكان العنوان', 22], ['name', 'مكان الاسم', 45], ['body', 'مكان النص', 60], ['foot', 'مكان التوقيع والتاريخ', 85]].map(([k, l, v]) =>
+              `<label class="field">${l} <small class="muted" data-pv="${k}">${v}%</small><input type="range" min="5" max="95" value="${v}" data-pos="${k}"></label>`).join('')}
+          </div>
+        </div>
+      </section>
       <div class="ct-cert">
         <div class="ct-cert-form">
+          <label class="field ct-wide">المناسبة<select id="ct-occ"><option value="">— اختر مناسبة لتعبئة العنوان والنص —</option>${K.occasions.map(o => `<option value="${o.id}">${esc(o.label)}</option>`).join('')}</select></label>
           <label class="field">عنوان الشهادة<input type="text" id="ct-title" maxlength="80" value="شهادة شكر وتقدير"></label>
           <label class="field">الشهادة لـ<select id="ct-gender"><option value="m">طالب</option><option value="f">طالبة</option></select></label>
           <label class="field ct-wide">نص الشهادة<textarea id="ct-text" rows="4" maxlength="${L.cert_text}"></textarea></label>
@@ -367,7 +390,10 @@
           <div class="ct-checks">${roster.map(s => `<label class="check-row"><input type="checkbox" value="${esc(s.id)}"> <bdi>${esc(s.name)}</bdi></label>`).join('')}</div>
         </div>
       </div>
-      <div class="row"><button type="button" class="btn" id="ct-make">معاينة الشهادات</button><span class="muted">تظهر على الشاشة أولًا، ثم تنزّلها PDF أو تطبعها. صفحة لكل طالب، بشعارك وألوان المنصة.</span></div>
+      <div class="row"><button type="button" class="btn" id="ct-make">معاينة الشهادات</button><button type="button" class="btn ghost" id="ct-save-tpl">حفظ كقالب…</button><span class="muted">تظهر على الشاشة أولًا، ثم تنزّلها PDF أو تطبعها. صفحة لكل طالب.</span></div>
+      <div class="row ct-tpl-form hidden" id="ct-tpl-form"><label class="field">اسم القالب<input type="text" id="ct-tpl-name" maxlength="60" placeholder="مثل: شهادة التفوق — الفصل الأول"></label>
+        <button type="button" class="btn sm" id="ct-tpl-ok">حفظ القالب</button><button type="button" class="btn ghost sm" id="ct-tpl-x">إلغاء</button>
+        <span class="hint">يُحفظ التصميم واللون والعنوان والنص والتوقيع، وتستخدمه في أي صف بضغطة.</span></div>
       <section class="ct-preview hidden" id="ct-preview" aria-label="معاينة الشهادات" tabindex="-1">
         <div class="row between ct-preview-head">
           <b id="ct-pv-count" aria-live="polite"></b>
@@ -386,9 +412,88 @@
         <div class="ct-pv-thumbs" id="ct-pv-thumbs"></div>
       </section>`;
     const text = $('#ct-text');
-    const setText = () => { text.value = CFG.certificate[$('#ct-gender').value]; };
+    const occ = () => K.occasions.find(o => o.id === $('#ct-occ').value);
+    const ready = () => [...Object.values(CFG.certificate), ...K.occasions.flatMap(o => [o.m, o.f])];
+    const setText = () => { const o = occ(); text.value = o ? o[$('#ct-gender').value] : CFG.certificate[$('#ct-gender').value]; };
     setText();
-    $('#ct-gender').onchange = () => { if (Object.values(CFG.certificate).includes(text.value) || !text.value.trim()) setText(); };
+    $('#ct-gender').onchange = () => { if (ready().includes(text.value) || !text.value.trim()) setText(); };
+    $('#ct-occ').onchange = () => { const o = occ(); if (!o) return; $('#ct-title').value = o.title; setText(); };
+    // ---- the design: twelve ready ones, or the teacher's own background ----
+    const drawDesigns = () => {
+      $('#ct-designs').innerHTML = Object.entries(K.designs).map(([k, n]) => `<button type="button" role="radio" aria-checked="${style.design === k}" class="ct-cd-tile${style.design === k ? ' on' : ''}" data-design="${k}">
+          <img loading="lazy" alt="" src="/profile/certificates/thumb/${k}?color=${['design', 'logo'].includes(style.color) ? 'design' : style.color}"><small>${esc(n)}</small></button>`).join('')
+        + `<button type="button" role="radio" aria-checked="${style.design === 'custom'}" class="ct-cd-tile ct-cd-own${style.design === 'custom' ? ' on' : ''}" data-design="custom"><span>＋</span><small>تصميمي الخاص</small></button>`;
+      $$('[data-design]').forEach(b => { b.onclick = () => { style.design = b.dataset.design; if (style.design === 'custom' && !style.background && K.backgrounds[0]) style.background = K.backgrounds[0].id; drawDesigns(); custom(); stale(); }; });
+    };
+    const drawBgs = () => {
+      $('#ct-bgs').innerHTML = K.backgrounds.length ? K.backgrounds.map(b => `<div class="ct-bg${style.background === b.id ? ' on' : ''}"><button type="button" data-bg="${b.id}" aria-label="${esc(b.name)}"><img alt="" src="/profile/certificates/backgrounds/${b.id}"></button>
+          <button type="button" class="icon-btn" data-bgdel="${b.id}" aria-label="حذف ${esc(b.name)}">×</button></div>`).join('') : '<p class="muted">لا توجد خلفيات بعد.</p>';
+      $$('[data-bg]').forEach(b => { b.onclick = () => { style.background = b.dataset.bg; drawBgs(); stale(); }; });
+      $$('[data-bgdel]').forEach(b => { b.onclick = async () => {
+        if (!await ctx.ask('حذف هذه الخلفية؟ القوالب التي تستخدمها تحتاج خلفية أخرى.', {title: 'حذف الخلفية؟', ok: 'حذف'})) return;
+        try { K.backgrounds = (await ctx.call(`/profile/certificates/backgrounds/${b.dataset.bgdel}`, {method: 'DELETE'})).backgrounds; if (style.background === b.dataset.bgdel) style.background = K.backgrounds[0]?.id || ''; drawBgs(); }
+        catch (err) { msg(err.message, true); }
+      }; });
+    };
+    const custom = () => {
+      const on = style.design === 'custom';
+      $('#ct-custom').classList.toggle('hidden', !on);
+      if (!on) return;
+      $('#ct-p-title').checked = style.title_on !== false; $('#ct-p-logo').checked = !!style.logo_on; $('#ct-p-ink').value = style.ink || 'dark';
+      $$('[data-pos]').forEach(r => { const k = r.dataset.pos; if (style[`${k}_y`] != null) r.value = style[`${k}_y`]; $(`[data-pv="${k}"]`).textContent = `${r.value}%`; });
+      drawBgs();
+    };
+    const readStyle = () => {
+      const st = {design: style.design, color: $('#ct-color').value};
+      if (st.design === 'custom') {
+        Object.assign(st, {background: style.background || '', title_on: $('#ct-p-title').checked, logo_on: $('#ct-p-logo').checked, ink: $('#ct-p-ink').value});
+        $$('[data-pos]').forEach(r => { st[`${r.dataset.pos}_y`] = Number(r.value); });
+      }
+      return st;
+    };
+    $('#ct-color').onchange = () => { style.color = $('#ct-color').value; drawDesigns(); };
+    $$('[data-pos]').forEach(r => { r.oninput = () => { $(`[data-pv="${r.dataset.pos}"]`).textContent = `${r.value}%`; style[`${r.dataset.pos}_y`] = Number(r.value); }; });
+    $('#ct-bg-file').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      const fd = new FormData(); fd.append('file', f);
+      saved('جارٍ رفع الصورة…');
+      try {
+        const r = await fetch('/profile/certificates/backgrounds', {method: 'POST', body: fd});
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(b.detail || 'تعذّر رفع الصورة.');
+        K.backgrounds = b.backgrounds; style.background = b.id; drawBgs(); saved(''); msg(''); stale();
+      } catch (err) { saved(''); msg(err.message, true); }
+    };
+    // ---- the teacher's templates ----
+    const drawMine = () => {
+      $('#ct-mine').innerHTML = K.templates.length ? `<b>قوالبي:</b> ${K.templates.map(t => `<span class="ct-tpl"><button type="button" class="ct-chip" data-tpl="${t.id}">${esc(t.name)}</button><button type="button" class="icon-btn" data-tpldel="${t.id}" aria-label="حذف القالب ${esc(t.name)}">×</button></span>`).join('')}` : '';
+      $$('[data-tpl]').forEach(b => { b.onclick = () => {
+        const t = K.templates.find(x => x.id === b.dataset.tpl); if (!t) return;
+        style = {...t.style}; $('#ct-color').value = style.color || 'design';
+        $('#ct-title').value = t.title || 'شهادة شكر وتقدير'; $('#ct-gender').value = t.gender; text.value = t.body || text.value;
+        $('#ct-role').value = t.role || ''; $('#ct-signer').value = t.signer || ''; $('#ct-occ').value = '';
+        drawDesigns(); custom(); stale(); toast(`طُبّق القالب «${t.name}».`);
+      }; });
+      $$('[data-tpldel]').forEach(b => { b.onclick = async () => {
+        const t = K.templates.find(x => x.id === b.dataset.tpldel);
+        if (!await ctx.ask(`حذف القالب «${t.name}»؟`, {title: 'حذف القالب؟', ok: 'حذف'})) return;
+        try { K.templates = (await ctx.call(`/profile/certificates/templates/${t.id}`, {method: 'DELETE'})).templates; drawMine(); } catch (err) { msg(err.message, true); }
+      }; });
+    };
+    $('#ct-save-tpl').onclick = () => { $('#ct-tpl-form').classList.remove('hidden'); $('#ct-tpl-name').value ||= $('#ct-title').value; $('#ct-tpl-name').focus(); };
+    $('#ct-tpl-x').onclick = () => $('#ct-tpl-form').classList.add('hidden');
+    $('#ct-tpl-name').onkeydown = e => { if (e.key === 'Enter') $('#ct-tpl-ok').click(); };
+    $('#ct-tpl-ok').onclick = async () => {
+      const name = $('#ct-tpl-name').value.trim();
+      if (!name) { $('#ct-tpl-name').focus(); return; }
+      const same = K.templates.find(t => t.name === name);
+      try {
+        const r = await ctx.call('/profile/certificates/templates', {method: 'PUT', json: {template: {id: same?.id, name, style: readStyle(), title: $('#ct-title').value,
+          body: text.value, role: $('#ct-role').value, signer: $('#ct-signer').value, gender: $('#ct-gender').value}}});
+        K.templates = r.templates; drawMine(); $('#ct-tpl-form').classList.add('hidden'); toast(same ? `حُدّث القالب «${name}».` : `حُفظ القالب «${name}».`);
+      } catch (err) { msg(err.message, true); }
+    };
+    drawDesigns(); drawMine(); custom();
     const picked = () => $$('.ct-checks input:checked').map(c => c.value);
     const count = () => { const n = picked().length; $('#ct-picked').textContent = n ? `المحدَّدون: ${n}` : 'اختر الطلاب'; };
     $$('.ct-checks input').forEach(c => { c.onchange = count; });
@@ -404,7 +509,7 @@
     } catch (_) { /* nothing sent */ }
     const form = () => {
       if (!picked().length) throw new Error('اختر طالبًا واحدًا على الأقل.');
-      const body = {students: picked(), title: $('#ct-title').value, body: text.value, role: $('#ct-role').value, date: $('#ct-date').value};
+      const body = {students: picked(), title: $('#ct-title').value, body: text.value, role: $('#ct-role').value, date: $('#ct-date').value, style: readStyle()};
       if ($('#ct-signer').value.trim()) body.signer = $('#ct-signer').value;
       return body;
     };
@@ -456,6 +561,7 @@
     });
     box().querySelector('.ct-cert').addEventListener('input', stale);
     box().querySelector('.ct-cert').addEventListener('change', stale);
+    box().querySelector('.ct-cd').addEventListener('change', stale);
     count();
   }
 

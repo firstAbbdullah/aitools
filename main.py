@@ -1,3 +1,4 @@
+import functools
 import base64
 import io
 import json
@@ -47,6 +48,7 @@ import remedial
 import timetable
 import school_calendar
 import monthly
+import certificates
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -2732,14 +2734,129 @@ async def class_certificates(grade_id: int, request: Request):
         ident = await _identity(user, {}, "")
         signer = classes.text(body.get("signer") if "signer" in body else user.get("full_name"), 80)
         when = classes.text(body.get("date"), 40)
-        data = await run_in_threadpool(classes.certificates, ident, grade["name"], names, body.get("title"),
-                                       body.get("body"), signer, classes.text(body.get("role"), 60), when)
-    except classes.ClassError as exc:
+        title = classes.text(body.get("title"), 80) or "شهادة شكر وتقدير"
+        text = classes.text(body.get("body"), classes.MAX_CERT_TEXT) or classes.DEFAULT_TEXT["m"]
+        data = await run_in_threadpool(certificates.render, ident, grade["name"], names, title, text, signer,
+                                       classes.text(body.get("role"), 60), when, body.get("style"), user["id"])
+    except (classes.ClassError, certificates.CertError) as exc:
         raise HTTPException(400, str(exc))
     if request.query_params.get("preview"):
         return {"pages": await run_in_threadpool(classes.preview_pages, data), "names": names}
     storage.track("export")
     return _class_file(data, "pdf", f"شهادات-{grade['name']}")
+
+
+# ---------- قوالب الشهادات (certificates.py): designs, the teacher's templates and backgrounds ----------
+
+async def _cert_kit(user) -> dict:
+    return certificates.kit((await run_in_threadpool(db.get_tool_data, user["id"], certificates.TOOL_ID) or {}).get("data"))
+
+
+async def _cert_kit_save(user, kit: dict) -> None:
+    await run_in_threadpool(db.set_tool_data, user["id"], certificates.TOOL_ID,
+                            {"templates": kit["templates"], "backgrounds": kit["backgrounds"]})
+
+
+@app.get("/profile/certificates/kit")
+async def cert_kit(request: Request):
+    user = auth.require_user(request)
+    kit = await _cert_kit(user)
+    return {**kit, "designs": {k: v[0] for k, v in certificates.DESIGNS.items()},
+            "colors": {k: {"name": v[0], "hex": v[1]} for k, v in certificates.COLORS.items()},
+            "occasions": [{"id": o[0], "label": o[1], "title": o[2], "m": o[3], "f": o[4]} for o in certificates.OCCASIONS],
+            "has_logo": bool(user.get("has_logo"))}
+
+
+@functools.lru_cache(maxsize=160)
+def _cert_thumb(design: str, color: str) -> bytes:
+    import base64
+    ident = branding.Identity.from_payload({}, "", None)
+    pdf = certificates.render(ident, "الصف", ["اسم الطالب"], "شهادة شكر وتقدير", certificates.OCCASIONS[0][3], "", "", "",
+                              {"design": design, "color": color})
+    return base64.b64decode(classes.preview_pages(pdf, 360)[0].split(",", 1)[1])
+
+
+@app.get("/profile/certificates/thumb/{design}")
+async def cert_thumb(design: str, request: Request, color: str = "design"):
+    auth.require_user(request)
+    if design not in certificates.DESIGNS:
+        raise HTTPException(404, "التصميم غير موجود")
+    color = color if color in certificates.COLORS else "design"
+    data = await run_in_threadpool(_cert_thumb, design, color)
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.put("/profile/certificates/templates")
+async def cert_template_save(request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    kit = await _cert_kit(user)
+    raw = body.get("template") if isinstance(body.get("template"), dict) else {}
+    old = next((t for t in kit["templates"] if t["id"] == raw.get("id")), None)
+    try:
+        t = certificates.clean_template(raw, old["id"] if old else None)
+    except certificates.CertError as exc:
+        raise HTTPException(400, str(exc))
+    if old:
+        kit["templates"] = [t if x["id"] == old["id"] else x for x in kit["templates"]]
+    else:
+        if len(kit["templates"]) >= certificates.MAX_TEMPLATES:
+            raise HTTPException(400, f"وصلت إلى الحد ({certificates.MAX_TEMPLATES} قالبًا)؛ احذف قالبًا لتضيف غيره.")
+        kit["templates"].append(t)
+    await _cert_kit_save(user, kit)
+    return {"ok": True, "template": t, "templates": kit["templates"]}
+
+
+@app.delete("/profile/certificates/templates/{tid}")
+async def cert_template_delete(tid: str, request: Request):
+    user = auth.require_user(request)
+    kit = await _cert_kit(user)
+    kit["templates"] = [t for t in kit["templates"] if t["id"] != tid]
+    await _cert_kit_save(user, kit)
+    return {"ok": True, "templates": kit["templates"]}
+
+
+@app.post("/profile/certificates/backgrounds")
+async def cert_background_add(request: Request, file: UploadFile = File(...)):
+    user = auth.require_user(request)
+    try:
+        name = Path(file.filename or "").name
+        if not name.lower().endswith((".png", ".jpg", ".jpeg")):
+            raise HTTPException(400, "استخدم صورة PNG أو JPG.")
+        data = await file.read(certificates.MAX_BG_BYTES + 1)
+    finally:
+        await file.close()
+    kit = await _cert_kit(user)
+    if len(kit["backgrounds"]) >= certificates.MAX_BACKGROUNDS:
+        raise HTTPException(400, f"وصلت إلى الحد ({certificates.MAX_BACKGROUNDS} خلفيات)؛ احذف خلفية لتضيف غيرها.")
+    try:
+        bid = await run_in_threadpool(certificates.save_background, user["id"], data)
+    except certificates.CertError as exc:
+        raise HTTPException(400, str(exc))
+    kit["backgrounds"].append({"id": bid, "name": classes.text(Path(name).stem, 60) or "خلفية"})
+    await _cert_kit_save(user, kit)
+    return {"ok": True, "id": bid, "backgrounds": kit["backgrounds"]}
+
+
+@app.get("/profile/certificates/backgrounds/{bid}")
+async def cert_background_get(bid: str, request: Request):
+    user = auth.require_user(request)
+    if not any(b["id"] == bid for b in (await _cert_kit(user))["backgrounds"]):
+        raise HTTPException(404, "الخلفية غير موجودة")
+    path = certificates._bg_path(user["id"], bid)
+    if not path.exists():
+        raise HTTPException(404, "الخلفية غير موجودة")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/profile/certificates/backgrounds/{bid}")
+async def cert_background_delete(bid: str, request: Request):
+    user = auth.require_user(request)
+    kit = await _cert_kit(user)
+    kit["backgrounds"] = [b for b in kit["backgrounds"] if b["id"] != bid]
+    await _cert_kit_save(user, kit)
+    await run_in_threadpool(certificates.delete_background, user["id"], bid)
+    return {"ok": True, "backgrounds": kit["backgrounds"]}
 
 
 # ---------- «نماذجي»: forms kept in the profile, picked inside a tool ----------
@@ -3201,6 +3318,7 @@ async def admin_delete_user(user_id: int):
     user_files.remove_user_dir(user_id)
     user_forms.remove_user_dir(user_id)
     portfolio_evidence.remove_user_dir(user_id)
+    certificates.remove_user(user_id)
     return {"ok": True}
 
 
