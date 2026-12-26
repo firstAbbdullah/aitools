@@ -922,7 +922,7 @@ async def profile_page(request: Request):
     colors = await run_in_threadpool(_brand_colors, await run_in_threadpool(_profile_logo, user))
     return templates.TemplateResponse(request, "profile.html", {
         "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "profile",
-        "brand_colors": colors})
+        "brand_colors": colors, "name_changes_left": await run_in_threadpool(db.name_changes_left, user["id"])})
 
 
 @app.get("/my-files")
@@ -1032,9 +1032,8 @@ async def profile_save(request: Request):
     user = auth.require_user(request)
     body = await _json_body(request)
     try:
-        updated = await run_in_threadpool(db.update_user, user["id"],
-                                          full_name=str(body.get("full_name") or "")[:200],
-                                          organization=str(body.get("organization") or "")[:300])
+        await run_in_threadpool(db.change_full_name, user["id"], str(body.get("full_name") or "")[:200])
+        updated = await run_in_threadpool(db.update_user, user["id"], organization=str(body.get("organization") or "")[:300])
     except db.AccountError as exc:
         raise HTTPException(400, str(exc))
     changed = (updated["full_name"], updated["organization"]) != (user["full_name"], user["organization"])
@@ -3723,6 +3722,11 @@ async def portfolio_demo(request: Request):
 
 def _pf_build(owner, state, user, wanted, bundles):
     profile = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""} if user else None
+    if user:  # one account, one teacher: the cover carries the account's own name, whatever the page sent
+        if not profile["full_name"]:
+            raise portfolio.PortfolioError("اكتب اسمك الكامل في «الملف الشخصي» أولًا؛ يظهر على غلاف ملف الإنجاز.")
+        cover = state.get("cover") if isinstance(state.get("cover"), dict) else {}
+        state = {**state, "cover": {**cover, "name": profile["full_name"]}}
     logo = portfolio.chosen_logo(state, owner) or _profile_logo(user)  # a logo chosen for this file, else the profile's
     outputs = portfolio_exporters.build(state, logo, profile, wanted, bundles, owner)
     warnings = []

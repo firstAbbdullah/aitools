@@ -18,7 +18,8 @@
     <div class="profile-grid">
       <form id="pf-form" class="grid">
         <label class="field">اسم المستخدم<input type="text" value="{{ user.username }}" disabled dir="auto"></label>
-        <label class="field">الاسم الكامل (اسم المعلم أو المدرب)<input type="text" name="full_name" maxlength="80" value="{{ user.full_name }}" autocomplete="name"></label>
+        <label class="field">الاسم الكامل (اسم المعلم أو المدرب)<input type="text" name="full_name" maxlength="80" value="{{ user.full_name }}" autocomplete="name">
+          <small class="muted">يظهر على غلاف ملف الإنجاز، ويتغيّر مرتين في السنة{% if user.full_name %} (باقي لك {{ name_changes_left }}){% endif %}.</small></label>
         <label class="field">اسم الجهة (المدرسة، المعهد، أو الإدارة)<input type="text" name="organization" maxlength="120" value="{{ user.organization }}" autocomplete="organization"></label>
         <div class="row"><button class="btn" type="submit" id="pf-save">حفظ البيانات</button><span class="muted" id="pf-dirty" hidden>تغييرات لم تُحفظ بعد</span></div>
         <div id="pf-msg"></div>

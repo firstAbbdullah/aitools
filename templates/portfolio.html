@@ -175,7 +175,9 @@
     <fieldset class="pf-fieldset pf-cover-box"><legend>بيانات صفحة الغلاف</legend>
       <p class="muted">تظهر في غلاف ملف الإنجاز (PDF واحد). ما تتركه فارغًا لا يظهر{% if user %}، والاسم والمدرسة من ملفك الشخصي إن تركتهما{% endif %}.</p>
       <div class="pf-cover-grid">
-        <label class="field">اسم المعلم<input type="text" maxlength="90" data-bind="cover.name" placeholder="{{ (user.full_name if user else '') or 'الاسم الكامل' }}" autocomplete="name"></label>
+        {% if user %}<label class="field">اسم المعلم<input type="text" value="{{ user.full_name }}" readonly aria-describedby="pf-name-note" placeholder="اكتب اسمك في الملف الشخصي">
+          <small class="muted" id="pf-name-note">من <a href="/profile">ملفك الشخصي</a>؛ يتغيّر مرتين في السنة.</small></label>
+        {% else %}<label class="field">اسم المعلم<input type="text" maxlength="90" data-bind="cover.name" placeholder="الاسم الكامل" autocomplete="name"></label>{% endif %}
         <label class="field">التخصص<input type="text" maxlength="90" data-bind="cover.specialty" placeholder="مثال: العلوم"></label>
         <label class="field">المدرسة<input type="text" maxlength="90" data-bind="cover.school" placeholder="{{ (user.organization if user else '') or 'اسم المدرسة' }}" autocomplete="organization"></label>
         <label class="field">المرحلة الدراسية<input type="text" maxlength="90" data-bind="cover.stage" placeholder="مثال: المتوسطة"></label>

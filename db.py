@@ -324,6 +324,7 @@ USER_COLUMNS = {
     "cleanup_at": "TEXT",  # when the last cleanup ran
     "brand_colors": "TEXT",
     "recovery_hash": "TEXT",
+    "name_changes": "TEXT",  # JSON list of when the full name was changed (two a year: one account, one teacher)
     "school_id": "INTEGER",  # the account's current school or institute (of its memberships; the menu switches it)
     "school_role": "TEXT",  # its role there: 'principal', 'vice', 'counselor' or 'teacher' (as in memberships)
     "trial_ends": "TEXT",  # end of the free trial of the teacher plan (set when the account first picks «معلم»)  # the hash of the account's recovery code (shown once, used if the password is forgotten)  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
@@ -494,6 +495,43 @@ def update_user(uid: int, *, username: str | None = None, full_name: str | None 
             raise AccountError("اسم المستخدم مستخدم بالفعل، اختر اسمًا آخر.")
         log.info("user id=%s updated: %s", uid, ", ".join(x.split("=")[0] for x in sets))
     return get_user(uid)
+
+
+NAME_CHANGES_PER_YEAR = 2
+
+
+def name_changes_left(uid: int) -> int:
+    """How many more times the account can change its full name this year (its portfolio carries that name)."""
+    with connect() as conn:
+        row = conn.execute("SELECT name_changes FROM users WHERE id=?", (uid,)).fetchone()
+    try:
+        done = json.loads(row["name_changes"] or "[]") if row else []
+    except ValueError:
+        done = []
+    since = (datetime.now(timezone.utc) - timedelta(days=365)).isoformat(timespec="seconds")
+    return max(0, NAME_CHANGES_PER_YEAR - sum(1 for d in done if isinstance(d, str) and d >= since))
+
+
+def change_full_name(uid: int, full_name: str) -> dict:
+    """The profile's own name change: the first name is free, then twice in any year (the admin is not limited)."""
+    user = get_user(uid)
+    if not user:
+        raise LookupError("user not found")
+    new = _clean_name(full_name)
+    if new == user["full_name"]:
+        return user
+    if user["full_name"]:
+        if name_changes_left(uid) <= 0:
+            raise AccountError("الاسم يظهر في ملف الإنجاز، ولذلك يتغيّر مرتين في السنة فقط. للتصحيح تواصل مع إدارة المنصة.")
+        with connect() as conn:
+            row = conn.execute("SELECT name_changes FROM users WHERE id=?", (uid,)).fetchone()
+            try:
+                done = json.loads(row["name_changes"] or "[]")
+            except ValueError:
+                done = []
+            done = [d for d in done if isinstance(d, str)][-10:] + [_now()]
+            conn.execute("UPDATE users SET name_changes=? WHERE id=?", (json.dumps(done), uid))
+    return update_user(uid, full_name=new)
 
 
 def set_password(uid: int, password: str) -> None:

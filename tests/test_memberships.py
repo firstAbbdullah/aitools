@@ -84,3 +84,28 @@ def test_old_single_membership_is_carried():
         conn.execute("UPDATE users SET school_id=?, school_role='teacher' WHERE username='m_old'", (s["id"],))
         db._migrate(conn)
     assert "m_old" in {m["username"] for m in billing.get_school(s["id"])["members"]}
+
+
+def test_portfolio_name_is_the_accounts():
+    """One subscription, one teacher: the cover carries the account's name, and the name changes twice a year."""
+    import io
+    import re
+    import pymupdf as fitz
+    db.create_user("n_teacher", PASSWORD, "أ. سالم")
+    t = browser("n_teacher")
+    st = {"edition": "school", "cover": {"name": "شخص آخر", "school": "متوسطة النور"},
+          "standards": {"s9": {"note": "قواعد الصف.", "files": []}}}
+    r = t.post("/portfolio/api/build", json={"state": st, "outputs": [], "bundles": ["pdf"]}).json()
+    pdf = t.get(f"/portfolio/api/build/{r['token']}/all-pdf").content
+    import unicodedata
+    text = unicodedata.normalize("NFKC", "".join(p.get_text() for p in fitz.open(stream=io.BytesIO(pdf).read(), filetype="pdf")))
+    assert "شخص آخر" not in text and "سالم" in text
+    assert re.search("يتغيّر مرتين في السنة", t.get("/portfolio/school").text)
+    for name in ("أ. سالم محمد", "أ. سالم أحمد"):
+        assert t.post("/profile", json={"full_name": name, "organization": ""}).status_code == 200
+    r = t.post("/profile", json={"full_name": "أ. خالد", "organization": ""})
+    assert r.status_code == 400 and "مرتين" in r.json()["detail"]
+    assert t.post("/profile", json={"full_name": "أ. سالم أحمد", "organization": "متوسطة"}).status_code == 200  # same name
+    with db.connect() as conn:
+        uid = conn.execute("SELECT id FROM users WHERE username='n_teacher'").fetchone()[0]
+    assert db.update_user(uid, full_name="أ. خالد")["full_name"] == "أ. خالد"  # the admin is not limited
