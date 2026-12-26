@@ -4,7 +4,7 @@ import json
 import re
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -1830,6 +1830,67 @@ async def class_points_save(grade_id: int, request: Request):
         raise HTTPException(400, str(exc))
     await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "points", data)
     return {"ok": True, **data}
+
+
+@app.get("/profile/classes/{grade_id}/honor")
+async def class_honor(grade_id: int, request: Request):
+    """لوحة الشرف: the students ranked by their points this term (in class and in the games)."""
+    user, _ = await _class(request, grade_id)
+    roster = await _roster(user, grade_id)
+    pts = classes.points(await run_in_threadpool(db.class_doc, user["id"], grade_id, "points"), roster)
+    doc = classes.honor(await run_in_threadpool(db.class_doc, user["id"], grade_id, "honor"), roster)
+    return {"term": doc["term"], "since": doc["since"] or pts["since"], "rows": classes.honor_rows(roster, pts, doc), "past": doc["past"]}
+
+
+@app.post("/profile/classes/{grade_id}/honor/award")
+async def class_honor_award(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    roster = await _roster(user, grade_id)
+    try:
+        doc = classes.honor(await run_in_threadpool(db.class_doc, user["id"], grade_id, "honor"), roster)
+        doc = classes.honor_award(doc, (await _json_body(request)).get("awards"), roster)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    if not doc["since"]:
+        doc["since"] = date.today().isoformat()
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "honor", doc)
+    return {"ok": True}
+
+
+@app.post("/profile/classes/{grade_id}/honor/term")
+async def class_honor_term(grade_id: int, request: Request):
+    """A new term: the board so far is kept with the past ones, and every student starts from zero."""
+    user, _ = await _class(request, grade_id)
+    roster = await _roster(user, grade_id)
+    body = await _json_body(request)
+    pts_raw = await run_in_threadpool(db.class_doc, user["id"], grade_id, "points")
+    pts = classes.points(pts_raw, roster)
+    doc = classes.honor(await run_in_threadpool(db.class_doc, user["id"], grade_id, "honor"), roster)
+    rows = classes.honor_rows(roster, pts, doc)
+    today = date.today().isoformat()
+    if any(r["total"] for r in rows):
+        doc["past"] = (doc["past"] + [{"term": doc["term"], "since": doc["since"] or pts["since"], "until": today,
+                                       "rows": [{"name": r["name"], "total": r["total"]} for r in rows]}])[-classes.MAX_HONOR_PAST:]
+    doc.update(term=classes.text(body.get("term"), 40), since=today, games={})
+    pts.update(scores={}, since=today)
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "points", pts)
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "honor", doc)
+    return {"ok": True}
+
+
+@app.post("/profile/classes/{grade_id}/honor/file")
+async def class_honor_file(grade_id: int, request: Request):
+    user, grade = await _class(request, grade_id)
+    roster = await _roster(user, grade_id)
+    pts = classes.points(await run_in_threadpool(db.class_doc, user["id"], grade_id, "points"), roster)
+    doc = classes.honor(await run_in_threadpool(db.class_doc, user["id"], grade_id, "honor"), roster)
+    try:
+        ident = await _identity(user, {}, "")
+        data = await run_in_threadpool(classes.honor_file, ident, grade["name"], doc["term"], classes.honor_rows(roster, pts, doc))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, "pdf", f"لوحة-الشرف-{grade['name']}")
 
 
 @app.post("/profile/classes/{grade_id}/certificates")

@@ -121,6 +121,34 @@ def test_points(make_user):
     assert c.get(f"/profile/classes/{gid}/points").json()["scores"] == {}
 
 
+def test_honor_board(make_user):
+    c, _ = make_user()
+    other, _ = make_user()
+    gid = _grade(c)
+    a, b, d = (s["id"] for s in _roster(c, gid, ["سعد محمد", "خالد فهد", "نواف علي"]))
+    got = c.get(f"/profile/classes/{gid}/honor").json()
+    assert [r["total"] for r in got["rows"]] == [0, 0, 0] and {r["rank"] for r in got["rows"]} == {1} and got["past"] == []
+    reasons = c.get(f"/profile/classes/{gid}/points").json()["reasons"]
+    c.put(f"/profile/classes/{gid}/points", json={"reasons": reasons, "scores": {a: {reasons[0]["id"]: 2}}})
+    # a team's points go to every member; a stranger's ids and huge numbers do not count
+    assert c.post(f"/profile/classes/{gid}/honor/award", json={"awards": {b: 3, d: 3, "x": 5}}).status_code == 200
+    c.post(f"/profile/classes/{gid}/honor/award", json={"awards": {b: 1, a: 9999}})
+    rows = c.get(f"/profile/classes/{gid}/honor").json()["rows"]
+    assert [(r["name"], r["points"], r["games"], r["total"], r["rank"]) for r in rows] == [
+        ("سعد محمد", 2, 100, 102, 1), ("خالد فهد", 0, 4, 4, 2), ("نواف علي", 0, 3, 3, 3)]
+    assert c.post(f"/profile/classes/{gid}/honor/award", json={"awards": "no"}).status_code == 400
+    r = c.post(f"/profile/classes/{gid}/honor/file", json={})
+    assert r.status_code == 200 and r.content[:4] == b"%PDF"
+    assert other.get(f"/profile/classes/{gid}/honor").status_code == 404
+    assert other.post(f"/profile/classes/{gid}/honor/award", json={"awards": {a: 1}}).status_code == 404
+    # a new term keeps the old board and starts everyone from zero
+    assert c.post(f"/profile/classes/{gid}/honor/term", json={"term": "الفصل الدراسي الثاني"}).status_code == 200
+    got = c.get(f"/profile/classes/{gid}/honor").json()
+    assert got["term"] == "الفصل الدراسي الثاني" and all(r["total"] == 0 for r in got["rows"])
+    assert got["past"][0]["rows"][0] == {"name": "سعد محمد", "total": 102}
+    assert c.get(f"/profile/classes/{gid}/points").json()["scores"] == {}
+
+
 def test_certificate_preview(make_user):
     c, _ = make_user()
     gid = _grade(c)

@@ -179,6 +179,119 @@ def points(data, roster: list[dict]) -> dict:
     return {"reasons": reasons, "scores": scores, "since": since}
 
 
+# ---------------------------------------------------------------- لوحة الشرف
+# Each student's points this term: those of «نقاط الطلاب», and those their team won in the games (every
+# member of a team gets the points the team won). A new term keeps the old board and starts from zero.
+MAX_HONOR_PAST = 12
+MAX_AWARD = 100
+MEDALS = ("FFC21A", "B8C2CC", "D08A4E")  # gold, silver, bronze
+
+
+def honor(data, roster: list[dict]) -> dict:
+    data = data if isinstance(data, dict) else {}
+    ids, games = {s["id"] for s in roster}, {}
+    got = data.get("games") if isinstance(data.get("games"), dict) else {}
+    for sid, n in got.items():
+        try:
+            n = int(n)
+        except (TypeError, ValueError):
+            continue
+        if sid in ids and n:
+            games[sid] = max(-MAX_POINTS, min(MAX_POINTS, n))
+    try:
+        since = day(data.get("since")) if data.get("since") else ""
+    except ClassError:
+        since = ""
+    past = []
+    for b in (data.get("past") if isinstance(data.get("past"), list) else [])[-MAX_HONOR_PAST:]:
+        if not isinstance(b, dict):
+            continue
+        rows = []
+        for r in (b.get("rows") if isinstance(b.get("rows"), list) else [])[:MAX_STUDENTS]:
+            if isinstance(r, dict) and text(r.get("name"), MAX_NAME):
+                try:
+                    rows.append({"name": text(r.get("name"), MAX_NAME), "total": int(r.get("total") or 0)})
+                except (TypeError, ValueError):
+                    continue
+        past.append({"term": text(b.get("term"), 40), "since": text(b.get("since"), 10), "until": text(b.get("until"), 10), "rows": rows})
+    return {"term": text(data.get("term"), 40), "since": since, "games": games, "past": past}
+
+
+def honor_award(doc: dict, awards, roster: list[dict]) -> dict:
+    """Adds the points a game gave ({student id: n}) to the term's board."""
+    if not isinstance(awards, dict):
+        raise ClassError("لا توجد نقاط لإضافتها.")
+    ids = {s["id"] for s in roster}
+    for sid, n in awards.items():
+        try:
+            n = max(-MAX_AWARD, min(MAX_AWARD, int(n)))
+        except (TypeError, ValueError):
+            continue
+        if sid in ids and n:
+            doc["games"][sid] = max(-MAX_POINTS, min(MAX_POINTS, doc["games"].get(sid, 0) + n))
+            if not doc["games"][sid]:
+                del doc["games"][sid]
+    return doc
+
+
+def honor_rows(roster: list[dict], pts: dict, doc: dict) -> list[dict]:
+    """Every student with their points, best first; equal totals share a rank."""
+    rows = []
+    for i, s in enumerate(roster):
+        p = sum(pts["scores"].get(s["id"], {}).values())
+        g = doc["games"].get(s["id"], 0)
+        rows.append({"id": s["id"], "name": s["name"], "points": p, "games": g, "total": p + g, "i": i})
+    rows.sort(key=lambda r: (-r["total"], r["i"]))
+    rank, prev = 0, None
+    for k, r in enumerate(rows, 1):
+        if r["total"] != prev:
+            rank, prev = k, r["total"]
+        r["rank"] = rank
+        del r["i"]
+    return rows
+
+
+def honor_file(ident: Identity, grade: str, term: str, rows: list[dict]) -> bytes:
+    """The board to hang in the classroom: the first three in their medal colours, then everyone ranked."""
+    if not rows:
+        raise ClassError("أضف طلاب الصف أولًا في «كشف الطلاب».")
+    ident.title = ident.title or "لوحة الشرف"
+    ident.extra = [("الصف", grade)] + ([("الفصل", term)] if term else [])
+
+    def story(width):
+        from reportlab.lib import colors
+        from reportlab.lib.units import mm
+        from reportlab.platypus import Spacer, Table, TableStyle
+        top = [r for r in rows if r["rank"] <= 3 and r["total"] > 0][:3]
+        out = []
+        if top:
+            places = ["المركز الأول", "المركز الثاني", "المركز الثالث"]
+            data = [[ar(places[r["rank"] - 1]) for r in top], [ar(r["name"]) for r in top], [ar(f"{r['total']} نقطة") for r in top]]
+            t = Table([list(reversed(x)) for x in data], colWidths=[width / len(top)] * len(top))
+            style = [("FONTNAME", (0, 0), (-1, -1), "Amiri-Bold"), ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                     ("FONTSIZE", (0, 0), (-1, 0), 12), ("FONTSIZE", (0, 1), (-1, 1), 17), ("FONTSIZE", (0, 2), (-1, 2), 12),
+                     ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]
+            for k, r in enumerate(reversed(top)):
+                c = colors.HexColor("#" + MEDALS[r["rank"] - 1])
+                style += [("BACKGROUND", (k, 0), (k, -1), c.clone(alpha=0.22)), ("LINEABOVE", (k, 0), (k, 0), 4, c),
+                          ("BOX", (k, 0), (k, -1), 0.8, c)]
+            t.setStyle(TableStyle(style))
+            out += [t, Spacer(1, 6 * mm)]
+        data = [["الترتيب", "اسم الطالب", "نقاط الصف", "نقاط الألعاب", "المجموع"]] + [
+            [str(r["rank"]), r["name"], str(r["points"]), str(r["games"]), str(r["total"])] for r in rows]
+        t = _pdf_table(data, [18 * mm, width - 18 * mm - 3 * 28 * mm, 28 * mm, 28 * mm, 28 * mm], ident, 10.5)
+        extra = []
+        for k, r in enumerate(rows, 1):
+            if r["rank"] <= 3 and r["total"] > 0:
+                extra += [("BACKGROUND", (0, k), (-1, k), colors.HexColor("#" + MEDALS[r["rank"] - 1]).clone(alpha=0.25)),
+                          ("FONTNAME", (0, k), (-1, k), "Amiri-Bold")]
+        if extra:
+            t.setStyle(TableStyle(extra))
+        return out + [t]
+
+    return _pdf(ident, story, landscape_=False)
+
+
 # ---------------------------------------------------------------- reading a roster from a file
 
 def roster_from_file(name: str, data: bytes) -> list[str]:

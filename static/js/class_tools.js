@@ -559,7 +559,7 @@
   }
 
   // ================================================================ الألعاب التعليمية (everything on the teacher's screen)
-  const GAMES = {points: 'نقاط الطلاب', quiz: 'مسابقة من البنك', tf: 'صح وخطأ السريعة', memory: 'بطاقات الذاكرة', bingo: 'بنغو', wheel: 'عجلة الحظ', teams: 'تحدي المجموعات'};
+  const GAMES = {honor: 'لوحة الشرف', points: 'نقاط الطلاب', quiz: 'مسابقة من البنك', tf: 'صح وخطأ السريعة', memory: 'بطاقات الذاكرة', bingo: 'بنغو', wheel: 'عجلة الحظ', teams: 'تحدي المجموعات'};
   const TONES = ['accent', 'second', 'third', 'fourth'];
   let stopper = null;  // stops a running timer or wheel when the teacher leaves the game
   const stop = () => { if (stopper) { try { stopper(); } catch (_) { /* gone */ } stopper = null; } };
@@ -579,10 +579,32 @@
   }
   const teamsKey = () => `ct-teams-${grade.id}`;
   const loadTeams = () => { try { const t = JSON.parse(localStorage.getItem(teamsKey()) || 'null'); return t && Array.isArray(t.teams) ? t : null; } catch (_) { return null; } };
-  const saveTeams = t => { try { localStorage.setItem(teamsKey(), JSON.stringify(t)); } catch (_) { /* storage full */ } };
+  // the points a team wins go, on «لوحة الشرف», to each of its members (sent a moment later, together)
+  let awards = {}, awardTimer = null, awardGrade = null;
+  function sendAwards() {
+    clearTimeout(awardTimer); awardTimer = null;
+    const a = awards, gid = awardGrade; awards = {};
+    if (!gid || !Object.keys(a).length) return Promise.resolve();
+    return fetch(`/profile/classes/${gid}/honor/award`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({awards: a}), keepalive: true}).catch(() => {});
+  }
+  window.addEventListener('pagehide', sendAwards);
+  const memberIds = team => (team.ids && team.ids.length ? team.ids : (team.members || []).map(n => (roster.find(s => s.name === n) || {}).id)).filter(Boolean);
+  function award(team, n) {
+    if (!n || !grade) return;
+    if (awardGrade && awardGrade !== grade.id) sendAwards();
+    awardGrade = grade.id;
+    memberIds(team).forEach(id => { awards[id] = (awards[id] || 0) + n; });
+    clearTimeout(awardTimer); awardTimer = setTimeout(sendAwards, 1200);
+  }
+  // quiet: a reset, whose points are not taken away from the board
+  const saveTeams = (t, quiet) => {
+    if (!quiet) { const old = loadTeams(); if (old && old.teams.length === t.teams.length) t.teams.forEach((x, k) => award(x, x.score - (Number(old.teams[k].score) || 0))); }
+    try { localStorage.setItem(teamsKey(), JSON.stringify(t)); } catch (_) { /* storage full */ }
+  };
 
   function games() {
     const items = [
+      ['honor', 'ترتيب الطلاب هذا الفصل بنقاطهم في الصف والألعاب، على منصة تتويج، مع شهادات للأوائل وطباعة اللوحة', '<path d="M7 4.5h10v4a5 5 0 0 1-10 0z"/><path d="M7 6.5H4.5a2.5 2.5 0 0 0 3 3M17 6.5h2.5a2.5 2.5 0 0 1-3 3M12 13.5v3M8.5 19.5h7M9.5 16.5h5v3h-5z"/>'],
       ['points', 'تعطي الطالب نقاطًا على المشاركة والانضباط والواجب، وترتيب الصف على الشاشة', '<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.4l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'],
       ['quiz', 'أسئلة بنكك على الشاشة بمؤقت، وإظهار الإجابة، ونقاط للفرق', '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17h.01"/>'],
       ['tf', 'عبارات صح وخطأ من بنكك بمؤقت قصير، ونقطة للفريق الذي أجاب', '<path d="M4.5 12.5l3.5 3.5 6-7"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/>'],
@@ -596,6 +618,58 @@
       <div class="qb-tiles qb-hub">${items.map(([k, hint, ico], i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${TONES[i % 4]})" data-goto="games-${k}">
         <span class="qb-hub-ico"><svg class="ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg></span>
         <b>${GAMES[k]}</b><small>${hint}</small></button>`).join('')}</div>`;
+  }
+
+  // ---------------------------------------------------------------- لوحة الشرف
+  async function gameHonor() {
+    if (!roster.length) { box().innerHTML = noRoster(); return; }
+    await sendAwards();
+    const d = await ctx.call(url('/honor'));
+    const rows = d.rows, top = rows.filter(r => r.total > 0 && r.rank <= 3).slice(0, 3);
+    const best = Math.max(1, ...rows.map(r => r.total));
+    const term = d.term || 'هذا الفصل';
+    const pts = n => n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتان' : n >= 3 && n <= 10 ? `${n} نقاط` : `${n} نقطة`;
+    const place = r => r ? `<div class="gx-place p${r.rank}"><span class="gx-crown" aria-hidden="true">${r.rank === 1 ? '👑' : r.rank === 2 ? '🥈' : '🥉'}</span>
+        <span class="gx-avatar" aria-hidden="true">${esc([...r.name.trim()][0] || '')}</span><bdi class="gx-pname">${esc(r.name)}</bdi><b class="gx-pts">${pts(r.total)}</b>
+        <div class="gx-step"><span>${r.rank}</span></div></div>` : '<div class="gx-place empty"></div>';
+    const order = [top.find((r, k) => k === 1), top[0], top[2]];
+    box().innerHTML = `
+      <div class="ct-stage gx-honor" id="ct-stage">
+        <div class="row between ct-stage-head"><b>لوحة الشرف — <bdi>${esc(term)}</bdi></b><div class="row">${fullBtn()}</div></div>
+        ${top.length ? `<div class="gx-podium">${order.map(place).join('')}</div>`
+          : '<p class="ct-picked gx-none">لا توجد نقاط بعد هذا الفصل. أعطِ نقاطًا في «نقاط الطلاب» أو العبوا بالفرق، وتظهر هنا.</p>'}
+        <ol class="gx-ranks">${rows.map(r => `<li class="${r.total > 0 && r.rank <= 3 ? 'm' + r.rank : ''}" style="--w:${Math.max(0, r.total) / best * 100}%">
+          <span class="gx-rank">${r.rank}</span><span class="gx-who"><bdi>${esc(r.name)}</bdi><small>الصف ${r.points} · الألعاب ${r.games}</small></span>
+          <span class="gx-bar" aria-hidden="true"><i></i></span><b>${r.total}</b></li>`).join('')}</ol>
+      </div>
+      <div class="row ct-points-tools">
+        <button type="button" class="btn" id="ct-h-cert">شهادات للأوائل</button>
+        <button type="button" class="btn secondary" id="ct-h-pdf">طباعة اللوحة PDF</button>
+        <button type="button" class="btn ghost" id="ct-h-term">بدء فصل جديد</button>
+        <span class="muted">${d.since ? `منذ ${dayName(d.since)}. ` : ''}نقاط كل فريق في الألعاب تُضاف لأعضائه.</span>
+      </div>
+      <form class="inline-name hidden" id="ct-h-new"><label class="field">الفصل الجديد<select id="ct-h-name">${Object.values(CFG.terms).map(v => `<option>${esc(v)}</option>`).join('')}</select></label>
+        <button type="submit" class="btn sm">ابدأ الفصل</button><button type="button" class="btn ghost sm" id="ct-h-cancel">إلغاء</button></form>
+      ${d.past.length ? `<details class="ct-h-past"><summary>اللوحات السابقة (${d.past.length})</summary>${d.past.slice().reverse().map(b => `<div class="ct-h-old"><b><bdi>${esc(b.term || 'فصل سابق')}</bdi></b> <small class="muted">${b.since ? dayName(b.since) + ' – ' : ''}${b.until ? dayName(b.until) : ''}</small>
+          <ol>${b.rows.filter(r => r.total > 0).slice(0, 10).map(r => `<li><bdi>${esc(r.name)}</bdi> <b>${r.total}</b></li>`).join('') || '<li class="muted">لا نقاط</li>'}</ol></div>`).join('')}</details>` : ''}`;
+    bindFull($('#ct-stage'));
+    if (top.length) { setTimeout(() => FX.celebrate($('#ct-stage')), 500); }
+    $('#ct-h-cert').onclick = () => {
+      if (!top.length) return msg('لا يوجد طالب لديه نقاط بعد.', true);
+      const pick = rows.filter(r => r.total > 0 && r.rank <= 3).slice(0, 10).map(r => r.id);
+      sessionStorage.setItem('ct-cert-pick', JSON.stringify({grade: grade.id, ids: pick, title: 'شهادة تميّز'}));
+      window.dispatchEvent(new CustomEvent('qb-goto', {detail: 'certificates'}));
+    };
+    $('#ct-h-pdf').onclick = e => busy(e.currentTarget, () => download('/honor/file', {}, 'honor.pdf'));
+    $('#ct-h-term').onclick = () => { $('#ct-h-new').classList.toggle('hidden'); $('#ct-h-name').focus(); };
+    $('#ct-h-cancel').onclick = () => $('#ct-h-new').classList.add('hidden');
+    $('#ct-h-new').onsubmit = async e => {
+      e.preventDefault();
+      const name = $('#ct-h-name').value;
+      if (!await ctx.ask(`بدء «${name}»؟ تُحفظ اللوحة الحالية في «اللوحات السابقة»، ويبدأ كل الطلاب من الصفر في نقاط الصف ونقاط الألعاب.`, {title: 'فصل جديد؟', ok: 'ابدأ'})) return;
+      try { await ctx.call(url('/honor/term'), {method: 'POST', json: {term: name}}); } catch (err) { return msg(err.message, true); }
+      gameHonor();
+    };
   }
 
   // ---------------------------------------------------------------- نقاط الطلاب
@@ -726,13 +800,13 @@
             </div>`).join('')}</div>
         </div>
         <div class="row ct-points-tools"><button type="button" class="btn secondary sm" id="ct-zero">تصفير النتائج</button><button type="button" class="btn red sm" id="ct-new">تحدٍّ جديد</button>
-          <span class="muted">الفرق محفوظة على هذا الجهاز، وتستخدمها «مسابقة من البنك» لاحتساب النقاط.</span></div>`;
+          <span class="muted">الفرق محفوظة على هذا الجهاز وتستخدمها كل الألعاب. ${t.teams.some(x => memberIds(x).length) ? 'نقاط كل فريق تُضاف لأعضائه في «لوحة الشرف».' : 'هذه فرق بلا أعضاء، فلا تُحتسب نقاطها في «لوحة الشرف»؛ وزّع الطلاب في تحدٍّ جديد لتُحتسب.'}</span></div>`;
       $$('.ct-team').forEach(el => {
         const x = t.teams[Number(el.dataset.t)];
         el.querySelector('.ct-team-name').oninput = e => { x.name = e.target.value.slice(0, 30) || x.name; saveTeams(t); };
         el.querySelectorAll('[data-add]').forEach(b => { b.onclick = () => { const n = Number(b.dataset.add); x.score += n; saveTeams(t); draw(); const card = box().querySelector(`[data-t="${el.dataset.t}"]`); card?.classList.add(n > 0 ? 'pop' : 'drop'); FX.play(n > 0 ? (n > 1 ? 'right' : 'pop') : 'wrong'); if (n > 1) FX.burst(card); }; });
       });
-      $('#ct-zero').onclick = () => { t.teams.forEach(x => { x.score = 0; }); saveTeams(t); draw(); };
+      $('#ct-zero').onclick = () => { t.teams.forEach(x => { x.score = 0; }); saveTeams(t, true); draw(); };
       $('#ct-new').onclick = async () => { if (!await ctx.ask('إنهاء التحدي الحالي وتكوين فرق جديدة؟', {title: 'تحدٍّ جديد؟', ok: 'نعم'})) return; localStorage.removeItem(teamsKey()); setup(); };
       bindFull($('#ct-stage'));
     };
@@ -747,8 +821,8 @@
       $('#ct-start').onclick = () => {
         const n = Number($('#ct-n').value);
         const pool = roster.filter(s => !($('#ct-only')?.checked && present) || ['p', 'l'].includes(present[s.id]));
-        const teams = Array.from({length: n}, (_, i) => ({name: `الفريق ${i + 1}`, score: 0, members: []}));
-        if ($('#ct-fill').value === 'auto') shuffle(pool).forEach((s, i) => teams[i % n].members.push(s.name));
+        const teams = Array.from({length: n}, (_, i) => ({name: `الفريق ${i + 1}`, score: 0, members: [], ids: []}));
+        if ($('#ct-fill').value === 'auto') shuffle(pool).forEach((s, i) => { teams[i % n].members.push(s.name); teams[i % n].ids.push(s.id); });
         saveTeams({teams, at: today()}); FX.play('whoosh'); draw();
       };
     };
@@ -1286,7 +1360,7 @@
   }
 
   const TOOLS = {students, attendance, marks, certificates, random, plan, games,
-    'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
+    'games-honor': gameHonor, 'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here
   const KIT = {
@@ -1309,6 +1383,6 @@
         b.onclick = () => window.dispatchEvent(new CustomEvent('qb-goto', {detail: b.dataset.goto}));
       });
     },
-    async leave() { stop(); if (document.fullscreenElement) document.exitFullscreen?.(); await flush(); },
+    async leave() { stop(); sendAwards(); if (document.fullscreenElement) document.exitFullscreen?.(); await flush(); },
   };
 })();
