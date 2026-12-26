@@ -132,6 +132,38 @@ def institute(sid: int) -> dict:
     return cal
 
 
+# a ready year for an institute: (weeks of training, weeks of break after it) per term
+_PLANS = {"semester": ((18, 2), (18, 0)), "quarter": ((11, 1), (11, 1), (11, 1), (11, 0))}
+_TERM_NAMES = {"semester": ("الفصل التدريبي الأول", "الفصل التدريبي الثاني"),
+               "quarter": ("الربع الأول", "الربع الثاني", "الربع الثالث", "الربع الرابع")}
+_PUBLIC = re.compile(r"اليوم الوطني|يوم التأسيس|عيد")
+
+
+def template(system: str, start: str) -> dict:
+    """A ready year from its first day: two semesters of 18 weeks, or four quarters of 11 weeks with a week's break
+    between them; terms start on a Sunday, and the public holidays of the official year that fall in it are kept."""
+    if system not in _PLANS:
+        raise ClassError("اختر النظام: فصلي أو ربعي.")
+    day = _sunday(date.fromisoformat(_day(start)))
+    terms, events = [], []
+    for name, (weeks, rest) in zip(_TERM_NAMES[system], _PLANS[system]):
+        end = day + timedelta(weeks=weeks) - timedelta(days=3)  # the term ends on a Thursday
+        terms.append({"name": name, "start": day.isoformat(), "end": end.isoformat()})
+        if rest:
+            b = end + timedelta(days=1)
+            events.append({"title": f"إجازة بعد {name}", "start": b.isoformat(),
+                           "end": (b + timedelta(weeks=rest) - timedelta(days=1)).isoformat(), "kind": "holiday"})
+        day = end + timedelta(days=3) + timedelta(weeks=rest)
+    first, last = terms[0]["start"], terms[-1]["end"]
+    for e in official().get("events") or []:
+        if _PUBLIC.search(e.get("title") or "") and e["end"] >= first and e["start"] <= last:
+            events.append({"title": e["title"], "start": e["start"], "end": e["end"], "kind": "holiday"})
+    events.sort(key=lambda e: e["start"])
+    a, b = date.fromisoformat(first), date.fromisoformat(last)
+    year = f"{a.year}–{b.year}م" if a.year != b.year else f"{a.year}م"
+    return {"year": year, "system": system, "terms": terms, "events": events}
+
+
 def set_institute(sid: int, data) -> dict:
     import billing
     cal = clean(data, strict=True)

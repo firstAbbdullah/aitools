@@ -3142,3 +3142,5 @@ main > section.card[hidden]{display:none}
 @media (max-width: 560px) { .oc-sub { flex-wrap: wrap; } .oc-sub input, .oc-sub select { flex: 1 1 100%; } }
 .oc-file { cursor: pointer; }
 @media (max-width: 640px) { .oc-row { grid-template-columns: 1fr; } }
+.ic-ready { margin: .4rem 0 1rem; padding: .6rem .8rem; border: 1px dashed var(--line); border-radius: var(--radius); }
+.ic-ready summary { cursor: pointer; font-weight: 600; }

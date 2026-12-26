@@ -560,6 +560,18 @@ async def school_calendar_of_institute(request: Request):
             "systems": school_calendar.SYSTEMS}
 
 
+@app.get("/school/api/calendar/template")
+async def school_calendar_template(request: Request, system: str, start: str):
+    """A ready year for the institute (not saved): its manager checks it, changes what differs, then saves."""
+    _, school = await run_in_threadpool(_principal, request)
+    if school["kind"] != "institute":
+        raise HTTPException(400, "المدارس تتبع التقويم الدراسي الرسمي.")
+    try:
+        return {"calendar": await run_in_threadpool(school_calendar.template, system[:20], start[:10])}
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+
+
 @app.put("/school/api/calendar")
 async def school_calendar_of_institute_save(request: Request):
     _, school = await run_in_threadpool(_principal, request)

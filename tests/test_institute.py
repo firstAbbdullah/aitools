@@ -10,7 +10,7 @@ from conftest import PASSWORD, browser
 def test_words():
     t = terms.apply
     assert t("أضف طلاب الصف أولًا في «كشف الطلاب».", "institute") == "أضف متدربي البرنامج أولًا في «كشف المتدربين»."
-    assert t("لا توجد مواد لهذا الصف بعد، اسأل معلم المادة", "institute") == "لا توجد مواد لهذا البرنامج بعد، اسأل المدرب"
+    assert t("لا توجد مواد لهذا الصف بعد، اسأل معلم المادة", "institute") == "لا توجد مقررات لهذا البرنامج بعد، اسأل المدرب"
     assert t("أضف صفوفك، وفي كل صف تجد", "institute") == "أضف برامجك، وفي كل برنامج تجد"
     assert t("الطلاب يحلّون من جوالاتهم", "institute") == "المتدربون يحلّون من جوالاتهم"
     assert t("التقويم الدراسي · مدير المدرسة · ولي الأمر", "institute") == "التقويم التدريبي · مدير المعهد · المتدرب"
@@ -88,3 +88,28 @@ def test_programmes_under_diploma_and_level():
     text = unicodedata.normalize("NFKC", "".join(p.get_text() for p in pymupdf.open(stream=io.BytesIO(pdf).read(), filetype="pdf")))
     assert "دبلوم الحاسب" in text and "101" in text
     assert t.put("/profile/question-bank/grades/99999/place", json={"diploma": "x"}).status_code == 404
+
+
+def test_subjects_are_courses_for_trainers():
+    t = terms.apply
+    assert t("لا مواد", "institute") == "لا مقررات" and t("مادة واحدة", "institute") == "مقرر واحد"
+    assert t("3 مواد", "institute") == "3 مقررات" and t("لا مواد", "school") == "لا مواد"
+    assert t("المادة وخصائصها", "institute") == "المادة وخصائصها"  # matter, in a science lesson, stays
+
+
+def test_ready_calendar_for_an_institute():
+    db.create_user("cal_head", PASSWORD, "أ. مدير")
+    billing.create_school("معهد التقويم", "school_s", "cal_head", "institute")
+    h = browser("cal_head")
+    q = h.get("/school/api/calendar/template", params={"system": "quarter", "start": "2026-09-02"}).json()["calendar"]
+    assert [x["name"] for x in q["terms"]] == ["الربع الأول", "الربع الثاني", "الربع الثالث", "الربع الرابع"]
+    assert q["terms"][0]["start"] == "2026-08-30"  # the week's Sunday
+    assert q["terms"][0]["end"] == "2026-11-12"  # 11 weeks, ending on a Thursday
+    assert q["terms"][1]["start"] == "2026-11-22"  # after a week's break
+    assert any("اليوم الوطني" in e["title"] for e in q["events"]) and any(e["title"] == "إجازة بعد الربع الأول" for e in q["events"])
+    s = h.get("/school/api/calendar/template", params={"system": "semester", "start": "2026-08-30"}).json()["calendar"]
+    assert len(s["terms"]) == 2 and s["system"] == "semester"
+    assert h.get("/school/api/calendar").json()["calendar"]["terms"] == []  # a draft until the manager saves it
+    saved = h.put("/school/api/calendar", json={"calendar": q}).json()["calendar"]
+    assert len(saved["terms"]) == 4 and saved["system"] == "quarter"
+    assert h.get("/school/api/calendar/template", params={"system": "x", "start": "2026-09-02"}).status_code == 400

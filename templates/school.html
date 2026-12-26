@@ -38,6 +38,14 @@
   <section class="card" id="ic-box" data-noterms>
     <h2>تقويم المعهد</h2>
     <p class="muted">التقويم الذي يعمل به مدربو المعهد بدل التقويم الدراسي الرسمي: فصوله وإجازاته. تُتخطى الإجازات في تقرير الغياب و«توزيع المنهج» وشريط الحصة.</p>
+    <details class="ic-ready" id="ic-ready"><summary>تقويم جاهز</summary>
+      <p class="muted">يعبّئ الفصول والإجازات من أول يوم تدريب: نظام فصلي (فصلان، 18 أسبوعًا لكل فصل وإجازة أسبوعين بينهما) أو ربعي (أربعة أرباع، 11 أسبوعًا لكل ربع وإجازة أسبوع بعد كل ربع)، ومعها الإجازات الرسمية مثل اليوم الوطني والأعياد. راجعه وعدّل ما يختلف عندكم، ثم احفظ.</p>
+      <div class="row">
+        <label class="field">النظام<select id="ic-t-system"><option value="semester">فصلي (فصلان)</option><option value="quarter">ربعي (أربعة أرباع)</option></select></label>
+        <label class="field">أول يوم تدريب<input type="date" id="ic-t-start"></label>
+        <button type="button" class="btn secondary sm" id="ic-t-go">تعبئة</button>
+      </div>
+    </details>
     <div class="ct-range">
       <label class="field">العام التدريبي<input type="text" id="ic-year" maxlength="60" placeholder="مثال: 1448هـ"></label>
       <label class="field">النظام<select id="ic-system">{% for k, v in systems.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
@@ -136,6 +144,16 @@
     const names = NAMES[C.system]; if (!names) return;
     names.forEach((n, i) => { if (C.terms[i]) C.terms[i].name = n; else C.terms.push({name: n, start: '', end: ''}); });
     draw();
+  };
+  $('ic-t-go').onclick = async () => {
+    const start = $('ic-t-start').value;
+    if (!start) { $('ic-t-start').focus(); return say('ic-msg', 'اختر أول يوم تدريب.', true); }
+    if ((C.terms.length || C.events.length) && !confirm('يستبدل الفصول والإجازات الحالية في الصفحة (لا يُحفظ حتى تضغط «حفظ تقويم المعهد»). متابعة؟')) return;
+    try {
+      C = (await api(`/school/api/calendar/template?system=${$('ic-t-system').value}&start=${start}`)).calendar; draw();
+      $('ic-ready').open = false;
+      say('ic-msg', 'عُبّئ التقويم. راجع التواريخ وعدّل ما يختلف عندكم، ثم احفظ.');
+    } catch (err) { say('ic-msg', err.message, true); }
   };
   $('ic-save').onclick = async e => {
     const btn = e.currentTarget; btn.disabled = true;
