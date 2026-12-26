@@ -19,6 +19,9 @@ EVENTS = {
     "password_request": ("طلب استعادة كلمة المرور من الإدارة", "warn"),
     "recovery_code": ("إنشاء رمز استرداد جديد", "good"),
     "profile_updated": ("تحديث الاسم أو الجهة", ""),
+    "plan_activated": ("تفعيل اشتراك برمز", "good"),
+    "school_joined": ("الانضمام إلى مدرسة", ""),
+    "school_left": ("الخروج من مدرسة", ""),
     "file_deleted": ("حذف ملف", ""),
     "files_cleanup": ("تنظيف الملفات القديمة", ""),
     "account_export": ("تحميل أرشيف الحساب", ""),
@@ -32,7 +35,7 @@ GROUPS = {
     "access": ("register", "login", "login_failed", "logout"),
     "security": ("password_changed", "password_failed", "password_reset", "account_status", "password_recovered",
                  "password_request", "recovery_code"),
-    "files": ("file_deleted", "files_cleanup", "account_export", "profile_updated"),
+    "files": ("file_deleted", "files_cleanup", "account_export", "profile_updated", "plan_activated", "school_joined", "school_left"),
     "shares": ("share_created", "share_revoked", "share_downloaded", "share_password_failed"),
 }
 _CTRL = re.compile(r"[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]")

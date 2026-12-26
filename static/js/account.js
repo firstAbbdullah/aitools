@@ -71,7 +71,7 @@
 
   // where to go after signing in: our own account pages only (the server checks the same rule)
   const safeNext = v => v === 'profile' ? '/profile'
-    : (/^\/(profile(\/[A-Za-z0-9_\-\/]*)?|my-files|pipelines)$/.test(v || '') && !String(v).includes('//') ? v : null);
+    : (/^\/(profile(\/[A-Za-z0-9_\-\/]*)?|my-files|pipelines|classes|school(\/join\/[A-Za-z0-9_\-]{8,64})?)(#[a-z\-]{1,30})?$/.test(v || '') && !String(v).includes('//') ? v : null);
   const signedIn = document.body.dataset.signedIn === '1';
   let next = null;
   // /?login=1&next=... (the sign-in page, e.g. after opening /profile or /my-files signed out) opens the dialog

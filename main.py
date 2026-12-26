@@ -34,6 +34,7 @@ import samples
 import storage
 import storage_health
 import audience
+import billing
 import tempfiles
 import uploads
 import user_files
@@ -267,7 +268,7 @@ async def security_headers(request: Request, call_next):
 
 
 # where a visitor may be sent back after signing in: our own account pages only, never another site
-_NEXT_RE = re.compile(r"^/(?:profile(?:/[A-Za-z0-9_\-/]*)?|my-files|pipelines)$")
+_NEXT_RE = re.compile(r"^/(?:profile(?:/[A-Za-z0-9_\-/]*)?|my-files|pipelines|classes|school(?:/join/[A-Za-z0-9_\-]{8,64})?)(?:#[a-z\-]{1,30})?$")
 
 
 def safe_next(value) -> str:
@@ -316,9 +317,192 @@ async def robots(request: Request):
 @app.get("/sitemap.xml", include_in_schema=False)
 async def sitemap(request: Request):
     base = str(request.base_url).rstrip("/")
-    urls = "".join(f"<url><loc>{base}{p}</loc></url>" for p in ("/", "/portfolio", "/classes", "/pipelines"))
+    urls = "".join(f"<url><loc>{base}{p}</loc></url>" for p in ("/", "/pricing", "/portfolio", "/classes", "/pipelines"))
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
                     media_type="application/xml")
+
+
+# ---------- plans, activation codes and school accounts (billing.py; nothing is locked until the admin turns it on) ----------
+
+@app.get("/pricing", response_class=HTMLResponse)
+async def pricing_page(request: Request):
+    return templates.TemplateResponse(request, "pricing.html", {
+        "user": auth.current_user(request), "is_admin": auth.is_admin(request), "page": "pricing", "b": billing.public_plans()})
+
+
+@app.get("/profile/plan")
+async def my_plan(request: Request):
+    user = auth.require_user(request)
+    return await run_in_threadpool(billing.status, user["id"])
+
+
+@app.post("/profile/plan/activate")
+async def activate_plan(request: Request):
+    user = auth.require_user(request)
+    auth._guard(request, "activate", user["username"])
+    try:
+        done = await run_in_threadpool(billing.redeem, user["id"], str((await _json_body(request)).get("code") or "")[:64])
+    except billing.BillingError as exc:
+        auth._record(request, "activate", False, user["username"])
+        raise HTTPException(400, str(exc))
+    auth._record(request, "activate", True, user["username"])
+    await run_in_threadpool(activity.record, request, user["id"], "plan_activated", done["name"])
+    return {"ok": True, **done, "status": await run_in_threadpool(billing.status, user["id"])}
+
+
+@app.post("/profile/plan/leave-school")
+async def leave_school(request: Request):
+    user = auth.require_user(request)
+    try:
+        await run_in_threadpool(billing.leave_school, user["id"])
+    except billing.BillingError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(activity.record, request, user["id"], "school_left")
+    return {"ok": True, "status": await run_in_threadpool(billing.status, user["id"])}
+
+
+def _principal(request: Request) -> tuple[dict, dict]:
+    user = auth.require_user(request)
+    school = billing.principal_school(user["id"])
+    if not school:
+        raise HTTPException(403, "هذه الصفحة لمدير المدرسة.")
+    return user, school
+
+
+@app.get("/school", response_class=HTMLResponse)
+async def school_page(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        return login_redirect("/school")
+    school = await run_in_threadpool(billing.principal_school, user["id"])
+    return templates.TemplateResponse(request, "school.html", {
+        "user": user, "is_admin": auth.is_admin(request), "page": "school", "school": school, "roles": billing.ROLES})
+
+
+@app.get("/school/api")
+async def school_data(request: Request):
+    _, school = await run_in_threadpool(_principal, request)
+    return school
+
+
+@app.post("/school/api/invite")
+async def school_invite(request: Request):
+    _, school = await run_in_threadpool(_principal, request)
+    token = await run_in_threadpool(billing.new_invite, school["id"])
+    return {"ok": True, "link": str(request.base_url).rstrip("/") + "/school/join/" + token}
+
+
+@app.post("/school/api/members/{member_id}")
+async def school_member_role(member_id: int, request: Request):
+    _, school = await run_in_threadpool(_principal, request)
+    try:
+        return await run_in_threadpool(billing.set_role, school["id"], member_id, str((await _json_body(request)).get("role") or ""))
+    except billing.BillingError as exc:
+        raise HTTPException(400, str(exc))
+    except LookupError:
+        raise HTTPException(404, "العضو غير موجود")
+
+
+@app.delete("/school/api/members/{member_id}")
+async def school_member_remove(member_id: int, request: Request):
+    _, school = await run_in_threadpool(_principal, request)
+    if not await run_in_threadpool(billing.remove_member, school["id"], member_id):
+        raise HTTPException(404, "العضو غير موجود")
+    return await run_in_threadpool(billing.get_school, school["id"])
+
+
+@app.get("/school/join/{token}", response_class=HTMLResponse)
+async def school_join_page(token: str, request: Request):
+    user = auth.current_user(request)
+    school = await run_in_threadpool(billing.school_by_invite, token)
+    mine = (await run_in_threadpool(billing.status, user["id"]))["school"] if user else None
+    return templates.TemplateResponse(request, "school_join.html", {
+        "user": user, "is_admin": auth.is_admin(request), "page": "school", "school": school, "token": token, "mine": mine,
+        "full": bool(school and school["used"] >= school["seats"])})
+
+
+@app.post("/school/join/{token}")
+async def school_join(token: str, request: Request):
+    user = auth.require_user(request)
+    auth._guard(request, "join", user["username"])
+    try:
+        school = await run_in_threadpool(billing.join_school, user["id"], token)
+    except billing.BillingError as exc:
+        auth._record(request, "join", False, user["username"])
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(activity.record, request, user["id"], "school_joined", school["name"])
+    return {"ok": True, "school": school["name"]}
+
+
+@app.get("/admin/api/billing", dependencies=[Depends(auth.require_admin)])
+async def admin_billing():
+    def load():
+        return {"paywall": billing.paywall_on(), "pay_info": billing.pay_info(), "codes": billing.list_codes(),
+                "subscriptions": billing.list_subscriptions(), "schools": billing.list_schools(),
+                "plans": {k: {"name": v["name"], "price": v["price"], "kind": v["kind"], "seats": v.get("seats")} for k, v in billing.PLANS.items()}}
+    return await run_in_threadpool(load)
+
+
+@app.post("/admin/api/billing/settings", dependencies=[Depends(auth.require_admin)])
+async def admin_billing_settings(request: Request):
+    body = await _json_body(request)
+    if "pay_info" in body:
+        await run_in_threadpool(billing.set_pay_info, str(body.get("pay_info") or ""))
+    if "paywall" in body:
+        await run_in_threadpool(billing.set_paywall, bool(body.get("paywall")))
+    return {"ok": True, "paywall": billing.paywall_on()}
+
+
+@app.post("/admin/api/billing/codes", dependencies=[Depends(auth.require_admin)])
+async def admin_make_codes(request: Request):
+    body = await _json_body(request)
+    try:
+        codes = await run_in_threadpool(billing.make_codes, str(body.get("plan") or ""), int(body.get("count") or 1), str(body.get("note") or ""))
+    except (billing.BillingError, ValueError) as exc:
+        raise HTTPException(400, str(exc) if isinstance(exc, billing.BillingError) else "عدد غير صحيح")
+    return {"ok": True, "codes": codes}
+
+
+@app.delete("/admin/api/billing/codes/{cid}", dependencies=[Depends(auth.require_admin)])
+async def admin_delete_code(cid: int):
+    if not await run_in_threadpool(billing.delete_code, cid):
+        raise HTTPException(400, "لا يُحذف رمز مستخدم.")
+    return {"ok": True}
+
+
+@app.delete("/admin/api/billing/subscriptions/{sid}", dependencies=[Depends(auth.require_admin)])
+async def admin_cancel_subscription(sid: int):
+    if not await run_in_threadpool(billing.cancel_subscription, sid):
+        raise HTTPException(404, "الاشتراك غير موجود")
+    return {"ok": True}
+
+
+@app.post("/admin/api/billing/schools", dependencies=[Depends(auth.require_admin)])
+async def admin_create_school(request: Request):
+    body = await _json_body(request)
+    try:
+        return await run_in_threadpool(billing.create_school, str(body.get("name") or ""), str(body.get("plan") or ""),
+                                       str(body.get("principal") or "")[:64])
+    except billing.BillingError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/admin/api/billing/schools/{sid}", dependencies=[Depends(auth.require_admin)])
+async def admin_update_school(sid: int, request: Request):
+    body = await _json_body(request)
+    try:
+        return await run_in_threadpool(lambda: billing.update_school(sid, plan=body.get("plan"), extend=bool(body.get("extend"))))
+    except billing.BillingError as exc:
+        raise HTTPException(400, str(exc))
+    except LookupError:
+        raise HTTPException(404, "المدرسة غير موجودة")
+
+
+@app.delete("/admin/api/billing/schools/{sid}", dependencies=[Depends(auth.require_admin)])
+async def admin_delete_school(sid: int):
+    if not await run_in_threadpool(billing.delete_school, sid):
+        raise HTTPException(404, "المدرسة غير موجودة")
+    return {"ok": True}
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
@@ -489,6 +673,8 @@ async def user_register(request: Request):
     auth.record_register(request)
     if body.get("audience") in audience.CHOICES:  # asked once at sign-up; changed later from the profile
         user = dict(user, prefs=await run_in_threadpool(db.set_prefs, user["id"], {"audience": body["audience"]}))
+        if body["audience"] == "teacher":
+            await run_in_threadpool(billing.start_trial, user["id"])
     storage.track("user_register")
     await run_in_threadpool(activity.record, request, user["id"], "register")
     code = await run_in_threadpool(db.new_recovery_code, user["id"])
@@ -644,6 +830,8 @@ async def profile_prefs(request: Request):
     """Interface preferences (accent, density, text size); visitors keep them in localStorage only."""
     user = auth.require_user(request)
     prefs = await run_in_threadpool(db.set_prefs, user["id"], await _json_body(request))
+    if prefs.get("audience") == "teacher":
+        await run_in_threadpool(billing.start_trial, user["id"])
     return {"ok": True, "prefs": prefs}
 
 
@@ -1722,6 +1910,9 @@ async def classes_page(request: Request):
     user = auth.current_user(request)
     if not user:
         return login_redirect("/classes")
+    if not await run_in_threadpool(billing.can_use, user["id"], "teacher"):
+        return templates.TemplateResponse(request, "locked.html", {
+            "user": user, "is_admin": auth.is_admin(request), "page": "classes", "what": "صفوفي والألعاب ولوحة الشرف وبنك الأسئلة"})
     qb = question_bank
     return templates.TemplateResponse(request, "question_bank.html", {
         "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "classes",
@@ -2875,6 +3066,8 @@ async def portfolio_build(request: Request):
 async def portfolio_build_file(token: str, key: str, request: Request):
     user = auth.current_user(request)
     owner = _pf_owner(request, user)
+    if not await run_in_threadpool(billing.can_use, user["id"] if user else None, "portfolio"):
+        raise HTTPException(402, "تنزيل ملف الإنجاز النهائي يحتاج اشتراكًا؛ المعاينة متاحة. التفاصيل في صفحة «الباقات».")
     got = await run_in_threadpool(portfolio.build_output, owner, token, key)
     if not got:
         raise HTTPException(404, "انتهت صلاحية الملف أو سبق تنزيله؛ أعد التوليد.")

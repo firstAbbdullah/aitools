@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}مدرستي — منجزي{% endblock %}
+{% block content %}
+{% if not school %}
+  <section class="notfound">
+    <h1>هذه الصفحة لمدير المدرسة</h1>
+    <p class="muted">حساب المدرسة تُنشئه إدارة المنصة بعد الاشتراك. إن كنت معلمًا فاطلب من مدير مدرستك رابط الدعوة.</p>
+    <div class="row notfound-go"><a class="btn" href="/pricing#schools">باقات المدارس</a><a class="btn secondary" href="/profile#plan">اشتراكي</a></div>
+  </section>
+{% else %}
+  <header class="page-head">
+    <div>
+      <p class="kicker">حساب المدرسة</p>
+      <h1 id="sc-name">{{ school.name }}</h1>
+      <p class="muted" id="sc-line"></p>
+    </div>
+  </header>
+  <div id="sc-warn"></div>
+  <section class="card" id="sc-invite">
+    <h2>دعوة المعلمين</h2>
+    <p class="muted">أنشئ رابط الدعوة وأرسله في مجموعة المعلمين. من يفتحه ويسجّل دخوله ينضم للمدرسة وتُفتح له باقة المعلم. إنشاء رابط جديد يوقف الرابط السابق.</p>
+    <div class="row"><button class="btn" type="button" id="sc-make">إنشاء رابط دعوة</button></div>
+    <div class="row invite-row" id="sc-link-row" hidden><input type="text" id="sc-link" readonly dir="ltr" aria-label="رابط الدعوة"><button class="btn secondary sm" type="button" id="sc-copy">نسخ الرابط</button></div>
+    <div id="sc-msg"></div>
+  </section>
+  <section class="card">
+    <div class="row between"><h2>أعضاء المدرسة</h2><span class="badge" id="sc-count"></span></div>
+    <p class="muted">المدير والوكلاء والمرشدون خارج عدد المعلمين في الباقة (حتى {{ school.max_staff }} وكلاء ومرشدين).</p>
+    <div class="table-wrap"><table class="list"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody id="sc-body"></tbody></table></div>
+    <div id="sc-mmsg"></div>
+  </section>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if school %}
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const ROLES = {{ roles | tojson }};
+  const api = async (url, opts = {}) => {
+    const res = await fetch(url, {headers: {'Content-Type': 'application/json'}, ...opts});
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.detail || 'تعذّر الطلب');
+    return body;
+  };
+  const say = (id, text, err) => $(id).innerHTML = text ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>` : '';
+  const day = v => v ? new Date(v).toLocaleDateString('ar-SA-u-ca-gregory', {year: 'numeric', month: 'long', day: 'numeric'}) : '—';
+  function render(s) {
+    $('sc-line').textContent = `${s.name_plan} · ينتهي الاشتراك ${day(s.ends)}`;
+    $('sc-count').textContent = `المعلمون ${s.used} من ${s.seats}`;
+    $('sc-warn').innerHTML = s.active ? (s.used >= s.seats ? '<div class="alert" role="status">اكتمل عدد المعلمين في الباقة؛ لترقيتها تواصل مع إدارة المنصة.</div>' : '')
+      : '<div class="alert error" role="alert">انتهى اشتراك المدرسة؛ تواصل مع إدارة المنصة للتجديد.</div>';
+    $('sc-body').innerHTML = s.members.map(m => `<tr><td><b>${esc(m.full_name) || '—'}</b></td><td dir="ltr">${esc(m.username)}</td>
+      <td>${m.role === 'principal' ? esc(m.role_name) : `<select data-role="${m.id}" aria-label="دور ${esc(m.username)}">${['teacher', 'vice', 'counselor'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>`}</td>
+      <td>${m.last_login ? esc(new Date(m.last_login).toLocaleDateString('ar')) : '—'}</td>
+      <td>${m.role === 'principal' ? '' : `<button class="btn ghost sm" data-drop="${m.id}">إخراج من المدرسة</button>`}</td></tr>`).join('');
+    S = s;
+  }
+  let S = null;
+  const load = async () => render(await api('/school/api'));
+  $('sc-make').onclick = async () => {
+    try {
+      const r = await api('/school/api/invite', {method: 'POST', body: '{}'});
+      $('sc-link').value = r.link; $('sc-link-row').hidden = false; say('sc-msg', 'أُنشئ الرابط. أرسله للمعلمين؛ الرابط السابق لم يعد يعمل.');
+    } catch (e) { say('sc-msg', e.message, true); }
+  };
+  $('sc-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('sc-link').value); say('sc-msg', 'نُسخ الرابط.'); }
+    catch (_) { $('sc-link').select(); say('sc-msg', 'حدّد الرابط وانسخه.'); }
+  };
+  $('sc-body').onchange = async e => {
+    const sel = e.target.closest('[data-role]'); if (!sel) return;
+    try { render(await api('/school/api/members/' + sel.dataset.role, {method: 'POST', body: JSON.stringify({role: sel.value})})); say('sc-mmsg', 'تم تغيير الدور.'); }
+    catch (err) { say('sc-mmsg', err.message, true); render(S); }
+  };
+  $('sc-body').onclick = async e => {
+    const b = e.target.closest('[data-drop]'); if (!b) return;
+    const m = S.members.find(x => x.id === +b.dataset.drop);
+    if (!confirm(`إخراج «${m.full_name || m.username}» من المدرسة؟ يبقى حسابه وبياناته كما هي.`)) return;
+    try { render(await api('/school/api/members/' + m.id, {method: 'DELETE'})); say('sc-mmsg', 'أُخرج من المدرسة.'); }
+    catch (err) { say('sc-mmsg', err.message, true); }
+  };
+  load().catch(e => say('sc-mmsg', e.message, true));
+})();
+</script>
+{% endif %}{% endblock %}

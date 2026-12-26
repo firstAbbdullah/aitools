@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}يحتاج اشتراكًا — منجزي{% endblock %}
+{% block content %}
+  <section class="notfound">
+    <p class="notfound-code" aria-hidden="true">🔒</p>
+    <h1>هذه الأدوات ضمن باقة المعلم</h1>
+    <p class="muted">{{ what }} تفتح لك باشتراك باقة المعلم أو باقة مدرستك. بياناتك محفوظة كما هي وتعود لك فور الاشتراك.</p>
+    <div class="row notfound-go">
+      <a class="btn" href="/pricing">الباقات وطريقة الاشتراك</a>
+      <a class="btn secondary" href="/profile#plan">عندي رمز تفعيل</a>
+    </div>
+  </section>
+{% endblock %}

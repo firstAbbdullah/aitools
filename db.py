@@ -23,6 +23,35 @@ _init_lock = threading.Lock()
 _ready = False
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS schools (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    plan TEXT NOT NULL,
+    seats INTEGER NOT NULL,
+    ends TEXT NOT NULL,
+    invite_hash TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS activation_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code_hash TEXT NOT NULL UNIQUE,
+    hint TEXT NOT NULL,
+    plan TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    used_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL,
+    starts TEXT NOT NULL,
+    ends TEXT NOT NULL,
+    code_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subscriptions_user ON subscriptions(user_id);
 CREATE TABLE IF NOT EXISTS password_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -251,7 +280,10 @@ USER_COLUMNS = {
     "cleanup_days": "INTEGER NOT NULL DEFAULT 0",  # auto-cleanup of unorganised files and old drafts (0 = off)
     "cleanup_at": "TEXT",  # when the last cleanup ran
     "brand_colors": "TEXT",
-    "recovery_hash": "TEXT",  # the hash of the account's recovery code (shown once, used if the password is forgotten)  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
+    "recovery_hash": "TEXT",
+    "school_id": "INTEGER",  # the school account the teacher belongs to (one at most)
+    "school_role": "TEXT",  # 'principal' or 'teacher' inside that school
+    "trial_ends": "TEXT",  # end of the free trial of the teacher plan (set when the account first picks «معلم»)  # the hash of the account's recovery code (shown once, used if the password is forgotten)  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
 }
 
 
@@ -329,7 +361,7 @@ def _check_username(username: str) -> str:
 
 
 INACTIVE_MSG = "هذا الحساب معطّل، تواصل مع مسؤول المنصة."
-USER_FIELDS = ("id, username, full_name, organization, logo_file, is_active, ui_prefs, brand_at, cleanup_days, cleanup_at, brand_colors, "
+USER_FIELDS = ("id, username, full_name, organization, logo_file, is_active, ui_prefs, brand_at, cleanup_days, cleanup_at, brand_colors, school_id, school_role, "
                "created_at, last_login")
 
 
@@ -519,6 +551,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         if not row:
             return False, None
         conn.execute("DELETE FROM users WHERE id=?", (uid,))
+        conn.execute("DELETE FROM subscriptions WHERE user_id=?", (uid,))
+        conn.execute("UPDATE activation_codes SET used_by=NULL WHERE used_by=?", (uid,))
         conn.execute("DELETE FROM user_tool_data WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_drafts WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_pipelines WHERE user_id=?", (uid,))

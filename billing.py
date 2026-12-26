@@ -1,0 +1,385 @@
+"""Plans, activation codes and school accounts.
+
+Payment happens outside the site (a bank transfer); the admin then issues an activation code that the teacher types in
+«الملف ← اشتراكي». A school account is made by the admin: its principal invites the teachers with a link, up to the
+plan's seats, and every member gets the teacher plan while the school's year lasts.
+
+Nothing is locked until the admin turns the paywall on (setting «paywall» = "1"): with it off, `can_use` answers yes for
+everyone and the plans only show on the pricing page and in the profile.
+"""
+import hashlib
+import logging
+import secrets
+from datetime import datetime, timedelta, timezone
+
+import db
+
+log = logging.getLogger("billing")
+
+TRIAL_DAYS = 14
+YEAR_DAYS = 365
+MAX_CODES_AT_ONCE = 50
+MAX_NOTE = 120
+MAX_SCHOOL_NAME = 120
+
+# what the teacher plan opens (the file tools stay free for everyone)
+TEACHER_FEATURES = ("صفوفي وإدارة الصفوف: الطلاب والغياب والدرجات والشهادات", "الألعاب التفاعلية كلها", "لوحة الشرف",
+                    "بنك الأسئلة", "ملف الإنجاز")
+FREE_FEATURES = ("أدوات PDF كلها: دمج وتقسيم وضغط وتحويل وترقيم", "تحويل Word و Excel والعروض والصور إلى PDF",
+                 "جداول المدربين ومنظّم Excel", "حاسبة المعدل ومؤقت المذاكرة ومخطط الاختبارات", "معدّ الدروس وموزّع المنهج")
+
+PLANS = {
+    "teacher": {"name": "باقة المعلم", "price": 99, "first_price": 89, "kind": "user", "covers": ("teacher", "portfolio")},
+    "portfolio": {"name": "ملف الإنجاز", "price": 49, "kind": "user", "covers": ("portfolio",)},
+    "school_s": {"name": "باقة المدرسة الصغيرة", "price": 790, "seats": 15, "kind": "school"},
+    "school_m": {"name": "باقة المدرسة المتوسطة", "price": 1690, "seats": 40, "kind": "school"},
+    "school_l": {"name": "باقة المدرسة الكبيرة", "price": 2790, "seats": 80, "kind": "school"},
+}
+USER_PLANS = tuple(k for k, v in PLANS.items() if v["kind"] == "user")
+SCHOOL_PLANS = tuple(k for k, v in PLANS.items() if v["kind"] == "school")
+FEATURES = ("teacher", "portfolio")
+
+# roles inside a school: the seats of a plan count the teachers only; the principal and a few staff are outside them
+ROLES = {"principal": "مدير المدرسة", "vice": "وكيل", "counselor": "مرشد طلابي", "teacher": "معلم"}
+STAFF_ROLES = ("vice", "counselor")
+MAX_STAFF = 4  # vice-principals and counsellors together, besides the seats
+
+
+class BillingError(ValueError):
+    """A refusal worded for the user."""
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(d: datetime) -> str:
+    return d.isoformat(timespec="seconds")
+
+
+def _parse(v: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(v) if v else None
+    except ValueError:
+        return None
+
+
+def _hash(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+def _new_code() -> str:
+    raw = "".join(secrets.choice(db.RECOVERY_ALPHABET) for _ in range(16))
+    return "-".join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+# ---------- switches and the text shown on the pricing page ----------
+
+def paywall_on() -> bool:
+    return db.get_setting("paywall", "0") == "1"
+
+
+def set_paywall(on: bool) -> None:
+    db.set_setting("paywall", "1" if on else "0")
+
+
+def pay_info() -> str:
+    return db.get_setting("pay_info", "") or ""
+
+
+def set_pay_info(text: str) -> None:
+    db.set_setting("pay_info", (text or "").strip()[:1500])
+
+
+# ---------- the free trial ----------
+
+def start_trial(uid: int) -> None:
+    """The first time an account says it is a teacher, its two free weeks begin (once per account)."""
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET trial_ends=? WHERE id=? AND trial_ends IS NULL", (_iso(_now() + timedelta(days=TRIAL_DAYS)), uid))
+
+
+# ---------- what an account has ----------
+
+def _school(conn, sid) -> dict | None:
+    row = conn.execute("SELECT * FROM schools WHERE id=?", (sid,)).fetchone() if sid else None
+    return dict(row) if row else None
+
+
+def status(uid: int) -> dict:
+    """Everything the profile shows: each feature's state, the account's subscriptions and its school."""
+    now = _now()
+    with db.connect() as conn:
+        u = conn.execute("SELECT trial_ends, school_id, school_role FROM users WHERE id=?", (uid,)).fetchone()
+        if not u:
+            raise LookupError("user not found")
+        subs = [dict(r) for r in conn.execute("SELECT id, plan, starts, ends FROM subscriptions WHERE user_id=? ORDER BY ends DESC", (uid,))]
+        school = _school(conn, u["school_id"])
+    access = {}
+    for feat in FEATURES:
+        best = None
+        for s in subs:
+            ends = _parse(s["ends"])
+            if ends and ends > now and feat in PLANS.get(s["plan"], {}).get("covers", ()):
+                best = max(best or ends, ends)
+        state = {"active": bool(best), "until": _iso(best) if best else None, "via": "plan" if best else None}
+        school_ends = _parse(school["ends"]) if school else None
+        if school_ends and school_ends > now and (not best or school_ends > best):
+            state = {"active": True, "until": school["ends"], "via": "school"}
+        trial = _parse(u["trial_ends"])
+        if not state["active"] and trial and trial > now:
+            state = {"active": True, "until": u["trial_ends"], "via": "trial"}
+        access[feat] = state
+    return {
+        "paywall": paywall_on(),
+        "access": access,
+        "trial_ends": u["trial_ends"],
+        "subscriptions": [dict(s, name=PLANS.get(s["plan"], {}).get("name", s["plan"]),
+                               active=(_parse(s["ends"]) or now) > now) for s in subs],
+        "school": {"id": school["id"], "name": school["name"], "ends": school["ends"], "role": u["school_role"],
+                   "active": (_parse(school["ends"]) or now) > now} if school else None,
+    }
+
+
+def can_use(uid: int | None, feature: str) -> bool:
+    """With the paywall off everything is open; with it on, a plan, the school or the trial must cover the feature."""
+    if not paywall_on():
+        return True
+    if not uid:
+        return False
+    return status(uid)["access"].get(feature, {}).get("active", False)
+
+
+# ---------- activation codes ----------
+
+def make_codes(plan: str, count: int, note: str = "") -> list[str]:
+    """New one-use codes for a plan; the codes are returned once, only their hashes are kept."""
+    if plan not in USER_PLANS:
+        raise BillingError("اختر باقة المعلم أو ملف الإنجاز.")
+    count = max(1, min(MAX_CODES_AT_ONCE, int(count or 1)))
+    note = (note or "").strip()[:MAX_NOTE]
+    codes = [_new_code() for _ in range(count)]
+    with db.connect() as conn:
+        for c in codes:
+            conn.execute("INSERT INTO activation_codes(code_hash, hint, plan, note, created_at) VALUES(?,?,?,?,?)",
+                         (_hash(db._norm_code(c)), c[-4:], plan, note, _iso(_now())))
+    log.info("%d activation code(s) issued for plan %s", count, plan)
+    return codes
+
+
+def list_codes(limit: int = 300) -> list[dict]:
+    with db.connect() as conn:
+        rows = conn.execute("""SELECT c.id, c.hint, c.plan, c.note, c.created_at, c.used_at, u.username AS used_by
+                               FROM activation_codes c LEFT JOIN users u ON u.id = c.used_by
+                               ORDER BY c.id DESC LIMIT ?""", (limit,)).fetchall()
+    return [dict(r, name=PLANS.get(r["plan"], {}).get("name", r["plan"])) for r in rows]
+
+
+def delete_code(cid: int) -> bool:
+    """Only a code nobody used yet can be withdrawn."""
+    with db.connect() as conn:
+        return conn.execute("DELETE FROM activation_codes WHERE id=? AND used_at IS NULL", (cid,)).rowcount > 0
+
+
+def redeem(uid: int, code: str) -> dict:
+    """Use a code: a year of its plan, added after any time already left on that plan."""
+    norm = db._norm_code(code)
+    if len(norm) != 16:
+        raise BillingError("رمز التفعيل غير صحيح.")
+    now = _now()
+    with db.connect() as conn:
+        row = conn.execute("SELECT id, plan, used_at FROM activation_codes WHERE code_hash=?", (_hash(norm),)).fetchone()
+        if not row:
+            raise BillingError("رمز التفعيل غير صحيح.")
+        if row["used_at"]:
+            raise BillingError("هذا الرمز استُخدم من قبل.")
+        last = conn.execute("SELECT MAX(ends) AS e FROM subscriptions WHERE user_id=? AND plan=?", (uid, row["plan"])).fetchone()["e"]
+        start = max(now, _parse(last) or now)
+        ends = start + timedelta(days=YEAR_DAYS)
+        if conn.execute("UPDATE activation_codes SET used_by=?, used_at=? WHERE id=? AND used_at IS NULL",
+                        (uid, _iso(now), row["id"])).rowcount == 0:
+            raise BillingError("هذا الرمز استُخدم من قبل.")
+        conn.execute("INSERT INTO subscriptions(user_id, plan, starts, ends, code_id, created_at) VALUES(?,?,?,?,?,?)",
+                     (uid, row["plan"], _iso(start), _iso(ends), row["id"], _iso(now)))
+    log.info("activation code used: user id=%s plan=%s", uid, row["plan"])
+    return {"plan": row["plan"], "name": PLANS[row["plan"]]["name"], "ends": _iso(ends)}
+
+
+def list_subscriptions(limit: int = 500) -> list[dict]:
+    with db.connect() as conn:
+        rows = conn.execute("""SELECT s.id, s.plan, s.starts, s.ends, u.username, u.full_name
+                               FROM subscriptions s JOIN users u ON u.id = s.user_id ORDER BY s.ends DESC LIMIT ?""", (limit,)).fetchall()
+    now = _now()
+    return [dict(r, name=PLANS.get(r["plan"], {}).get("name", r["plan"]), active=(_parse(r["ends"]) or now) > now) for r in rows]
+
+
+def cancel_subscription(sid: int) -> bool:
+    with db.connect() as conn:
+        return conn.execute("DELETE FROM subscriptions WHERE id=?", (sid,)).rowcount > 0
+
+
+# ---------- school accounts ----------
+
+def _user_by_name(conn, username: str):
+    return conn.execute("SELECT id, username, school_id FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
+
+
+def create_school(name: str, plan: str, principal: str) -> dict:
+    """Made by the admin for a school that paid: a year of the plan, with the given account as its principal."""
+    name = " ".join((name or "").split())[:MAX_SCHOOL_NAME]
+    if not name:
+        raise BillingError("اكتب اسم المدرسة.")
+    if plan not in SCHOOL_PLANS:
+        raise BillingError("اختر باقة المدرسة.")
+    with db.connect() as conn:
+        p = _user_by_name(conn, principal)
+        if not p:
+            raise BillingError("لا يوجد حساب بهذا الاسم للمدير.")
+        if p["school_id"] and _school(conn, p["school_id"]):
+            raise BillingError("هذا الحساب عضو في مدرسة أخرى.")
+        cur = conn.execute("INSERT INTO schools(name, plan, seats, ends, created_at) VALUES(?,?,?,?,?)",
+                           (name, plan, PLANS[plan]["seats"], _iso(_now() + timedelta(days=YEAR_DAYS)), _iso(_now())))
+        sid = cur.lastrowid
+        conn.execute("UPDATE users SET school_id=?, school_role='principal' WHERE id=?", (sid, p["id"]))
+    log.info("school id=%s created (plan %s)", sid, plan)
+    return get_school(sid)
+
+
+def get_school(sid: int) -> dict | None:
+    with db.connect() as conn:
+        s = _school(conn, sid)
+        if not s:
+            return None
+        members = [dict(r) for r in conn.execute("""SELECT id, username, full_name, school_role AS role, last_login FROM users
+                                                    WHERE school_id=? ORDER BY school_role='principal' DESC, full_name, username""", (sid,))]
+    s.pop("invite_hash", None)
+    now = _now()
+    for m in members:
+        m["role_name"] = ROLES.get(m["role"], "معلم")
+    return dict(s, name_plan=PLANS.get(s["plan"], {}).get("name", s["plan"]), members=members,
+                used=sum(m["role"] == "teacher" for m in members), staff=sum(m["role"] in STAFF_ROLES for m in members),
+                max_staff=MAX_STAFF,
+                active=(_parse(s["ends"]) or now) > now)
+
+
+def list_schools() -> list[dict]:
+    with db.connect() as conn:
+        ids = [r["id"] for r in conn.execute("SELECT id FROM schools ORDER BY id DESC")]
+    out = []
+    for sid in ids:
+        s = get_school(sid)
+        principal = next((m for m in s["members"] if m["role"] == "principal"), None)
+        out.append({k: s[k] for k in ("id", "name", "plan", "name_plan", "seats", "used", "ends", "active")} | {"principal": principal["username"] if principal else ""})
+    return out
+
+
+def update_school(sid: int, *, plan: str | None = None, extend: bool = False, name: str | None = None) -> dict:
+    with db.connect() as conn:
+        s = _school(conn, sid)
+        if not s:
+            raise LookupError("school not found")
+        if plan is not None:
+            if plan not in SCHOOL_PLANS:
+                raise BillingError("اختر باقة المدرسة.")
+            conn.execute("UPDATE schools SET plan=?, seats=? WHERE id=?", (plan, PLANS[plan]["seats"], sid))
+        if extend:
+            start = max(_now(), _parse(s["ends"]) or _now())
+            conn.execute("UPDATE schools SET ends=? WHERE id=?", (_iso(start + timedelta(days=YEAR_DAYS)), sid))
+        if name is not None and " ".join(name.split()):
+            conn.execute("UPDATE schools SET name=? WHERE id=?", (" ".join(name.split())[:MAX_SCHOOL_NAME], sid))
+    return get_school(sid)
+
+
+def delete_school(sid: int) -> bool:
+    """The teachers keep their accounts and everything in them; they only leave the school."""
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET school_id=NULL, school_role=NULL WHERE school_id=?", (sid,))
+        return conn.execute("DELETE FROM schools WHERE id=?", (sid,)).rowcount > 0
+
+
+def principal_school(uid: int) -> dict | None:
+    """The school this account runs, or None."""
+    with db.connect() as conn:
+        u = conn.execute("SELECT school_id, school_role FROM users WHERE id=?", (uid,)).fetchone()
+    if not u or u["school_role"] != "principal" or not u["school_id"]:
+        return None
+    return get_school(u["school_id"])
+
+
+def new_invite(sid: int) -> str:
+    """A fresh invite token for the school (the previous link stops working); only its hash is kept."""
+    token = secrets.token_urlsafe(18)
+    with db.connect() as conn:
+        conn.execute("UPDATE schools SET invite_hash=? WHERE id=?", (_hash(token), sid))
+    return token
+
+
+def school_by_invite(token: str) -> dict | None:
+    if not token or len(token) > 64:
+        return None
+    with db.connect() as conn:
+        row = conn.execute("SELECT id FROM schools WHERE invite_hash=?", (_hash(token),)).fetchone()
+    return get_school(row["id"]) if row else None
+
+
+def join_school(uid: int, token: str) -> dict:
+    s = school_by_invite(token)
+    if not s:
+        raise BillingError("رابط الدعوة غير صحيح أو تغيّر؛ اطلب رابطًا جديدًا من مدير المدرسة.")
+    if not s["active"]:
+        raise BillingError("انتهى اشتراك هذه المدرسة.")
+    with db.connect() as conn:
+        u = conn.execute("SELECT school_id FROM users WHERE id=?", (uid,)).fetchone()
+        if u["school_id"] == s["id"]:
+            return s
+        if u["school_id"] and _school(conn, u["school_id"]):
+            raise BillingError("حسابك عضو في مدرسة أخرى؛ اخرج منها أولًا من «الملف ← اشتراكي».")
+        n = conn.execute("SELECT COUNT(*) FROM users WHERE school_id=? AND school_role='teacher'", (s["id"],)).fetchone()[0]
+        if n >= s["seats"]:
+            raise BillingError("اكتمل عدد المعلمين في باقة هذه المدرسة.")
+        conn.execute("UPDATE users SET school_id=?, school_role='teacher' WHERE id=?", (s["id"], uid))
+    log.info("user id=%s joined school id=%s", uid, s["id"])
+    return get_school(s["id"])
+
+
+def leave_school(uid: int) -> None:
+    with db.connect() as conn:
+        u = conn.execute("SELECT school_role FROM users WHERE id=?", (uid,)).fetchone()
+        if u and u["school_role"] == "principal":
+            raise BillingError("مدير المدرسة لا يخرج منها؛ تواصل مع إدارة المنصة.")
+        conn.execute("UPDATE users SET school_id=NULL, school_role=NULL WHERE id=?", (uid,))
+
+
+def remove_member(sid: int, member_id: int) -> bool:
+    with db.connect() as conn:
+        return conn.execute("UPDATE users SET school_id=NULL, school_role=NULL WHERE id=? AND school_id=? AND school_role!='principal'",
+                            (member_id, sid)).rowcount > 0
+
+
+def set_role(sid: int, member_id: int, role: str) -> dict:
+    """The principal names a member vice-principal, counsellor or teacher (a teacher needs a free seat)."""
+    if role not in ("teacher",) + STAFF_ROLES:
+        raise BillingError("دور غير معروف.")
+    with db.connect() as conn:
+        s = _school(conn, sid)
+        m = conn.execute("SELECT school_role FROM users WHERE id=? AND school_id=?", (member_id, sid)).fetchone()
+        if not s or not m or m["school_role"] == "principal":
+            raise LookupError("member not found")
+        if m["school_role"] != role:
+            if role == "teacher":
+                n = conn.execute("SELECT COUNT(*) FROM users WHERE school_id=? AND school_role='teacher'", (sid,)).fetchone()[0]
+                if n >= s["seats"]:
+                    raise BillingError("اكتمل عدد المعلمين في الباقة.")
+            else:
+                n = conn.execute(f"SELECT COUNT(*) FROM users WHERE school_id=? AND school_role IN ({','.join('?' * len(STAFF_ROLES))})",
+                                 (sid, *STAFF_ROLES)).fetchone()[0]
+                if m["school_role"] not in STAFF_ROLES and n >= MAX_STAFF:
+                    raise BillingError(f"الحد الأعلى للوكلاء والمرشدين {MAX_STAFF}.")
+            conn.execute("UPDATE users SET school_role=? WHERE id=?", (role, member_id))
+    return get_school(sid)
+
+
+def public_plans() -> dict:
+    """What the pricing page shows."""
+    return {"plans": PLANS, "trial_days": TRIAL_DAYS, "teacher_features": TEACHER_FEATURES, "free_features": FREE_FEATURES,
+            "pay_info": pay_info(), "paywall": paywall_on()}

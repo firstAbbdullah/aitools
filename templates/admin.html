@@ -23,7 +23,7 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-users">المستخدمون</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
@@ -42,6 +42,43 @@
     <div class="row between"><h2>طلبات استعادة كلمة المرور</h2><span class="badge no" id="pwreq-count">0</span></div>
     <p class="muted">مستخدمون نسوا كلمة المرور وليس معهم رمز الاسترداد. تأكد من هوية صاحب الطلب، ثم اضغط «تعيين كلمة مرور» وبلّغه بها بالطريقة التي كتبها. يُحذف الطلب تلقائيًا بعد التعيين.</p>
     <div class="table-wrap"><table class="list"><thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>طريقة التواصل</th><th>وقت الطلب</th><th>إجراءات</th></tr></thead><tbody id="pwreq-body"></tbody></table></div>
+  </section>
+
+  <section class="card" id="sec-billing">
+    <div class="row between"><h2>الاشتراكات والمدارس</h2><span class="badge" id="bl-state"></span></div>
+    <p class="muted">المعلم يحوّل المبلغ، ثم تُنشئ له رمز تفعيل هنا وترسله له، فيكتبه في «الملف ← اشتراكي». والمدرسة تُنشئ حسابها هنا وتختار مديرها، فيدعو معلميه برابط.</p>
+    <div class="bl-switch">
+      <label class="toggle"><input type="checkbox" id="bl-paywall"><span></span></label>
+      <div><b>قفل الأدوات المدفوعة</b><div class="muted">مطفأ: كل الأدوات مفتوحة للجميع، والباقات تظهر في الموقع فقط. عند التشغيل تُقفل صفوفي والألعاب ولوحة الشرف وبنك الأسئلة وتنزيل ملف الإنجاز لمن ليس عنده اشتراك أو مدرسة أو فترة مجانية.</div></div>
+    </div>
+    <form id="bl-pay" class="grid">
+      <label class="field">طريقة التحويل (تظهر في صفحة الباقات)<textarea name="pay_info" rows="3" maxlength="1500" placeholder="مثال: تحويل بنكي إلى حساب … أو STC Pay على الرقم …، واكتب اسم المستخدم في الملاحظة."></textarea></label>
+      <button class="btn secondary sm" type="submit" style="justify-self:start">حفظ</button>
+    </form>
+    <div id="bl-msg"></div>
+    <hr class="sep">
+    <h3>رموز التفعيل</h3>
+    <form id="bl-codes" class="row bl-form">
+      <label class="field">الباقة<select name="plan"><option value="teacher">باقة المعلم</option><option value="portfolio">ملف الإنجاز</option></select></label>
+      <label class="field">العدد<input type="number" name="count" min="1" max="50" value="1"></label>
+      <label class="field">ملاحظة (اسم المعلم أو رقم التحويل)<input type="text" name="note" maxlength="120"></label>
+      <button class="btn" type="submit">إنشاء الرموز</button>
+    </form>
+    <div id="bl-new" hidden class="bl-new"><p><b>الرموز الجديدة</b> — انسخها الآن، لا تظهر مرة أخرى:</p><pre id="bl-new-list" dir="ltr"></pre><button class="btn secondary sm" type="button" id="bl-copy">نسخ الكل</button></div>
+    <div class="table-wrap"><table class="list"><thead><tr><th>الرمز</th><th>الباقة</th><th>ملاحظة</th><th>أُنشئ</th><th>الحالة</th><th></th></tr></thead><tbody id="bl-codes-body"></tbody></table></div>
+    <hr class="sep">
+    <h3>الاشتراكات</h3>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المستخدم</th><th>الباقة</th><th>من</th><th>إلى</th><th></th></tr></thead><tbody id="bl-subs-body"></tbody></table></div>
+    <hr class="sep">
+    <h3>المدارس</h3>
+    <form id="bl-school" class="row bl-form">
+      <label class="field">اسم المدرسة<input type="text" name="name" required maxlength="120"></label>
+      <label class="field">الباقة<select name="plan"><option value="school_s">الصغيرة (15 معلمًا)</option><option value="school_m">المتوسطة (40)</option><option value="school_l">الكبيرة (80)</option></select></label>
+      <label class="field">اسم مستخدم المدير<input type="text" name="principal" required maxlength="64" dir="ltr"></label>
+      <button class="btn" type="submit">إنشاء حساب المدرسة</button>
+    </form>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المدرسة</th><th>المدير</th><th>الباقة</th><th>المعلمون</th><th>ينتهي</th><th>إجراءات</th></tr></thead><tbody id="bl-schools-body"></tbody></table></div>
+    <div id="bl-smsg"></div>
   </section>
 
   <dialog id="user-dialog" aria-labelledby="ud-title">
@@ -246,6 +283,71 @@ $('pwreq-body').onclick = async e => {
   }
 };
 loadRequests();
+
+// ---------- subscriptions and schools ----------
+let BL = null;
+const blDay = v => v ? new Date(v).toLocaleDateString('ar-SA-u-ca-gregory') : '—';
+async function loadBilling() {
+  try { BL = await api('/admin/api/billing'); } catch (_) { return; }
+  $('bl-paywall').checked = BL.paywall;
+  $('bl-state').className = 'badge ' + (BL.paywall ? 'ok' : 'no');
+  $('bl-state').textContent = BL.paywall ? 'القفل يعمل' : 'القفل مطفأ';
+  $('bl-pay').pay_info.value = BL.pay_info;
+  $('bl-codes-body').innerHTML = BL.codes.map(c => `<tr><td dir="ltr">••••-${esc(c.hint)}</td><td>${esc(c.name)}</td><td>${esc(c.note) || '—'}</td><td>${blDay(c.created_at)}</td>
+    <td>${c.used_at ? `<span class="badge">استخدمه ${esc(c.used_by || 'حساب محذوف')} ${blDay(c.used_at)}</span>` : '<span class="badge ok">لم يُستخدم</span>'}</td>
+    <td>${c.used_at ? '' : `<button class="btn ghost sm" data-code-drop="${c.id}">حذف</button>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد رموز بعد</td></tr>';
+  $('bl-subs-body').innerHTML = BL.subscriptions.map(x => `<tr><td><b>${esc(x.username)}</b> ${esc(x.full_name)}</td><td>${esc(x.name)}</td><td>${blDay(x.starts)}</td>
+    <td>${blDay(x.ends)} ${x.active ? '' : '<span class="badge no">منتهٍ</span>'}</td><td><button class="btn ghost sm" data-sub-drop="${x.id}">إلغاء</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">لا توجد اشتراكات بعد</td></tr>';
+  $('bl-schools-body').innerHTML = BL.schools.map(x => `<tr><td><b>${esc(x.name)}</b></td><td dir="ltr">${esc(x.principal) || '—'}</td><td>${esc(x.name_plan)}</td><td>${x.used} من ${x.seats}</td>
+    <td>${blDay(x.ends)} ${x.active ? '' : '<span class="badge no">منتهٍ</span>'}</td>
+    <td class="actions"><select data-school-plan="${x.id}" aria-label="باقة ${esc(x.name)}">${['school_s', 'school_m', 'school_l'].map(k => `<option value="${k}" ${k === x.plan ? 'selected' : ''}>${esc(BL.plans[k].name)}</option>`).join('')}</select>
+    <button class="btn secondary sm" data-school-extend="${x.id}">تمديد سنة</button><button class="btn ghost sm" data-school-drop="${x.id}">حذف</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد مدارس بعد</td></tr>';
+}
+$('bl-paywall').onchange = async e => {
+  const on = e.target.checked;
+  if (on && !confirm('تشغيل القفل يغلق صفوفي والألعاب ولوحة الشرف وبنك الأسئلة وتنزيل ملف الإنجاز عمّن ليس عنده اشتراك. متأكد؟')) { e.target.checked = false; return; }
+  try { await api('/admin/api/billing/settings', {method: 'POST', body: JSON.stringify({paywall: on})}); loadBilling(); }
+  catch (err) { e.target.checked = !on; alert(err.message); }
+};
+$('bl-pay').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/admin/api/billing/settings', {method: 'POST', body: JSON.stringify({pay_info: e.target.pay_info.value})}); msg('bl-msg', 'حُفظت طريقة التحويل.'); }
+  catch (err) { msg('bl-msg', err.message, true); }
+};
+$('bl-codes').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    const r = await api('/admin/api/billing/codes', {method: 'POST', body: JSON.stringify({plan: f.plan.value, count: +f.count.value, note: f.note.value})});
+    $('bl-new-list').textContent = r.codes.join('\n'); $('bl-new').hidden = false; f.note.value = ''; loadBilling();
+  } catch (err) { msg('bl-msg', err.message, true); }
+};
+$('bl-copy').onclick = async () => { try { await navigator.clipboard.writeText($('bl-new-list').textContent); msg('bl-msg', 'نُسخت الرموز.'); } catch (_) {} };
+$('bl-school').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api('/admin/api/billing/schools', {method: 'POST', body: JSON.stringify({name: f.name.value, plan: f.plan.value, principal: f.principal.value})});
+    f.reset(); msg('bl-smsg', 'أُنشئ حساب المدرسة. يفتح المدير صفحة «مدرستي» من قائمة حسابه ويدعو المعلمين.'); loadBilling();
+  } catch (err) { msg('bl-smsg', err.message, true); }
+};
+$('sec-billing').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.codeDrop && confirm('حذف هذا الرمز؟ لن يعمل بعد الحذف.')) await api('/admin/api/billing/codes/' + b.dataset.codeDrop, {method: 'DELETE'});
+    else if (b.dataset.subDrop && confirm('إلغاء هذا الاشتراك؟')) await api('/admin/api/billing/subscriptions/' + b.dataset.subDrop, {method: 'DELETE'});
+    else if (b.dataset.schoolExtend && confirm('تمديد اشتراك المدرسة سنة؟')) await api('/admin/api/billing/schools/' + b.dataset.schoolExtend, {method: 'POST', body: JSON.stringify({extend: true})});
+    else if (b.dataset.schoolDrop && confirm('حذف حساب المدرسة؟ يبقى المعلمون بحساباتهم وبياناتهم، ويخرجون من المدرسة.')) await api('/admin/api/billing/schools/' + b.dataset.schoolDrop, {method: 'DELETE'});
+    else return;
+    loadBilling();
+  } catch (err) { msg('bl-smsg', err.message, true); }
+});
+$('sec-billing').addEventListener('change', async e => {
+  const sel = e.target.closest('[data-school-plan]'); if (!sel) return;
+  try { await api('/admin/api/billing/schools/' + sel.dataset.schoolPlan, {method: 'POST', body: JSON.stringify({plan: sel.value})}); loadBilling(); }
+  catch (err) { msg('bl-smsg', err.message, true); loadBilling(); }
+});
+loadBilling();
 
 let USERS = [], editing = null;
 const whenU = v => v ? new Date(v).toLocaleString('ar') : '—';

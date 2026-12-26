@@ -7,7 +7,7 @@
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
       <nav class="page-nav" aria-label="أقسام الملف">
-        <a href="#identity">الهوية والبيانات</a><a href="#forms">نماذجي</a><a href="#question-bank">صفوفي</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
+        <a href="#identity">الهوية والبيانات</a><a href="#forms">نماذجي</a><a href="#question-bank">صفوفي</a><a href="#plan">اشتراكي</a><a href="#security">كلمة المرور</a><a href="#my-files">ملفاتي وتنزيلاتي</a><a href="#shares">روابط المشاركة</a><a href="#activity">سجل النشاط</a><a href="#storage">المساحة والأرشيف</a><a href="#appearance">المظهر</a>
       </nav>
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
@@ -98,6 +98,16 @@
     <div class="qb-tiles" id="pf-classes"><p class="muted"><span class="spinner"></span></p></div>
   </section>
 
+  <section class="card" id="plan">
+    <div class="row between"><h2>اشتراكي</h2><a class="btn ghost sm" href="/pricing">الباقات والأسعار</a></div>
+    <div id="plan-state" class="plan-state"><p class="muted">جارٍ التحميل…</p></div>
+    <form id="plan-form" class="grid plan-code" autocomplete="off">
+      <label class="field">رمز التفعيل<input type="text" name="code" required maxlength="24" placeholder="XXXX-XXXX-XXXX-XXXX" dir="ltr" autocapitalize="characters" spellcheck="false"></label>
+      <button class="btn" type="submit">تفعيل</button>
+    </form>
+    <p class="muted">يصلك الرمز من إدارة المنصة بعد التحويل. التفاصيل في <a href="/pricing#how">طريقة الاشتراك</a>.</p>
+    <div id="plan-msg"></div>
+  </section>
   <section class="card" id="security">
     <h2>تغيير كلمة المرور</h2>
     <p class="muted">بعد التغيير تبقى مسجّل الدخول على هذا الجهاز، وتنتهي جلساتك المفتوحة على الأجهزة الأخرى.</p>
@@ -1238,6 +1248,44 @@
     finally { btn.disabled = false; btn.textContent = 'تحميل أرشيف حسابي (ZIP)'; }
   };
   loadFiles();
+
+  // ---------- اشتراكي: what is open, until when, the school, and a field for an activation code ----------
+  {
+    const day = v => v ? new Date(v).toLocaleDateString('ar-SA-u-ca-gregory', {year: 'numeric', month: 'long', day: 'numeric'}) : '';
+    const api = (u, o = {}) => call(u, {headers: {'Content-Type': 'application/json'}, ...o});
+    const VIA = {plan: 'اشتراك', school: 'باقة المدرسة', trial: 'الفترة المجانية'};
+    const NAMES = {teacher: 'باقة المعلم (الصفوف والألعاب ولوحة الشرف وبنك الأسئلة)', portfolio: 'ملف الإنجاز'};
+    const planBox = document.getElementById('plan-state');
+    const planMsg = (t, err) => document.getElementById('plan-msg').innerHTML = t ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(t)}</div>` : '';
+    function renderPlan(st) {
+      const rows = Object.entries(NAMES).map(([k, label]) => {
+        const a = st.access[k];
+        return `<li><b>${label}</b><span class="badge ${a.active ? 'ok' : 'no'}">${a.active ? `${VIA[a.via]} حتى ${day(a.until)}` : 'غير مشترك'}</span></li>`;
+      }).join('');
+      const sc = st.school;
+      planBox.innerHTML = (st.paywall ? '' : '<div class="alert ok" role="status">كل الأدوات مفتوحة مجانًا حاليًا؛ الاشتراكات لم تبدأ بعد.</div>')
+        + `<ul class="plan-rows">${rows}</ul>`
+        + (sc ? `<div class="plan-school"><span>مدرستك: <b>${esc(sc.name)}</b>${sc.active ? '' : ' (انتهى اشتراكها)'}</span>
+             ${sc.role === 'principal' ? '<a class="btn secondary sm" href="/school">إدارة المدرسة</a>' : '<button class="btn ghost sm" type="button" id="plan-leave">الخروج من المدرسة</button>'}</div>` : '');
+      const leave = document.getElementById('plan-leave');
+      if (leave) leave.onclick = async () => {
+        if (!confirm(`الخروج من «${sc.name}»؟ يبقى حسابك وبياناتك كما هي.`)) return;
+        try { const r = await api('/profile/plan/leave-school', {method: 'POST', body: '{}'}); renderPlan(r.status); planMsg('خرجت من المدرسة.'); }
+        catch (err) { planMsg(err.message, true); }
+      };
+    }
+    api('/profile/plan').then(renderPlan).catch(err => planBox.innerHTML = `<p class="muted">${esc(err.message)}</p>`);
+    document.getElementById('plan-form').onsubmit = async e => {
+      e.preventDefault();
+      const f = e.target, btn = f.querySelector('button');
+      btn.disabled = true;
+      try {
+        const r = await api('/profile/plan/activate', {method: 'POST', body: JSON.stringify({code: f.code.value})});
+        renderPlan(r.status); f.reset(); planMsg(`تم تفعيل «${r.name}» حتى ${day(r.ends)}.`);
+      } catch (err) { planMsg(err.message, true); }
+      finally { btn.disabled = false; }
+    };
+  }
 
   // ---------- one section at a time: the links at the top are tabs (the address keeps the section, #my-files…) ----------
   const nav = document.querySelector('.page-nav');

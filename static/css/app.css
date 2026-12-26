@@ -2888,3 +2888,30 @@ main > section.card[hidden]{display:none}
 @media (max-width:640px){.qb-start-steps{grid-template-columns:1fr}}
 .page-head>div{min-width:0}
 .page-nav[role="tablist"]{max-width:100%}
+/* ---------- plans, subscription, school ---------- */
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
+@media (max-width:900px){.plans{grid-template-columns:1fr}}
+.plan{display:flex;flex-direction:column;gap:8px;position:relative;margin:0}
+.plan h2{margin:0}
+.plan .btn{margin-top:auto;align-self:flex-start}
+.plan-main{border:2px solid var(--accent,#164E3B)}
+.plan-tag{position:absolute;top:-12px;inset-inline-start:16px;background:var(--accent,#164E3B);color:#fff;font-size:.8rem;padding:2px 10px;border-radius:999px}
+.plan-price{margin:0;font-size:1.05rem}
+.plan-price b{font-size:2rem;font-family:"Amiri Display",serif;margin-inline-end:4px}
+.plan-list{margin:4px 0 12px;padding-inline-start:20px;display:grid;gap:4px}
+.how-steps{display:grid;gap:8px;padding-inline-start:22px}
+.pay-info{white-space:pre-line;background:var(--surface-2,#f4f6f3);border:1px dashed var(--line,#cfd8d2);border-radius:10px;padding:12px 14px;margin:10px 0}
+.plan-rows{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
+.plan-rows li{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line,#e2e7e3);border-radius:10px}
+.plan-school{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+.plan-code{grid-template-columns:minmax(0,320px) auto;align-items:end;justify-content:start}
+@media (max-width:600px){.plan-code{grid-template-columns:1fr}}
+.invite-row{margin-top:10px}
+.invite-row input{flex:1;min-width:0}
+.bl-switch{display:flex;gap:12px;align-items:flex-start;margin:10px 0 14px}
+.bl-form{align-items:flex-end;flex-wrap:wrap;gap:10px}
+.bl-form .field{flex:1;min-width:150px}
+.bl-new{margin:10px 0;padding:10px 12px;border:1px dashed var(--accent,#164E3B);border-radius:10px}
+.bl-new pre{margin:6px 0;font-size:1rem;letter-spacing:.05em}
+.colophon a{color:inherit}
+#sc-body select{width:auto;min-width:130px}

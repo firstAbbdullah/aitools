@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}الانضمام إلى مدرسة — منجزي{% endblock %}
+{% block content %}
+  <section class="notfound">
+  {% if not school %}
+    <h1>رابط الدعوة غير صحيح</h1>
+    <p class="muted">ربما أنشأ مدير المدرسة رابطًا جديدًا. اطلب منه الرابط الحالي.</p>
+    <div class="row notfound-go"><a class="btn" href="/">الصفحة الرئيسية</a></div>
+  {% else %}
+    <p class="kicker">دعوة للانضمام</p>
+    <h1>{{ school.name }}</h1>
+    {% if mine and mine.id == school.id %}
+      <p class="muted">أنت عضو في هذه المدرسة.</p>
+      <div class="row notfound-go"><a class="btn" href="/classes">صفوفي</a></div>
+    {% elif not school.active %}
+      <p class="muted">انتهى اشتراك هذه المدرسة؛ تواصل مع مدير المدرسة.</p>
+    {% elif full %}
+      <p class="muted">اكتمل عدد المعلمين في باقة هذه المدرسة؛ تواصل مع مدير المدرسة.</p>
+    {% elif not user %}
+      <p class="muted">سجّل الدخول أو أنشئ حسابًا، ثم تنضم للمدرسة وتُفتح لك باقة المعلم.</p>
+      <div class="row notfound-go"><a class="btn" href="/school/join/{{ token }}" data-login-next="/school/join/{{ token }}">تسجيل الدخول للانضمام</a></div>
+    {% elif mine %}
+      <p class="muted">حسابك عضو في «{{ mine.name }}». اخرج منها أولًا من «الملف ← اشتراكي» ثم افتح الرابط مرة أخرى.</p>
+      <div class="row notfound-go"><a class="btn secondary" href="/profile#plan">اشتراكي</a></div>
+    {% else %}
+      <p class="muted">بالانضمام تُفتح لك باقة المعلم ما دام اشتراك المدرسة قائمًا. يرى مدير المدرسة اسمك وآخر دخول لك فقط، لا صفوفك ولا ملفاتك.</p>
+      <div class="row notfound-go"><button class="btn" type="button" id="join-btn">انضم إلى المدرسة</button></div>
+      <div id="join-msg"></div>
+    {% endif %}
+  {% endif %}
+  </section>
+{% endblock %}
+{% block scripts %}{% if school and user %}
+<script>
+(() => {
+  const b = document.getElementById('join-btn'); if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    const res = await fetch(location.pathname, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+    const body = await res.json().catch(() => ({}));
+    const msg = document.getElementById('join-msg');
+    if (res.ok) { msg.innerHTML = '<div class="alert ok" role="status">انضممت إلى المدرسة.</div>'; setTimeout(() => location.href = '/classes', 900); }
+    else { b.disabled = false; msg.innerHTML = `<div class="alert error" role="alert"></div>`; msg.firstChild.textContent = body.detail || 'تعذّر الانضمام'; }
+  };
+})();
+</script>
+{% endif %}{% endblock %}
