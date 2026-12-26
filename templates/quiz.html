@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}{{ quiz.title if quiz else "اختبار" }} — منجزي{% endblock %}
+{% block content %}
+{% if not quiz %}
+  <section class="notfound">
+    <h1>رابط الاختبار غير صحيح</h1>
+    <p class="muted">تأكد من الرابط مع معلمك.</p>
+  </section>
+{% else %}
+  <section class="mq" id="mq">
+    <header class="mq-head">
+      <p class="kicker">اختبار قصير</p>
+      <h1>{{ quiz.title }}</h1>
+      <p class="muted">{{ quiz.questions|length }} {{ "سؤال" if quiz.questions|length in (1, 2) or quiz.questions|length > 10 else "أسئلة" }}</p>
+    </header>
+    {% if not quiz.is_open %}
+      <div class="alert" role="status">أُغلق هذا الاختبار؛ لم يعد يستقبل إجابات.</div>
+    {% else %}
+    <form id="mq-form" novalidate>
+      <label class="field mq-name">اسمك الكامل<input type="text" name="name" required maxlength="60" autocomplete="name" placeholder="مثال: محمد أحمد العتيبي"></label>
+      {% for q in quiz.questions %}
+      <fieldset class="mq-q card" data-q="{{ q.id }}" data-kind="{{ q.kind }}">
+        <legend><span class="mq-n">{{ loop.index }}</span> <bdi>{{ q.text }}</bdi></legend>
+        {% if q.kind == "mcq" %}
+          {% for i, c in q.choices %}<label class="mq-opt"><input type="radio" name="q-{{ q.id }}" value="{{ i }}"> <bdi>{{ c }}</bdi></label>{% endfor %}
+        {% elif q.kind == "tf" %}
+          <div class="mq-tf"><label class="mq-opt"><input type="radio" name="q-{{ q.id }}" value="true"> صح</label><label class="mq-opt"><input type="radio" name="q-{{ q.id }}" value="false"> خطأ</label></div>
+        {% else %}
+          <textarea name="q-{{ q.id }}" rows="4" maxlength="2000" aria-label="إجابتك"></textarea>
+        {% endif %}
+      </fieldset>
+      {% endfor %}
+      <div id="mq-msg"></div>
+      <button class="btn mq-send" type="submit">إرسال الإجابات</button>
+    </form>
+    <div id="mq-done" hidden></div>
+    {% endif %}
+  </section>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if quiz and quiz.is_open %}
+<script>
+(() => {
+  const f = document.getElementById('mq-form'), done = document.getElementById('mq-done'), msg = document.getElementById('mq-msg');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const say = (t) => { msg.innerHTML = `<div class="alert error" role="alert">${esc(t)}</div>`; msg.scrollIntoView({block: 'center'}); };
+  const KEY = 'mq-' + location.pathname;
+  // a page reloaded by mistake keeps what was typed
+  try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) Object.entries(d).forEach(([k, v]) => { const els = f.querySelectorAll(`[name="${CSS.escape(k)}"]`); els.forEach(el => { if (el.type === 'radio') el.checked = el.value === v; else el.value = v; }); }); } catch (_) {}
+  f.addEventListener('input', () => { const d = {}; new FormData(f).forEach((v, k) => { d[k] = v; }); try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (_) {} });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const name = f.name.value.trim();
+    if (name.length < 2) { f.name.focus(); return say('اكتب اسمك.'); }
+    const answers = {}; let empty = 0;
+    f.querySelectorAll('[data-q]').forEach(box => {
+      const id = box.dataset.q, kind = box.dataset.kind, el = box.querySelector(kind === 'essay' ? 'textarea' : 'input:checked');
+      const v = el ? (kind === 'essay' ? el.value.trim() : el.value) : '';
+      if (!v) { empty++; return; }
+      answers[id] = kind === 'mcq' ? Number(v) : kind === 'tf' ? v === 'true' : v;
+    });
+    if (empty && !confirm(`لم تجب عن ${empty === 1 ? 'سؤال واحد' : empty === 2 ? 'سؤالين' : empty + ' أسئلة'}. إرسال الإجابات؟`)) return;
+    const btn = f.querySelector('.mq-send'); btn.disabled = true;
+    try {
+      const res = await fetch(location.pathname, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, answers})});
+      const r = await res.json().catch(() => ({}));
+      if (!res.ok) { btn.disabled = false; return say(r.detail || 'تعذّر الإرسال؛ حاول مرة أخرى.'); }
+      try { localStorage.removeItem(KEY); } catch (_) {}
+      const sc = r.score;
+      let html = `<div class="mq-result card"><h2>وصلت إجاباتك، شكرًا ${esc(name)}</h2>`;
+      if (sc) html += `<p class="mq-score"><b>${sc.auto}</b> من ${sc.max}</p>` + (sc.waiting ? `<p class="muted">وتبقى ${sc.waiting === 1 ? 'إجابة مقالية' : sc.waiting + ' إجابات مقالية'} يصححها معلمك.</p>` : '');
+      else html += '<p class="muted">سيعلن معلمك النتائج.</p>';
+      html += '</div>';
+      if (r.review) html += r.review.map((q, i) => `<div class="mq-rev card ${q.ok === true ? 'ok' : q.ok === false ? 'no' : ''}">
+        <p><span class="mq-n">${i + 1}</span> <bdi>${esc(q.text)}</bdi></p>
+        ${q.kind === 'essay' ? `<p class="muted">إجابتك: <bdi>${esc(q.mine || '—')}</bdi></p>`
+          : `<p>${q.ok ? '✓ إجابة صحيحة' : `✗ إجابتك: <bdi>${esc(q.kind === 'tf' ? (q.mine === undefined || q.mine === null ? '—' : q.mine ? 'صح' : 'خطأ') : (q.mine_text || '—'))}</bdi> — الصحيحة: <b><bdi>${esc(q.kind === 'tf' ? (q.right ? 'صح' : 'خطأ') : q.right)}</bdi></b>`}</p>`}</div>`).join('');
+      f.hidden = true; done.innerHTML = html; done.hidden = false; scrollTo(0, 0);
+    } catch (_) { btn.disabled = false; say('تعذّر الاتصال؛ تحقق من الإنترنت ثم أعد الإرسال.'); }
+  };
+})();
+</script>
+{% endif %}{% endblock %}

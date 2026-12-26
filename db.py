@@ -172,6 +172,29 @@ CREATE TABLE IF NOT EXISTS qb_subjects (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS qb_subjects_owner ON qb_subjects(user_id, grade_id);
+CREATE TABLE IF NOT EXISTS quizzes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    grade_id INTEGER NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    questions TEXT NOT NULL,
+    show TEXT NOT NULL DEFAULT 'full',
+    is_open INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS quizzes_grade ON quizzes(user_id, grade_id);
+CREATE TABLE IF NOT EXISTS quiz_answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    answers TEXT NOT NULL,
+    essay TEXT NOT NULL DEFAULT '{}',
+    student_id TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (quiz_id, name_key)
+);
 CREATE TABLE IF NOT EXISTS class_docs (
     user_id INTEGER NOT NULL,
     grade_id INTEGER NOT NULL,
@@ -562,6 +585,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM portfolio_files WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM user_forms WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM qb_subjects WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM quiz_answers WHERE quiz_id IN (SELECT id FROM quizzes WHERE user_id=?)", (uid,))
+        conn.execute("DELETE FROM quizzes WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM class_docs WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM class_attendance WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM qb_grades WHERE user_id=?", (uid,))
@@ -1337,6 +1362,8 @@ def delete_grade(uid: int, gid: int) -> bool:
         if not conn.execute("DELETE FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).rowcount:
             return False
         conn.execute("DELETE FROM qb_subjects WHERE user_id=? AND grade_id=?", (uid, gid))
+        conn.execute("DELETE FROM quiz_answers WHERE quiz_id IN (SELECT id FROM quizzes WHERE user_id=? AND grade_id=?)", (uid, gid))
+        conn.execute("DELETE FROM quizzes WHERE user_id=? AND grade_id=?", (uid, gid))
         conn.execute("DELETE FROM class_docs WHERE user_id=? AND grade_id=?", (uid, gid))
         conn.execute("DELETE FROM class_attendance WHERE user_id=? AND grade_id=?", (uid, gid))
     return True

@@ -41,6 +41,7 @@ import user_files
 import user_forms
 import question_bank
 import classes
+import quizzes
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -310,7 +311,7 @@ async def favicon():
 
 @app.get("/robots.txt", include_in_schema=False)
 async def robots(request: Request):
-    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\n"
+    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\nDisallow: /q/\n"
                              f"Sitemap: {request.base_url}sitemap.xml\n")
 
 
@@ -2258,6 +2259,146 @@ async def class_honor_file(grade_id: int, request: Request):
         raise HTTPException(400, str(exc))
     storage.track("export")
     return _class_file(data, "pdf", f"لوحة-الشرف-{grade['name']}")
+
+
+# ---------- اختبار قصير بالجوال (quizzes.py): the teacher's side, then the student's page at /q/<token> ----------
+
+def _quiz_link(request: Request, token: str) -> str:
+    return str(request.base_url).rstrip("/") + "/q/" + token
+
+
+@app.get("/profile/classes/{grade_id}/quizzes")
+async def class_quizzes(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    items = await run_in_threadpool(quizzes.list_for, user["id"], grade_id)
+    return {"quizzes": [dict(q, link=_quiz_link(request, q["token"])) for q in items], "show": quizzes.SHOW, "max": quizzes.MAX_QUESTIONS}
+
+
+@app.post("/profile/classes/{grade_id}/quizzes")
+async def class_quiz_new(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    body = await _json_body(request)
+    try:
+        q = await run_in_threadpool(quizzes.create, user["id"], grade_id, str(body.get("title") or ""), body.get("questions"), str(body.get("show") or ""))
+    except quizzes.QuizError as exc:
+        raise HTTPException(400, str(exc))
+    return dict(q, link=_quiz_link(request, q["token"]))
+
+
+async def _quiz_view(request: Request, user: dict, grade_id: int, q: dict | None) -> dict:
+    if not q:
+        raise HTTPException(404, "الاختبار غير موجود.")
+    roster = await _roster(user, grade_id)
+    return dict(q, link=_quiz_link(request, q["token"]), matches=quizzes.matches(q, roster))
+
+
+@app.get("/profile/classes/{grade_id}/quizzes/{qid}")
+async def class_quiz(grade_id: int, qid: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    return await _quiz_view(request, user, grade_id, await run_in_threadpool(quizzes.get, user["id"], grade_id, qid))
+
+
+@app.get("/profile/classes/{grade_id}/quizzes/{qid}/qr.svg")
+async def class_quiz_qr(grade_id: int, qid: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    q = await run_in_threadpool(quizzes.get, user["id"], grade_id, qid)
+    if not q:
+        raise HTTPException(404, "الاختبار غير موجود.")
+    return Response(quizzes.qr_svg(_quiz_link(request, q["token"])), media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.post("/profile/classes/{grade_id}/quizzes/{qid}")
+async def class_quiz_update(grade_id: int, qid: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    body = await _json_body(request)
+    try:
+        q = await run_in_threadpool(lambda: quizzes.update(user["id"], grade_id, qid, is_open=body.get("is_open"), show=body.get("show"), title=body.get("title")))
+    except LookupError:
+        q = None
+    return await _quiz_view(request, user, grade_id, q)
+
+
+@app.delete("/profile/classes/{grade_id}/quizzes/{qid}")
+async def class_quiz_delete(grade_id: int, qid: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    if not await run_in_threadpool(quizzes.delete, user["id"], grade_id, qid):
+        raise HTTPException(404, "الاختبار غير موجود.")
+    return {"ok": True}
+
+
+@app.post("/profile/classes/{grade_id}/quizzes/{qid}/answers/{sub_id}")
+async def class_quiz_answer(grade_id: int, qid: int, sub_id: int, request: Request):
+    """The teacher marks the essays of one submission, or says which student of the roster it is."""
+    user, _ = await _class(request, grade_id)
+    body = await _json_body(request)
+    try:
+        if "essay" in body:
+            q = await run_in_threadpool(quizzes.mark_essays, user["id"], grade_id, qid, sub_id, body.get("essay") if isinstance(body.get("essay"), dict) else {})
+        else:
+            q = await run_in_threadpool(quizzes.link_student, user["id"], grade_id, qid, sub_id, body.get("student_id"))
+    except LookupError:
+        q = None
+    return await _quiz_view(request, user, grade_id, q)
+
+
+@app.delete("/profile/classes/{grade_id}/quizzes/{qid}/answers/{sub_id}")
+async def class_quiz_answer_drop(grade_id: int, qid: int, sub_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    try:
+        q = await run_in_threadpool(quizzes.drop_submission, user["id"], grade_id, qid, sub_id)
+    except LookupError:
+        q = None
+    return await _quiz_view(request, user, grade_id, q)
+
+
+@app.post("/profile/classes/{grade_id}/quizzes/{qid}/to-marks")
+async def class_quiz_to_marks(grade_id: int, qid: int, request: Request):
+    """The marks of the matched students become a new column of a grade book."""
+    user, _ = await _class(request, grade_id)
+    body = await _json_body(request)
+    q = await run_in_threadpool(quizzes.get, user["id"], grade_id, qid)
+    if not q:
+        raise HTTPException(404, "الاختبار غير موجود.")
+    roster = await _roster(user, grade_id)
+    found = quizzes.matches(q, roster)
+    saved = classes.books(await run_in_threadpool(db.class_doc, user["id"], grade_id, "marks") or {}, roster)
+    book = next((b for b in saved["books"] if b["id"] == body.get("book")), None)
+    if not book:
+        if saved["books"]:
+            raise HTTPException(400, "اختر سجل الدرجات.")
+        book = {"id": "b" + secrets.token_hex(4), "name": "الدرجات", "columns": [], "values": {}}
+        saved["books"].append(book)
+    col = {"id": "c" + secrets.token_hex(4), "name": classes.text(body.get("name"), 40) or q["title"][:40], "max": len(q["questions"])}
+    book["columns"].append(col)
+    n = 0
+    for sub in q["submissions"]:
+        sid = found.get(sub["id"])
+        if sid:
+            book["values"].setdefault(sid, {})[col["id"]] = sub["score"]["total"]
+            n += 1
+    try:
+        data = classes.books(saved, roster)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "marks", data)
+    return {"ok": True, "added": n, "book": book["name"], "column": col["name"]}
+
+
+@app.get("/q/{token}", response_class=HTMLResponse)
+async def quiz_page(token: str, request: Request):
+    q = await run_in_threadpool(quizzes.by_token, token)
+    return templates.TemplateResponse(request, "quiz.html", {
+        "user": auth.current_user(request), "is_admin": False, "page": "quiz", "quiz": quizzes.public(q) if q else None},
+        status_code=200 if q else 404, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+
+
+@app.post("/q/{token}")
+async def quiz_submit(token: str, request: Request):
+    body = await _json_body(request)
+    try:
+        return await run_in_threadpool(quizzes.submit, token, str(body.get("name") or "")[:200], body.get("answers"))
+    except quizzes.QuizError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.post("/profile/classes/{grade_id}/certificates")

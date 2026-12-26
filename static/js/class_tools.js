@@ -1359,7 +1359,149 @@
     if (g.drawn.length) { const w = g.words.find(x => x.word === g.drawn[g.drawn.length - 1]); if (w) showCall(w); }
   }
 
-  const TOOLS = {students, attendance, marks, certificates, random, plan, games,
+  // ---------- اختبار قصير بالجوال: questions from the bank, a link / QR code, marked at once (essays by the teacher) ----------
+  const fmtN = x => (Math.round(x * 100) / 100).toString();
+  const when = v => new Date(v).toLocaleString('ar-SA-u-ca-gregory', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
+  let SHOWS = {};
+  async function mquiz() {
+    let data;
+    try { data = await ctx.call(url('/quizzes')); } catch (err) { msg(err.message, true); return; }
+    SHOWS = data.show;
+    box().innerHTML = `<div class="row between"><p class="muted" style="margin:0">اختر أسئلة من «بنك الأسئلة»، واعرض الرابط أو رمز QR على الشاشة، فيحل الطلاب من جوالاتهم بدون حساب.</p>
+        <button type="button" class="btn" id="mq-new">+ اختبار جديد</button></div>
+      <div class="table-wrap"><table class="list"><thead><tr><th>الاختبار</th><th>الأسئلة</th><th>الإجابات</th><th>الحالة</th><th>أُنشئ</th><th></th></tr></thead><tbody>
+      ${data.quizzes.map(q => `<tr><td><b><bdi>${esc(q.title)}</bdi></b></td><td>${q.questions}</td><td>${q.answers}</td>
+        <td><span class="badge ${q.is_open ? 'ok' : 'no'}">${q.is_open ? 'مفتوح' : 'مغلق'}</span></td><td>${when(q.created_at)}</td>
+        <td><button type="button" class="btn secondary sm" data-open="${q.id}">فتح</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد اختبارات بعد.</td></tr>'}
+      </tbody></table></div>`;
+    $('#mq-new').onclick = () => mquizNew(data.max);
+    $$('[data-open]').forEach(b => { b.onclick = () => mquizOne(Number(b.dataset.open)); });
+  }
+  async function mquizNew(max) {
+    const KIND = {mcq: 'اختيار', tf: 'صح وخطأ', essay: 'مقالي'};
+    box().innerHTML = `<button type="button" class="btn ghost sm" id="mq-back">→ الاختبارات</button>
+      <div class="ct-range"><label class="field">عنوان الاختبار<input type="text" id="mq-title" maxlength="80" placeholder="اختبار قصير"></label>
+      <label class="field">بعد الإرسال يرى الطالب<select id="mq-show">${Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div>
+      <div id="mq-pick"></div>
+      <div class="row between"><label class="check-row"><input type="checkbox" id="mq-all"> تحديد الكل</label><span class="muted" id="mq-count"></span></div>
+      <div id="mq-pool" class="mq-pool"></div>
+      <div class="row"><button type="button" class="btn" id="mq-make">إنشاء الاختبار والرابط</button></div>`;
+    $('#mq-back').onclick = mquiz;
+    let pool = [];
+    const count = () => { const n = $$('#mq-pool input:checked').length; $('#mq-count').textContent = `المختار ${n} من ${pool.length}` + (n > max ? ` — الحد ${max}` : ''); };
+    let picker = null;
+    const usable = q => q.kind === 'essay' || (q.kind === 'mcq' ? Number.isInteger(q.answer) : typeof q.answer === 'boolean');
+    const renderPool = () => {
+      pool = picker ? picker.pool(usable) : [];
+      $('#mq-pool').innerHTML = pool.map((q, i) => `<label class="mq-pick"><input type="checkbox" value="${i}"><span class="badge">${KIND[q.kind]}</span> <bdi>${esc(q.text)}</bdi></label>`).join('')
+        || '<p class="muted">لا توجد أسئلة لها إجابة محددة في هذا الاختيار.</p>';
+      $('#mq-all').checked = false; count();
+    };
+    picker = await bankPicker($('#mq-pick'), () => { if (picker) renderPool(); });
+    if (!picker.ready) { $('#mq-make').disabled = true; return; }
+    renderPool();
+    box().addEventListener('change', e => { if (e.target.closest('#mq-pool')) count(); });
+    $('#mq-all').onchange = e => { $$('#mq-pool input').forEach((c, i) => { c.checked = e.target.checked && i < max; }); count(); };
+    $('#mq-make').onclick = e => busy(e.currentTarget, async () => {
+      const qs = $$('#mq-pool input:checked').map(c => pool[Number(c.value)]);
+      if (!qs.length) throw new Error('اختر سؤالًا واحدًا على الأقل.');
+      const q = await ctx.call(url('/quizzes'), {method: 'POST', json: {title: $('#mq-title').value, show: $('#mq-show').value, questions: qs}});
+      mquizOne(q.id);
+    });
+  }
+  async function mquizOne(id) {
+    let q, books = [];
+    const load = async () => { q = await ctx.call(url(`/quizzes/${id}`)); };
+    try { await load(); books = (await ctx.call(url('/marks'))).books; } catch (err) { msg(err.message, true); return; }
+    const opts = sel => `<option value="">— اختر الطالب —</option>` + roster.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+    const essays = q.questions.filter(x => x.kind === 'essay');
+    box().innerHTML = `<button type="button" class="btn ghost sm" id="mq-back">→ الاختبارات</button>
+      <div class="mq-share">
+        <img src="${url(`/quizzes/${id}/qr.svg`)}" alt="رمز QR لرابط الاختبار" class="mq-qr" id="mq-qr">
+        <div class="grid">
+          <h3 style="margin:0"><bdi>${esc(q.title)}</bdi></h3>
+          <div class="row invite-row"><input type="text" readonly dir="ltr" value="${esc(q.link)}" id="mq-link" aria-label="رابط الاختبار"><button type="button" class="btn secondary sm" id="mq-copy">نسخ</button></div>
+          <div class="row"><button type="button" class="btn sm" id="mq-screen">⛶ اعرض على الشاشة</button>
+            <label class="check-row"><input type="checkbox" id="mq-open" ${q.is_open ? 'checked' : ''}> يستقبل إجابات</label></div>
+          <label class="field">بعد الإرسال يرى الطالب<select id="mq-show">${Object.entries(SHOWS).map(([k, v]) => `<option value="${k}" ${k === q.show ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        </div>
+      </div>
+      <div class="row between"><h3 style="margin:0">الإجابات <span class="badge" id="mq-n"></span></h3><button type="button" class="btn ghost sm" id="mq-refresh">تحديث</button></div>
+      <div class="table-wrap"><table class="list"><thead><tr><th>الاسم كما كتبه</th><th>الطالب في الكشف</th><th>الدرجة</th><th>وقت الإرسال</th><th></th></tr></thead><tbody id="mq-rows"></tbody></table></div>
+      <div id="mq-essay"></div>
+      <div class="mq-tomarks card"><h3 style="margin-top:0">إضافة الدرجات إلى سجل الدرجات</h3>
+        <p class="muted">تُضاف درجة كل طالب ربطته بالكشف عمودًا جديدًا، والدرجة العظمى ${q.questions.length}.</p>
+        <div class="ct-range">${books.length ? `<label class="field">السجل<select id="mq-book">${books.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>` : ''}
+        <label class="field">اسم العمود<input type="text" id="mq-col" maxlength="40" value="${esc(q.title.slice(0, 40))}"></label></div>
+        <button type="button" class="btn secondary" id="mq-push">أضف إلى السجل</button></div>
+      <div class="row"><button type="button" class="btn ghost sm danger" id="mq-del">حذف الاختبار</button></div>`;
+    const rows = () => {
+      $('#mq-n').textContent = q.submissions.length;
+      $('#mq-rows').innerHTML = q.submissions.map(s => `<tr><td><bdi>${esc(s.name)}</bdi></td>
+        <td><select data-link="${s.id}" aria-label="الطالب">${opts(q.matches[s.id])}</select></td>
+        <td><b>${fmtN(s.score.total)}</b> من ${s.score.max}${s.score.waiting ? ` <span class="badge warn">${s.score.waiting} للتصحيح</span>` : ''}</td>
+        <td>${when(s.created_at)}</td>
+        <td class="actions">${essays.length ? `<button type="button" class="btn secondary sm" data-essay="${s.id}">تصحيح المقالي</button>` : ''}<button type="button" class="btn ghost sm" data-drop="${s.id}">حذف</button></td></tr>`).join('')
+        || '<tr><td colspan="5" class="muted">لم تصل إجابات بعد. تتحدث القائمة تلقائيًا.</td></tr>';
+    };
+    rows();
+    const refresh = async () => { try { await load(); rows(); } catch (_) { /* keep the last list */ } };
+    const tick = setInterval(() => { if (!document.hidden && q.is_open) refresh(); }, 8000);
+    stopper = () => clearInterval(tick);
+    $('#mq-back').onclick = () => { stop(); mquiz(); };
+    $('#mq-refresh').onclick = refresh;
+    $('#mq-copy').onclick = async () => { try { await navigator.clipboard.writeText(q.link); toast('نُسخ الرابط.'); } catch (_) { $('#mq-link').select(); } };
+    $('#mq-screen').onclick = () => {
+      const d = document.createElement('div');
+      d.className = 'mq-big'; d.tabIndex = -1;
+      d.innerHTML = `<div class="mq-big-in"><h2><bdi>${esc(q.title)}</bdi></h2><img src="${url(`/quizzes/${id}/qr.svg`)}" alt="رمز QR"><p dir="ltr">${esc(q.link)}</p><p class="muted">امسح الرمز بكاميرا الجوال · اضغط في أي مكان للإغلاق</p></div>`;
+      d.onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); d.remove(); };
+      document.body.appendChild(d); d.requestFullscreen?.().catch(() => {});
+      d.focus();
+    };
+    const patch = async body => { q = await ctx.call(url(`/quizzes/${id}`), {method: 'POST', json: body}); rows(); };
+    $('#mq-open').onchange = e => patch({is_open: e.target.checked}).then(() => toast(e.target.checked ? 'الاختبار يستقبل إجابات.' : 'أُغلق الاختبار.')).catch(err => msg(err.message, true));
+    $('#mq-show').onchange = e => patch({show: e.target.value}).catch(err => msg(err.message, true));
+    $('#mq-rows').onchange = async e => {
+      const sel = e.target.closest('[data-link]'); if (!sel) return;
+      try { q = await ctx.call(url(`/quizzes/${id}/answers/${sel.dataset.link}`), {method: 'POST', json: {student_id: sel.value || null}}); rows(); }
+      catch (err) { msg(err.message, true); }
+    };
+    $('#mq-rows').onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.drop) {
+        const s = q.submissions.find(x => x.id === Number(b.dataset.drop));
+        if (!await ctx.ask(`حذف إجابة «${s.name}»؟ يستطيع الطالب الإرسال مرة أخرى بعد الحذف.`, {title: 'حذف الإجابة؟', ok: 'حذف'})) return;
+        try { q = await ctx.call(url(`/quizzes/${id}/answers/${s.id}`), {method: 'DELETE'}); rows(); $('#mq-essay').innerHTML = ''; } catch (err) { msg(err.message, true); }
+      } else if (b.dataset.essay) essayPanel(Number(b.dataset.essay));
+    };
+    function essayPanel(sid) {
+      const s = q.submissions.find(x => x.id === sid); if (!s) return;
+      $('#mq-essay').innerHTML = `<div class="card mq-essay"><h3 style="margin-top:0">تصحيح المقالي: <bdi>${esc(s.name)}</bdi></h3>
+        ${essays.map(x => `<div class="mq-e"><p><b><bdi>${esc(x.text)}</bdi></b></p>${x.answer ? `<p class="muted">الإجابة النموذجية: <bdi>${esc(x.answer)}</bdi></p>` : ''}
+          <p class="mq-e-ans"><bdi>${esc(s.answers[x.id] || '— لم يجب —')}</bdi></p>
+          <div class="row" role="radiogroup" aria-label="درجة السؤال">${[[0, 'صفر'], [0.5, 'نصف درجة'], [1, 'درجة كاملة']].map(([v, l]) => `<label class="check-row"><input type="radio" name="e-${esc(x.id)}" value="${v}" ${s.essay[x.id] === v ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>`).join('')}
+        <button type="button" class="btn" id="mq-e-save">حفظ الدرجات</button></div>`;
+      $('#mq-e-save').onclick = ev => busy(ev.currentTarget, async () => {
+        const marks = {};
+        essays.forEach(x => { const c = box().querySelector(`input[name="e-${CSS.escape(x.id)}"]:checked`); if (c) marks[x.id] = Number(c.value); });
+        q = await ctx.call(url(`/quizzes/${id}/answers/${sid}`), {method: 'POST', json: {essay: marks}}); rows();
+        const next = q.submissions.find(x => x.score.waiting);
+        if (next) essayPanel(next.id); else { $('#mq-essay').innerHTML = ''; toast('صُحّحت كل الإجابات المقالية.'); }
+      });
+      $('#mq-essay').scrollIntoView({block: 'start'});
+    }
+    $('#mq-push').onclick = e => busy(e.currentTarget, async () => {
+      const r = await ctx.call(url(`/quizzes/${id}/to-marks`), {method: 'POST', json: {book: $('#mq-book')?.value, name: $('#mq-col').value}});
+      toast(`أُضيفت ${r.added === 1 ? 'درجة طالب واحد' : r.added + ' درجات'} إلى «${r.book}» في عمود «${r.column}».`);
+    });
+    $('#mq-del').onclick = async () => {
+      if (!await ctx.ask('حذف الاختبار وكل إجاباته؟ يتوقف الرابط.', {title: 'حذف الاختبار؟', ok: 'حذف'})) return;
+      try { await ctx.call(url(`/quizzes/${id}`), {method: 'DELETE'}); stop(); mquiz(); } catch (err) { msg(err.message, true); }
+    };
+  }
+
+  const TOOLS = {students, mquiz, attendance, marks, certificates, random, plan, games,
     'games-honor': gameHonor, 'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here

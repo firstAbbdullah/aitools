@@ -20,3 +20,4 @@ lxml>=4.9
 pytesseract>=0.3.10
 PyMuPDF>=1.24
 hijridate>=2.6
+segno>=1.6
