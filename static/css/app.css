@@ -3153,3 +3153,8 @@ main > section.card[hidden]{display:none}
 .org-tabs em{font-style:normal;font-size:.75rem;background:var(--accent-soft, rgba(22,78,59,.1));color:var(--accent);padding:1px 8px;border-radius:99px;margin-inline-start:6px}
 .org-lead{margin:-8px 0 18px}
 @media (max-width:640px){.org-tabs{flex-wrap:nowrap;overflow-x:auto}.org-tabs a{white-space:nowrap}}
+/* the account menu: what is mine to work on, the school's management, the account; and the other workplaces */
+.account-dropdown .menu-sec{margin:8px 10px 2px;font-size:.72rem;font-weight:700;color:var(--muted)}
+.account-dropdown .menu-orgs{border-bottom:1px solid var(--line);margin:-4px 0 4px;padding-bottom:4px}
+.account-dropdown .menu-orgs button{font-size:.85rem;color:var(--accent)}
+@media (min-width:901px){.account-dropdown .m-only{display:none}}

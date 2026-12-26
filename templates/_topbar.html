@@ -31,16 +31,20 @@
             <svg class="caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
           </button>
           <div class="account-dropdown hidden" id="account-dropdown" role="menu">
-            {% if user %}<div class="who"><strong>{{ user.full_name or user.username }}</strong><span>@{{ user.username }}{% if user.organization %} · {{ user.organization }}{% endif %}</span></div>
-            <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف الشخصي</a>
-            <a href="/my-files" role="menuitem">{{ icon("folder", 17) }} ملفاتي وتنزيلاتي</a>
-            <a href="/pipelines" role="menuitem">{{ icon("flow", 17) }} مسارات العمل</a>
-            <a href="/portfolio" role="menuitem">{{ icon("portfolio", 17) }} ملف الإنجاز</a>
+            {% if user %}{% set orgs = orgs_of(user) %}
+            <div class="who"><strong>{{ user.full_name or user.username }}</strong><span data-noterms>{% if orgs %}{{ orgs[0].role_name }} · {{ orgs[0].name }}{% else %}@{{ user.username }}{% endif %}</span></div>
+            {% if orgs | length > 1 %}<div class="menu-orgs" data-noterms>{% for o in orgs[1:] %}<button type="button" role="menuitem" data-org-switch="{{ o.id }}">{{ icon("switch", 17) }} التبديل إلى {{ o.name }}</button>{% endfor %}</div>{% endif %}
+            <p class="menu-sec">عملي</p>
             <a href="/classes" role="menuitem">{{ icon("exam_builder", 17) }} صفوفي</a>
-            {% if user.school_role == 'principal' %}<a href="/school" role="menuitem">{{ icon("shield", 17) }} إدارة المدرسة</a>
-            {% elif user.school_role == 'vice' %}<a href="/school/sections" role="menuitem">{{ icon("shield", 17) }} إدارة المدرسة</a>{% endif %}
-            <a href="/profile#plan" role="menuitem">{{ icon("id", 17) }} اشتراكي</a>
-            <a href="/" role="menuitem">{{ icon("grid", 17) }} الأدوات</a>{% endif %}
+            <a href="/portfolio" role="menuitem">{{ icon("portfolio", 17) }} ملف الإنجاز</a>
+            {# the top bar holds these on wide screens; on a phone it has no room, so the menu does #}
+            <a href="/" role="menuitem" class="m-only">{{ icon("grid", 17) }} الأدوات</a>
+            <a href="/my-files" role="menuitem" class="m-only">{{ icon("folder", 17) }} ملفاتي</a>
+            <a href="/pipelines" role="menuitem" class="m-only">{{ icon("flow", 17) }} مسارات العمل</a>
+            {% if user.school_role in ('principal', 'vice') %}<p class="menu-sec">المدرسة</p>
+            <a href="{{ '/school' if user.school_role == 'principal' else '/school/sections' }}" role="menuitem">{{ icon("shield", 17) }} إدارة المدرسة</a>{% endif %}
+            <p class="menu-sec">الحساب</p>
+            <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف والاشتراك</a>{% endif %}
             {% if is_admin %}<a href="/admin" role="menuitem">{{ icon("shield", 17) }} لوحة التحكم</a>{% endif %}
             {% if user %}<button type="button" role="menuitem" id="account-install" hidden>{{ icon("download", 17) }} ثبّت التطبيق على جهازك</button>{% endif %}
             <button type="button" role="menuitem" id="account-logout">{{ icon("logout", 17) }} تسجيل الخروج</button>

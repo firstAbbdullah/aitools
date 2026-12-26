@@ -122,6 +122,7 @@ def _terms_config(kind: str | None = None) -> dict | None:
 
 templates.env.globals["terms_config"] = _terms_config
 templates.env.globals["password_policy"] = passwords.policy
+templates.env.globals["orgs_of"] = lambda user: billing.orgs_of(user["id"]) if user and user.get("id") and user.get("school_id") else []
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description, "accept": t.accept,
                                                 "max_files": t.max_files, "sample": samples.info(t.id),
                                                 "max_mb": t.max_mb or MAX_FILE_MB}

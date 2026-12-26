@@ -190,6 +190,10 @@
       await post('/auth/logout').catch(() => {});
       if (location.pathname === '/profile') location.href = '/'; else location.reload();
     };
+    menu.querySelectorAll('[data-org-switch]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await post('/profile/org/switch', {school: +b.dataset.orgSwitch}); location.reload(); } catch (_) { b.disabled = false; }
+    });
     menu.querySelectorAll('[data-open-login]').forEach(b => b.addEventListener('click', () => menu.classList.add('hidden')));
   }
 

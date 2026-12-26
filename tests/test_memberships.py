@@ -109,3 +109,30 @@ def test_portfolio_name_is_the_accounts():
     with db.connect() as conn:
         uid = conn.execute("SELECT id FROM users WHERE username='n_teacher'").fetchone()[0]
     assert db.update_user(uid, full_name="أ. خالد")["full_name"] == "أ. خالد"  # the admin is not limited
+
+
+def test_account_menu_without_duplicates():
+    """The menu links each page once (the top bar holds the tools, files and workflows), and switches workplaces."""
+    import re
+    db.create_user("mnuhead", PASSWORD, "أ. مدير")
+    db.create_user("mnuhead2", PASSWORD, "أ. مدير ثان")
+    db.create_user("mnut", PASSWORD, "أ. معلم")
+    billing.create_school("مدرسة الأولى", "school_s", "mnuhead", "school")
+    billing.create_school("معهد الثاني", "school_s", "mnuhead2", "institute")
+    t = browser("mnut")
+    for h in ("mnuhead", "mnuhead2"):
+        token = browser(h).post("/school/api/invite", json={}).json()["link"].rsplit("/", 1)[1]
+        assert t.post("/school/join/" + token, json={}).status_code == 200
+    page = t.get("/").text
+    menu = page[page.index('id="account-dropdown"'):page.index('id="account-logout"')]
+    links = re.findall(r'<a href="([^"]+)" role="menuitem"( class="m-only")?', menu)
+    wide = [h for h, m in links if not m]
+    assert wide == ["/classes", "/portfolio", "/profile"] and len(set(wide)) == len(wide)
+    assert {h for h, m in links if m} == {"/", "/my-files", "/pipelines"}  # for a phone, where the top bar hides them
+    assert "/profile#plan" not in menu and "إدارة المدرسة" not in menu  # a teacher manages nothing
+    assert "مدرب · معهد الثاني" in menu and "التبديل إلى مدرسة الأولى" in menu  # the latest joined is current
+    sid = int(re.search(r'data-org-switch="(\d+)"', menu).group(1))
+    assert t.post("/profile/org/switch", json={"school": sid}).status_code == 200
+    assert "التبديل إلى معهد الثاني" in t.get("/").text
+    head = browser("mnuhead").get("/").text
+    assert head.count("إدارة المدرسة</a>") == 1 and "التبديل إلى" not in head
