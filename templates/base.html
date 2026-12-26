@@ -9,8 +9,29 @@
 <meta name="theme-color" content="{{ '#161513' if prefs.theme == 'dark' else '#F7F5F0' }}">
 <meta name="csrf-token" content="{{ csrf_token(request) }}">
 {% block meta %}{% endblock %}
-<title>{% block title %}منصة أدوات الإنتاجية اليومية{% endblock %}</title>
+{%- set _desc = "منجزي: أدوات المعلم والمتدرب في مكان واحد — ملف الإنجاز، صفوفي والغياب والدرجات والألعاب التعليمية، معد الأسئلة، وأدوات PDF و Word و Excel. مجانًا وبدون تسجيل." %}
+<meta name="description" content="{{ _desc }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="منجزي">
+<meta property="og:locale" content="ar_SA">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ _desc }}">
+<meta property="og:image" content="{{ request.base_url }}static/img/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>{% block title %}منجزي{% endblock %}</title>
 <script>
+/* a tool on the home page reads its saved data only once it is opened (its panel shown) */
+window.onToolOpen = function (id, fn) {
+  var p = document.getElementById('panel-' + id);
+  if (!p || !p.classList.contains('hidden')) return fn();
+  var o = new MutationObserver(function () { if (!p.classList.contains('hidden')) { o.disconnect(); fn(); } });
+  o.observe(p, {attributes: true, attributeFilter: ['class']});
+};
 /* every same-origin request that changes something carries the page's CSRF token */
 (function () {
   var meta = document.querySelector('meta[name="csrf-token"]'), token = meta && meta.content, nativeFetch = window.fetch;
@@ -29,10 +50,9 @@
   };
 })();
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/app.css">
+<link rel="preload" href="/static/fonts/plex/plex-arabic-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ static_url('css/fonts.css') }}">
+<link rel="stylesheet" href="{{ static_url('css/app.css') }}">
 <script>
 /* apply saved interface preferences before first paint (server values win for signed-in users) */
 (function () {
@@ -60,7 +80,7 @@
 </main>
 <footer class="colophon no-print">
   <div class="wrap">
-    <span class="colophon-mark">منصة أدوات الإنتاجية اليومية</span>
+    <span class="colophon-mark">منجزي</span>
     <span>أدوات تعمل على خادم المنصة نفسه، وملفاتك تبقى لديك.</span>
     <span class="colophon-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> للانتقال السريع</span>
   </div>
@@ -69,13 +89,13 @@
 {% include "_chrome.html" %}
 <script id="nav-data" type="application/json">{{ {"tools": nav_tools(), "signed_in": (user|default(none)) is not none, "admin": is_admin|default(false), "page": page|default('home')} | tojson }}</script>
 <script id="pw-policy" type="application/json">{{ password_policy() | tojson }}</script>
-<script src="/static/js/dl_guard.js" defer></script>
-<script src="/static/js/password_policy.js" defer></script>
-<script src="/static/js/account.js" defer></script>
-<script src="/static/js/ui.js" defer></script>
-<script src="/static/js/workflow.js" defer></script>
-<script src="/static/js/compare.js" defer></script>
-<script src="/static/js/intake.js" defer></script>
+<script src="{{ static_url('js/dl_guard.js') }}" defer></script>
+<script src="{{ static_url('js/password_policy.js') }}" defer></script>
+<script src="{{ static_url('js/account.js') }}" defer></script>
+<script src="{{ static_url('js/ui.js') }}" defer></script>
+<script src="{{ static_url('js/workflow.js') }}" defer></script>
+<script src="{{ static_url('js/compare.js') }}" defer></script>
+<script src="{{ static_url('js/intake.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

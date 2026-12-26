@@ -2,7 +2,7 @@
 <dialog id="login-dialog" aria-labelledby="login-title">
   <div class="dialog-head"><h3 id="login-title">تسجيل الدخول</h3><button type="button" class="x" id="login-close" aria-label="إغلاق">✕</button></div>
   <div class="dialog-body">
-    <p class="muted" style="margin-top:0">جميع الأدوات متاحة دون تسجيل؛ الحساب اختياري.</p>
+    <p class="muted" style="margin-top:0" id="login-note">جميع الأدوات متاحة دون تسجيل؛ الحساب اختياري.</p>
     <div class="pane" id="pane-user">
       <div class="seg small" role="tablist">
         <button type="button" class="seg-btn active" data-mode="login">لدي حساب</button>
@@ -16,22 +16,44 @@
         <div class="register-only hidden" id="reg-pw-rules"></div>
         <label class="field register-only hidden">تأكيد كلمة المرور<input type="password" name="confirm" maxlength="128" autocomplete="new-password"></label>
         <button class="btn" type="submit" id="user-submit">دخول</button>
+        <button type="button" class="linkish login-only" id="forgot-open">نسيت كلمة المرور؟</button>
         <div class="form-msg" id="user-msg"></div>
       </form>
     </div>
+    <div class="pane hidden" id="pane-forgot">
+      <div class="seg small" role="tablist">
+        <button type="button" class="seg-btn active" data-fmode="code">عندي رمز الاسترداد</button>
+        <button type="button" class="seg-btn" data-fmode="ask">ما عندي رمز</button>
+      </div>
+      <form id="recover-form" class="grid" autocomplete="off">
+        <p class="muted small">رمز الاسترداد يظهر لك مرة واحدة عند إنشاء الحساب، ويمكن إنشاء رمز جديد من «الملف ← كلمة المرور».</p>
+        <label class="field">اسم المستخدم<input type="text" name="username" required maxlength="32" autocomplete="username" dir="auto"></label>
+        <label class="field">رمز الاسترداد<input type="text" name="code" required maxlength="40" dir="ltr" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="one-time-code" spellcheck="false"></label>
+        <label class="field">كلمة المرور الجديدة<input type="password" name="password" id="recover-password" required maxlength="128" autocomplete="new-password"></label>
+        <div id="recover-pw-rules"></div>
+        <label class="field">تأكيد كلمة المرور<input type="password" name="confirm" required maxlength="128" autocomplete="new-password"></label>
+        <button class="btn" type="submit">تعيين كلمة المرور والدخول</button>
+        <div class="form-msg" id="recover-msg"></div>
+      </form>
+      <form id="ask-form" class="grid hidden" autocomplete="off">
+        <p class="muted small">يصل طلبك إلى إدارة المنصة، فتعيّن لك كلمة مرور جديدة وتبلغك بها. اكتب طريقة يتواصلون معك بها.</p>
+        <label class="field">اسم المستخدم<input type="text" name="username" required maxlength="32" autocomplete="username" dir="auto"></label>
+        <label class="field">طريقة التواصل معك (اختياري)<input type="text" name="note" maxlength="300" placeholder="مثال: رقم الجوال أو اسم المدرسة"></label>
+        <button class="btn" type="submit">إرسال الطلب للإدارة</button>
+        <div class="form-msg" id="ask-msg"></div>
+      </form>
+      <button type="button" class="linkish" id="forgot-back">→ العودة لتسجيل الدخول</button>
+    </div>
+    <div class="pane hidden" id="pane-code">
+      <div class="recovery-box">
+        <p><b>احفظ رمز الاسترداد</b> — تحتاجه لو نسيت كلمة المرور. يظهر الآن مرة واحدة فقط.</p>
+        <output class="recovery-code" id="recovery-code" dir="ltr"></output>
+        <div class="row"><button type="button" class="btn secondary sm" id="recovery-copy">نسخ الرمز</button>
+          <span class="muted small">صوّره أو اكتبه في مكان آمن.</span></div>
+        <label class="check-row"><input type="checkbox" id="recovery-saved"> حفظت الرمز</label>
+        <button type="button" class="btn" id="recovery-done" disabled>متابعة</button>
+      </div>
+    </div>
   </div>
 </dialog>
-{% if not is_admin and page != 'admin' %}
-{# the admin sign-in is its own small window, opened only from the quiet link at the top of the screen #}
-<dialog id="admin-dialog" class="admin-dialog" aria-labelledby="admin-title">
-  <div class="dialog-head"><h3 id="admin-title">دخول الإدارة</h3><button type="button" class="x" id="admin-close" aria-label="إغلاق">✕</button></div>
-  <div class="dialog-body">
-    <p class="muted" style="margin-top:0">خاص بمسؤول المنصة. حسابات المستخدمين تدخل من «تسجيل الدخول».</p>
-    <form id="admin-form" class="grid" autocomplete="off">
-      <label class="field">رمز الأدمن<input type="password" name="passcode" required maxlength="200" autocomplete="current-password"></label>
-      <button class="btn" type="submit">دخول لوحة التحكم</button>
-      <div class="form-msg" id="admin-msg"></div>
-    </form>
-  </div>
-</dialog>
-{% endif %}
+{# the admin signs in at /admin (no link to it on the public pages) #}

@@ -17,6 +17,7 @@
     mode = m;
     dlg.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
     dlg.querySelectorAll('.register-only').forEach(el => el.classList.toggle('hidden', m !== 'register'));
+    dlg.querySelectorAll('.login-only').forEach(el => el.classList.toggle('hidden', m === 'register'));
     const f = $('user-form');
     f.confirm.required = m === 'register';
     f.password.autocomplete = m === 'register' ? 'new-password' : 'current-password';
@@ -27,8 +28,14 @@
   // live password rules while creating an account (signing in accepts any existing password)
   const regRules = window.PasswordPolicy?.attach($('user-password'), $('reg-pw-rules'), () => $('user-form').username.value);
   $('user-form').username.addEventListener('input', () => { if (mode === 'register') regRules?.update(); });
+  // three panes in the window: sign in / forgotten password / the new recovery code
+  const pane = name => {
+    ['pane-user', 'pane-forgot', 'pane-code'].forEach(id => $(id).classList.toggle('hidden', id !== name));
+    $('login-note').hidden = name !== 'pane-user';
+  };
   function open(name) {
     if (name === 'admin') return openAdmin();  // old links: the admin has its own window now
+    pane('pane-user');
     if (!dlg.open) dlg.showModal();
     show('user-msg', '');
     focusUser();
@@ -84,6 +91,59 @@
     show('user-msg', 'سجّل الدخول للوصول إلى ' + ({'/my-files': 'ملفاتك.', '/pipelines': 'مسارات عملك.'}[a.dataset.loginNext] || 'ملفك الشخصي.'), true);
   }));
 
+  // a recovery code is shown once; the page moves on after «حفظت الرمز»
+  let afterCode = null;
+  function showCode(code, then) {
+    afterCode = then;
+    $('recovery-code').textContent = code;
+    $('recovery-saved').checked = false; $('recovery-done').disabled = true;
+    pane('pane-code');
+    $('login-title').textContent = 'رمز الاسترداد';
+  }
+  $('recovery-saved').onchange = e => { $('recovery-done').disabled = !e.target.checked; };
+  $('recovery-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('recovery-code').textContent); $('recovery-copy').textContent = 'نُسخ ✓'; } catch (_) { /* select it by hand */ }
+  };
+  $('recovery-done').onclick = () => { const f = afterCode; afterCode = null; if (f) f(); };
+  window.showRecoveryCode = showCode;  // the profile page shows a new code the same way
+  const finish = () => { if (next) location.href = next; else location.reload(); };
+
+  $('forgot-open').onclick = () => {
+    pane('pane-forgot'); $('login-title').textContent = 'نسيت كلمة المرور';
+    const u = $('user-form').username.value.trim();
+    $('recover-form').username.value = u; $('ask-form').username.value = u;
+    setTimeout(() => (u ? $('recover-form').code : $('recover-form').username).focus(), 30);
+  };
+  $('forgot-back').onclick = () => { pane('pane-user'); $('login-title').textContent = 'تسجيل الدخول'; focusUser(); };
+  dlg.querySelectorAll('[data-fmode]').forEach(b => b.onclick = () => {
+    dlg.querySelectorAll('[data-fmode]').forEach(x => x.classList.toggle('active', x === b));
+    $('recover-form').classList.toggle('hidden', b.dataset.fmode !== 'code');
+    $('ask-form').classList.toggle('hidden', b.dataset.fmode !== 'ask');
+  });
+  const recRules = window.PasswordPolicy?.attach($('recover-password'), $('recover-pw-rules'), () => $('recover-form').username.value);
+  $('recover-form').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('[type=submit]');
+    const weak = window.PasswordPolicy?.problem(f.password.value, f.username.value.trim());
+    if (weak) { f.password.focus(); return show('recover-msg', weak); }
+    if (f.password.value !== f.confirm.value) return show('recover-msg', 'تأكيد كلمة المرور غير مطابق.');
+    btn.disabled = true;
+    try {
+      const r = await post('/auth/recover', {username: f.username.value.trim(), code: f.code.value, password: f.password.value, confirm: f.confirm.value});
+      showCode(r.recovery_code, finish);
+    } catch (err) { show('recover-msg', err.message); btn.disabled = false; }
+  };
+  $('ask-form').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      await post('/auth/reset-request', {username: f.username.value.trim(), note: f.note.value.trim()});
+      show('ask-msg', 'وصل طلبك. إذا كان الاسم صحيحًا ستعيّن لك الإدارة كلمة مرور جديدة وتتواصل معك.', true);
+    } catch (err) { show('ask-msg', err.message); btn.disabled = false; }
+  };
+  dlg.addEventListener('close', () => { $('login-title').textContent = 'تسجيل الدخول'; if (afterCode) { const f = afterCode; afterCode = null; f(); } });
+
   $('user-form').onsubmit = async e => {
     e.preventDefault();
     const f = e.target, btn = $('user-submit');
@@ -100,8 +160,9 @@
     try {
       const r = await post(mode === 'register' ? '/auth/register' : '/auth/login', body);
       if (r.weak_password) sessionStorage.setItem('pw-weak', '1');  // shown once the page has reloaded
-      show('user-msg', mode === 'register' ? 'تم إنشاء الحساب بنجاح.' : 'تم تسجيل الدخول.', true);
-      if (next) location.href = next; else location.reload();
+      if (mode === 'register' && r.recovery_code) return showCode(r.recovery_code, finish);
+      show('user-msg', 'تم تسجيل الدخول.', true);
+      finish();
     } catch (err) { show('user-msg', err.message); btn.disabled = false; }
   };
   if ($('admin-form')) $('admin-form').onsubmit = async e => {

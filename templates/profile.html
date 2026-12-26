@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_audience_picker.html" import audience_picker %}
-{% block title %}الملف — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block title %}الملف — منجزي{% endblock %}
 {% block content %}
   <header class="page-head">
     <div>
@@ -111,6 +111,16 @@
       <div class="row"><button class="btn" type="submit" id="pw-save">تغيير كلمة المرور</button></div>
       <div id="pw-msg"></div>
     </form>
+    <div class="rc-block">
+      <h3>رمز الاسترداد</h3>
+      <p class="muted" id="rc-state">تستخدمه لو نسيت كلمة المرور، فتعيّن كلمة جديدة بنفسك من نافذة الدخول.</p>
+      <form id="rc-form" class="row rc-form" autocomplete="off">
+        <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+        <label class="field">كلمة المرور الحالية<input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
+        <button class="btn secondary" type="submit" id="rc-make">إنشاء رمز جديد</button>
+      </form>
+      <div id="rc-msg"></div>
+    </div>
   </section>
 
   <section class="card" id="my-files">
@@ -146,7 +156,7 @@
         <div class="mr-text"><strong id="mr-title">تحدّثت هويتك</strong><p id="mr-desc"></p></div>
       </div>
       <div class="mr-actions">
-        <button type="button" class="btn sm" id="mr-go"></button>
+        <button type="button" class="btn sm" id="mr-go">إعادة توليد الملفات بالهوية الجديدة</button>
         <button type="button" class="btn ghost sm" id="mr-show" aria-pressed="false">عرض هذه الملفات فقط</button>
       </div>
       <div class="bt-meter mr-meter" id="mr-meter" hidden><span></span></div>
@@ -305,10 +315,10 @@
   </section>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/security_center.js" defer></script>
-<script src="/static/js/my_classes.js" defer></script>
-<script src="/static/js/inline_name.js" defer></script>
-<script src="/static/js/my_forms.js" defer></script>
+<script src="{{ static_url('js/security_center.js') }}" defer></script>
+<script src="{{ static_url('js/my_classes.js') }}" defer></script>
+<script src="{{ static_url('js/inline_name.js') }}" defer></script>
+<script src="{{ static_url('js/my_forms.js') }}" defer></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -515,6 +525,25 @@
       toast('تم تغيير كلمة المرور بنجاح.');
     } catch (err) { msg('pw-msg', err.message, true); }
     finally { $('pw-save').disabled = false; }
+  };
+
+  // ---------- recovery code ----------
+  const rcState = has => { $('rc-state').innerHTML = has
+    ? 'لحسابك رمز استرداد. إنشاء رمز جديد يوقف الرمز القديم. تستخدمه لو نسيت كلمة المرور، من «نسيت كلمة المرور؟» في نافذة الدخول.'
+    : '<b>لا يوجد رمز استرداد لحسابك بعد.</b> أنشئ رمزًا واحفظه؛ تحتاجه لو نسيت كلمة المرور.'; };
+  call('/profile/recovery-code').then(r => rcState(r.has)).catch(() => {});
+  $('rc-form').onsubmit = async e => {
+    e.preventDefault();
+    msg('rc-msg', '');
+    const btn = $('rc-make'); btn.disabled = true;
+    try {
+      const r = await json('/profile/recovery-code', {password: e.target.password.value});
+      e.target.reset(); rcState(true);
+      const d = $('login-dialog');
+      if (window.showRecoveryCode && d) { d.showModal(); window.showRecoveryCode(r.recovery_code, () => d.close()); }
+      else msg('rc-msg', 'رمزك الجديد: ' + r.recovery_code);
+    } catch (err) { msg('rc-msg', err.message, true); }
+    finally { btn.disabled = false; }
   };
 
   // ---------- my files ----------
@@ -1209,6 +1238,29 @@
     finally { btn.disabled = false; btn.textContent = 'تحميل أرشيف حسابي (ZIP)'; }
   };
   loadFiles();
+
+  // ---------- one section at a time: the links at the top are tabs (the address keeps the section, #my-files…) ----------
+  const nav = document.querySelector('.page-nav');
+  const links = [...nav.querySelectorAll('a[href^="#"]')];
+  const TAB = {audience: 'appearance'};  // sections shown with another tab
+  const sections = [...document.querySelectorAll('main > section.card[id]')];
+  nav.setAttribute('role', 'tablist');
+  links.forEach(a => { a.setAttribute('role', 'tab'); a.id = 'tab-' + a.hash.slice(1); });
+  function show(id, scroll) {
+    const target = document.getElementById(id);
+    const tab = TAB[id] || (links.some(a => a.hash === '#' + id) ? id : (target?.closest('section.card[id]')?.id || 'identity'));
+    sections.forEach(sec => { sec.hidden = (TAB[sec.id] || sec.id) !== tab; });
+    links.forEach(a => { const on = a.hash === '#' + tab; a.classList.toggle('current', on); a.setAttribute('aria-selected', on); });
+    if (scroll && target && target.id !== tab) target.scrollIntoView({block: 'start'});
+    else if (scroll) nav.scrollIntoView({block: 'nearest'});
+  }
+  links.forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    history.replaceState(null, '', a.hash);
+    show(a.hash.slice(1), false);
+  }));
+  addEventListener('hashchange', () => show(location.hash.slice(1) || 'identity', true));
+  show(location.hash.slice(1) || 'identity', !!location.hash);
 })();
 </script>
 {% endblock %}

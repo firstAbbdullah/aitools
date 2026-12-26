@@ -110,14 +110,14 @@
     if (opts.push !== false && location.hash !== '#' + id) history.pushState({tool: id}, '', '#' + id);
     if (opts.scroll !== false) ws.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
     const name = NAV.tools.find(t => t.id === id)?.name;
-    if (name) document.title = `${name} — منصة أدوات الإنتاجية اليومية`;
+    if (name) document.title = `${name} — منجزي`;
     return true;
   }
   function closeTool(opts = {}) {
     if (!ws) return;
     ws.classList.add('hidden');
     document.querySelectorAll('.tool-card[data-tool]').forEach(c => c.classList.remove('active'));
-    document.title = 'منصة أدوات الإنتاجية اليومية';
+    document.title = 'منجزي';
     if (opts.push !== false && location.hash) history.pushState({}, '', location.pathname);
     if (opts.scroll !== false) document.querySelector('.tool-index')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
@@ -133,7 +133,9 @@
     const syncAud = () => {
       const aud = root.dataset.aud, all = 'showAll' in root.dataset;
       const filtering = aud in AUD;
-      const shown = cards.filter(c => !filtering || all || (c.dataset.aud || '').split(' ').includes(aud));
+      const byAud = cards.filter(c => !filtering || all || (c.dataset.aud || '').split(' ').includes(aud));
+      const shown = byAud.filter(c => !cat || (c.dataset.cat || '').split(' ').includes(cat));
+      cards.forEach(c => { c.hidden = !shown.includes(c); });
       // number, colour and width follow the cards shown, so the rows stay even: wide+narrow, narrow+wide…
       const hues = ['accent', 'second', 'third', 'fourth'];
       shown.forEach((c, i) => {
@@ -143,11 +145,18 @@
         c.classList.add(pos === n && n % 2 ? 'g-full' : pos % 4 < 2 ? 'g-wide' : 'g-narrow');
         c.style.setProperty('--tc', `var(--${hues[i % 4]})`);
       });
-      const hidden = cards.length - shown.length;
-      if (filtering) $('tools-note').textContent = `${toolsWord(shown.length)} لـ«${AUD[aud]}» · اختر واحدة لتبدأ`;
+      const hidden = cards.length - byAud.length;
+      $('tools-note').textContent = filtering ? `${toolsWord(shown.length)} لـ«${AUD[aud]}» · اختر واحدة لتبدأ` : `${toolsWord(shown.length)} · اختر واحدة لتبدأ`;
       audMore.classList.toggle('hidden', !filtering || (!hidden && !all));
       $('aud-show-all').textContent = all ? `أدوات «${AUD[aud]}» فقط` : `عرض كل الأدوات (${toolsWord(hidden)} أخرى)`;
     };
+    // the category chips narrow the cards shown (within the kind of use)
+    let cat = '';
+    document.querySelectorAll('#tool-cats .tcat').forEach(b => b.addEventListener('click', () => {
+      cat = b.dataset.cat;
+      document.querySelectorAll('#tool-cats .tcat').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
+      syncAud();
+    }));
     $('aud-show-all').addEventListener('click', () => {
       if ('showAll' in root.dataset) delete root.dataset.showAll; else root.dataset.showAll = '';
       syncAud();

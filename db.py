@@ -23,6 +23,12 @@ _init_lock = threading.Lock()
 _ready = False
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS password_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,
@@ -244,7 +250,8 @@ USER_COLUMNS = {
     "brand_at": "TEXT",  # when the name, organisation or logo last changed (files made before can be re-branded)
     "cleanup_days": "INTEGER NOT NULL DEFAULT 0",  # auto-cleanup of unorganised files and old drafts (0 = off)
     "cleanup_at": "TEXT",  # when the last cleanup ran
-    "brand_colors": "TEXT",  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
+    "brand_colors": "TEXT",
+    "recovery_hash": "TEXT",  # the hash of the account's recovery code (shown once, used if the password is forgotten)  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
 }
 
 
@@ -413,7 +420,69 @@ def set_password(uid: int, password: str) -> None:
     with connect() as conn:
         if conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_secret(password), uid)).rowcount == 0:
             raise LookupError("user not found")
+        conn.execute("DELETE FROM password_requests WHERE user_id=?", (uid,))
     log.info("password reset for user id=%s", uid)
+
+
+# ---------- forgotten passwords: a recovery code kept by the user, or a request the admin answers ----------
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I to misread
+MAX_PASSWORD_REQUESTS = 200
+
+
+def _norm_code(code: str) -> str:
+    return "".join(ch for ch in (code or "").upper() if ch in RECOVERY_ALPHABET)
+
+
+def new_recovery_code(uid: int) -> str:
+    """A fresh code (XXXX-XXXX-XXXX-XXXX) for the account; the previous one stops working. Only its hash is kept."""
+    raw = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(16))
+    with connect() as conn:
+        if conn.execute("UPDATE users SET recovery_hash=? WHERE id=?", (hash_secret(raw), uid)).rowcount == 0:
+            raise LookupError("user not found")
+    log.info("recovery code issued for user id=%s", uid)
+    return "-".join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+def has_recovery_code(uid: int) -> bool:
+    with connect() as conn:
+        row = conn.execute("SELECT recovery_hash FROM users WHERE id=?", (uid,)).fetchone()
+    return bool(row and row["recovery_hash"])
+
+
+def recover_account(username: str, code: str) -> dict | None:
+    """The active account whose recovery code this is, or None."""
+    with connect() as conn:
+        row = conn.execute("SELECT id, recovery_hash, is_active FROM users WHERE username=?", ((username or "").strip(),)).fetchone()
+    code = _norm_code(code)
+    if not row or not row["recovery_hash"] or len(code) != 16 or not verify_secret(code, row["recovery_hash"]):
+        return None
+    if not row["is_active"]:
+        raise AccountError("هذا الحساب موقوف؛ تواصل مع إدارة المنصة.")
+    return get_user(row["id"])
+
+
+def add_password_request(uid: int, note: str) -> None:
+    """One waiting request per account (a second one replaces its note); the list is capped."""
+    with connect() as conn:
+        conn.execute("DELETE FROM password_requests WHERE user_id=?", (uid,))
+        conn.execute("INSERT INTO password_requests (user_id, note, created_at) VALUES (?, ?, ?)", (uid, (note or "")[:300], _now()))
+        conn.execute("DELETE FROM password_requests WHERE id NOT IN (SELECT id FROM password_requests ORDER BY id DESC LIMIT ?)",
+                     (MAX_PASSWORD_REQUESTS,))
+
+
+def password_requests() -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute("SELECT r.id, r.user_id, r.note, r.created_at, u.username, u.full_name, u.organization, u.is_active FROM password_requests r "
+                            "JOIN users u ON u.id=r.user_id ORDER BY r.id DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def drop_password_requests(uid: int | None = None, rid: int | None = None) -> None:
+    with connect() as conn:
+        if uid is not None:
+            conn.execute("DELETE FROM password_requests WHERE user_id=?", (uid,))
+        if rid is not None:
+            conn.execute("DELETE FROM password_requests WHERE id=?", (rid,))
 
 
 def set_logo(uid: int, filename: str | None) -> str | None:

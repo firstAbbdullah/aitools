@@ -100,7 +100,7 @@
   </section>
 </template>
 <script id="eb-config" type="application/json">{{ {"kinds": eb_kinds, "instructions": eb_instructions, "limits": eb_limits} | tojson }}</script>
-<script src="/static/js/dictation.js" defer></script>
-<script src="/static/js/form_picker.js" defer></script>
-<script src="/static/js/exam_bank.js" defer></script>
-<script src="/static/js/exam_builder.js" defer></script>
+<script src="{{ static_url('js/dictation.js') }}" defer></script>
+<script src="{{ static_url('js/form_picker.js') }}" defer></script>
+<script src="{{ static_url('js/exam_bank.js') }}" defer></script>
+<script src="{{ static_url('js/exam_builder.js') }}" defer></script>

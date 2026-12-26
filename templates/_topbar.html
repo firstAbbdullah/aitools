@@ -1,9 +1,9 @@
 {% from "_icons.html" import icon %}
 <header class="topbar no-print">
   <div class="wrap topbar-inner">
-    <a class="brand" href="/" aria-label="منصة أدوات الإنتاجية اليومية — الرئيسية">
+    <a class="brand" href="/" aria-label="منجزي — الرئيسية">
       <span class="brand-mark" aria-hidden="true">م</span>
-      <span class="brand-text"><span class="brand-name">منصة أدوات الإنتاجية اليومية</span><span class="brand-sub">أدواتك اليومية في مكان واحد</span></span>
+      <span class="brand-text"><span class="brand-name">منجزي</span><span class="brand-sub">أدوات المعلم والمتدرب في مكان واحد</span></span>
     </a>
     <nav class="mainnav" aria-label="التنقل الرئيسي">
       <a href="/" {% if page == 'home' %}aria-current="page"{% endif %}>الأدوات</a>
@@ -13,7 +13,6 @@
       {% if is_admin %}<a href="/admin" {% if page == 'admin' %}aria-current="page"{% endif %}>لوحة التحكم</a>{% endif %}
     </nav>
     <div class="topbar-tools">
-      {% if not is_admin %}<a href="/admin" class="admin-link" data-open-admin title="دخول الإدارة (لمسؤول المنصة)">{{ icon("shield", 15) }}<span class="al-text">الإدارة</span><span class="sr-only"> — دخول لوحة التحكم</span></a>{% endif %}
       <button type="button" class="search-trigger" data-open-palette aria-keyshortcuts="Control+K Meta+K">
         {{ icon("search", 17) }}<span class="st-label">بحث وانتقال</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
       </button>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block meta %}<meta name="robots" content="noindex">{% endblock %}
-{% block title %}لوحة التحكم — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block title %}لوحة التحكم — منجزي{% endblock %}
 {% block content %}
 {% if not logged_in %}
   <div class="card login-box">
@@ -36,6 +36,12 @@
     <p class="muted">الحسابات اختيارية؛ جميع الأدوات متاحة للزوار دون تسجيل. الحساب المعطّل لا يستطيع تسجيل الدخول وتنتهي جلساته فورًا.</p>
     <input type="search" id="users-filter" class="users-filter" placeholder="بحث باسم المستخدم أو الاسم أو الجهة...">
     <div class="table-wrap"><table class="list users-table"><thead><tr><th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>الجهة</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="users-body"></tbody></table></div>
+  </section>
+
+  <section class="card" id="sec-pwreq" hidden>
+    <div class="row between"><h2>طلبات استعادة كلمة المرور</h2><span class="badge no" id="pwreq-count">0</span></div>
+    <p class="muted">مستخدمون نسوا كلمة المرور وليس معهم رمز الاسترداد. تأكد من هوية صاحب الطلب، ثم اضغط «تعيين كلمة مرور» وبلّغه بها بالطريقة التي كتبها. يُحذف الطلب تلقائيًا بعد التعيين.</p>
+    <div class="table-wrap"><table class="list"><thead><tr><th>اسم المستخدم</th><th>الاسم الكامل</th><th>طريقة التواصل</th><th>وقت الطلب</th><th>إجراءات</th></tr></thead><tbody id="pwreq-body"></tbody></table></div>
   </section>
 
   <dialog id="user-dialog" aria-labelledby="ud-title">
@@ -151,7 +157,7 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if logged_in %}
-<script src="/static/js/admin_backup.js" defer></script>
+<script src="{{ static_url('js/admin_backup.js') }}" defer></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -220,6 +226,27 @@ async function load() {
     || '<tr><td colspan="3" class="muted">لا توجد أخطاء مسجلة</td></tr>';
 }
 
+let PWREQ = [];
+async function loadRequests() {
+  try { PWREQ = (await api('/admin/api/password-requests')).requests; } catch (_) { return; }
+  $('sec-pwreq').hidden = !PWREQ.length;
+  $('pwreq-count').textContent = PWREQ.length;
+  $('pwreq-body').innerHTML = PWREQ.map(r => `<tr><td><b>${esc(r.username)}</b></td><td>${esc(r.full_name) || '—'}</td><td>${esc(r.note) || '—'}</td>
+    <td>${esc(new Date(r.created_at).toLocaleString('ar'))}</td>
+    <td class="actions"><button class="btn sm" data-req-set="${r.id}">تعيين كلمة مرور</button><button class="btn ghost sm" data-req-drop="${r.id}">تجاهل</button></td></tr>`).join('');
+}
+$('pwreq-body').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const r = PWREQ.find(x => x.id === +(b.dataset.reqSet || b.dataset.reqDrop)); if (!r) return;
+  if (b.dataset.reqSet) {
+    openUser(userById(r.user_id) || {id: r.user_id, username: r.username, full_name: r.full_name, organization: r.organization, is_active: !!r.is_active});
+    setTimeout(() => $('ud-pass-new').focus(), 40);
+  } else if (confirm(`تجاهل طلب «${r.username}»؟`)) {
+    try { await api('/admin/api/password-requests/' + r.id, {method: 'DELETE'}); loadRequests(); } catch (err) { alert(err.message); }
+  }
+};
+loadRequests();
+
 let USERS = [], editing = null;
 const whenU = v => v ? new Date(v).toLocaleString('ar') : '—';
 function renderUsers() {
@@ -283,7 +310,7 @@ $('ud-pass').onsubmit = async e => {
   if (f.password.value !== f.confirm.value) return msg('ud-pass-msg', 'تأكيد كلمة المرور غير مطابق.', true);
   try {
     await api(`/admin/api/users/${editing.id}/password`, {method: 'POST', body: JSON.stringify({password: f.password.value, confirm: f.confirm.value})});
-    f.reset(); udRules?.update(); msg('ud-pass-msg', 'تم تعيين كلمة المرور الجديدة.');
+    f.reset(); udRules?.update(); msg('ud-pass-msg', 'تم تعيين كلمة المرور الجديدة.'); loadRequests();
   } catch (err) { msg('ud-pass-msg', err.message, true); }
 };
 

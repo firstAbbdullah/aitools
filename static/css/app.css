@@ -4,8 +4,8 @@
    Accent / density / text size come from <html data-accent data-density data-size>.
    ===================================================================== */
 
-@font-face{font-family:"Amiri Display";src:url("/static/fonts/Amiri-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
-@font-face{font-family:"Amiri Display";src:url("/static/fonts/Amiri-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Amiri Display";src:url("/static/fonts/web/amiri-bold.woff2") format("woff2"),url("/static/fonts/Amiri-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
+@font-face{font-family:"Amiri Display";src:url("/static/fonts/web/amiri-regular.woff2") format("woff2"),url("/static/fonts/Amiri-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
 
 :root{
   color-scheme:light; --accent-paper:#164E3B;
@@ -1826,7 +1826,8 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .pf-out:nth-child(even){background:var(--paper-2)}
 .pf-out-name{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .pf-out-actions{gap:6px;flex-wrap:nowrap}
-.pf-nav{position:sticky;bottom:10px;z-index:5;padding:10px 14px}
+.pf-nav{position:sticky;bottom:10px;z-index:5;padding:10px 14px;margin-top:18px;box-shadow:0 -6px 24px -8px rgba(20,30,25,.28),var(--shadow);border-color:var(--line-2)}
+html{scroll-padding-bottom:90px}
 .pf-preview{width:min(900px,96vw)}
 .pf-preview-pages{display:grid;gap:12px;max-height:72vh;overflow:auto;background:var(--sunk);padding:12px;border-radius:var(--radius-sm)}
 .pf-preview-pages img{width:100%;height:auto;background:#fff;box-shadow:var(--shadow)}
@@ -2820,3 +2821,70 @@ button.cg-fish.caught{transition:top .9s cubic-bezier(.5,0,.6,1),rotate .9s;rota
 #ct-h-new .field{margin:0}
 @media (max-width:760px){.gx-podium{gap:6px}.gx-ranks li{grid-template-columns:36px minmax(0,1fr) 52px}.gx-bar{display:none}.ct-h-old ol{columns:1}}
 @media (prefers-reduced-motion:reduce){.gx-step,.gx-avatar,.gx-ranks li,.gx-bar i,.gx-crown{animation:none}}
+
+/* ================================================================ صفحة غير موجودة */
+.notfound{max-width:620px;margin:8vh auto;text-align:center;display:grid;gap:10px;justify-items:center}
+.notfound-code{font-family:var(--display);font-size:clamp(5rem,16vw,9rem);line-height:1;margin:0;color:var(--accent);opacity:.9}
+.notfound h1{margin:0}
+.notfound-go{justify-content:center;flex-wrap:wrap;margin-top:8px}
+
+/* ================================================================ رمز الاسترداد */
+#forgot-open{justify-self:center;font-size:.9rem}
+#forgot-back{margin-top:10px;font-size:.9rem}
+#pane-forgot .seg{margin-bottom:10px}
+.recovery-box{display:grid;gap:12px}
+.recovery-code{display:block;text-align:center;font:700 clamp(1.15rem,4.6vw,1.6rem)/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;padding:14px 10px;border:2px dashed var(--accent);border-radius:var(--radius);background:color-mix(in srgb,var(--accent) 7%,transparent);user-select:all;word-break:break-all}
+.rc-block{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.rc-block h3{margin:0 0 4px}
+.rc-form{align-items:end;flex-wrap:wrap}.rc-form .field{flex:1 1 220px;margin:0}
+
+/* ================================================================ الصفحة الرئيسية: تصنيفات وبطاقات مدمجة */
+.tool-cats{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.tcat{font:inherit;font-size:.9rem;font-weight:700;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);border-radius:999px;padding:8px 16px;min-height:40px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.tcat:hover{border-color:var(--accent);color:var(--accent)}
+.tcat.active{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tool-grid>li[hidden]{display:none}
+/* every card the same size, three to a row; the drawing small, the text short */
+.tool-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.tool-grid>li,.tool-grid>li.g-wide,.tool-grid>li.g-narrow,.tool-grid>li.g-full{grid-column:auto}
+.tool-grid>li .tool-card,.tool-grid>li.g-wide .tool-card,.tool-grid>li.g-full .tool-card{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "art" "text" "foot";grid-template-rows:auto auto 1fr auto;gap:10px;padding:16px 18px 14px}
+.tool-grid>li .tc-art,.tool-grid>li.g-wide .tc-art,.tool-grid>li.g-full .tc-art{display:block;padding:8px 10px}
+.tool-grid>li .tc-svg,.tool-grid>li.g-wide .tc-svg{max-height:84px}
+.tool-grid .tool-ico{width:44px;height:44px;border-radius:11px}
+.tool-grid .idx{font-size:1.5rem}
+.tool-grid .tool-name{font-size:1.12rem;line-height:1.4}
+.tool-grid .tool-desc{font-size:.86rem;line-height:1.65;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tool-grid .tc-foot{padding-top:10px;gap:8px 12px}
+.tool-grid .tc-io:first-child{display:none}  /* what a tool accepts: shown inside the tool; the card keeps what it gives */
+@media (max-width:1000px){.tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* phones: a short row per tool, icon beside the name, no drawing */
+@media (max-width:640px){
+  .tool-cats{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px 6px;scrollbar-width:none}
+  .tool-cats::-webkit-scrollbar{display:none}
+  .tcat{flex:none}
+  .tool-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .tool-grid>li .tool-card,.tool-grid>li.g-wide .tool-card,.tool-grid>li.g-full .tool-card{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ico text" "foot foot";grid-template-rows:auto auto;gap:8px 12px;padding:14px}
+  .tool-grid .tc-head{display:contents}
+  .tool-grid .tool-ico{grid-area:ico;align-self:start}
+  .tool-grid .tc-kind,.tool-grid .idx,.tool-grid>li .tc-art,.tool-grid>li.g-wide .tc-art,.tool-grid>li.g-full .tc-art{display:none}
+  .tool-grid .tool-desc{-webkit-line-clamp:2}
+  .tool-grid .tc-foot{padding-top:8px}
+  .tool-go span{display:inline}
+}
+
+/* ================================================================ الملف: تبويبات */
+.page-nav[role="tablist"]{gap:4px;border-bottom:1px solid var(--line);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.page-nav[role="tablist"]::-webkit-scrollbar{display:none}
+.page-nav[role="tablist"] a{white-space:nowrap;padding:10px 12px;font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px;min-height:44px;display:inline-flex;align-items:center}
+.page-nav[role="tablist"] a.current{color:var(--accent);border-bottom-color:var(--accent)}
+main > section.card[hidden]{display:none}
+.qb-nav.hidden{display:none}
+.qb-start{border:1px dashed var(--line-2);border-radius:var(--radius);padding:16px;background:var(--paper-2)}
+.qb-start p{margin:0 0 10px}
+.qb-start-steps{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;counter-reset:s}
+.qb-start-steps li{counter-increment:s;display:grid;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px}
+.qb-start-steps li::before{content:counter(s);width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:800;margin-bottom:4px}
+.qb-start-steps span{color:var(--muted);font-size:.86rem}
+@media (max-width:640px){.qb-start-steps{grid-template-columns:1fr}}
+.page-head>div{min-width:0}
+.page-nav[role="tablist"]{max-width:100%}

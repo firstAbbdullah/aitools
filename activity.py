@@ -15,6 +15,9 @@ EVENTS = {
     "password_failed": ("محاولة تغيير كلمة المرور بكلمة حالية خاطئة", "warn"),
     "password_reset": ("أعاد المشرف تعيين كلمة المرور", "warn"),
     "account_status": ("غيّر المشرف حالة الحساب", "warn"),
+    "password_recovered": ("تعيين كلمة مرور جديدة برمز الاسترداد", "warn"),
+    "password_request": ("طلب استعادة كلمة المرور من الإدارة", "warn"),
+    "recovery_code": ("إنشاء رمز استرداد جديد", "good"),
     "profile_updated": ("تحديث الاسم أو الجهة", ""),
     "file_deleted": ("حذف ملف", ""),
     "files_cleanup": ("تنظيف الملفات القديمة", ""),
@@ -27,7 +30,8 @@ EVENTS = {
 # the filter chips in the profile page
 GROUPS = {
     "access": ("register", "login", "login_failed", "logout"),
-    "security": ("password_changed", "password_failed", "password_reset", "account_status"),
+    "security": ("password_changed", "password_failed", "password_reset", "account_status", "password_recovered",
+                 "password_request", "recovery_code"),
     "files": ("file_deleted", "files_cleanup", "account_export", "profile_updated"),
     "shares": ("share_created", "share_revoked", "share_downloaded", "share_password_failed"),
 }

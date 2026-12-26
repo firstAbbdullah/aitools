@@ -79,9 +79,13 @@
     <span class="section-note" id="tools-note">{{ n_tools }} {{ "أدوات" if n_tools <= 10 else "أداة" }} · اختر واحدة لتبدأ</span>
   </header>
   {% if tools %}
+  <div class="tool-cats" id="tool-cats" role="toolbar" aria-label="تصنيف الأدوات">
+    <button type="button" class="tcat active" data-cat="" aria-pressed="true">الكل</button>
+    {% for k, label in categories %}<button type="button" class="tcat" data-cat="{{ k }}" aria-pressed="false">{{ label }}</button>{% endfor %}
+  </div>
   <ol class="tool-grid" id="toolList">
     {# 01: the portfolio, a page of its own that chains the other tools #}
-    <li class="tc tc-portfolio {{ grid_at(1, tools | length + 1) }}" data-aud="{{ aud_of('portfolio') }}" style="--tc:var(--{{ hue_at(1) }})">
+    <li class="tc tc-portfolio {{ grid_at(1, tools | length + 1) }}" data-aud="{{ aud_of('portfolio') }}" data-cat="{{ cat_of('portfolio') }}" style="--tc:var(--{{ hue_at(1) }})">
       <a class="tool-card" href="/portfolio">
         <span class="tc-head">
           <span class="tool-ico">{{ icon("portfolio", 28) }}</span>
@@ -98,7 +102,7 @@
       </a>
     </li>
     {% for t in tools %}{% set kit = tool_kits.get(t.id, tool_kits._default) %}
-    <li class="tc tc-{{ kit.shape }} {{ grid_at(loop.index + 1, tools | length + 1) }}" data-aud="{{ aud_of(t.id) }}" style="--tc:var(--{{ hue_at(loop.index + 1) }})">
+    <li class="tc tc-{{ kit.shape }} {{ grid_at(loop.index + 1, tools | length + 1) }}" data-aud="{{ aud_of(t.id) }}" data-cat="{{ cat_of(t.id) }}" style="--tc:var(--{{ hue_at(loop.index + 1) }})">
       <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}">
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
@@ -145,7 +149,7 @@
 
 {% block scripts %}
 {% if profile %}<script>window.PROFILE = {{ profile | tojson }};</script>
-<script src="/static/js/profile.js" defer></script>{% endif %}
+<script src="{{ static_url('js/profile.js') }}" defer></script>{% endif %}
 <script>
 const MAX_MB = {{ max_mb }};
 const MAX_IMAGE_MB = {{ max_image_mb }};

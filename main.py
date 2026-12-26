@@ -9,11 +9,12 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import safety  # noqa: F401  (sets the image decompression limits before anything opens an image)
 import activity
@@ -60,11 +61,44 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="منصة أدوات الإنتاجية اليومية", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+app = FastAPI(title="منجزي", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+class _Static(StaticFiles):
+    """The platform's own files: a link with ?v= (static_url) is kept a year; fonts and pictures a week; anything else is
+    checked again on each visit (its ETag makes that a short 304)."""
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            if b"v=" in scope.get("query_string", b""):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif path.endswith((".woff2", ".woff", ".ttf", ".png", ".jpg", ".svg", ".ico", ".webp")):
+                response.headers["Cache-Control"] = "public, max-age=604800"
+            else:
+                response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/static", _Static(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 # every page gets the tool list for the quick-jump palette (Ctrl+K)
 templates.env.globals["csrf_token"] = lambda request: getattr(getattr(request, "state", None), "csrf", "")
+
+_static_versions: dict[str, str] = {}
+
+
+def static_url(path: str) -> str:
+    """/static/<path>?v=<the file's change time>: the browser keeps it for a year and fetches it again only once it
+    changes (a new deploy)."""
+    v = _static_versions.get(path)
+    if v is None:
+        try:
+            v = format(int((BASE / "static" / path).stat().st_mtime), "x")
+        except OSError:
+            v = "0"
+        _static_versions[path] = v
+    return f"/static/{path}?v={v}"
+
+
+templates.env.globals["static_url"] = static_url
 templates.env.globals["password_policy"] = passwords.policy
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description, "accept": t.accept,
                                                 "max_files": t.max_files, "sample": samples.info(t.id),
@@ -134,8 +168,38 @@ TOO_LARGE = "حجم الطلب أكبر من المسموح."
 app.add_middleware(BodyLimit)  # added before the headers middleware, so its 413 replies get the headers too
 
 
-CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-       "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; "
+class _Compress:
+    """gzip for text only: the pages, their scripts and styles, and JSON replies. Files the tools make (PDF, Word,
+    Excel, ZIP, pictures) are already compressed and go out as they are."""
+    TEXT = (".js", ".css", ".svg", ".json", ".webmanifest", ".txt", ".xml")
+
+    def __init__(self, app):
+        from starlette.middleware.gzip import GZipMiddleware
+        from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES
+        done = ("application/pdf", "application/zip", "application/octet-stream", "image/png", "image/jpeg", "image/webp",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation")
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=1024, compresslevel=6, exclude_content_types=DEFAULT_EXCLUDED_CONTENT_TYPES + done)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            path = scope.get("path", "")
+            last = path.rsplit("/", 1)[-1]
+            if (path.startswith("/static/") and path.endswith(self.TEXT)) or (not path.startswith("/static/") and "." not in last) \
+                    or path.endswith((".webmanifest", ".xml", ".txt")):
+                headers = dict(scope.get("headers") or [])
+                if b"text/event-stream" not in headers.get(b"accept", b""):
+                    return await self.gzip(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(_Compress)
+
+
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+       "font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' data: blob:; "
        "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 PRIVATE_PREFIXES = ("/admin", "/profile", "/auth")
 SHARE_PREFIX = "/s/"
@@ -226,6 +290,44 @@ async def login_required(request: Request, exc: auth.LoginRequired):
     if _wants_page(request):  # a link or the address bar: show the sign-in page, then come back here
         return login_redirect(request.url.path)
     return JSONResponse({"detail": exc.detail}, status_code=401, headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    """A wrong link opened in the browser gets a page in Arabic; the tools' own requests keep their JSON reply."""
+    if exc.status_code == 404 and _wants_page(request):
+        user = auth.current_user(request)
+        return templates.TemplateResponse(request, "404.html", {"user": user, "is_admin": auth.is_admin(request), "page": "404"},
+                                          status_code=404)
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return FileResponse(BASE / "static" / "favicon.ico", media_type="image/x-icon", headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/robots.txt", include_in_schema=False)
+async def robots(request: Request):
+    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\n"
+                             f"Sitemap: {request.base_url}sitemap.xml\n")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+async def sitemap(request: Request):
+    base = str(request.base_url).rstrip("/")
+    urls = "".join(f"<url><loc>{base}{p}</loc></url>" for p in ("/", "/portfolio", "/classes", "/pipelines"))
+    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
+                    media_type="application/xml")
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+async def manifest():
+    return JSONResponse({"name": "منجزي", "short_name": "منجزي", "description": "أدوات المعلم والمتدرب في مكان واحد", "lang": "ar", "dir": "rtl",
+                         "start_url": "/", "display": "standalone", "background_color": "#F7F5F0", "theme_color": "#164E3B",
+                         "icons": [{"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                   {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
+                        media_type="application/manifest+json")
 
 
 @app.exception_handler(Exception)
@@ -332,7 +434,7 @@ async def user_page(request: Request):
     tools = enabled_tools()
     user = auth.current_user(request)
     ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB, "page": "home",
-           "aud_of": audience.of, "audiences": audience.AUDIENCES,
+           "aud_of": audience.of, "audiences": audience.AUDIENCES, "cat_of": audience.cats, "categories": audience.CATEGORIES,
            "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request),
            "files_count": (await run_in_threadpool(db.count_files, user["id"]))[0] if user else 0}
     for t in tools:
@@ -389,7 +491,8 @@ async def user_register(request: Request):
         user = dict(user, prefs=await run_in_threadpool(db.set_prefs, user["id"], {"audience": body["audience"]}))
     storage.track("user_register")
     await run_in_threadpool(activity.record, request, user["id"], "register")
-    response = JSONResponse({"ok": True, "user": _user_json(user)})
+    code = await run_in_threadpool(db.new_recovery_code, user["id"])
+    response = JSONResponse({"ok": True, "user": _user_json(user), "recovery_code": code})
     auth.start_user_session(response, user, request)
     return response
 
@@ -414,6 +517,79 @@ async def user_login(request: Request):
     response = JSONResponse({"ok": True, "user": _user_json(user), "weak_password": not passwords.check(password, username)["ok"]})
     auth.start_user_session(response, user, request)
     return response
+
+
+@app.post("/auth/recover")
+async def user_recover(request: Request):
+    """A forgotten password: the account's recovery code sets a new one (and a new code replaces the used one)."""
+    body = await _json_body(request)
+    username = str(body.get("username") or "")[:64].strip()
+    password, confirm = str(body.get("password") or "")[:200], str(body.get("confirm") or "")[:200]
+    if not username or not body.get("code"):
+        raise HTTPException(400, "اكتب اسم المستخدم ورمز الاسترداد.")
+    auth._guard(request, "recover", username)
+    try:
+        user = await run_in_threadpool(db.recover_account, username, str(body.get("code"))[:64])
+    except db.AccountError as exc:
+        raise HTTPException(403, str(exc))
+    if not user:
+        auth._record(request, "recover", False, username)
+        raise HTTPException(400, "اسم المستخدم أو رمز الاسترداد غير صحيح.")
+    weak = passwords.problem(password, user["username"])
+    if weak:
+        raise HTTPException(400, weak)
+    if password != confirm:
+        raise HTTPException(400, "تأكيد كلمة المرور غير مطابق.")
+    auth._record(request, "recover", True, username)
+    try:
+        await run_in_threadpool(db.set_password, user["id"], password)
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    code = await run_in_threadpool(db.new_recovery_code, user["id"])
+    await run_in_threadpool(activity.record, request, user["id"], "password_recovered")
+    user = await run_in_threadpool(db.get_user, user["id"])
+    response = JSONResponse({"ok": True, "user": _user_json(user), "recovery_code": code})
+    auth.start_user_session(response, user, request)
+    return response
+
+
+@app.post("/auth/reset-request")
+async def user_reset_request(request: Request):
+    """No recovery code: a request reaches the admin, who sets a new password. The reply never says whether the
+    account exists."""
+    body = await _json_body(request)
+    username = str(body.get("username") or "")[:64].strip()
+    if not username:
+        raise HTTPException(400, "اكتب اسم المستخدم.")
+    auth._guard(request, "reset-request")
+    auth._record(request, "reset-request", False)  # counted, so one device cannot fill the list
+    uid = await run_in_threadpool(db.user_id_by_name, username)
+    if uid:
+        await run_in_threadpool(db.add_password_request, uid, classes.text(body.get("note"), 300))
+        await run_in_threadpool(activity.record, request, uid, "password_request")
+    return {"ok": True}
+
+
+@app.get("/profile/recovery-code")
+async def recovery_code_state(request: Request):
+    user = auth.require_user(request)
+    return {"has": await run_in_threadpool(db.has_recovery_code, user["id"])}
+
+
+@app.post("/profile/recovery-code")
+async def recovery_code_new(request: Request):
+    """A new recovery code, after the current password is checked (the old code stops working)."""
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    auth._guard(request, "user", user["username"])
+    row = await run_in_threadpool(db.get_user, user["id"])
+    if not row or not db.verify_secret(str(body.get("password") or "")[:200], row["password_hash"]):
+        auth._record(request, "user", False, user["username"])
+        raise HTTPException(400, "كلمة المرور الحالية غير صحيحة.")
+    auth._record(request, "user", True, user["username"])
+    code = await run_in_threadpool(db.new_recovery_code, user["id"])
+    await run_in_threadpool(activity.record, request, user["id"], "recovery_code")
+    return {"ok": True, "recovery_code": code}
 
 
 @app.post("/auth/logout")
@@ -2409,6 +2585,17 @@ async def admin_reset_password(user_id: int, request: Request):
     except db.AccountError as exc:
         raise HTTPException(400, str(exc))
     await run_in_threadpool(activity.record, request, user_id, "password_reset")
+    return {"ok": True}
+
+
+@app.get("/admin/api/password-requests", dependencies=[Depends(auth.require_admin)])
+async def admin_password_requests():
+    return {"requests": await run_in_threadpool(db.password_requests)}
+
+
+@app.delete("/admin/api/password-requests/{rid}", dependencies=[Depends(auth.require_admin)])
+async def admin_password_request_drop(rid: int):
+    await run_in_threadpool(db.drop_password_requests, None, rid)
     return {"ok": True}
 
 

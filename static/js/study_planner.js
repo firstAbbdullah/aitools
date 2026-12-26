@@ -307,5 +307,5 @@
 
   Object.values(forms).forEach(dayHint);
   render();
-  loadAccount();
+  window.onToolOpen(TOOL, loadAccount);
 })();

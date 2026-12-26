@@ -905,7 +905,7 @@ def pdf_to_docx(src: Path, dest: Path, title: str, ocr_left: list, time_left: li
             items.sort(key=lambda it: it["y0"])
             _write_page(w, items, page.rect.width, _page_marks(page))
         props = w.doc.core_properties
-        props.title, props.author, props.comments = title[:200], "", "منصة أدوات الإنتاجية اليومية"
+        props.title, props.author, props.comments = title[:200], "", "منجزي"
         stats["tables"], stats["images"] = w.tables, w.images
         tmp = dest.with_name(f".{dest.name}.{secrets.token_hex(4)}.part")
         w.doc.save(str(tmp))

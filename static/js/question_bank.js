@@ -56,6 +56,7 @@
     if (which === 'tool' && toolKey.startsWith('games-')) parts.push(link('games', 'الألعاب التعليمية'));
     if (which === 'tool') parts.push(here(toolLabel));
     $('crumbs').innerHTML = parts.join('<span aria-hidden="true">›</span>');
+    document.querySelector('.qb-nav').classList.toggle('hidden', which === 'grades');  // the page title already says «صفوفي»
     $('crumbs').querySelectorAll('[data-go]').forEach(a => {
       a.onclick = e => { e.preventDefault(); goTo(a.dataset.go); };
     });
@@ -116,7 +117,10 @@
     $('grades-count').textContent = String(tree.length);
     $('grades').innerHTML = tree.length ? tree.map((g, gi) => tile(g.name,
         [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`)).join('')
-      : '<p class="muted qb-empty">لم تضف صفوفًا بعد. اكتب اسم أول صف تدرّسه في الأسفل.</p>';
+      : `<div class="qb-empty qb-start"><p><b>ابدأ بإضافة أول صف تدرّسه</b> — اكتب اسمه في الأسفل، مثل «أول متوسط» أو «شعبة أ».</p>
+          <ol class="qb-start-steps"><li><b>أضف الصف</b><span>ثم افتح الصف لتجد أدواته الثمانية.</span></li>
+            <li><b>أضف طلابه</b><span>كتابة أو بالصوت أو من ملف Excel مثل كشف نور.</span></li>
+            <li><b>استخدمه كل يوم</b><span>الغياب، والدرجات، والشهادات، والألعاب ولوحة الشرف على شاشة الفصل.</span></li></ol></div>`;
     $('grades').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => showHub(tree.find(g => g.id === Number(b.dataset.g))); });
     view('grades');
   }

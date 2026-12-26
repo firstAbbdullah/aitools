@@ -176,6 +176,6 @@ def test_storage_report_for_the_admin():
 
 def test_every_download_button_is_guarded():
     base = (ROOT / "templates" / "base.html").read_text()
-    assert "/static/js/dl_guard.js" in base
+    assert "static_url('js/dl_guard.js')" in base
     js = (ROOT / "static" / "js" / "dl_guard.js").read_text()
     assert "stopImmediatePropagation" in js and "1000" in js and "isTrusted" in js

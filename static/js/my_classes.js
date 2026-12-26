@@ -12,6 +12,6 @@
     box.innerHTML = grades.length ? grades.map((g, i) => `<a class="qb-tile" style="--tc:var(--${TONES[i % 4]})" href="/classes#g${g.id}">
         <b><bdi>${esc(g.name)}</bdi></b><small>${esc(students(g.students))}</small>
         <small>${esc(subjects(g.subjects.length))} · ${esc(qs(g.subjects.reduce((n, s) => n + s.counts.questions, 0)))}</small></a>`).join('')
-      : '<p class="muted qb-empty">لم تضف صفوفًا بعد. <a href="/classes">أضف أول صف</a>.</p>';
+      : '<p class="muted qb-empty">لم تضف صفوفًا بعد. <a class="btn secondary sm" href="/classes">+ أضف أول صف</a></p>';
   }).catch(() => { box.innerHTML = '<p class="muted">تعذّر عرض صفوفك الآن. <a href="/classes">افتح صفوفي</a>.</p>'; });
 })();

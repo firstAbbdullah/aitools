@@ -362,5 +362,5 @@
   syncSettingsUI();
   tick();
   renderLog();
-  loadAccount();
+  window.onToolOpen(TOOL, loadAccount);
 })();

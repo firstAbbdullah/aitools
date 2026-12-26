@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-PLATFORM = "منصة أدوات الإنتاجية اليومية"
+PLATFORM = "منجزي"
 FONT_DIR = Path(__file__).parent / "static" / "fonts"
 
 # the platform's calm palette (same values as the site's light theme)

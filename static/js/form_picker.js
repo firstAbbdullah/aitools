@@ -77,7 +77,8 @@
         }
       };
     }
-    load();
+    const panel = box && box.closest('.tool-panel[data-tool]');
+    if (panel) window.onToolOpen(panel.dataset.tool, load); else load();
     return {offer, reload: load};
   }
   window.FormPicker = {mount};

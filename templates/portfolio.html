@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}ملف الإنجاز — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block title %}ملف الإنجاز — منجزي{% endblock %}
 {% block content %}
   <header class="page-head pf-head">
     <div>
@@ -190,7 +190,7 @@
       </div>
       <div class="pf-logo-actions">
         <label class="pf-drop" id="pf-logo-drop"><input type="file" accept=".png,.jpg,.jpeg,.webp" id="pf-logo-file"><span>{{ icon("file", 20) }} ارفع شعارًا لهذا الملف (اسحبه هنا أو اختره)</span></label>
-        <button type="button" class="btn ghost sm" id="pf-logo-remove" hidden></button>
+        <button type="button" class="btn ghost sm" id="pf-logo-remove" hidden>إزالة الشعار</button>
       </div>
       <details class="pf-pick" id="pf-pick">
         <summary>اختيار الألوان بنفسي من الشعار</summary>
@@ -227,5 +227,5 @@
   </dialog>
 
   <script id="pf-data" type="application/json">{{ {"signed_in": user is not none, "limits": limits, "tools_off": tools_off, "profile_colors": profile_colors, "profile_logo": profile.logo_url if profile else none, "remedies": remedies, "results": results, "exam_kinds": exam_kinds} | tojson }}</script>
-  <script src="/static/js/portfolio.js" defer></script>
+  <script src="{{ static_url('js/portfolio.js') }}" defer></script>
 {% endblock %}

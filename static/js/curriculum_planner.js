@@ -339,7 +339,7 @@
   resizeGrid();
   renderLessons();
   renderGrid();
-  refreshDates();
+  window.onToolOpen(TOOL, () => { if (!state.cal) refreshDates(); });
 
   // lessons sent from «صفوفي» (a subject's units and lessons in the question bank)
   try {

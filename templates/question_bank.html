@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}صفوفي — منصة أدوات الإنتاجية اليومية{% endblock %}
+{% block title %}صفوفي — منجزي{% endblock %}
 {% block content %}
   <header class="page-head">
     <div>
@@ -18,7 +18,7 @@
 
   {# 1. the grades #}
   <section class="card" id="qb-grades-view" aria-labelledby="qb-grades-h">
-    <div class="row between"><h2 id="qb-grades-h">صفوفي</h2><span class="badge" id="qb-grades-count">0</span></div>
+    <div class="row between"><h2 id="qb-grades-h">صفوفك</h2><span class="badge" id="qb-grades-count">0</span></div>
     <p class="muted">أضف الصفوف أو الشُّعب أو الدورات التي تدرّسها بالأسماء التي تريدها، ثم افتح أي صف.</p>
     <div class="qb-tiles" id="qb-grades"></div>
     <form class="qb-add-row" id="qb-grade-add">
@@ -91,10 +91,10 @@
   <script id="qb-config" type="application/json">{{ qb | tojson }}</script>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/dictation.js" defer></script>
-<script src="/static/js/inline_name.js" defer></script>
-<script src="/static/js/game_fx.js" defer></script>
-<script src="/static/js/class_tools.js" defer></script>
-<script src="/static/js/class_games.js" defer></script>
-<script src="/static/js/question_bank.js" defer></script>
+<script src="{{ static_url('js/dictation.js') }}" defer></script>
+<script src="{{ static_url('js/inline_name.js') }}" defer></script>
+<script src="{{ static_url('js/game_fx.js') }}" defer></script>
+<script src="{{ static_url('js/class_tools.js') }}" defer></script>
+<script src="{{ static_url('js/class_games.js') }}" defer></script>
+<script src="{{ static_url('js/question_bank.js') }}" defer></script>
 {% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}الصفحة غير موجودة — منجزي{% endblock %}
+{% block content %}
+  <section class="notfound">
+    <p class="notfound-code" aria-hidden="true">٤٠٤</p>
+    <h1>لم نجد هذه الصفحة</h1>
+    <p class="muted">ربما تغيّر الرابط أو كُتب خطأ. ابدأ من الصفحة الرئيسية أو ابحث عن الأداة التي تريدها.</p>
+    <div class="row notfound-go">
+      <a class="btn" href="/">{{ icon("grid", 16) }} الصفحة الرئيسية</a>
+      <a class="btn secondary" href="/classes">صفوفي</a>
+      <a class="btn secondary" href="/portfolio">ملف الإنجاز</a>
+    </div>
+  </section>
+{% endblock %}

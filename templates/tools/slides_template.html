@@ -126,6 +126,6 @@
   </section>
 </template>
 <script id="sl-config" type="application/json">{{ {"roles": sl_roles, "kinds": sl_kinds, "limits": sl_limits} | tojson }}</script>
-<script src="/static/js/dictation.js" defer></script>
-<script src="/static/js/form_picker.js" defer></script>
-<script src="/static/js/slides_template.js" defer></script>
+<script src="{{ static_url('js/dictation.js') }}" defer></script>
+<script src="{{ static_url('js/form_picker.js') }}" defer></script>
+<script src="{{ static_url('js/slides_template.js') }}" defer></script>

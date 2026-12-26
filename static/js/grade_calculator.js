@@ -393,5 +393,5 @@
 
   load();
   apply(state);
-  loadSaved();
+  window.onToolOpen(TOOL, loadSaved);  // read from the account once the tool is opened
 })();

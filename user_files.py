@@ -452,7 +452,7 @@ def start_cleanup_background(interval: int = CLEANUP_EVERY, delay: int = 60) -> 
 
 # ---------- account archive: one organised ZIP of everything the user may take with them ----------
 
-ARCHIVE_README = """أرشيف حسابك في منصة أدوات الإنتاجية اليومية
+ARCHIVE_README = """أرشيف حسابك في منجزي
 =============================================
 
 أُنشئ في: {when}
