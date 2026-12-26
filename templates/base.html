@@ -89,6 +89,19 @@ window.onToolOpen = function (id, fn) {
     <span class="colophon-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> للانتقال السريع</span>
   </div>
 </footer>
+<div class="cookie-bar no-print" id="cookie-bar" role="region" aria-label="ملفات تعريف الارتباط" hidden>
+  <p>نستخدم ملفات ارتباط ضرورية فقط لتشغيل الموقع وحماية حسابك، ولا نستخدم أي ملفات إعلانية أو أدوات تتبّع. <a href="/privacy#cookies">سياسة الخصوصية</a></p>
+  <button class="btn sm" type="button" id="cookie-ok">حسنًا</button>
+</div>
+<script>
+(() => {
+  const bar = document.getElementById('cookie-bar');
+  let seen = null; try { seen = localStorage.getItem('mj-cookies-ok'); } catch (_) {}
+  if (seen) return bar.remove();
+  bar.hidden = false;
+  document.getElementById('cookie-ok').onclick = () => { try { localStorage.setItem('mj-cookies-ok', new Date().toISOString()); } catch (_) {} bar.remove(); };
+})();
+</script>
 {% include "_login_dialog.html" %}
 {% include "_chrome.html" %}
 <script id="nav-data" type="application/json">{{ {"tools": nav_tools(), "signed_in": (user|default(none)) is not none, "admin": is_admin|default(false), "page": page|default('home')} | tojson }}</script>

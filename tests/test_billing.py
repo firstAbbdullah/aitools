@@ -134,3 +134,10 @@ def test_admin_insights(make_user):
     assert d["users"] >= 1 and d["active"]["month"] >= 1 and len(d["days"]) == 30
     assert {"people", "orgs", "institutes", "revenue", "expiring", "by_plan"} <= set(d["subs"])
     assert browser().get("/admin/api/insights").status_code == 401
+
+
+def test_cookie_notice_on_every_page(guest):
+    for url in ("/", "/pricing", "/privacy"):
+        page = guest.get(url).text
+        assert 'id="cookie-bar"' in page and 'href="/privacy#cookies"' in page
+    assert 'id="cookies"' in guest.get("/privacy").text

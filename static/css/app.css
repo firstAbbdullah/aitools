@@ -3250,3 +3250,8 @@ div.ot-gh{cursor:default}
 .in-plans{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .in-plans li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
 @media(max-width:900px){.in-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.in-grid{grid-template-columns:1fr}}
+.cookie-bar{position:fixed;inset-inline:0;bottom:16px;margin-inline:auto;width:min(720px,calc(100vw - 24px));z-index:90;display:flex;align-items:center;gap:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-pop);padding:10px 14px;font-size:.88rem}
+.cookie-bar p{margin:0;flex:1;line-height:1.7}
+.cookie-bar .btn{flex:none}
+@media(max-width:600px){.cookie-bar{flex-direction:column;align-items:stretch;bottom:10px}.cookie-bar .btn{width:100%}}
+@media print{.cookie-bar{display:none}}
