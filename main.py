@@ -511,10 +511,17 @@ async def admin_delete_school(sid: int):
     return {"ok": True}
 
 
+@app.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    """At the root so it may keep every page; never kept by the browser, so a new version is picked up at once."""
+    return FileResponse(BASE / "static" / "js" / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 async def manifest():
     return JSONResponse({"name": "منجزي", "short_name": "منجزي", "description": "أدوات المعلم والمتدرب في مكان واحد", "lang": "ar", "dir": "rtl",
-                         "start_url": "/", "display": "standalone", "background_color": "#F7F5F0", "theme_color": "#164E3B",
+                         "id": "/", "scope": "/", "start_url": "/", "display": "standalone", "orientation": "any", "background_color": "#F7F5F0", "theme_color": "#164E3B",
                          "icons": [{"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png"},
                                    {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
                         media_type="application/manifest+json")

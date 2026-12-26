@@ -186,6 +186,7 @@
     document.addEventListener('click', e => { if (!menu.contains(e.target)) { menu.classList.add('hidden'); toggle.setAttribute('aria-expanded', 'false'); } });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.classList.add('hidden'); });
     $('account-logout').onclick = async () => {
+      if (window.MjOffline) await window.MjOffline.clear().catch(() => {});
       await post('/auth/logout').catch(() => {});
       if (location.pathname === '/profile') location.href = '/'; else location.reload();
     };

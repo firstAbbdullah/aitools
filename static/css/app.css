@@ -3041,3 +3041,12 @@ main > section.card[hidden]{display:none}
 .qb-roll-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;padding:8px 10px;border:1px solid var(--line,#e2e7e3);border-radius:10px}
 .qb-archived{color:#8a5a00;font-weight:600}
 @media (max-width:560px){.qb-roll-row{grid-template-columns:1fr}}
+/* ---------- منجزي كتطبيق: offline chip and install bar ---------- */
+.mj-net{position:fixed;top:72px;left:50%;transform:translateX(-50%);text-align:center;z-index:60;background:#22313a;color:#fff;font-size:13px;padding:7px 12px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18);max-width:calc(100vw - 24px)}
+.mj-net.off{background:#8a5a00}
+.mj-install{position:fixed;inset-inline:10px;bottom:10px;z-index:61;display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface,#fff);border:1px solid var(--line,#e2e7e3);border-radius:14px;box-shadow:0 8px 26px rgba(0,0,0,.16)}
+.mj-install img{border-radius:9px;flex:none}
+.mj-install p{margin:0;flex:1;display:grid;font-size:13px;line-height:1.5}
+.mj-install p span{color:var(--muted,#5f6b65)}
+.nt-wait{font-size:12px;color:#8a5a00;white-space:nowrap}
+#account-install[hidden]{display:none}

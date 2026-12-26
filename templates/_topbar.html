@@ -41,6 +41,7 @@
             <a href="/profile#plan" role="menuitem">{{ icon("id", 17) }} اشتراكي</a>
             <a href="/" role="menuitem">{{ icon("grid", 17) }} الأدوات</a>{% endif %}
             {% if is_admin %}<a href="/admin" role="menuitem">{{ icon("shield", 17) }} لوحة التحكم</a>{% endif %}
+            {% if user %}<button type="button" role="menuitem" id="account-install" hidden>{{ icon("download", 17) }} ثبّت التطبيق على جهازك</button>{% endif %}
             <button type="button" role="menuitem" id="account-logout">{{ icon("logout", 17) }} تسجيل الخروج</button>
           </div>
         </div>

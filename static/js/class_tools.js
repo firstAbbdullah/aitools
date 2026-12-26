@@ -1566,7 +1566,7 @@
       $('#nt-list-h').textContent = one ? `ملاحظات ${name(one)}` : 'آخر الملاحظات';
       $('#nt-list').innerHTML = items.length ? `<ul class="nt-items">${items.map(n => `<li class="${n.kind}"><span class="nt-dot" aria-hidden="true">${n.kind === 'good' ? '+' : '−'}</span>
           <div><b><bdi>${esc(name(n.student_id))}</bdi></b> · <span class="muted">${esc(dayName(n.day))}</span><div><bdi>${esc([n.label, n.text].filter(Boolean).join(' — '))}</bdi></div></div>
-          <button type="button" class="btn ghost sm" data-del="${n.id}">حذف</button></li>`).join('')}</ul>`
+          ${n.waiting ? '<span class="nt-wait">بانتظار الإرسال</span>' : `<button type="button" class="btn ghost sm" data-del="${n.id}">حذف</button>`}</li>`).join('')}</ul>`
         : '<p class="muted">لا توجد ملاحظات بعد.</p>';
       $$('[data-del]').forEach(b => { b.onclick = async () => {
         if (!await ctx.ask('حذف هذه الملاحظة؟ تُرجع نقطتها في لوحة الشرف.', {title: 'حذف الملاحظة؟', ok: 'حذف'})) return;
@@ -1746,6 +1746,9 @@
     loadTeams, saveTeams, get grade() { return grade; }, get roster() { return roster; }, get ctx() { return ctx; },
     setStop(fn) { stopper = fn; },
   };
+  window.addEventListener('mj-synced', () => {
+    if (grade && (kind === 'notes' || kind === 'attendance') && box() && !document.querySelector('#ct-body input:focus')) window.ClassTools.open(kind, grade, ctx);
+  });
   window.ClassTools = {
     GAMES,
     async open(k, g, c) {
@@ -1761,6 +1764,8 @@
         b.onclick = () => window.dispatchEvent(new CustomEvent('qb-goto', {detail: b.dataset.goto}));
       });
     },
+    // what was saved without internet has been sent: show the server's copy of the open tool
+    get kind() { return kind; },
     async leave() { stop(); sendAwards(); if (document.fullscreenElement) document.exitFullscreen?.(); await flush(); },
   };
 })();
