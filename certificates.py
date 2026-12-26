@@ -431,7 +431,7 @@ def render(ident: Identity, grade: str, names: list[str], title: str, body: str,
             c.setFont("Amiri-Bold", 32); c.setFillColor(hx(INK)); c.drawCentredString(W / 2, top - 48 * mm, ar(name))
             y = top - 66 * mm
             yf = 34 * mm
-        filled = body.replace("{الاسم}", name).replace("{الصف}", grade).replace("{الدورة}", grade)
+        filled = body.replace("{الاسم}", name).replace("{الصف}", grade).replace("{الدورة}", grade).replace("{الشعبة}", grade).replace("{البرنامج}", grade)
         size = 18
         lines = branding.wrap(filled, "Amiri", size, W - 2 * margin).split("\n")
         c.setFont("Amiri", size); c.setFillColor(hx(body_ink))

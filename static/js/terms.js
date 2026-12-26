@@ -1,4 +1,4 @@
-// The words of the page for the account's kind (terms.py): in an institute المدرب، المتدرب، الدورة; in a school the
+// The words of the page for the account's kind (terms.py): in an institute المدرب، المتدرب، البرنامج; in a school the
 // school's words only. Applied to the text of the page as it is drawn (and redrawn), never to what the user typed
 // (inputs, textareas), to names (<bdi>) or to anything marked data-noterms.
 (() => {
