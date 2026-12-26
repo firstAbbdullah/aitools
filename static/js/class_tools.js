@@ -1594,7 +1594,118 @@
     renderStudents(); renderPresets(); renderList();
   }
 
-  const TOOLS = {students, mquiz, notes, attendance, marks, certificates, random, plan, games,
+  // ---------- الخطة العلاجية: the students the teacher picks, the skills (bank lessons or typed), the ways of helping, two PDFs ----------
+  async function remedial() {
+    if (!roster.length) { box().innerHTML = noRoster(); return; }
+    let data;
+    try { data = await ctx.call(url('/remedial')); } catch (err) { msg(err.message, true); return; }
+    const span = p => p.start && p.end ? `${dayName(p.start)} — ${dayName(p.end)}` : p.start ? `تبدأ ${dayName(p.start)}` : 'بدون مدة';
+    box().innerHTML = `<p class="muted" style="margin-top:0">خطة للطلاب الذين يحتاجون علاجًا: اختر الطلاب والمهارات والأساليب، ثم نزّل خطة المجموعة أو صفحة لكل طالب.</p>
+      <div class="row"><button type="button" class="btn" id="rm-new">+ خطة جديدة</button></div>
+      <div id="rm-list" class="rm-list">${data.plans.length ? data.plans.slice().reverse().map(p => `<button type="button" class="card rm-item" data-open="${esc(p.id)}">
+          <b>${esc(p.title || 'خطة علاجية')}</b><span class="muted">${esc(p.subject || '')}${p.subject ? ' · ' : ''}${sWord(p.students.length)} · ${esc(span(p))}</span></button>`).join('')
+        : '<p class="muted">لا توجد خطط بعد.</p>'}</div>`;
+    $('#rm-new').onclick = () => remedialOne({title: '', subject: (grade.subjects || [])[0]?.name || '', skills: [], methods: [], start: today(), end: shift(today(), 28), goal: '', students: []}, data);
+    $$('[data-open]').forEach(b => { b.onclick = () => remedialOne(data.plans.find(p => p.id === b.dataset.open), data); });
+  }
+
+  function remedialOne(plan, data) {
+    const isNew = !plan.id;
+    plan = JSON.parse(JSON.stringify(plan));
+    if (isNew) plan.id = [...crypto.getRandomValues(new Uint8Array(5))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const subs = grade.subjects || [];
+    const chosen = () => new Map(plan.students.map(s => [s.id, s]));
+    box().innerHTML = `<div class="row between"><button type="button" class="btn ghost sm" id="rm-back">→ الخطط</button>${isNew ? '' : '<button type="button" class="btn ghost sm" id="rm-del">حذف الخطة</button>'}</div>
+      <div class="ct-range"><label class="field">عنوان الخطة<input type="text" id="rm-title" maxlength="80" placeholder="خطة علاجية" value="${esc(plan.title)}"></label>
+        <label class="field">المادة<input type="text" id="rm-subject" maxlength="60" list="rm-subs" value="${esc(plan.subject)}"><datalist id="rm-subs">${subs.map(s => `<option value="${esc(s.name)}">`).join('')}</datalist></label>
+        <label class="field">من<input type="date" id="rm-start" value="${esc(plan.start)}"></label><label class="field">إلى<input type="date" id="rm-end" value="${esc(plan.end)}"></label></div>
+      <h3>الطلاب المشمولون بالخطة</h3>
+      <div class="nt-students" id="rm-st"></div>
+      <div id="rm-marks"></div>
+      <h3>المهارات المستهدفة</h3>
+      <ul class="rm-chips" id="rm-skills"></ul>
+      <div class="row"><input type="text" id="rm-skill" maxlength="120" placeholder="اكتب مهارة ثم اضغط إضافة" aria-label="مهارة" style="flex:1;min-width:0"><button type="button" class="btn ghost sm" id="rm-skill-add">إضافة</button></div>
+      ${subs.length ? `<details class="rm-bank"><summary>اختيار من دروس بنك الأسئلة</summary>
+        <div class="row"><select id="rm-bsub" aria-label="المادة">${subs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
+        <div id="rm-lessons" class="rm-lessons"></div></details>` : ''}
+      <h3>الأساليب العلاجية</h3>
+      <div class="rm-methods" id="rm-methods"></div>
+      <div class="row"><input type="text" id="rm-method" maxlength="80" placeholder="أسلوب آخر…" aria-label="أسلوب آخر" style="flex:1;min-width:0"><button type="button" class="btn ghost sm" id="rm-method-add">إضافة</button></div>
+      <label class="field">الهدف<textarea id="rm-goal" rows="2" maxlength="300" placeholder="مثال: أن يتقن الطالب المهارة بنسبة 80%">${esc(plan.goal)}</textarea></label>
+      <div class="card rm-out"><h3 style="margin-top:0">تنزيل الخطة (PDF)</h3>
+        <div class="ct-range"><label class="field">الشكل<select id="rm-mode">${Object.entries(data.modes).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+        <label class="field">التاريخ في الملف<select id="rm-cal"><option value="hijri">هجري</option><option value="gregorian">ميلادي</option></select></label></div>
+        <button type="button" class="btn secondary" id="rm-go">تنزيل</button></div>`;
+    const send = async () => { const r = await ctx.call(url('/remedial'), {method: 'PUT', json: {plan}});
+      data.plans = data.plans.some(p => p.id === r.plan.id) ? data.plans.map(p => p.id === r.plan.id ? r.plan : p) : [...data.plans, r.plan]; };
+    const save = () => later(send);
+    const renderStudents = () => {
+      const m = chosen();
+      $('#rm-st').innerHTML = roster.map(s => `<button type="button" class="nt-st${m.has(s.id) ? ' on' : ''}" data-st="${esc(s.id)}" aria-pressed="${m.has(s.id)}"><bdi>${esc(s.name)}</bdi></button>`).join('');
+      const list = plan.students.filter(s => roster.some(r => r.id === s.id));
+      $('#rm-marks').innerHTML = list.length ? `<div class="table-wrap"><table class="rm-table"><thead><tr><th>الطالب</th><th>الدرجة قبل العلاج</th><th>ملاحظة</th></tr></thead><tbody>
+        ${list.map(s => `<tr><td><bdi>${esc(roster.find(r => r.id === s.id).name)}</bdi></td><td><input type="text" maxlength="12" data-before="${esc(s.id)}" value="${esc(s.before)}" placeholder="مثل 4/10" aria-label="الدرجة قبل العلاج"></td>
+          <td><input type="text" maxlength="120" data-note="${esc(s.id)}" value="${esc(s.note)}" aria-label="ملاحظة"></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">اضغط على أسماء الطلاب لاختيارهم.</p>';
+      $$('[data-before]').forEach(i => { i.oninput = () => { plan.students.find(s => s.id === i.dataset.before).before = i.value; save(); }; });
+      $$('[data-note]').forEach(i => { i.oninput = () => { plan.students.find(s => s.id === i.dataset.note).note = i.value; save(); }; });
+    };
+    const renderSkills = () => {
+      $('#rm-skills').innerHTML = plan.skills.map((k, i) => `<li><bdi>${esc(k)}</bdi><button type="button" data-skd="${i}" aria-label="حذف المهارة">✕</button></li>`).join('') || '<li class="muted rm-none">لم تُضف مهارات بعد.</li>';
+      $$('[data-skd]').forEach(b => { b.onclick = () => { plan.skills = plan.skills.filter((_, k) => k !== +b.dataset.skd); renderSkills(); renderLessons(); save(); }; });
+    };
+    const addSkill = t => { t = t.trim(); if (!t || plan.skills.includes(t)) return; if (plan.skills.length >= 15) { msg('الحد 15 مهارة.', true); return; } plan.skills.push(t); };
+    let lessons = [];
+    const renderLessons = () => {
+      const el = $('#rm-lessons'); if (!el) return;
+      el.innerHTML = lessons.length ? lessons.map(u => `<div class="rm-unit"><b>${esc(u.name)}</b>${u.lessons.map(l => `<label class="check-row"><input type="checkbox" data-les="${esc(l)}" ${plan.skills.includes(l) ? 'checked' : ''}> <bdi>${esc(l)}</bdi></label>`).join('')}</div>`).join('')
+        : '<p class="muted">لا توجد دروس في هذه المادة.</p>';
+      $$('[data-les]').forEach(c => { c.onchange = () => { if (c.checked) addSkill(c.dataset.les); else plan.skills = plan.skills.filter(k => k !== c.dataset.les); renderSkills(); save(); }; });
+    };
+    const loadLessons = async () => {
+      try {
+        const sub = (await ctx.call(`/profile/question-bank/subjects/${$('#rm-bsub').value}`)).subject;
+        lessons = Object.values(sub.terms || {}).flatMap(t => t.units || []).map(u => ({name: u.name, lessons: (u.lessons || []).map(l => l.name)})).filter(u => u.lessons.length);
+      } catch (err) { lessons = []; msg(err.message, true); }
+      renderLessons();
+    };
+    const renderMethods = () => {
+      const all = [...data.methods, ...plan.methods.filter(m => !data.methods.includes(m))];
+      $('#rm-methods').innerHTML = all.map(m => `<label class="check-row"><input type="checkbox" data-m="${esc(m)}" ${plan.methods.includes(m) ? 'checked' : ''}> <bdi>${esc(m)}</bdi></label>`).join('');
+      $$('[data-m]').forEach(c => { c.onchange = () => {
+        if (c.checked && plan.methods.length >= 12) { c.checked = false; msg('الحد 12 أسلوبًا.', true); return; }
+        plan.methods = c.checked ? [...plan.methods, c.dataset.m] : plan.methods.filter(m => m !== c.dataset.m); save();
+      }; });
+    };
+    $('#rm-back').onclick = async () => { await flush(); remedial(); };
+    if ($('#rm-del')) $('#rm-del').onclick = async () => {
+      if (!await ctx.ask('حذف هذه الخطة؟', {title: 'حذف الخطة؟', ok: 'حذف'})) return;
+      try { await ctx.call(url('/remedial/' + plan.id), {method: 'DELETE'}); remedial(); } catch (err) { msg(err.message, true); }
+    };
+    [['#rm-title', 'title'], ['#rm-subject', 'subject'], ['#rm-start', 'start'], ['#rm-end', 'end'], ['#rm-goal', 'goal']].forEach(([sel, k]) => { $(sel).oninput = () => { plan[k] = $(sel).value; save(); }; });
+    $('#rm-st').onclick = e => {
+      const b = e.target.closest('[data-st]'); if (!b) return;
+      const id = b.dataset.st;
+      plan.students = plan.students.some(s => s.id === id) ? plan.students.filter(s => s.id !== id) : [...plan.students, {id, before: '', note: ''}];
+      renderStudents(); save();
+    };
+    const skillIn = () => { addSkill($('#rm-skill').value); $('#rm-skill').value = ''; renderSkills(); renderLessons(); save(); };
+    $('#rm-skill-add').onclick = skillIn;
+    $('#rm-skill').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); skillIn(); } };
+    $('#rm-method-add').onclick = () => {
+      const t = $('#rm-method').value.trim(); if (!t || plan.methods.includes(t)) return;
+      if (plan.methods.length >= 12) { msg('الحد 12 أسلوبًا.', true); return; }
+      plan.methods.push(t); $('#rm-method').value = ''; renderMethods(); save();
+    };
+    if ($('#rm-bsub')) { $('#rm-bsub').onchange = loadLessons; box().querySelector('.rm-bank').addEventListener('toggle', e => { if (e.target.open && !lessons.length) loadLessons(); }); }
+    $('#rm-go').onclick = e => busy(e.currentTarget, async () => {
+      await flush();
+      if (!data.plans.some(p => p.id === plan.id)) await send();
+      await download(`/remedial/${plan.id}/file`, {mode: $('#rm-mode').value, calendar: $('#rm-cal').value}, 'plan.pdf');
+    });
+    renderStudents(); renderSkills(); renderMethods();
+  }
+
+  const TOOLS = {students, mquiz, notes, remedial, attendance, marks, certificates, random, plan, games,
     'games-honor': gameHonor, 'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here

@@ -43,6 +43,7 @@ import question_bank
 import classes
 import quizzes
 import behaviour
+import remedial
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -2324,6 +2325,61 @@ async def class_notes_report(grade_id: int, request: Request):
         raise HTTPException(400, str(exc))
     storage.track("export")
     return _class_file(data, "pdf", f"ملاحظات-{st['name']}")
+
+
+# ---------- الخطة العلاجية (remedial.py) ----------
+
+async def _remedial(user, grade_id):
+    roster = await _roster(user, grade_id)
+    return roster, remedial.plans(await run_in_threadpool(db.class_doc, user["id"], grade_id, "remedial"), roster)
+
+
+@app.get("/profile/classes/{grade_id}/remedial")
+async def class_remedial(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    _, doc = await _remedial(user, grade_id)
+    return {"plans": doc, "methods": remedial.METHODS, "modes": remedial.MODES}
+
+
+@app.put("/profile/classes/{grade_id}/remedial")
+async def class_remedial_save(grade_id: int, request: Request):
+    """One plan, new (no id or an unknown one) or changed."""
+    user, _ = await _class(request, grade_id)
+    roster, doc = await _remedial(user, grade_id)
+    try:
+        doc, plan = remedial.save(doc, (await _json_body(request)).get("plan"), roster)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "remedial", doc)
+    return {"ok": True, "plan": plan}
+
+
+@app.delete("/profile/classes/{grade_id}/remedial/{pid}")
+async def class_remedial_delete(grade_id: int, pid: str, request: Request):
+    user, _ = await _class(request, grade_id)
+    _, doc = await _remedial(user, grade_id)
+    left = [p for p in doc if p["id"] != pid]
+    if len(left) == len(doc):
+        raise HTTPException(404, "الخطة غير موجودة.")
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "remedial", left)
+    return {"ok": True}
+
+
+@app.post("/profile/classes/{grade_id}/remedial/{pid}/file")
+async def class_remedial_file(grade_id: int, pid: str, request: Request):
+    user, grade = await _class(request, grade_id)
+    roster, doc = await _remedial(user, grade_id)
+    plan = next((p for p in doc if p["id"] == pid), None)
+    if not plan:
+        raise HTTPException(404, "الخطة غير موجودة.")
+    body = await _json_body(request)
+    try:
+        ident = await _identity(user, {}, "")
+        data = await run_in_threadpool(remedial.file, ident, grade["name"], plan, roster, str(body.get("mode") or "group"), str(body.get("calendar") or "hijri"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, "pdf", f"خطة-علاجية-{plan['subject'] or grade['name']}")
 
 
 # ---------- اختبار قصير بالجوال (quizzes.py): the teacher's side, then the student's page at /q/<token> ----------

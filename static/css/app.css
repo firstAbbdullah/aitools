@@ -2970,3 +2970,19 @@ main > section.card[hidden]{display:none}
 .nt-items li.good .nt-dot{background:#2f8a4e}
 .nt-items li.bad .nt-dot{background:#c0392b}
 .nt-report{margin-top:12px}
+/* ---------- الخطة العلاجية ---------- */
+.rm-list{display:grid;gap:8px;margin-top:12px}
+.rm-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:start;cursor:pointer;font:inherit;color:inherit;width:100%}
+.rm-chips{list-style:none;padding:0;margin:6px 0 8px;display:flex;flex-wrap:wrap;gap:6px}
+.rm-chips li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--accent,#164E3B) 10%,transparent);border:1px solid var(--line,#e2e7e3)}
+.rm-chips li.rm-none{background:none;border:0;padding:0}
+.rm-chips button{border:0;background:none;cursor:pointer;color:inherit;padding:2px 4px;font:inherit}
+.rm-bank{margin:8px 0 4px}
+.rm-bank summary{cursor:pointer;font-weight:600}
+.rm-lessons{display:grid;gap:8px;margin-top:8px;max-height:320px;overflow:auto}
+.rm-unit{display:grid;gap:2px}
+.rm-methods{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 12px;margin:6px 0 8px}
+.rm-table{width:100%}
+.rm-table input{width:100%;min-width:0}
+.rm-out{margin-top:14px}
+@media (max-width:560px){.rm-table thead{display:none}.rm-table tr{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 0;border-bottom:1px solid var(--line,#e2e7e3)}.rm-table td{border:0;padding:0}.rm-table td:first-child{grid-column:1/-1;font-weight:600}}
