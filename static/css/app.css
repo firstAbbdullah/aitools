@@ -3158,3 +3158,48 @@ main > section.card[hidden]{display:none}
 .account-dropdown .menu-orgs{border-bottom:1px solid var(--line);margin:-4px 0 4px;padding-bottom:4px}
 .account-dropdown .menu-orgs button{font-size:.85rem;color:var(--accent)}
 @media (min-width:901px){.account-dropdown .m-only{display:none}}
+/* جداول المعلمين: the members beside the whole week; on a phone one day at a time */
+.ot-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
+.ot-people{position:sticky;top:80px;max-height:calc(100vh - 100px);overflow:auto}
+.ot-people h2{font-size:1.1rem}
+.ot-plist{display:flex;flex-direction:column;gap:2px}
+.ot-p{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:start;padding:8px 10px;border-radius:var(--radius-sm);border:0;background:none;font:inherit;color:var(--ink);cursor:pointer}
+.ot-p:hover{background:var(--sunk)}
+.ot-p.on{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.ot-p span:first-child{display:flex;flex-direction:column;line-height:1.35;min-width:0}
+.ot-p small{color:var(--muted);font-size:.75rem}
+.ot-chip{font-size:.72rem;padding:1px 8px;border-radius:99px;white-space:nowrap;font-weight:600}
+.ot-chip.ok{background:color-mix(in srgb,var(--ok,#2E7D4F) 14%,transparent);color:var(--ok,#2E7D4F)}
+.ot-chip.mid{background:color-mix(in srgb,var(--second) 16%,transparent);color:var(--second)}
+.ot-chip.no{background:var(--sunk);color:var(--muted)}
+.ot-week-head{margin-bottom:4px}
+#ot-week .ot-msel{display:none}
+.ot-grid-wrap{overflow-x:auto;margin:10px 0 6px}
+.ot-grid{display:grid;grid-template-columns:84px repeat(var(--days,5),minmax(110px,1fr));gap:4px;min-width:640px}
+.ot-gh{background:none;border:0;font:inherit;font-weight:700;color:var(--muted);padding:6px;border-radius:var(--radius-sm);cursor:pointer}
+div.ot-gh{cursor:default}
+.ot-gday.on{color:var(--accent);background:var(--accent-soft)}
+.ot-gp{display:flex;flex-direction:column;justify-content:center;font-size:.85rem;padding:4px}
+.ot-gp small{color:var(--muted);font-size:.72rem}
+.ot-gc{display:flex;flex-direction:column;gap:1px;align-items:flex-start;text-align:start;min-height:58px;padding:6px 8px;border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:var(--radius-sm);background:var(--surface);font:inherit;color:var(--ink);cursor:pointer}
+.ot-gc:hover{border-color:var(--accent)}
+.ot-gc b{font-size:.86rem}
+.ot-gc span{font-size:.75rem;color:var(--muted)}
+.ot-gc.empty{align-items:center;justify-content:center;border-style:dashed;border-inline-start-width:1px;color:var(--muted);background:transparent;font-size:1.1rem}
+.ot-gc.warn{border-color:var(--danger,#B3261E);background:color-mix(in srgb,var(--danger,#B3261E) 7%,var(--surface))}
+.ot-gc em{font-style:normal;font-size:.72rem;color:var(--danger,#B3261E);font-weight:700}
+.ot-grid-hint{font-size:.82rem}
+.ot-byday{display:none}
+.ot-dlg{border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;width:min(420px,92vw);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-pop)}
+.ot-dlg::backdrop{background:rgba(0,0,0,.35)}
+.ot-dlg h3{margin:0 0 10px;font-size:1rem}
+.ot-dlg .field{display:flex;flex-direction:column;margin-bottom:10px}
+.ot-dlg .ot-clash{color:var(--danger,#B3261E);font-size:.85rem;font-weight:700;margin:0 0 10px}
+.red-text{color:var(--danger,#B3261E)}
+@media (max-width:900px){
+  .ot-layout{grid-template-columns:1fr}
+  .ot-people{display:none}
+  #ot-week .ot-msel{display:flex}
+  .ot-grid-wrap,.ot-grid-hint{display:none}
+  .ot-byday{display:block}
+}

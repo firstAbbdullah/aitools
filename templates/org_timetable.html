@@ -31,17 +31,44 @@
     <div class="row"><button type="button" class="btn" id="ot-setup-save">حفظ القاعات والأوقات</button></div>
     <div id="ot-setup-msg"></div>
   </section>
-  <section class="card" id="ot-week">
-    <h2>جدول معلم</h2>
-    <label class="field">المعلم<select id="ot-member"></select></label>
-    <p class="muted" id="ot-sent"></p>
-    <div class="tt-days" id="ot-days" role="tablist"></div>
-    <div class="tt-rows" id="ot-rows"></div>
-    <datalist id="ot-courses"></datalist>
-    <div class="row"><button type="button" class="btn ghost sm" id="ot-copy">نسخ حصص هذا اليوم لكل الأيام</button></div>
-    <div class="row" style="margin-top:12px"><button type="button" class="btn" id="ot-send">حفظ وإرسال الجدول</button></div>
-    <div id="ot-msg"></div>
-  </section>
+  <div class="ot-layout">
+    <aside class="card ot-people" aria-labelledby="ot-people-h">
+      <h2 id="ot-people-h">{{ school.words.members_n }} <small class="muted" id="ot-people-n"></small></h2>
+      <div class="ot-plist" id="ot-plist" role="list"></div>
+    </aside>
+    <section class="card" id="ot-week">
+      <div class="row between ot-week-head">
+        <h2 id="ot-week-h">جدول معلم</h2>
+        <button type="button" class="btn" id="ot-send">حفظ وإرسال الجدول</button>
+      </div>
+      <label class="field ot-msel">المعلم<select id="ot-member"></select></label>
+      <p class="muted" id="ot-sent"></p>
+      <div id="ot-msg"></div>
+      {# on a wide screen: the whole week; a click on a period opens its small form #}
+      <div class="ot-grid-wrap"><div class="ot-grid" id="ot-grid"></div></div>
+      <p class="muted ot-grid-hint">اضغط على أي حصة لتختار الصف والمادة والقاعة. القاعة المحجوزة لغيره في نفس الحصة تظهر بالأحمر.</p>
+      {# on a phone: one day at a time #}
+      <div class="ot-byday">
+        <div class="tt-days" id="ot-days" role="tablist"></div>
+        <div class="tt-rows" id="ot-rows"></div>
+      </div>
+      <datalist id="ot-courses"></datalist>
+      <div class="row"><button type="button" class="btn ghost sm" id="ot-copy">نسخ حصص يوم لكل الأيام</button></div>
+    </section>
+  </div>
+  <dialog class="ot-dlg" id="ot-dlg" aria-labelledby="ot-dlg-h">
+    <form method="dialog" id="ot-dlg-form">
+      <h3 id="ot-dlg-h"></h3>
+      <label class="field">الصف<input type="text" id="ot-d-course" maxlength="60" list="ot-courses" placeholder="اختر من الصفوف المجهّزة أو اكتب"></label>
+      <label class="field">المادة<input type="text" id="ot-d-subject" maxlength="40" placeholder="مثال: العلوم"></label>
+      <label class="field">القاعة<select id="ot-d-room"></select></label>
+      <p class="ot-clash hidden" id="ot-d-clash" role="alert"></p>
+      <div class="row between">
+        <button type="button" class="btn ghost sm red-text" id="ot-d-clear">تفريغ الحصة</button>
+        <span class="row"><button type="button" class="btn ghost sm" id="ot-d-cancel">إلغاء</button><button type="submit" class="btn sm" id="ot-d-ok">حفظ</button></span>
+      </div>
+    </form>
+  </dialog>
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if school %}<script src="{{ static_url('js/org_timetable.js') }}" defer></script>{% endif %}{% endblock %}

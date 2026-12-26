@@ -62,12 +62,46 @@
   };
 
   // ---- one member's week ----
+  // edits not sent yet are kept per member while the page is open, so moving between members loses nothing
+  const drafts = {};
+  const sentOf = uid => (S.members[uid] || {}).cells || {};
+  const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  const status = uid => drafts[uid] && !same(drafts[uid], sentOf(uid)) ? 'draft' : (S.members[uid] || {}).sent_at ? 'sent' : 'none';
+  const CHIP = {sent: ['ok', 'أُرسل'], draft: ['mid', 'لم يُرسل بعد'], none: ['no', 'لم يُبدأ']};
   const busy = (key, room) => room && Object.entries(S.members).find(([uid, m]) => uid !== String(member) && (m.cells[key] || {}).room === room);
   const who = uid => (S.people.find(p => String(p.id) === uid) || {}).name || '';
+  const nameOf = uid => (S.people.find(p => String(p.id) === uid) || {}).name || '';
+  const taught = () => Object.keys(cells).filter(k => +k.split('-')[1] < S.periods.length).length;
+  function drawPeople() {
+    $('ot-people-n').textContent = `(${S.people.length})`;
+    $('ot-plist').innerHTML = S.people.map(p => {
+      const [cls, label] = CHIP[status(String(p.id))];
+      return `<button type="button" role="listitem" class="ot-p${String(p.id) === member ? ' on' : ''}" data-p="${p.id}"${String(p.id) === member ? ' aria-current="true"' : ''}>
+        <span><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span><span class="ot-chip ${cls}">${label}</span></button>`;
+    }).join('') || '<p class="muted">لا يوجد أعضاء بعد؛ ادعُهم من تبويب «الأعضاء والدعوة».</p>';
+  }
+  function drawGrid() {
+    const head = `<div class="ot-gh"></div>` + S.days.map((n, d) => `<button type="button" class="ot-gh ot-gday${d === day ? ' on' : ''}" data-gd="${d}" title="اختر اليوم للنسخ">${n}</button>`).join('');
+    const rows = S.periods.map((p, i) => `<div class="ot-gp"><b>${ORD[i] || i + 1}</b><small>${clock(p.start)}</small></div>` + S.days.map((_, d) => {
+      const k = `${d}-${i}`, c = cells[k], clash = c && busy(k, c.room);
+      if (!c) return `<button type="button" class="ot-gc empty" data-cell="${k}" aria-label="${S.days[d]}، الحصة ${ORD[i] || i + 1}: فارغة">+</button>`;
+      return `<button type="button" class="ot-gc${clash ? ' warn' : ''}" data-cell="${k}" aria-label="${S.days[d]}، الحصة ${ORD[i] || i + 1}">
+        <b><bdi>${esc(c.course)}</bdi></b><span>${esc([c.subject, c.room].filter(Boolean).join(' · '))}</span>
+        ${clash ? `<em>القاعة محجوزة لـ<bdi>${esc(who(clash[0]))}</bdi></em>` : ''}</button>`;
+    }).join('')).join('');
+    $('ot-grid').style.setProperty('--days', S.days.length);
+    $('ot-grid').innerHTML = head + rows;
+  }
   function drawWeek() {
-    if (!member) { $('ot-rows').innerHTML = '<p class="muted">لا يوجد أعضاء بعد؛ ادعُهم من صفحة المدير.</p>'; return; }
+    drawPeople();
+    if (!member) { $('ot-grid').innerHTML = $('ot-rows').innerHTML = ''; $('ot-week-h').textContent = 'جدول معلم'; return; }
+    const n = taught();
+    $('ot-week-h').textContent = `${nameOf(member)}${n ? ` · ${n} ${n === 1 ? 'حصة' : n === 2 ? 'حصتان' : n <= 10 ? 'حصص' : 'حصة'}` : ''}`;
     const sent = (S.members[member] || {}).sent_at;
-    $('ot-sent').textContent = sent ? `أُرسل آخر جدول ${stamp(sent)}. إن عدّل عليه بعدها فتعديله في جدوله هو.` : 'لم يُرسل له جدول بعد.';
+    $('ot-sent').textContent = (sent ? `أُرسل آخر جدول ${stamp(sent)}. إن عدّل عليه بعدها فتعديله في جدوله هو.` : 'لم يُرسل له جدول بعد.')
+      + (status(member) === 'draft' ? ' عندك تعديلات لم تُرسل.' : '');
+    $('ot-copy').textContent = `نسخ حصص ${S.days[day]} لكل الأيام`;
+    drawGrid();
     const count = d => S.periods.filter((_, k) => cells[`${d}-${k}`]).length || '';
     $('ot-days').innerHTML = S.days.map((n, i) => `<button type="button" role="tab" class="tt-day${i === day ? ' on' : ''}" aria-selected="${i === day}" data-d="${i}">${n}<small>${count(i)}</small></button>`).join('');
     $('ot-rows').innerHTML = S.periods.map((p, i) => {
@@ -86,7 +120,41 @@
     c[f] = e.target.value;
     if (f === 'course' && !c.course.trim()) delete cells[k];
     if (f !== 'subject') { const at = e.target.selectionStart; drawWeek(); const el = $('ot-rows').querySelector(`[data-k="${f}"][data-i="${e.target.dataset.i}"]`); if (el) { el.focus(); if (at != null && el.setSelectionRange) el.setSelectionRange(at, at); } }
+    else drawPeople();
   };
+  // the small form of one period
+  const dlg = $('ot-dlg');
+  let editing = null;
+  function clashNote() {
+    const c = busy(editing, $('ot-d-room').value);
+    $('ot-d-clash').classList.toggle('hidden', !c);
+    $('ot-d-clash').innerHTML = c ? `هذه القاعة محجوزة في هذه الحصة لـ <bdi>${esc(who(c[0]))}</bdi>. اختر قاعة أخرى أو احفظ إن كان مقصودًا.` : '';
+  }
+  function openCell(k) {
+    editing = k;
+    const [d, i] = k.split('-').map(Number), c = cells[k] || {};
+    $('ot-dlg-h').textContent = `${S.days[d]} · الحصة ${ORD[i] || i + 1} (${clock(S.periods[i].start)} – ${clock(S.periods[i].end)})`;
+    $('ot-d-course').value = c.course || ''; $('ot-d-subject').value = c.subject || '';
+    $('ot-d-room').innerHTML = `<option value="">— بلا قاعة —</option>${S.rooms.map(r => `<option ${r === c.room ? 'selected' : ''}>${esc(r)}</option>`).join('')}`;
+    $('ot-d-clear').classList.toggle('hidden', !cells[k]);
+    clashNote();
+    dlg.showModal(); $('ot-d-course').focus();
+  }
+  $('ot-d-room').onchange = clashNote;
+  $('ot-dlg-form').onsubmit = e => {
+    e.preventDefault();
+    const course = $('ot-d-course').value.trim();
+    if (course) cells[editing] = {course, subject: $('ot-d-subject').value.trim(), room: $('ot-d-room').value};
+    else delete cells[editing];
+    dlg.close(); drawWeek();
+  };
+  $('ot-d-clear').onclick = () => { delete cells[editing]; dlg.close(); drawWeek(); };
+  $('ot-d-cancel').onclick = () => dlg.close();
+  $('ot-grid').onclick = e => {
+    const c = e.target.closest('[data-cell]'); if (c) return openCell(c.dataset.cell);
+    const d = e.target.closest('[data-gd]'); if (d) { day = +d.dataset.gd; drawWeek(); }
+  };
+  $('ot-plist').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { $('ot-member').value = b.dataset.p; pick(b.dataset.p); } };
   $('ot-copy').onclick = () => {
     for (let d = 0; d < S.days.length; d++) {
       if (d === day) continue;
@@ -96,7 +164,8 @@
   };
   async function pick(id) {
     member = id ? String(id) : null;
-    cells = JSON.parse(JSON.stringify((S.members[member] || {}).cells || {}));
+    if (member && !drafts[member]) drafts[member] = JSON.parse(JSON.stringify(sentOf(member)));
+    cells = member ? drafts[member] : {};
     say('ot-msg', ''); drawWeek();
     if (!member) return;
     try {
@@ -110,7 +179,7 @@
     const btn = e.currentTarget; btn.disabled = true;
     try {
       const r = await api(`/school/api/timetables/${member}`, {method: 'PUT', body: JSON.stringify({cells})});
-      S = r.state; cells = JSON.parse(JSON.stringify((S.members[member] || {}).cells || {})); drawWeek();
+      S = r.state; cells = drafts[member] = JSON.parse(JSON.stringify(sentOf(member))); drawWeek();
       const bits = ['أُرسل الجدول، ويظهر الآن في «صفوفي» عنده.'];
       if (r.made.length) bits.push(`أُضيفت له: ${r.made.join('، ')}.`);
       if ((r.subjects || []).length) bits.push(`وفي بنك الأسئلة: ${r.subjects.join('، ')}.`);
@@ -120,6 +189,7 @@
     } catch (err) { say('ot-msg', err.message, true); }
     btn.disabled = false;
   };
+  window.addEventListener('beforeunload', e => { if (S && Object.keys(drafts).some(u => status(u) === 'draft')) { e.preventDefault(); e.returnValue = ''; } });
 
   api('/school/api/timetables').then(st => {
     S = st; rooms = [...S.rooms]; periods = S.periods.map(p => ({...p}));
