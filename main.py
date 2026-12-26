@@ -46,6 +46,7 @@ import behaviour
 import remedial
 import timetable
 import school_calendar
+import monthly
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -2483,6 +2484,39 @@ async def class_notes_report(grade_id: int, request: Request):
         raise HTTPException(400, str(exc))
     storage.track("export")
     return _class_file(data, "pdf", f"ملاحظات-{st['name']}")
+
+
+# ---------- التقرير الشهري (monthly.py): one grade's month as a PDF for the principal ----------
+
+@app.get("/profile/classes/{grade_id}/monthly")
+async def class_monthly_months(grade_id: int, request: Request):
+    await _class(request, grade_id)
+    return {"months": monthly.months()}
+
+
+@app.post("/profile/classes/{grade_id}/monthly/file")
+async def class_monthly_file(grade_id: int, request: Request):
+    user, grade = await _class(request, grade_id)
+    body = await _json_body(request)
+    roster = await _roster(user, grade_id)
+    uid = user["id"]
+    try:
+        a, b = classes.period(body.get("start"), body.get("end"))
+        days = await run_in_threadpool(db.attendance, uid, grade_id, a.isoformat(), b.isoformat())
+        off = await run_in_threadpool(school_calendar.off_days, uid)
+        pts = classes.points(await run_in_threadpool(db.class_doc, uid, grade_id, "points"), roster)
+        hon = classes.honor(await run_in_threadpool(db.class_doc, uid, grade_id, "honor"), roster)
+        notes = await run_in_threadpool(behaviour.net, uid, grade_id, hon["since"] or pts["since"] or None)
+        data = await run_in_threadpool(monthly.gather, uid, grade_id, roster, days, a.isoformat(), b.isoformat(), off,
+                                       await run_in_threadpool(db.class_doc, uid, grade_id, "remedial"),
+                                       classes.honor_rows(roster, pts, hon, notes))
+        ident = await _identity(user, {}, "")
+        pdf = await run_in_threadpool(monthly.file, ident, grade["name"], user.get("full_name") or "",
+                                      classes.text(body.get("label"), 40), data, str(body.get("calendar") or "hijri"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(pdf, "pdf", f"التقرير-الشهري-{grade['name']}")
 
 
 # ---------- الخطة العلاجية (remedial.py) ----------

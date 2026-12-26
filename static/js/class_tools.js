@@ -1709,7 +1709,35 @@
     renderStudents(); renderSkills(); renderMethods();
   }
 
-  const TOOLS = {students, mquiz, notes, remedial, attendance, marks, certificates, random, plan, games,
+  // ---------- التقرير الشهري: a month of the grade in one PDF for the principal ----------
+  async function monthly() {
+    if (!roster.length) { box().innerHTML = noRoster(); return; }
+    let months;
+    try { months = (await ctx.call(url('/monthly'))).months; } catch (err) { msg(err.message, true); return; }
+    const hij = months.filter(m => m.calendar === 'hijri'), gre = months.filter(m => m.calendar === 'gregorian');
+    box().innerHTML = `<p class="muted" style="margin-top:0">تقرير للمدير عن شهر من الصف: الحضور والغياب (بدون أيام الإجازات)، والملاحظات السلوكية والطلاب الذين تكررت عليهم، والخطط العلاجية، والاختبارات القصيرة بالجوال، وأوائل لوحة الشرف. نزّله وأرسله للمدير.</p>
+      <div class="ct-range"><label class="field">الشهر<select id="mo-month">
+          <optgroup label="هجري">${hij.map((m, i) => `<option value="h${i}">${esc(m.label)}</option>`).join('')}</optgroup>
+          <optgroup label="ميلادي">${gre.map((m, i) => `<option value="g${i}">${esc(m.label)}</option>`).join('')}</optgroup>
+          <option value="custom">فترة أخرى…</option></select></label>
+        <label class="field">من<input type="date" id="mo-a"></label><label class="field">إلى<input type="date" id="mo-b"></label>
+        <label class="field">التاريخ في التقرير<select id="mo-cal"><option value="hijri">هجري</option><option value="gregorian">ميلادي</option></select></label></div>
+      <button type="button" class="btn" id="mo-go">تنزيل التقرير الشهري (PDF)</button>`;
+    const pick = () => {
+      const v = $('#mo-month').value, m = v === 'custom' ? null : (v[0] === 'h' ? hij : gre)[+v.slice(1)];
+      if (m) { $('#mo-a').value = m.start; $('#mo-b').value = m.end; $('#mo-cal').value = m.calendar; }
+      return m;
+    };
+    $('#mo-month').onchange = pick;
+    ['#mo-a', '#mo-b'].forEach(s => { $(s).onchange = () => { $('#mo-month').value = 'custom'; }; });
+    pick();
+    $('#mo-go').onclick = e => busy(e.currentTarget, () => {
+      const v = $('#mo-month').value, m = v === 'custom' ? null : (v[0] === 'h' ? hij : gre)[+v.slice(1)];
+      return download('/monthly/file', {start: $('#mo-a').value, end: $('#mo-b').value, calendar: $('#mo-cal').value, label: m ? m.label : ''}, 'monthly.pdf');
+    });
+  }
+
+  const TOOLS = {students, mquiz, notes, remedial, monthly, attendance, marks, certificates, random, plan, games,
     'games-honor': gameHonor, 'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here
