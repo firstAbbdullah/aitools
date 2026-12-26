@@ -20,6 +20,8 @@
   }
   function draw() {
     const n = d.now, t = today();
+    const badge = document.getElementById('qb-tab-cal');  // beside its tab: a holiday today, or the week
+    if (badge) { const b = n.off ? 'إجازة اليوم' : n.week ? `الأسبوع ${n.week}` : ''; badge.hidden = !b; badge.textContent = b; }
     const state = [];
     if (n.off) state.push(`<b class="sc-off">اليوم إجازة: ${esc(n.off)}</b>`);
     if (n.term) state.push(`<b>${esc(n.term)}</b>${n.week ? ` · الأسبوع ${n.week} من ${n.weeks}` : ''}`);

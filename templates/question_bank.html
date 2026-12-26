@@ -16,6 +16,12 @@
   </div>
   <div id="qb-msg"></div>
 
+  {# the grades page holds three things, each a tab: the grades, the teacher's own timetable, the calendar #}
+  <nav class="org-tabs qb-tabs" id="qb-tabs" aria-label="أقسام صفوفي">
+    <a href="#" data-tab="grades" aria-current="page">الصفوف <em id="qb-tab-n">0</em></a>
+    <a href="#schedule" data-tab="schedule">جدول حصصي <em id="qb-tab-tt" hidden></em></a>
+    <a href="#calendar" data-tab="calendar">التقويم الدراسي <em id="qb-tab-cal" hidden></em></a>
+  </nav>
   {# 1. the grades #}
   <section class="card" id="qb-grades-view" aria-labelledby="qb-grades-h">
     <div class="row between"><h2 id="qb-grades-h">صفوفك</h2><span class="badge" id="qb-grades-count">0</span></div>

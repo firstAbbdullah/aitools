@@ -41,6 +41,8 @@
   function render() {
     const w = state && state.timetable && state.timetable.bar ? where(state) : null;
     const show = w && (w.cur || (w.next && w.next.at <= 60));
+    const badge = document.getElementById('qb-tab-tt');  // on «صفوفي»: the period now, beside its tab
+    if (badge) { badge.hidden = !(w && w.cur); badge.textContent = w && w.cur ? `الحصة ${ORD[w.cur.i] || w.cur.i + 1} الآن` : ''; }
     const shut = sessionStorage.getItem('mj-tt-shut');
     const key = w ? `${w.date}|${w.cur ? 'c' + w.cur.i : ''}|${w.next ? 'n' + w.next.i : ''}` : '';
     if (!show || shut === key) { if (bar) { bar.remove(); bar = null; } return; }

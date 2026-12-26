@@ -41,12 +41,21 @@
     await flush(); if (window.ClassTools) await ClassTools.leave();
     ({grades: showGrades, hub: () => showHub(grade), bank: () => showGrade(grade), games: () => openTool('games')})[where]();
   }
+  // the grades screen's tabs; each has its own address, so a reload or Back opens the same one
+  const TABS = {grades: 'qb-grades-view', schedule: 'tt-box', calendar: 'sc-box'};
+  let tab = 'grades';
+  function showTab(t) {
+    tab = TABS[t] ? t : 'grades';
+    for (const [k, id] of Object.entries(TABS)) document.getElementById(id)?.classList.toggle('hidden', k !== tab);
+    $('tabs').querySelectorAll('[data-tab]').forEach(a => a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  }
   const VIEWS = {grades: 'grades-view', hub: 'hub-view', subjects: 'subjects-view', editor: 'editor', tool: 'tool-view'};
   function view(which, toolLabel) {
     current = which;
     $('back').classList.toggle('hidden', which === 'grades');
     for (const [k, id] of Object.entries(VIEWS)) $(id).classList.toggle('hidden', k !== which);
-    for (const id of ['tt-box', 'sc-box']) document.getElementById(id)?.classList.toggle('hidden', which !== 'grades');  // جدول حصصي والتقويم: with the grades only
+    $('tabs').classList.toggle('hidden', which !== 'grades');  // جدول حصصي والتقويم: tabs beside the grades only
+    if (which === 'grades') showTab(tab); else for (const id of ['tt-box', 'sc-box']) document.getElementById(id)?.classList.add('hidden');
     const t = grade ? tone(gIndex(grade)) : 'accent';
     for (const id of ['hub-view', 'subjects-view', 'editor', 'tool-view']) $(id).style.setProperty('--tc', `var(--${t})`);
     const link = (go, label) => `<a href="#" data-go="${go}"><bdi>${esc(label)}</bdi></a>`, here = label => `<b><bdi>${esc(label)}</bdi></b>`;
@@ -125,9 +134,10 @@
   // 1. the grades
   function showGrades() {
     grade = null; cur = null;
-    mark('');
+    mark(tab === 'grades' ? '' : '#' + tab);
     const live = tree.filter(g => !g.archived);
     $('grades-count').textContent = String(live.length);
+    $('tab-n').textContent = String(live.length);
     const gTile = (g, gi) => tile(g.name,
         [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`);
     $('grades').classList.toggle('qb-tree', INST && live.some(g => g.diploma));
@@ -546,6 +556,8 @@
   $('back').onclick = () => { const up = current === 'tool' && toolKey.startsWith('games-') ? 'games' : PARENT[current]; if (up) goTo(up); };
 
   async function route() {
+    const t = location.hash.match(/^#(schedule|calendar)$/);
+    tab = t ? t[1] : 'grades';
     const g = location.hash.match(/^#g(\d+)(?:-([\w-]+))?$/), s = location.hash.match(/^#s(\d+)$/);
     if (s) {
       const sid = Number(s[1]), owner = tree.find(x => x.subjects.some(y => y.id === sid));
@@ -560,6 +572,12 @@
     await flush(); if (window.ClassTools) await ClassTools.leave();
     routing = true;
     try { await route(); } finally { routing = false; }
+  });
+  $('tabs').addEventListener('click', e => {
+    const a = e.target.closest('[data-tab]'); if (!a) return;
+    e.preventDefault();
+    if (a.dataset.tab === tab) return;
+    showTab(a.dataset.tab); mark(tab === 'grades' ? '' : '#' + tab);
   });
   load().then(route).finally(() => { routing = false; });
 })();

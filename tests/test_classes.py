@@ -183,3 +183,15 @@ def test_bingo_cards(make_user):
     words25 = [f"ك{i}" for i in range(24)]
     ok5 = [{"cells": words25[:12] + ["★"] + words25[12:24]}]
     assert c.post(f"/profile/classes/{gid}/bingo", json={"size": 5, "words": words25, "cards": ok5}).status_code == 200
+
+
+def test_classes_page_tabs():
+    """«صفوفي» holds its grades, the own timetable and the calendar as three tabs, each with its own address."""
+    import db as _db
+    from conftest import PASSWORD as _PW, browser as _browser
+    _db.create_user("tabsteacher", _PW, "أ. معلم")
+    page = _browser("tabsteacher").get("/classes").text
+    tabs = page[page.index('id="qb-tabs"'):page.index('</nav>', page.index('id="qb-tabs"'))]
+    for t in ('data-tab="grades"', 'href="#schedule" data-tab="schedule"', 'href="#calendar" data-tab="calendar"'):
+        assert t in tabs
+    assert 'id="tt-box"' in page and 'id="sc-box"' in page
