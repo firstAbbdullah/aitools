@@ -3115,3 +3115,12 @@ main > section.card[hidden]{display:none}
 .plan-orgs .plan-school.current { border-inline-start: 3px solid var(--accent, #1fa39a); padding-inline-start: .6rem; }
 .plan-orgs small { color: var(--muted, #667); margin-inline-start: .35rem; }
 .plan-org-acts { display: flex; gap: .4rem; }
+
+/* an institute's programmes: diploma, then level, then its sections */
+#qb-grades.qb-tree { display: block; }
+.qb-dip { margin-bottom: 1.1rem; }
+.qb-dip-h { margin: .2rem 0 .5rem; font-size: 1.05rem; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+.qb-lvl-h { margin: .6rem 0 .4rem; font-size: .92rem; color: var(--ink-2, #555); }
+.qb-hub-path { display: block; font-size: .8rem; font-weight: 500; color: var(--muted, #667); margin-bottom: .15rem; }
+.qb-place { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+.qb-place .field { min-width: 200px; }

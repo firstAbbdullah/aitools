@@ -332,7 +332,14 @@ USER_COLUMNS = {
 
 
 SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT", "timetable": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
-GRADE_COLUMNS = {"archived": "TEXT"}  # the school year a grade was archived in (ترحيل الصفوف); NULL: a grade of this year
+GRADE_COLUMNS = {"archived": "TEXT",
+                 # an institute's order: the diploma and the level a section (شعبة) sits under; empty for a short course
+                 "diploma": "TEXT NOT NULL DEFAULT ''", "level": "TEXT NOT NULL DEFAULT ''"}
+
+
+def grade_label(g: dict) -> str:
+    """«دبلوم الحاسب · المستوى الأول · شعبة 101» for a section under a diploma, else the name alone."""
+    return " · ".join(x for x in ((g.get("diploma") or ""), (g.get("level") or ""), g.get("name") or "") if x)  # the school year a grade was archived in (ترحيل الصفوف); NULL: a grade of this year
 
 
 def _migrate(conn) -> None:
@@ -1396,7 +1403,7 @@ def delete_form(uid: int, form_id: int) -> str | None:
 def bank_tree(uid: int) -> list[dict]:
     """The grades in order, each with its subjects (without their questions, but with the data for counting)."""
     with connect() as conn:
-        grades = [dict(r) for r in conn.execute("SELECT id, name, position, archived FROM qb_grades WHERE user_id=? ORDER BY position, id", (uid,))]
+        grades = [dict(r) for r in conn.execute("SELECT id, name, position, archived, diploma, level FROM qb_grades WHERE user_id=? ORDER BY position, id", (uid,))]
         subs = conn.execute("SELECT id, grade_id, name, data, updated_at FROM qb_subjects WHERE user_id=? ORDER BY id", (uid,)).fetchall()
     by = {g["id"]: g for g in grades}
     for g in grades:
@@ -1408,15 +1415,23 @@ def bank_tree(uid: int) -> list[dict]:
     return grades
 
 
-def add_grade(uid: int, name: str, limit: int) -> dict:
+def add_grade(uid: int, name: str, limit: int, diploma: str = "", level: str = "") -> dict:
     with connect() as conn:
         if conn.execute("SELECT 1 FROM qb_grades WHERE user_id=? AND name=?", (uid, name)).fetchone():
             raise ValueError("taken")
         if conn.execute("SELECT COUNT(*) FROM qb_grades WHERE user_id=? AND archived IS NULL", (uid,)).fetchone()[0] >= limit:
             raise ValueError("full")
         pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM qb_grades WHERE user_id=?", (uid,)).fetchone()[0]
-        cur = conn.execute("INSERT INTO qb_grades (user_id, name, position, created_at) VALUES (?, ?, ?, ?)", (uid, name, pos, _now()))
-        return {"id": cur.lastrowid, "name": name, "position": pos, "subjects": []}
+        cur = conn.execute("INSERT INTO qb_grades (user_id, name, position, created_at, diploma, level) VALUES (?, ?, ?, ?, ?, ?)",
+                           (uid, name, pos, _now(), diploma, level))
+        return {"id": cur.lastrowid, "name": name, "position": pos, "subjects": [], "diploma": diploma, "level": level}
+
+
+def place_grade(uid: int, gid: int, diploma: str, level: str) -> bool:
+    """Put a section under a diploma and a level (both empty: a course on its own)."""
+    with connect() as conn:
+        return conn.execute("UPDATE qb_grades SET diploma=?, level=? WHERE user_id=? AND id=?",
+                            (diploma, level if diploma else "", uid, gid)).rowcount > 0
 
 
 def rename_grade(uid: int, gid: int, name: str) -> bool:
@@ -1443,8 +1458,8 @@ def delete_grade(uid: int, gid: int) -> bool:
 
 def own_grade(uid: int, gid: int) -> dict | None:
     with connect() as conn:
-        row = conn.execute("SELECT id, name, archived FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).fetchone()
-    return dict(row) if row else None
+        row = conn.execute("SELECT id, name, archived, diploma, level FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).fetchone()
+    return dict(row, label=grade_label(dict(row))) if row else None
 
 
 def _free_name(conn, uid: int, name: str, gid: int | None = None) -> str:

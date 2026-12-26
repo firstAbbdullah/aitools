@@ -85,7 +85,7 @@
   function showHub(g) {
     grade = g; cur = null;
     mark(`#g${g.id}`);
-    $('hub-h').innerHTML = `<bdi>${esc(g.name)}</bdi>`;
+    $('hub-h').innerHTML = `${INST && g.diploma ? `<small class="qb-hub-path" data-noterms><bdi>${esc(g.diploma)}</bdi>${g.level ? ` · <bdi>${esc(g.level)}</bdi>` : ''}</small>` : ''}<bdi>${esc(g.name)}</bdi>`;
     $('hub-sub').innerHTML = g.archived
       ? `<span class="qb-archived">صف في أرشيف ${esc(g.archived)}: تفتح أدواته وتنزّل تقاريره، ولا يُعدَّل.</span> <button type="button" class="btn ghost sm" id="qb-restore">إرجاعه من الأرشيف</button>`
       : 'اختر ما تريد العمل عليه في هذا الصف.';
@@ -128,15 +128,59 @@
     mark('');
     const live = tree.filter(g => !g.archived);
     $('grades-count').textContent = String(live.length);
-    $('grades').innerHTML = live.length ? live.map((g, gi) => tile(g.name,
-        [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`)).join('')
+    const gTile = (g, gi) => tile(g.name,
+        [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`);
+    $('grades').classList.toggle('qb-tree', INST && live.some(g => g.diploma));
+    $('grades').innerHTML = live.length ? (INST && live.some(g => g.diploma) ? treeHtml(live, gTile) : live.map(gTile).join(''))
       : `<div class="qb-empty qb-start"><p><b>ابدأ بإضافة أول صف تدرّسه</b> — اكتب اسمه في الأسفل، مثل «أول متوسط» أو «شعبة أ».</p>
           <ol class="qb-start-steps"><li><b>أضف الصف</b><span>ثم افتح الصف لتجد أدواته الثمانية.</span></li>
             <li><b>أضف طلابه</b><span>كتابة أو بالصوت أو من ملف Excel مثل كشف نور.</span></li>
             <li><b>استخدمه كل يوم</b><span>الغياب، والدرجات، والشهادات، والألعاب ولوحة الشرف على شاشة الفصل.</span></li></ol></div>`;
     $('grades').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => showHub(tree.find(g => g.id === Number(b.dataset.g))); });
-    showYear();
+    showYear(); fillLists();
     view('grades');
+  }
+
+  // an institute's order: diploma ← level ← sections; short courses (no diploma) last
+  const INST = !!CFG.institute;
+  function treeHtml(live, gTile) {
+    const order = [], by = new Map();
+    live.forEach((g, i) => {
+      const d = g.diploma || '';
+      if (!by.has(d)) { by.set(d, new Map()); order.push(d); }
+      const lv = by.get(d), l = d ? (g.level || '') : '';
+      if (!lv.has(l)) lv.set(l, []);
+      lv.get(l).push([g, i]);
+    });
+    order.sort((a, b) => (a === '') - (b === ''));
+    return order.map(d => `<div class="qb-dip"><h3 class="qb-dip-h" data-noterms>${d ? `<bdi>${esc(d)}</bdi>` : 'دورات أخرى'}</h3>
+      ${[...by.get(d)].map(([l, list]) => `${l ? `<h4 class="qb-lvl-h" data-noterms><bdi>${esc(l)}</bdi></h4>` : ''}<div class="qb-tiles">${list.map(([g, i]) => gTile(g, i)).join('')}</div>`).join('')}</div>`).join('');
+  }
+  function fillLists() {
+    if (!INST) return;
+    const uniq = xs => [...new Set(xs.filter(Boolean))];
+    const opts = xs => xs.map(x => `<option value="${esc(x)}">`).join('');
+    const dl = $('grade-diploma') && document.getElementById('qb-diplomas');
+    if (dl) dl.innerHTML = opts(uniq(tree.map(g => g.diploma)));
+    const ll = document.getElementById('qb-levels');
+    if (ll) ll.innerHTML = opts(uniq(tree.map(g => g.level)));
+  }
+  async function placeGrade(g) {
+    const box = $('hub-sub');
+    box.innerHTML = `<form class="qb-place" data-noterms><label class="field">الدبلوم<input type="text" name="diploma" maxlength="60" list="qb-diplomas" value="${esc(g.diploma || '')}" placeholder="اتركه فارغًا لدورة مستقلة"></label>
+      <label class="field">المستوى<input type="text" name="level" maxlength="60" list="qb-levels" value="${esc(g.level || '')}" placeholder="مثال: المستوى الأول"></label>
+      <div class="row"><button class="btn sm" type="submit">حفظ</button><button class="btn ghost sm" type="button" data-x>إلغاء</button></div></form>`;
+    fillLists();
+    const f = box.querySelector('form');
+    f.querySelector('[data-x]').onclick = () => showHub(g);
+    f.diploma.focus();
+    f.onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const r = await call(`/profile/question-bank/grades/${g.id}/place`, {method: 'PUT', json: {diploma: f.diploma.value, level: f.level.value}});
+        g.diploma = r.diploma; g.level = r.level; showHub(g);
+      } catch (err) { msg('msg', err.message, true); }
+    };
   }
 
   // ---------- ترحيل الصفوف: a new school year, and the archive of the past ones ----------
@@ -194,9 +238,10 @@
     e.preventDefault(); msg('msg', '');
     const name = $('grade-name').value.trim();
     if (!name) return;
+    const place = INST ? {diploma: $('grade-diploma').value.trim(), level: $('grade-level').value.trim()} : {};
     try {
-      const body = await call('/profile/question-bank/grades', {method: 'POST', json: {name}});
-      tree.push({students: 0, ...body.grade}); $('grade-name').value = '';
+      const body = await call('/profile/question-bank/grades', {method: 'POST', json: {name, ...place}});
+      tree.push({students: 0, ...body.grade}); $('grade-name').value = ''; fillLists();
       showGrades();
     } catch (err) { msg('msg', err.message, true); }
   };
@@ -225,6 +270,7 @@
       show(body.subject);
     } catch (err) { msg('msg', err.message, true); }
   };
+  if ($('grade-place')) $('grade-place').onclick = () => { if (grade) placeGrade(grade); };
   $('grade-rename').onclick = async () => {
     const name = await inlineName($('grade-rename').closest('.qb-view-head'), {value: grade.name, label: 'الاسم الجديد للصف', max: L.name});
     if (!name || name === grade.name) return;

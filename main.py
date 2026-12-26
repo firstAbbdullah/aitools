@@ -2033,6 +2033,7 @@ async def classes_page(request: Request):
     return templates.TemplateResponse(request, "question_bank.html", {
         "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "classes",
         "qb": {"terms": qb.TERMS, "kinds": qb.KINDS, "levels": qb.LEVELS, "statuses": classes.STATUSES,
+               "institute": terms.current() == "institute",  # sections under a diploma and a level
                "certificate": classes.DEFAULT_TEXT, "calendars": classes.CALENDARS,
                "limits": {"grades": qb.MAX_GRADES, "subjects": qb.MAX_SUBJECTS, "units": qb.MAX_UNITS,
                           "lessons": qb.MAX_LESSONS, "questions": qb.MAX_QUESTIONS, "text": qb.MAX_TEXT,
@@ -2048,6 +2049,7 @@ async def bank_tree(request: Request):
     grades = await run_in_threadpool(db.bank_tree, user["id"])
     sizes = await run_in_threadpool(db.class_sizes, user["id"])
     return {"grades": [{"id": g["id"], "name": g["name"], "students": sizes.get(g["id"], 0), "archived": g["archived"],
+                        "diploma": g["diploma"], "level": g["level"],
                         "subjects": [_subject_json(s) for s in g["subjects"]]} for g in grades],
             "terms": question_bank.TERMS}
 
@@ -2056,13 +2058,15 @@ async def bank_tree(request: Request):
 async def bank_grade_add(request: Request):
     user = auth.require_user(request)
     try:
-        name = question_bank.name((await _json_body(request)).get("name"), "اسم الصف")
-        g = await run_in_threadpool(db.add_grade, user["id"], name, question_bank.MAX_GRADES)
+        body = await _json_body(request)
+        name = question_bank.name(body.get("name"), "اسم الصف")
+        diploma, level = _place(body)
+        g = await run_in_threadpool(db.add_grade, user["id"], name, question_bank.MAX_GRADES, diploma, level)
     except AnalysisError as exc:
         raise HTTPException(400, _safe_detail(exc, "bank grade"))
     except ValueError as exc:
         raise _bank_error(exc, "صف")
-    return {"ok": True, "grade": {"id": g["id"], "name": g["name"], "subjects": []}}
+    return {"ok": True, "grade": {"id": g["id"], "name": g["name"], "subjects": [], "diploma": g["diploma"], "level": g["level"]}}
 
 
 @app.put("/profile/question-bank/grades/{grade_id}")
@@ -2078,6 +2082,23 @@ async def bank_grade_rename(grade_id: int, request: Request):
     if not ok:
         raise HTTPException(404, "الصف غير موجود.")
     return {"ok": True}
+
+
+def _place(body: dict) -> tuple[str, str]:
+    """The diploma and the level of a section, as the trainer wrote them (both optional)."""
+    clip = lambda v: " ".join(str(v or "").split())[:60]
+    diploma = clip(body.get("diploma"))
+    return diploma, clip(body.get("level")) if diploma else ""
+
+
+@app.put("/profile/question-bank/grades/{grade_id}/place")
+async def bank_grade_place(grade_id: int, request: Request):
+    """An institute's order: the diploma and the level this section sits under."""
+    user = auth.require_user(request)
+    diploma, level = _place(await _json_body(request))
+    if not await run_in_threadpool(db.place_grade, user["id"], grade_id, diploma, level):
+        raise HTTPException(404, "الصف غير موجود.")
+    return {"ok": True, "diploma": diploma, "level": level}
 
 
 @app.delete("/profile/question-bank/grades/{grade_id}")
@@ -2247,7 +2268,7 @@ async def class_attendance_export(grade_id: int, fmt: str, request: Request):
         days = {} if blank else await run_in_threadpool(db.attendance, user["id"], grade_id, a.isoformat(), b.isoformat())
         ident = await _identity(user, {}, "")
         off = await run_in_threadpool(school_calendar.off_days, user["id"])
-        data = await run_in_threadpool(classes.attendance_file, ident, grade["name"], await _roster(user, grade_id), days,
+        data = await run_in_threadpool(classes.attendance_file, ident, grade["label"], await _roster(user, grade_id), days,
                                        a.isoformat(), b.isoformat(), fmt, str(body.get("calendar") or "hijri"), blank, off)
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
@@ -2286,7 +2307,7 @@ async def class_marks_export(grade_id: int, fmt: str, request: Request):
         raise HTTPException(404, "السجل غير موجود.")
     try:
         ident = await _identity(user, {}, "")
-        data = await run_in_threadpool(classes.marks_file, ident, grade["name"], book["name"], roster, book, fmt)
+        data = await run_in_threadpool(classes.marks_file, ident, grade["label"], book["name"], roster, book, fmt)
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
     storage.track("export")
@@ -2299,7 +2320,7 @@ async def class_bingo(grade_id: int, request: Request):
     try:
         game = classes.bingo_cards(await _json_body(request))
         ident = await _identity(user, {}, "")
-        data = await run_in_threadpool(classes.bingo_file, ident, grade["name"], game)
+        data = await run_in_threadpool(classes.bingo_file, ident, grade["label"], game)
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
     storage.track("export")
@@ -2379,7 +2400,7 @@ async def class_honor_file(grade_id: int, request: Request):
     try:
         ident = await _identity(user, {}, "")
         notes = await run_in_threadpool(behaviour.net, user["id"], grade_id, doc["since"] or pts["since"] or None)
-        data = await run_in_threadpool(classes.honor_file, ident, grade["name"], doc["term"], classes.honor_rows(roster, pts, doc, notes))
+        data = await run_in_threadpool(classes.honor_file, ident, grade["label"], doc["term"], classes.honor_rows(roster, pts, doc, notes))
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
     storage.track("export")
@@ -2415,11 +2436,12 @@ async def classes_rollover(request: Request):
         raise HTTPException(400, "اسمان متشابهان للصفوف الجديدة؛ غيّر أحدهما.")
     uid, moved = user["id"], {}
     for gid, carry, name in picked:
+        old = await run_in_threadpool(db.own_grade, uid, gid) or {}
         await run_in_threadpool(db.archive_grade, uid, gid, label)
         if not carry:
             continue
-        try:
-            g = await run_in_threadpool(db.add_grade, uid, name, question_bank.MAX_GRADES)
+        try:  # the new year's section keeps its diploma and level
+            g = await run_in_threadpool(db.add_grade, uid, name, question_bank.MAX_GRADES, old.get("diploma") or "", old.get("level") or "")
         except ValueError as exc:
             raise _bank_error(exc, "صف")
         moved[gid] = g["id"]
@@ -2589,7 +2611,7 @@ async def class_notes_report(grade_id: int, request: Request):
         a, b = classes.period(body.get("start"), body.get("end"))
         items = await run_in_threadpool(behaviour.notes, user["id"], grade_id, st["id"], a.isoformat(), b.isoformat(), behaviour.MAX_NOTES)
         ident = await _identity(user, {}, "")
-        data = await run_in_threadpool(behaviour.report, ident, grade["name"], st, items, a.isoformat(), b.isoformat(), str(body.get("calendar") or "hijri"))
+        data = await run_in_threadpool(behaviour.report, ident, grade["label"], st, items, a.isoformat(), b.isoformat(), str(body.get("calendar") or "hijri"))
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
     storage.track("export")
@@ -2621,7 +2643,7 @@ async def class_monthly_file(grade_id: int, request: Request):
                                        await run_in_threadpool(db.class_doc, uid, grade_id, "remedial"),
                                        classes.honor_rows(roster, pts, hon, notes))
         ident = await _identity(user, {}, "")
-        pdf = await run_in_threadpool(monthly.file, ident, grade["name"], user.get("full_name") or "",
+        pdf = await run_in_threadpool(monthly.file, ident, grade["label"], user.get("full_name") or "",
                                       classes.text(body.get("label"), 40), data, str(body.get("calendar") or "hijri"))
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
@@ -2677,7 +2699,7 @@ async def class_remedial_file(grade_id: int, pid: str, request: Request):
     body = await _json_body(request)
     try:
         ident = await _identity(user, {}, "")
-        data = await run_in_threadpool(remedial.file, ident, grade["name"], plan, roster, str(body.get("mode") or "group"), str(body.get("calendar") or "hijri"))
+        data = await run_in_threadpool(remedial.file, ident, grade["label"], plan, roster, str(body.get("mode") or "group"), str(body.get("calendar") or "hijri"))
     except classes.ClassError as exc:
         raise HTTPException(400, str(exc))
     storage.track("export")
@@ -2840,7 +2862,7 @@ async def class_certificates(grade_id: int, request: Request):
         when = classes.text(body.get("date"), 40)
         title = classes.text(body.get("title"), 80) or "شهادة شكر وتقدير"
         text = classes.text(body.get("body"), classes.MAX_CERT_TEXT) or classes.DEFAULT_TEXT["m"]
-        data = await run_in_threadpool(certificates.render, ident, grade["name"], names, title, text, signer,
+        data = await run_in_threadpool(certificates.render, ident, grade["label"], names, title, text, signer,
                                        classes.text(body.get("role"), 60), when, body.get("style"), user["id"])
     except (classes.ClassError, certificates.CertError) as exc:
         raise HTTPException(400, str(exc))

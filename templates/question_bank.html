@@ -22,7 +22,10 @@
     <p class="muted">أضف الصفوف أو الشُّعب أو الدورات التي تدرّسها بالأسماء التي تريدها، ثم افتح أي صف.</p>
     <div class="qb-tiles" id="qb-grades"></div>
     <form class="qb-add-row" id="qb-grade-add">
-      <label class="field">اسم الصف<input type="text" id="qb-grade-name" maxlength="{{ qb.limits.name }}" placeholder="مثال: أول متوسط، أو شعبة أ، أو دورة الإسعافات" required></label>
+      {% if qb.institute %}<label class="field" data-noterms>الدبلوم (اختياري)<input type="text" id="qb-grade-diploma" maxlength="60" list="qb-diplomas" placeholder="مثال: دبلوم الحاسب"></label>
+      <label class="field" data-noterms>المستوى (اختياري)<input type="text" id="qb-grade-level" maxlength="60" list="qb-levels" placeholder="مثال: المستوى الأول"></label>
+      <datalist id="qb-diplomas"></datalist><datalist id="qb-levels"></datalist>{% endif %}
+      <label class="field">{% if qb.institute %}<span data-noterms>اسم الشعبة أو الدورة</span>{% else %}اسم الصف{% endif %}<input type="text" id="qb-grade-name" maxlength="{{ qb.limits.name }}" placeholder="{% if qb.institute %}مثال: شعبة 101، أو دورة الإسعافات{% else %}مثال: أول متوسط، أو شعبة أ، أو دورة الإسعافات{% endif %}" required></label>
       <button class="btn" type="submit">+ إضافة صف</button>
     </form>
     <div class="qb-year" id="qb-year"></div>
@@ -34,7 +37,7 @@
   <section class="card qb-tinted hidden" id="qb-hub-view" aria-labelledby="qb-hub-h">
     <div class="row between qb-view-head">
       <h2 id="qb-hub-h"></h2>
-      <div class="row"><button type="button" class="btn ghost sm" id="qb-grade-rename">إعادة التسمية</button><button type="button" class="btn red sm" id="qb-grade-delete">حذف الصف</button></div>
+      <div class="row">{% if qb.institute %}<button type="button" class="btn ghost sm" id="qb-grade-place" data-noterms>الدبلوم والمستوى</button>{% endif %}<button type="button" class="btn ghost sm" id="qb-grade-rename">إعادة التسمية</button><button type="button" class="btn red sm" id="qb-grade-delete">حذف الصف</button></div>
     </div>
     <p class="muted" id="qb-hub-sub"></p>
     <div class="qb-tiles qb-hub" id="qb-hub"></div>

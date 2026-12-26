@@ -63,3 +63,28 @@ def test_institute_account_pages_and_files():
     billing.create_school("مدرسة النور", "school_s", "sch_head")
     assert browser("sch_head").get("/school/api/calendar").status_code == 400
     assert "عيد" in "".join(e["title"] for e in browser("sch_head").get("/api/school-calendar").json()["events"])
+
+
+def test_programmes_under_diploma_and_level():
+    """An institute's order: sections under a diploma and a level; a short course stands alone; files carry the path."""
+    import io
+    import unicodedata
+    db.create_user("dip_trainer", PASSWORD, "أ. مدرب")
+    t = browser("dip_trainer")
+    t.post("/profile/prefs", json={"audience": "trainer"})
+    assert '"institute": true' in t.get("/classes").text
+    g = t.post("/profile/question-bank/grades", json={"name": "شعبة 101", "diploma": "دبلوم الحاسب", "level": "المستوى الأول"}).json()["grade"]
+    assert (g["diploma"], g["level"]) == ("دبلوم الحاسب", "المستوى الأول")
+    c = t.post("/profile/question-bank/grades", json={"name": "دورة الإسعافات"}).json()["grade"]
+    assert c["diploma"] == "" and c["level"] == ""
+    # a level needs a diploma
+    r = t.put(f"/profile/question-bank/grades/{c['id']}/place", json={"diploma": "", "level": "المستوى الثاني"}).json()
+    assert r["level"] == ""
+    tree = {x["name"]: x for x in t.get("/profile/question-bank").json()["grades"]}
+    assert tree["شعبة 101"]["diploma"] == "دبلوم الحاسب" and tree["دورة الإسعافات"]["diploma"] == ""
+    # the attendance report names the whole path
+    t.put(f"/profile/classes/{g['id']}/students", json={"students": [{"name": "سعد"}]})
+    pdf = t.post(f"/profile/classes/{g['id']}/attendance/export/pdf", json={"start": "2026-09-01", "end": "2026-09-30", "blank": True}).content
+    text = unicodedata.normalize("NFKC", "".join(p.get_text() for p in pymupdf.open(stream=io.BytesIO(pdf).read(), filetype="pdf")))
+    assert "دبلوم الحاسب" in text and "101" in text
+    assert t.put("/profile/question-bank/grades/99999/place", json={"diploma": "x"}).status_code == 404
