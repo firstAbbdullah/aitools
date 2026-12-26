@@ -44,6 +44,7 @@ import classes
 import quizzes
 import behaviour
 import remedial
+import timetable
 from analyzer import AnalysisError
 from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
@@ -2263,6 +2264,38 @@ async def class_honor_file(grade_id: int, request: Request):
         raise HTTPException(400, str(exc))
     storage.track("export")
     return _class_file(data, "pdf", f"لوحة-الشرف-{grade['name']}")
+
+
+# ---------- جدول حصصي (timetable.py): one week for the teacher, read by the bar on every page ----------
+
+async def _timetable(user) -> tuple[dict, list[dict]]:
+    grades = [{"id": g["id"], "name": g["name"], "subjects": [x["name"] for x in g["subjects"]]}
+              for g in await run_in_threadpool(db.bank_tree, user["id"])]
+    saved = await run_in_threadpool(db.get_tool_data, user["id"], timetable.TOOL_ID)
+    return timetable.clean(saved["data"] if saved else None, {g["id"] for g in grades}), grades
+
+
+@app.get("/profile/timetable")
+async def timetable_get(request: Request):
+    user = auth.require_user(request)
+    if not await run_in_threadpool(billing.can_use, user["id"], "teacher"):
+        return {"timetable": None}
+    tt, grades = await _timetable(user)
+    return {"timetable": tt, "grades": grades, "days": timetable.DAYS, "notify": timetable.NOTIFY, "max_periods": timetable.MAX_PERIODS}
+
+
+@app.put("/profile/timetable")
+async def timetable_save(request: Request):
+    user = auth.require_user(request)
+    if not await run_in_threadpool(billing.can_use, user["id"], "teacher"):
+        raise HTTPException(402, "جدول الحصص ضمن باقة المعلم.")
+    _, grades = await _timetable(user)
+    tt = timetable.clean((await _json_body(request)).get("timetable"), {g["id"] for g in grades})
+    try:
+        await run_in_threadpool(db.set_tool_data, user["id"], timetable.TOOL_ID, tt)
+    except db.AccountError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "timetable": tt}
 
 
 # ---------- سجل الملاحظات السلوكية (behaviour.py) ----------

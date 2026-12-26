@@ -2986,3 +2986,27 @@ main > section.card[hidden]{display:none}
 .rm-table input{width:100%;min-width:0}
 .rm-out{margin-top:14px}
 @media (max-width:560px){.rm-table thead{display:none}.rm-table tr{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 0;border-bottom:1px solid var(--line,#e2e7e3)}.rm-table td{border:0;padding:0}.rm-table td:first-child{grid-column:1/-1;font-weight:600}}
+/* ---------- جدول حصصي ---------- */
+.tt-bar{background:color-mix(in srgb,var(--accent,#164E3B) 9%,var(--surface,#fff));border-bottom:1px solid var(--line,#e2e7e3)}
+.tt-bar-in{display:flex;align-items:center;gap:10px;padding-top:8px;padding-bottom:8px;flex-wrap:wrap}
+.tt-bar-txt{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
+.tt-bar-x{border:0;background:none;cursor:pointer;font:inherit;color:inherit;padding:6px 8px;min-width:36px;min-height:36px}
+.tt-box{margin-top:16px}
+.tt-days{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.tt-day{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;min-height:40px;border:1px solid var(--line,#e2e7e3);border-radius:999px;background:var(--surface,#fff);cursor:pointer;font:inherit;color:inherit}
+.tt-day small{font-weight:700;color:var(--accent,#164E3B)}
+.tt-day.on{background:var(--accent,#164E3B);border-color:var(--accent,#164E3B);color:#fff}
+.tt-day.on small{color:#fff}
+.tt-rows{display:grid;gap:6px;margin-bottom:10px}
+.tt-row{display:grid;grid-template-columns:130px 1fr 1fr;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line,#e2e7e3);border-radius:10px}
+.tt-row.set{border-color:color-mix(in srgb,var(--accent,#164E3B) 45%,transparent);background:color-mix(in srgb,var(--accent,#164E3B) 5%,transparent)}
+.tt-row select,.tt-row input{min-width:0;width:100%}
+.tt-num{display:flex;flex-direction:column;font-weight:700}
+.tt-num small{font-weight:400;color:var(--muted,#667)}
+.tt-more{margin-top:12px}
+.tt-more summary{cursor:pointer;font-weight:600}
+.tt-times{display:grid;gap:4px;margin:8px 0}
+.tt-times .row{align-items:flex-end}
+#tt-copy-to{margin-top:6px}
+@media (max-width:560px){.tt-row{grid-template-columns:1fr 1fr}.tt-row .tt-num{grid-column:1/-1;flex-direction:row;gap:8px}}
+@media (max-width:560px){.tt-bar{font-size:.86rem}.tt-bar-in{flex-wrap:nowrap;align-items:center;gap:6px}.tt-bar-ic{display:none}.tt-bar-txt{min-width:0}.tt-bar .btn{white-space:nowrap}}

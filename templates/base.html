@@ -97,6 +97,7 @@ window.onToolOpen = function (id, fn) {
 <script src="{{ static_url('js/workflow.js') }}" defer></script>
 <script src="{{ static_url('js/compare.js') }}" defer></script>
 <script src="{{ static_url('js/intake.js') }}" defer></script>
+{% if user %}<script src="{{ static_url('js/timetable.js') }}" defer></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>
