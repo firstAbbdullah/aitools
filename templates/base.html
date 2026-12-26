@@ -93,7 +93,7 @@ window.onToolOpen = function (id, fn) {
 {% set tcfg = terms_config(terms_kind) if terms_kind is defined else (terms_config() if page|default('') not in ('pricing', 'admin') else none) %}
 {% if tcfg %}<script id="mj-terms" type="application/json">{{ tcfg | tojson }}</script>
 <script src="{{ static_url('js/terms.js') }}" defer></script>{% endif %}
-{% if user %}<script src="{{ static_url('js/offline.js') }}" defer></script>{% endif %}
+{% if user %}<meta name="mj-user" content="{{ user.id }}"><script src="{{ static_url('js/offline.js') }}" defer></script>{% endif %}
 <script src="{{ static_url('js/dl_guard.js') }}" defer></script>
 <script src="{{ static_url('js/password_policy.js') }}" defer></script>
 <script src="{{ static_url('js/account.js') }}" defer></script>

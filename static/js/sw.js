@@ -1,11 +1,11 @@
 // منجزي بدون إنترنت: the pages the teacher opened and their files stay on the device. Pages come from the network
 // first (the cached copy only when there is none); /static files carry ?v= and never change, so they come from the cache.
 // Data requests are left to offline.js in the page, which keeps them and queues attendance and notes.
-const PAGES = 'mj-pages-v1', FILES = 'mj-files-v1';
+const PAGES = 'mj-pages-v2', FILES = 'mj-files-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (![PAGES, FILES, 'mj-data'].includes(k)) await caches.delete(k);
+  for (const k of await caches.keys()) if (k.startsWith('mj-') && ![PAGES, FILES, 'mj-data'].includes(k)) await caches.delete(k);
   await self.clients.claim();
 })()));
 
@@ -49,11 +49,11 @@ self.addEventListener('fetch', e => {
   if (url.pathname.startsWith('/static/')) {
     e.respondWith((async () => {
       const c = await caches.open(FILES), hit = await c.match(req);
-      if (hit) return hit;
-      const r = await fetch(req);
-      if (r.ok && url.search.includes('v=')) await c.put(req, r.clone());
-      else if (r.ok) c.put(req, r.clone());
-      return r;
+      const versioned = url.search.includes('v=');
+      if (hit && versioned) return hit;  // a ?v= link never changes
+      const fresh = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; });
+      if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }  // unversioned (pictures, fonts): kept, then refreshed
+      return fresh;
     })());
   }
 });

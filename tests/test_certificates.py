@@ -54,3 +54,12 @@ def test_background_and_templates(make_user):
     assert c.delete(f"/profile/certificates/templates/{tid}").json()["templates"] == []
     assert c.delete(f"/profile/certificates/backgrounds/{bid}").json()["backgrounds"] == []
     assert c.get(f"/profile/certificates/backgrounds/{bid}").status_code == 404
+
+
+def test_archived_grade_still_prints_certificates(make_user):
+    c, _ = make_user()
+    gid, ids = _grade(c)
+    r = c.post("/profile/classes/rollover", json={"label": "1447هـ", "grades": [{"id": gid, "carry": False}]})
+    assert r.status_code == 200, r.text
+    assert c.post(f"/profile/classes/{gid}/certificates", json={"students": ids}).status_code == 200
+    assert c.put(f"/profile/classes/{gid}/students", json={"students": []}).status_code == 409

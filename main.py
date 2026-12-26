@@ -2083,7 +2083,7 @@ async def _class(request: Request, grade_id: int) -> tuple[dict, dict]:
 
 
 # what an archived grade still allows besides reading: its reports and files (POST because they carry options)
-_ARCHIVE_READS = re.compile(r"/(?:export/\w+|file|report)$")
+_ARCHIVE_READS = re.compile(r"/(?:export/\w+|file|report|certificates)$")  # files made from an archived grade, nothing saved
 
 
 async def _roster(user: dict, grade_id: int) -> list[dict]:

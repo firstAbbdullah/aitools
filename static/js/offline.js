@@ -12,6 +12,15 @@
   const store = list => { try { localStorage.setItem(BOX, JSON.stringify(list)); } catch { /* full */ } badge(); };
   const hasCache = 'caches' in window;
   let warned = 0;
+  // what is kept on the device is one account's: another account signing in on it starts clean
+  const me = (document.querySelector('meta[name="mj-user"]') || {}).content || '';
+  let owner = '';
+  try { owner = localStorage.getItem('mj-owner') || ''; } catch { /* */ }
+  const ready = (async () => {
+    if (owner === me) return;
+    try { localStorage.removeItem(BOX); localStorage.removeItem('mj-timetable'); localStorage.setItem('mj-owner', me); } catch { /* */ }
+    if (hasCache) { try { for (const k of await caches.keys()) if (k.startsWith('mj-')) await caches.delete(k); } catch { /* */ } }
+  })();
 
   // ---------- the status chip: offline, and what waits to be sent ----------
   function badge() {
@@ -83,6 +92,7 @@
     const method = String(init.method || (req && req.method) || 'GET').toUpperCase();
     if (url.origin !== location.origin) return net(input, init);
     const path = url.pathname;
+    await ready;
     if (method === 'GET' && READS.test(path)) {
       try {
         const r = await net(input, init);
@@ -116,6 +126,7 @@
   // ---------- sending the outbox ----------
   let sending = false;
   async function flush() {
+    await ready;
     if (sending || !navigator.onLine) return;
     sending = true;
     let sent = 0, refused = 0;
@@ -149,7 +160,7 @@
   }
   window.MjOffline = {
     async clear() {
-      try { localStorage.removeItem(BOX); localStorage.removeItem('mj-timetable'); } catch { /* */ }
+      try { localStorage.removeItem(BOX); localStorage.removeItem('mj-timetable'); localStorage.removeItem('mj-owner'); } catch { /* */ }
       if (hasCache) for (const k of await caches.keys()) if (k.startsWith('mj-')) await caches.delete(k);
     },
     flush, pending: () => outbox().length,

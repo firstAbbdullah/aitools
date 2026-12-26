@@ -349,6 +349,7 @@
 
   // ---------------------------------------------------------------- شهادات الشكر والتقدير
   async function certificates() {
+    const TT = s => (window.MJTerms ? window.MJTerms.t(s) : s);  // an institute's words in the boxes too (terms.js)
     if (!roster.length) { box().innerHTML = noRoster(); return; }
     let K;
     try { K = await ctx.call('/profile/certificates/kit'); } catch (err) { msg(err.message, true); return; }
@@ -381,7 +382,7 @@
           <label class="field">الشهادة لـ<select id="ct-gender"><option value="m">طالب</option><option value="f">طالبة</option></select></label>
           <label class="field ct-wide">نص الشهادة<textarea id="ct-text" rows="4" maxlength="${L.cert_text}"></textarea></label>
           <p class="hint ct-wide">يُستبدل {الاسم} باسم كل طالب، و{الصف} باسم الصف.</p>
-          <label class="field">الصفة<input type="text" id="ct-role" maxlength="60" value="معلم المادة"></label>
+          <label class="field">الصفة<input type="text" id="ct-role" maxlength="60" value="${esc(TT('معلم المادة'))}"></label>
           <label class="field">الاسم تحت التوقيع<input type="text" id="ct-signer" maxlength="80" placeholder="يُؤخذ من ملفك الشخصي إن تركته فارغًا"></label>
           <label class="field">التاريخ<input type="text" id="ct-date" maxlength="40" value="${esc(hijri)}"></label>
         </div>
@@ -413,11 +414,11 @@
       </section>`;
     const text = $('#ct-text');
     const occ = () => K.occasions.find(o => o.id === $('#ct-occ').value);
-    const ready = () => [...Object.values(CFG.certificate), ...K.occasions.flatMap(o => [o.m, o.f])];
-    const setText = () => { const o = occ(); text.value = o ? o[$('#ct-gender').value] : CFG.certificate[$('#ct-gender').value]; };
+    const ready = () => [...Object.values(CFG.certificate), ...K.occasions.flatMap(o => [o.m, o.f])].map(TT);
+    const setText = () => { const o = occ(); text.value = TT(o ? o[$('#ct-gender').value] : CFG.certificate[$('#ct-gender').value]); };
     setText();
     $('#ct-gender').onchange = () => { if (ready().includes(text.value) || !text.value.trim()) setText(); };
-    $('#ct-occ').onchange = () => { const o = occ(); if (!o) return; $('#ct-title').value = o.title; setText(); };
+    $('#ct-occ').onchange = () => { const o = occ(); if (!o) return; $('#ct-title').value = TT(o.title); setText(); };
     // ---- the design: twelve ready ones, or the teacher's own background ----
     const drawDesigns = () => {
       $('#ct-designs').innerHTML = Object.entries(K.designs).map(([k, n]) => `<button type="button" role="radio" aria-checked="${style.design === k}" class="ct-cd-tile${style.design === k ? ' on' : ''}" data-design="${k}">
