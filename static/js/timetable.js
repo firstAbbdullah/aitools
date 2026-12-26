@@ -34,7 +34,7 @@
     const list = tt.periods.map((p, i) => ({i, ...p, cell: tt.cells[`${day}-${i}`]})).filter(p => p.cell);
     const cur = list.find(p => mins(p.start) <= t && t < mins(p.end));
     const next = list.find(p => mins(p.start) > t);
-    const one = p => p && {i: p.i, start: p.start, end: p.end, grade: p.cell.grade, gname: name(p.cell.grade), subject: p.cell.subject, at: mins(p.start) - t};
+    const one = p => p && {i: p.i, start: p.start, end: p.end, grade: p.cell.grade, gname: name(p.cell.grade), subject: p.cell.subject, room: p.cell.room || '', at: mins(p.start) - t};
     return {cur: one(cur), next: one(next), day, date: now.toDateString()};
   }
 
@@ -49,7 +49,7 @@
       bar.className = 'tt-bar no-print'; bar.setAttribute('role', 'status');
       document.getElementById('main').before(bar);
     }
-    const what = p => `<bdi>${esc(p.gname)}</bdi>${p.subject ? ` · <bdi>${esc(p.subject)}</bdi>` : ''}`;
+    const what = p => `<bdi>${esc(p.gname)}</bdi>${p.subject ? ` · <bdi>${esc(p.subject)}</bdi>` : ''}${p.room ? ` · <bdi>${esc(p.room)}</bdi>` : ''}`;
     const parts = [];
     if (w.cur) parts.push(`<span><b>الآن: الحصة ${ORD[w.cur.i] || w.cur.i + 1}</b> · ${what(w.cur)} <span class="muted">· تنتهي ${clock(w.cur.end)}</span></span>`);
     if (w.next && w.next.at <= 60) parts.push(`<span><b>الحصة الجاية بعد ${inMins(Math.ceil(w.next.at))}</b> · ${what(w.next)} <span class="muted">· ${clock(w.next.start)}</span></span>`);
@@ -73,7 +73,7 @@
       if (localStorage.getItem(id)) return;
       try { localStorage.setItem(id, '1'); } catch { /* */ }
       try {
-        const n = new Notification(`الحصة ${ORD[w.next.i] || ''} بعد ${inMins(tt.notify)}`, {body: `${w.next.gname}${w.next.subject ? ' — ' + w.next.subject : ''} · ${clock(w.next.start)}`, tag: id, icon: '/static/img/icon-192.png'});
+        const n = new Notification(`الحصة ${ORD[w.next.i] || ''} بعد ${inMins(tt.notify)}`, {body: `${w.next.gname}${w.next.subject ? ' — ' + w.next.subject : ''}${w.next.room ? ' · ' + w.next.room : ''} · ${clock(w.next.start)}`, tag: id, icon: '/static/img/icon-192.png'});
         n.onclick = () => { window.focus(); location.href = `/classes#g${w.next.grade}-attendance`; };
       } catch { /* */ }
       setTimeout(plan, 61000);
@@ -112,6 +112,7 @@
     const cellsToday = tt.periods.filter((_, i) => tt.cells[`${day}-${i}`]).length;
     box.innerHTML = `<div class="row between"><h2 id="tt-h" style="margin:0">جدول حصصي</h2><span class="muted qb-saved" id="tt-saved" aria-live="polite"></span></div>
       <p class="muted">اختر لكل حصة الصف والمادة. يظهر لك شريط بالحصة الحالية والجاية في كل صفحات الموقع.</p>
+      ${tt.sent ? `<p class="alert" role="status">هذا الجدول أرسله <bdi>${esc(tt.sent.by)}</bdi> ${esc(new Date(tt.sent.at).toLocaleDateString('ar-SA-u-ca-gregory', {day: 'numeric', month: 'long'}))}. تقدر تعدّل عليه، وإذا أرسل جدولًا جديدًا يحلّ محلّ هذا.</p>` : ''}
       ${nGrades ? '' : '<p class="alert">أضف صفوفك أولًا، ثم وزّعها على الحصص.</p>'}
       <div class="tt-days" role="tablist">${d.days.map((n, i) => `<button type="button" role="tab" class="tt-day${i === day ? ' on' : ''}" aria-selected="${i === day}" data-ttday="${i}">${n}<small>${tt.periods.filter((_, k) => tt.cells[`${i}-${k}`]).length || ''}</small></button>`).join('')}</div>
       <div class="tt-rows">${tt.periods.map((p, i) => { const c = tt.cells[`${day}-${i}`] || {};
@@ -119,7 +120,8 @@
         return `<div class="tt-row${c.grade ? ' set' : ''}"><span class="tt-num">${ORD[i] || i + 1}<small>${clock(p.start)} – ${clock(p.end)}</small></span>
           <select data-ttg="${i}" aria-label="صف الحصة ${ORD[i] || i + 1}"><option value="">— فراغ —</option>${d.grades.map(g => `<option value="${g.id}" ${g.id === c.grade ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
           <input type="text" maxlength="40" data-tts="${i}" value="${esc(c.subject || '')}" placeholder="المادة" list="tt-subs-${i}" aria-label="مادة الحصة ${ORD[i] || i + 1}" ${c.grade ? '' : 'disabled'}>
-          <datalist id="tt-subs-${i}">${subs.map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>`; }).join('')}</div>
+          <datalist id="tt-subs-${i}">${subs.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+          <input type="text" maxlength="30" class="tt-room" data-ttr="${i}" value="${esc(c.room || '')}" placeholder="القاعة" aria-label="قاعة الحصة ${ORD[i] || i + 1}" ${c.grade ? '' : 'disabled'}></div>`; }).join('')}</div>
       ${cellsToday ? `<button type="button" class="btn ghost sm" id="tt-copy">نسخ حصص ${d.days[day]} إلى…</button><div id="tt-copy-to" class="row hidden"></div>` : ''}
       <details class="tt-more"><summary>أوقات الحصص والتنبيه</summary>
         <div class="tt-times">${tt.periods.map((p, i) => `<div class="row"><span class="tt-num">${ORD[i] || i + 1}</span>
@@ -148,6 +150,7 @@
       draw(); save();
     }; });
     box.querySelectorAll('[data-tts]').forEach(i => { i.oninput = () => { const c = tt.cells[`${day}-${i.dataset.tts}`]; if (c) { c.subject = i.value; save(); } }; });
+    box.querySelectorAll('[data-ttr]').forEach(i => { i.oninput = () => { const c = tt.cells[`${day}-${i.dataset.ttr}`]; if (c) { c.room = i.value; save(); } }; });
     const copy = box.querySelector('#tt-copy');
     if (copy) copy.onclick = () => {
       const to = box.querySelector('#tt-copy-to'); to.classList.remove('hidden');

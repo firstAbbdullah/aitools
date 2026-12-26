@@ -46,6 +46,7 @@ import quizzes
 import behaviour
 import remedial
 import timetable
+import org_timetable
 import school_calendar
 import monthly
 import terms
@@ -385,6 +386,60 @@ def _principal(request: Request) -> tuple[dict, dict]:
     if not school:
         raise HTTPException(403, "هذه الصفحة لمدير المدرسة أو المعهد.")
     return user, school
+
+
+def _scheduler(request: Request) -> tuple[dict, dict]:
+    """The manager or the vice (مشرف التدريب): the ones who set the members' timetables."""
+    user = auth.require_user(request)
+    org = billing.org_of(user["id"])
+    if not org or user.get("school_role") not in org_timetable.EDITORS:
+        raise HTTPException(403, "جداول الأعضاء يضعها المدير أو الوكيل أو مشرف التدريب.")
+    return user, billing.get_school(org["id"])
+
+
+@app.get("/school/timetables", response_class=HTMLResponse)
+async def org_timetables_page(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        return login_redirect("/school/timetables")
+    org = await run_in_threadpool(billing.org_of, user["id"])
+    school = await run_in_threadpool(billing.get_school, org["id"]) if org and user.get("school_role") in org_timetable.EDITORS else None
+    return templates.TemplateResponse(request, "org_timetable.html", {
+        "user": user, "is_admin": auth.is_admin(request), "page": "org-timetable", "school": school})
+
+
+@app.get("/school/api/timetables")
+async def org_timetables_get(request: Request):
+    _, school = await run_in_threadpool(_scheduler, request)
+    return await run_in_threadpool(org_timetable.state, school["id"])
+
+
+@app.put("/school/api/timetables/setup")
+async def org_timetables_setup(request: Request):
+    _, school = await run_in_threadpool(_scheduler, request)
+    body = await _json_body(request)
+    try:
+        return await run_in_threadpool(org_timetable.set_setup, school["id"], body.get("rooms"), body.get("periods"))
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.get("/school/api/timetables/{member_id}/courses")
+async def org_timetables_courses(member_id: int, request: Request):
+    _, school = await run_in_threadpool(_scheduler, request)
+    if member_id not in {m["id"] for m in school["members"]}:
+        raise HTTPException(404, "هذا الحساب ليس من الأعضاء.")
+    return {"courses": [g["name"] for g in await run_in_threadpool(db.bank_tree, member_id) if not g["archived"]]}
+
+
+@app.put("/school/api/timetables/{member_id}")
+async def org_timetables_send(member_id: int, request: Request):
+    user, school = await run_in_threadpool(_scheduler, request)
+    by = f"{user.get('full_name') or user['username']}"
+    try:
+        return await run_in_threadpool(org_timetable.send, school["id"], member_id, (await _json_body(request)).get("cells"), by)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.get("/school", response_class=HTMLResponse)

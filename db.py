@@ -322,7 +322,7 @@ USER_COLUMNS = {
 }
 
 
-SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
+SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT", "timetable": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
 GRADE_COLUMNS = {"archived": "TEXT"}  # the school year a grade was archived in (ترحيل الصفوف); NULL: a grade of this year
 
 

@@ -17,6 +17,10 @@
     </div>
   </header>
   <div id="sc-warn"></div>
+  <section class="card row between">
+    <div><h2 style="margin:0">جداول المعلمين</h2><p class="muted" style="margin:4px 0 0">ضع جدول كل معلم بالقاعات وأرسله له جاهزًا. يقدر يضعها {{ "مشرف التدريب" if school.kind == "institute" else "الوكيل" }} أيضًا.</p></div>
+    <a class="btn secondary" href="/school/timetables">فتح الجداول</a>
+  </section>
   <section class="card" id="sc-invite">
     <h2>دعوة {{ school.words.members }}</h2>
     <p class="muted">أنشئ رابط الدعوة وأرسله في مجموعة {{ school.words.members }}. من يفتحه ويسجّل دخوله ينضم لـ{{ school.words.org }} وتُفتح له الباقة. إنشاء رابط جديد يوقف الرابط السابق.</p>

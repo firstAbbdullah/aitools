@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}جداول المعلمين — منجزي{% endblock %}
+{% block content %}
+{% if not school %}
+  <section class="notfound">
+    <h1>جداول المعلمين يضعها المدير أو الوكيل</h1>
+    <p class="muted">هذه الصفحة لمدير المدرسة ووكيلها، ولمدير المعهد ومشرف التدريب.</p>
+    <div class="row notfound-go"><a class="btn" href="/classes">صفوفي</a></div>
+  </section>
+{% else %}
+  <header class="page-head">
+    <div>
+      <p class="kicker">{{ school.name }}</p>
+      <h1>جداول المعلمين</h1>
+      <p class="muted">ضع جدول كل معلم: الصف والمادة والقاعة لكل حصة، ثم أرسله. يصل لصفحة «صفوفي» عنده جاهزًا، ويقدر يعدّل عليه بعدها.</p>
+    </div>
+  </header>
+  <section class="card" id="ot-setup">
+    <h2>القاعات وأوقات الحصص</h2>
+    <p class="muted">القاعات التي تختار منها لكل حصة؛ أضف ما تحتاج منها. وأوقات الحصص واحدة لكل الجداول.</p>
+    <div class="ot-rooms" id="ot-rooms"></div>
+    <div class="row">
+      <input type="text" id="ot-room-name" maxlength="30" placeholder="اسم القاعة (اختياري)" aria-label="اسم القاعة">
+      <button type="button" class="btn secondary sm" id="ot-room-add">+ قاعة</button>
+      <button type="button" class="btn ghost sm" id="ot-room-many">إضافة عدة قاعات…</button>
+    </div>
+    <div class="row hidden" id="ot-many-row">
+      <label class="field">عدد القاعات<input type="number" id="ot-many" min="1" max="80" value="5"></label>
+      <button type="button" class="btn sm" id="ot-many-go">إضافة</button>
+    </div>
+    <details class="tt-more"><summary>أوقات الحصص</summary>
+      <div class="tt-times" id="ot-times"></div>
+      <button type="button" class="btn ghost sm" id="ot-time-add">+ حصة</button>
+    </details>
+    <div class="row"><button type="button" class="btn" id="ot-setup-save">حفظ القاعات والأوقات</button></div>
+    <div id="ot-setup-msg"></div>
+  </section>
+  <section class="card" id="ot-week">
+    <h2>جدول معلم</h2>
+    <label class="field">المعلم<select id="ot-member"></select></label>
+    <p class="muted" id="ot-sent"></p>
+    <div class="tt-days" id="ot-days" role="tablist"></div>
+    <div class="tt-rows" id="ot-rows"></div>
+    <datalist id="ot-courses"></datalist>
+    <div class="row"><button type="button" class="btn ghost sm" id="ot-copy">نسخ حصص هذا اليوم لكل الأيام</button></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn" id="ot-send">حفظ وإرسال الجدول</button></div>
+    <div id="ot-msg"></div>
+  </section>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if school %}<script src="{{ static_url('js/org_timetable.js') }}" defer></script>{% endif %}{% endblock %}

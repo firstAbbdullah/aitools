@@ -38,6 +38,7 @@
             <a href="/portfolio" role="menuitem">{{ icon("portfolio", 17) }} ملف الإنجاز</a>
             <a href="/classes" role="menuitem">{{ icon("exam_builder", 17) }} صفوفي</a>
             {% if user.school_role == 'principal' %}<a href="/school" role="menuitem">{{ icon("shield", 17) }} مدرستي</a>{% endif %}
+            {% if user.school_role in ('principal', 'vice') %}<a href="/school/timetables" role="menuitem">{{ icon("trainer_schedule", 17) }} جداول المعلمين</a>{% endif %}
             <a href="/profile#plan" role="menuitem">{{ icon("id", 17) }} اشتراكي</a>
             <a href="/" role="menuitem">{{ icon("grid", 17) }} الأدوات</a>{% endif %}
             {% if is_admin %}<a href="/admin" role="menuitem">{{ icon("shield", 17) }} لوحة التحكم</a>{% endif %}

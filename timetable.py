@@ -41,8 +41,14 @@ def clean(data, grade_ids: set[int]) -> dict:
             continue
         if gid in grade_ids:
             cells[key] = {"grade": gid, "subject": text(c.get("subject"), 40)}
+            if text(c.get("room"), 30):
+                cells[key]["room"] = text(c.get("room"), 30)
     try:
         notify = int(data.get("notify", 5))
     except (TypeError, ValueError):
         notify = 5
-    return {"periods": periods, "cells": cells, "notify": notify if notify in NOTIFY else 5, "bar": data.get("bar") is not False}
+    out = {"periods": periods, "cells": cells, "notify": notify if notify in NOTIFY else 5, "bar": data.get("bar") is not False}
+    sent = data.get("sent")  # the week the vice or the training supervisor sent (org_timetable.py)
+    if isinstance(sent, dict) and sent.get("at"):
+        out["sent"] = {"by": text(sent.get("by"), 80), "at": text(sent.get("at"), 40)}
+    return out

@@ -279,6 +279,7 @@ def get_school(sid: int) -> dict | None:
                                                     WHERE school_id=? ORDER BY school_role='principal' DESC, full_name, username""", (sid,))]
     s.pop("invite_hash", None)
     s.pop("calendar", None)
+    s.pop("timetable", None)
     now = _now()
     kind = kind_of(s)
     names = roles(kind)
