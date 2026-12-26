@@ -3231,3 +3231,4 @@ div.ot-gh{cursor:default}
 .legal-head{margin:6px 0 18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .legal-head h1{margin:4px 0 6px}
 .legal-head .eyebrow{margin:0;color:var(--accent);font-weight:700;font-size:.85rem}
+.accept-row{align-items:flex-start;line-height:1.7}.accept-row input{margin-top:4px}

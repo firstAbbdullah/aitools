@@ -144,6 +144,7 @@
   };
   dlg.addEventListener('close', () => { $('login-title').textContent = 'تسجيل الدخول'; if (afterCode) { const f = afterCode; afterCode = null; f(); } });
 
+  $('reg-accept')?.addEventListener('change', e => { if (e.target.checked) show('user-msg', ''); });
   $('user-form').onsubmit = async e => {
     e.preventDefault();
     const f = e.target, btn = $('user-submit');
@@ -152,6 +153,8 @@
       const weak = window.PasswordPolicy?.problem(f.password.value, body.username);
       if (weak) { f.password.focus(); return show('user-msg', weak); }
       if (f.password.value !== f.confirm.value) return show('user-msg', 'تأكيد كلمة المرور غير مطابق.');
+      if (!f.accept.checked) { f.accept.focus(); return show('user-msg', 'وافق على شروط الاستخدام وسياسة الخصوصية لإنشاء الحساب.'); }
+      body.accept = true;
       body.full_name = f.full_name.value.trim();
       const aud = f.querySelector('input[name="audience"]:checked')?.value;
       if (aud) body.audience = aud;

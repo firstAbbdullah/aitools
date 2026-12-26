@@ -909,6 +909,8 @@ def _user_json(user: dict) -> dict:
 async def user_register(request: Request):
     body = await _json_body(request)
     auth.guard_register(request)
+    if body.get("accept") is not True:  # the box under the form: the terms and the privacy policy, read and accepted
+        raise HTTPException(400, "وافق على شروط الاستخدام وسياسة الخصوصية لإنشاء الحساب.")
     # a password the policy refuses is a typing matter: answered at once, not counted as a failed sign-up
     weak = passwords.problem(str(body.get("password") or "")[:200], str(body.get("username") or "")[:64])
     if weak:
@@ -925,7 +927,8 @@ async def user_register(request: Request):
         if body["audience"] in audience.TEACHING:
             await run_in_threadpool(billing.start_trial, user["id"])
     storage.track("user_register")
-    await run_in_threadpool(activity.record, request, user["id"], "register")
+    await run_in_threadpool(activity.record, request, user["id"], "register",
+                            f"الموافقة على شروط الاستخدام وسياسة الخصوصية (نسخة {LEGAL_UPDATED})")
     code = await run_in_threadpool(db.new_recovery_code, user["id"])
     response = JSONResponse({"ok": True, "user": _user_json(user), "recovery_code": code})
     auth.start_user_session(response, user, request)

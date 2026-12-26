@@ -25,7 +25,7 @@ def test_every_card_says_who_it_is_for_and_the_data_organiser_is_for_everyone():
 
 def test_the_kind_chosen_at_sign_up_is_kept_and_can_be_changed():
     c = _fresh()
-    r = c.post("/auth/register", json={"username": "aud_student", "password": PASSWORD, "audience": "trainer"})
+    r = c.post("/auth/register", json={"accept": True, "username": "aud_student", "password": PASSWORD, "audience": "trainer"})
     assert r.status_code == 200, r.text
     signed = browser("aud_student")
     assert re.search(r'server = \{[^}]*"audience": "trainer"', signed.get("/").text)
@@ -39,7 +39,7 @@ def test_the_kind_chosen_at_sign_up_is_kept_and_can_be_changed():
 
 def test_hidden_tools_still_work():
     c = _fresh()
-    c.post("/auth/register", json={"username": "aud_staff", "password": PASSWORD, "audience": "teacher"})
+    c.post("/auth/register", json={"accept": True, "username": "aud_staff", "password": PASSWORD, "audience": "teacher"})
     signed = browser("aud_staff")
     assert signed.get("/").status_code == 200 and 'data-tool-tab="study_timer"' in signed.get("/").text
 
@@ -52,7 +52,7 @@ def test_teacher_and_trainer_apart():
     c = _fresh()
     page = c.get("/").text
     assert 'value="teacher"' in page and 'value="trainer"' in page and 'value="student"' not in page and 'value="staff"' not in page and "معلم أو مدرب" not in page.split('name="audience"')[0][-400:]
-    assert c.post("/auth/register", json={"username": "aud_trainer", "password": PASSWORD, "audience": "trainer"}).status_code == 200
+    assert c.post("/auth/register", json={"accept": True, "username": "aud_trainer", "password": PASSWORD, "audience": "trainer"}).status_code == 200
     t = browser("aud_trainer")
     home = t.get("/").text
     assert "aud = 'teacher'" in home  # shown the teacher's tools

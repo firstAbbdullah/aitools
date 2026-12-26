@@ -21,7 +21,7 @@ def test_pricing_page_and_paywall_off_by_default(guest, make_user):
 
 
 def test_trial_starts_for_a_teacher(guest):
-    r = guest.post("/auth/register", json={"username": "trialteacher", "password": PASSWORD, "confirm": PASSWORD, "audience": "teacher"})
+    r = guest.post("/auth/register", json={"accept": True, "username": "trialteacher", "password": PASSWORD, "confirm": PASSWORD, "audience": "teacher"})
     assert r.status_code == 200
     st = guest.get("/profile/plan").json()
     assert st["trial_ends"] and st["access"]["teacher"] == {"active": True, "until": st["trial_ends"], "via": "trial"}

@@ -5,7 +5,7 @@ NEW = "Another-Pass-2027!"
 
 
 def test_register_gives_a_recovery_code_that_resets_the_password(guest):
-    r = guest.post("/auth/register", json={"username": "recoverme", "password": PASSWORD, "confirm": PASSWORD})
+    r = guest.post("/auth/register", json={"accept": True, "username": "recoverme", "password": PASSWORD, "confirm": PASSWORD})
     assert r.status_code == 200, r.text
     code = r.json()["recovery_code"]
     assert len(code) == 19 and code.count("-") == 3
@@ -57,3 +57,12 @@ def test_public_pages(guest):
     assert guest.get("/manifest.webmanifest").json()["name"] == "منجزي"
     home = guest.get("/").text
     assert '<meta name="description"' in home and 'og:image' in home and 'href="/admin"' not in home
+
+
+def test_sign_up_needs_the_terms_accepted(guest):
+    r = guest.post("/auth/register", json={"username": "noaccept", "password": PASSWORD})
+    assert r.status_code == 400 and "شروط الاستخدام" in r.json()["detail"]
+    assert guest.post("/auth/register", json={"accept": "yes", "username": "noaccept", "password": PASSWORD}).status_code == 400
+    ok = guest.post("/auth/register", json={"accept": True, "username": "noaccept", "password": PASSWORD})
+    assert ok.status_code == 200
+    assert "الموافقة على شروط الاستخدام" in guest.get("/profile/activity").text
