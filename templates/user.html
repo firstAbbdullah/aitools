@@ -111,6 +111,7 @@
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
           <span class="tc-kind">{{ kit.kind }}</span>
+          {% if ratings.get(t.id) %}<span class="tc-rate" title="متوسط {{ ratings[t.id].avg }} من {{ ratings[t.id].n }} تقييم">★ {{ ratings[t.id].avg }}</span>{% endif %}
         </span>
         <span class="tc-art">{{ art(t.id) }}</span>
         <span class="tool-text"><strong class="tool-name">{{ t.name }}</strong><span class="tool-desc">{{ t.description }}</span></span>
@@ -145,12 +146,14 @@
   {% for t in tools %}
   <section class="tool-panel hidden" id="panel-{{ t.id }}" data-tool="{{ t.id }}" role="tabpanel">
     {% include t.template %}
+    <div class="rate-box no-print" data-rate="{{ t.id }}" data-mine="{{ my_ratings.get(t.id, 0) }}"{% if ratings.get(t.id) %} data-sum='{{ ratings[t.id] | tojson }}'{% endif %}></div>
   </section>
   {% endfor %}
 </section>
 {% endblock %}
 
 {% block scripts %}
+{% if tour %}<script>window.MJ_TOUR = true;</script>{% endif %}
 {% if profile %}<script>window.PROFILE = {{ profile | tojson }};</script>
 <script src="{{ static_url('js/profile.js') }}" defer></script>{% endif %}
 <script>

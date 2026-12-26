@@ -66,6 +66,31 @@ CREATE TABLE IF NOT EXISTS password_requests (
     note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tool_ratings (
+    user_id INTEGER NOT NULL,
+    tool_id TEXT NOT NULL,
+    stars INTEGER NOT NULL,
+    comment TEXT NOT NULL DEFAULT '',
+    hidden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, tool_id)
+);
+CREATE TABLE IF NOT EXISTS suggestions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    text TEXT NOT NULL,
+    page TEXT NOT NULL DEFAULT '',
+    done INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS referral_rewards (
+    referred_id INTEGER PRIMARY KEY,
+    referrer_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS referral_rewards_referrer ON referral_rewards(referrer_id);
 CREATE TABLE IF NOT EXISTS deletion_requests (
     user_id INTEGER PRIMARY KEY,
     note TEXT NOT NULL DEFAULT '',
@@ -341,6 +366,8 @@ USER_COLUMNS = {
     "name_changes": "TEXT",  # JSON list of when the full name was changed (two a year: one account, one teacher)
     "school_id": "INTEGER",  # the account's current school or institute (of its memberships; the menu switches it)
     "school_role": "TEXT",  # its role there: 'principal', 'vice', 'counselor' or 'teacher' (as in memberships)
+    "ref_code": "TEXT",  # the account's invite code (made the first time its invite link is shown)
+    "referred_by": "INTEGER",  # who invited this account (from their link, at sign-up)
     "trial_ends": "TEXT",  # end of the free trial of the teacher plan (set when the account first picks «معلم»)  # the hash of the account's recovery code (shown once, used if the password is forgotten)  # colours picked by hand from the logo (JSON {"primary", "secondary"}); NULL: the logo's own
 }
 
@@ -753,6 +780,10 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM user_devices WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM password_requests WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM deletion_requests WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM tool_ratings WHERE user_id=?", (uid,))
+        conn.execute("UPDATE suggestions SET user_id=NULL WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM referral_rewards WHERE referrer_id=?", (uid,))
+        conn.execute("UPDATE users SET referred_by=NULL WHERE referred_by=?", (uid,))
     return True, row["logo_file"]
 
 
@@ -1255,7 +1286,7 @@ def delete_user_files(uid: int) -> list[str]:
 # ---------- interface preferences ----------
 
 UI_PREFS = {"theme": ("light", "dark"), "accent": ("green", "teal", "ink", "clay"), "density": ("comfortable", "compact"), "size": ("s", "m", "l"),
-            "audience": ("teacher", "trainer")}
+            "audience": ("teacher", "trainer"), "tour": ("done",)}
 
 
 def clean_prefs(raw) -> dict:

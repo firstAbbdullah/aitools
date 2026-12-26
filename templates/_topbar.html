@@ -44,7 +44,8 @@
             {% if user.school_role in ('principal', 'vice') %}<p class="menu-sec">المدرسة</p>
             <a href="{{ '/school' if user.school_role == 'principal' else '/school/sections' }}" role="menuitem">{{ icon("shield", 17) }} إدارة المدرسة</a>{% endif %}
             <p class="menu-sec">الحساب</p>
-            <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف والاشتراك</a>{% endif %}
+            <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف والاشتراك</a>
+            <a href="/?tour=1" role="menuitem">{{ icon("tour", 17) }} الجولة التعريفية</a>{% endif %}
             {% if is_admin %}<a href="/admin" role="menuitem">{{ icon("shield", 17) }} لوحة التحكم</a>{% endif %}
             {% if user %}<button type="button" role="menuitem" id="account-install" hidden>{{ icon("download", 17) }} ثبّت التطبيق على جهازك</button>{% endif %}
             <button type="button" role="menuitem" id="account-logout">{{ icon("logout", 17) }} تسجيل الخروج</button>

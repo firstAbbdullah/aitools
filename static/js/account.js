@@ -155,6 +155,7 @@
       if (f.password.value !== f.confirm.value) return show('user-msg', 'تأكيد كلمة المرور غير مطابق.');
       if (!f.accept.checked) { f.accept.focus(); return show('user-msg', 'وافق على شروط الاستخدام وسياسة الخصوصية لإنشاء الحساب.'); }
       body.accept = true;
+      try { const ref = localStorage.getItem('mj-ref'); if (ref) body.ref = ref; } catch (_) {}
       body.full_name = f.full_name.value.trim();
       const aud = f.querySelector('input[name="audience"]:checked')?.value;
       if (aud) body.audience = aud;
@@ -163,6 +164,7 @@
     try {
       const r = await post(mode === 'register' ? '/auth/register' : '/auth/login', body);
       if (r.weak_password) sessionStorage.setItem('pw-weak', '1');  // shown once the page has reloaded
+      if (mode === 'register') { try { localStorage.removeItem('mj-ref'); } catch (_) {} }
       if (mode === 'register' && r.recovery_code) return showCode(r.recovery_code, finish);
       show('user-msg', 'تم تسجيل الدخول.', true);
       finish();

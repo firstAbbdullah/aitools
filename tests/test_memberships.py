@@ -127,7 +127,7 @@ def test_account_menu_without_duplicates():
     menu = page[page.index('id="account-dropdown"'):page.index('id="account-logout"')]
     links = re.findall(r'<a href="([^"]+)" role="menuitem"( class="m-only")?', menu)
     wide = [h for h, m in links if not m]
-    assert wide == ["/classes", "/portfolio", "/profile"] and len(set(wide)) == len(wide)
+    assert wide == ["/classes", "/portfolio", "/profile", "/?tour=1"] and len(set(wide)) == len(wide)
     assert {h for h, m in links if m} == {"/", "/my-files", "/pipelines"}  # for a phone, where the top bar hides them
     assert "/profile#plan" not in menu and "إدارة المدرسة" not in menu  # a teacher manages nothing
     assert "مدرب · معهد الثاني" in menu and "التبديل إلى مدرسة الأولى" in menu  # the latest joined is current

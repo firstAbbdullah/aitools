@@ -23,7 +23,7 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-insights">نظرة عامة</a><a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-cal">التقويم الدراسي</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-insights">نظرة عامة</a><a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-feedback">التقييمات</a><a href="#sec-cal">التقويم الدراسي</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
@@ -63,6 +63,21 @@
     <div class="row between"><h2>طلبات حذف الحساب</h2><span class="badge no" id="delreq-count">0</span></div>
     <p class="muted">مستخدمون طلبوا حذف حساباتهم وبياناتهم. «حذف الحساب» يحذفه نهائيًا بكل ملفاته وبياناته.</p>
     <div class="table-wrap"><table class="list"><thead><tr><th>المستخدم</th><th>الجهة</th><th>الملاحظة</th><th>وقت الطلب</th><th>إجراءات</th></tr></thead><tbody id="delreq-body"></tbody></table></div>
+  </section>
+
+  <section class="card" id="sec-feedback">
+    <div class="row between"><h2>التقييمات والاقتراحات والدعوات</h2>
+      <label class="toggle-row"><span>إظهار التقييمات للمستخدمين</span><label class="toggle"><input type="checkbox" id="fb-public"><span></span></label></label></div>
+    <p class="muted">تظهر نجوم الأداة على بطاقتها من <span id="fb-min">3</span> تقييمات فأكثر. «إخفاء» يُبعد التقييم عن المتوسط وعن المستخدمين.</p>
+    <h3>متوسط كل أداة</h3>
+    <div class="table-wrap"><table class="list"><thead><tr><th>الأداة</th><th>المتوسط</th><th>عدد التقييمات</th></tr></thead><tbody id="fb-sum"></tbody></table></div>
+    <h3>التقييمات</h3>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المستخدم</th><th>الأداة</th><th>النجوم</th><th>التعليق</th><th>التاريخ</th><th>إجراءات</th></tr></thead><tbody id="fb-rates"></tbody></table></div>
+    <h3>الاقتراحات</h3>
+    <div class="table-wrap"><table class="list"><thead><tr><th>من</th><th>الاقتراح</th><th>الصفحة</th><th>التاريخ</th><th>إجراءات</th></tr></thead><tbody id="fb-sugg"></tbody></table></div>
+    <h3>خصومات الدعوة المستحقة (50% على التجديد)</h3>
+    <p class="muted">عند تجديد اشتراك أحدهم بخصم، اضغط «استُخدم خصم» ليُحسب.</p>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المشترك</th><th>خصومات متاحة</th><th>إجراءات</th></tr></thead><tbody id="fb-disc"></tbody></table></div>
   </section>
 
   <section class="card" id="sec-devices">
@@ -384,6 +399,36 @@ $('delreq-body').onclick = async e => {
   } catch (err) { alert(err.message); }
 };
 loadDelReq();
+
+// ---------- ratings, suggestions, invite discounts ----------
+let FB = null;
+async function loadFeedback() {
+  try { FB = await api('/admin/api/feedback'); } catch (_) { return; }
+  const day = v => new Date(v).toLocaleDateString('ar');
+  $('fb-public').checked = FB.public; $('fb-min').textContent = FB.min_shown;
+  $('fb-sum').innerHTML = FB.summary.map(x => `<tr><td>${esc(x.name)}</td><td>★ ${x.avg}</td><td>${x.n}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">لا توجد تقييمات بعد</td></tr>';
+  $('fb-rates').innerHTML = FB.ratings.map((r, i) => `<tr${r.hidden ? ' class="muted"' : ''}><td><b>${esc(r.username)}</b></td><td>${esc(r.name)}</td><td>${'★'.repeat(r.stars)}</td>
+    <td>${esc(r.comment) || '—'}</td><td>${day(r.updated_at)}</td><td><button class="btn ghost sm" data-fb-hide="${i}">${r.hidden ? 'إظهار' : 'إخفاء'}</button></td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">لا توجد تقييمات بعد</td></tr>';
+  $('fb-sugg').innerHTML = FB.suggestions.map(x => `<tr${x.done ? ' class="muted"' : ''}><td>${x.username ? `<b>${esc(x.username)}</b>` : 'زائر'}</td><td class="fb-text">${esc(x.text)}</td>
+    <td dir="ltr">${esc(x.page)}</td><td>${day(x.created_at)}</td>
+    <td class="actions"><button class="btn secondary sm" data-fb-done="${x.id}" data-v="${x.done ? 0 : 1}">${x.done ? 'إعادة فتح' : 'تم'}</button><button class="btn ghost sm" data-fb-drop="${x.id}">حذف</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">لا توجد اقتراحات بعد</td></tr>';
+  $('fb-disc').innerHTML = FB.discounts.map(x => `<tr><td><b>${esc(x.username)}</b> ${esc(x.full_name)}</td><td>${x.n}</td>
+    <td><button class="btn secondary sm" data-fb-use="${x.user_id}">استُخدم خصم</button></td></tr>`).join('') || '<tr><td colspan="3" class="muted">لا توجد خصومات مستحقة</td></tr>';
+}
+$('fb-public').onchange = async e => { try { await api('/admin/api/feedback', {method: 'POST', body: JSON.stringify({public: e.target.checked})}); } catch (err) { alert(err.message); } };
+$('sec-feedback').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  let body = null;
+  if (b.dataset.fbHide) { const r = FB.ratings[+b.dataset.fbHide]; body = {hide: {user_id: r.user_id, tool_id: r.tool_id, hidden: !r.hidden}}; }
+  else if (b.dataset.fbDone) body = {suggestion: {id: +b.dataset.fbDone, done: b.dataset.v === '1'}};
+  else if (b.dataset.fbDrop) { if (!confirm('حذف الاقتراح؟')) return; body = {suggestion: {id: +b.dataset.fbDrop, delete: true}}; }
+  else if (b.dataset.fbUse) { if (!confirm('تسجيل أن خصمًا واحدًا استُخدم في التجديد؟')) return; body = {use_discount: +b.dataset.fbUse}; }
+  if (!body) return;
+  try { await api('/admin/api/feedback', {method: 'POST', body: JSON.stringify(body)}); loadFeedback(); } catch (err) { alert(err.message); }
+});
+loadFeedback();
 
 // ---------- devices: the limit per account, and the accounts signed out of old devices often ----------
 async function loadDevices() {

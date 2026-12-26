@@ -26,6 +26,7 @@ import branding
 import previews
 import db
 import llm
+import feedback
 import passwords
 import pipelines
 import portfolio
@@ -415,6 +416,8 @@ async def activate_plan(request: Request):
         raise HTTPException(400, str(exc))
     auth._record(request, "activate", True, user["username"])
     await run_in_threadpool(activity.record, request, user["id"], "plan_activated", done["name"])
+    if done["plan"] in feedback.PAID:
+        await run_in_threadpool(feedback.on_subscribed, user["id"])
     return {"ok": True, **done, "status": await run_in_threadpool(billing.status, user["id"])}
 
 
@@ -904,7 +907,9 @@ async def user_page(request: Request):
     ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB, "page": "home",
            "aud_of": audience.of, "audiences": audience.AUDIENCES, "cat_of": audience.cats, "categories": audience.CATEGORIES,
            "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request),
-           "files_count": (await run_in_threadpool(db.count_files, user["id"]))[0] if user else 0}
+           "files_count": (await run_in_threadpool(db.count_files, user["id"]))[0] if user else 0,
+           "ratings": await run_in_threadpool(feedback.summary), "my_ratings": await run_in_threadpool(feedback.mine_all, user["id"]) if user else {},
+           "tour": bool(user) and (user.get("prefs") or {}).get("tour") != "done"}
     for t in tools:
         ctx.update(t.context())
     return templates.TemplateResponse(request, "user.html", ctx)
@@ -961,6 +966,8 @@ async def user_register(request: Request):
         user = dict(user, prefs=await run_in_threadpool(db.set_prefs, user["id"], {"audience": body["audience"]}))
         if body["audience"] in audience.TEACHING:
             await run_in_threadpool(billing.start_trial, user["id"])
+    if body.get("ref"):  # from an invite link: remembered so the inviter's discount can follow
+        await run_in_threadpool(feedback.link_invited, user["id"], str(body["ref"])[:16])
     storage.track("user_register")
     await run_in_threadpool(activity.record, request, user["id"], "register",
                             f"الموافقة على شروط الاستخدام وسياسة الخصوصية (نسخة {LEGAL_UPDATED})")
@@ -1063,6 +1070,92 @@ async def recovery_code_new(request: Request):
     code = await run_in_threadpool(db.new_recovery_code, user["id"])
     await run_in_threadpool(activity.record, request, user["id"], "recovery_code")
     return {"ok": True, "recovery_code": code}
+
+
+# ---------- ratings, suggestions, invitations (feedback.py) ----------
+_suggest_times: dict[str, list[float]] = {}
+
+
+@app.get("/api/ratings/{tool_id}")
+async def rating_mine(request: Request, tool_id: str):
+    user = auth.current_user(request)
+    return {"mine": await run_in_threadpool(feedback.mine, user["id"], tool_id) if user else None,
+            "summary": (await run_in_threadpool(feedback.summary)).get(tool_id)}
+
+
+@app.post("/api/ratings/{tool_id}")
+async def rating_save(request: Request, tool_id: str):
+    user = auth.require_user(request)
+    if tool_id not in REGISTRY and tool_id != "portfolio":
+        raise HTTPException(404, "الأداة غير موجودة.")
+    body = await _json_body(request)
+    try:
+        mine = await run_in_threadpool(feedback.rate, user["id"], tool_id, body.get("stars"), str(body.get("comment") or ""))
+    except feedback.FeedbackError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "mine": mine, "summary": (await run_in_threadpool(feedback.summary)).get(tool_id)}
+
+
+@app.post("/api/suggestions")
+async def suggestion_send(request: Request):
+    import time
+    ip = request.client.host if request.client else ""
+    now = time.time()
+    recent = [t for t in _suggest_times.get(ip, []) if now - t < 3600]
+    if len(recent) >= 10:
+        raise HTTPException(429, "أرسلت اقتراحات كثيرة، حاول بعد قليل.")
+    body = await _json_body(request)
+    user = auth.current_user(request)
+    try:
+        await run_in_threadpool(feedback.suggest, user["id"] if user else None, str(body.get("text") or ""), str(body.get("page") or ""))
+    except feedback.FeedbackError as exc:
+        raise HTTPException(400, str(exc))
+    _suggest_times[ip] = recent + [now]
+    if len(_suggest_times) > 5000:
+        _suggest_times.clear()
+    return {"ok": True}
+
+
+@app.get("/profile/invites")
+async def profile_invites(request: Request):
+    user = auth.require_user(request)
+    d = await run_in_threadpool(feedback.invites, user["id"])
+    return dict(d, link=f"{str(request.base_url).rstrip('/')}/?ref={d['code']}")
+
+
+@app.post("/profile/tour-done")
+async def profile_tour_done(request: Request):
+    user = auth.require_user(request)
+    await run_in_threadpool(db.set_prefs, user["id"], {"tour": "done"})
+    return {"ok": True}
+
+
+@app.get("/admin/api/feedback", dependencies=[Depends(auth.require_admin)])
+async def admin_feedback():
+    def load():
+        names = {t.id: t.name for t in REGISTRY.values()} | {"portfolio": "ملف الإنجاز"}
+        return {"public": feedback.ratings_public(), "min_shown": feedback.MIN_SHOWN,
+                "summary": [{"tool": k, "name": names.get(k, k), **v} for k, v in sorted(feedback.summary(False).items(), key=lambda x: -x[1]["n"])],
+                "ratings": [dict(r, name=names.get(r["tool_id"], r["tool_id"])) for r in feedback.all_ratings()],
+                "suggestions": feedback.suggestions(), "discounts": feedback.discounts_due()}
+    return await run_in_threadpool(load)
+
+
+@app.post("/admin/api/feedback", dependencies=[Depends(auth.require_admin)])
+async def admin_feedback_act(request: Request):
+    body = await _json_body(request)
+    if "public" in body:
+        await run_in_threadpool(feedback.set_ratings_public, bool(body["public"]))
+    if "hide" in body:
+        h = body["hide"] or {}
+        await run_in_threadpool(feedback.hide_rating, int(h.get("user_id") or 0), str(h.get("tool_id") or ""), bool(h.get("hidden")))
+    if "suggestion" in body:
+        x = body["suggestion"] or {}
+        await run_in_threadpool(feedback.mark_suggestion, int(x.get("id") or 0), None if x.get("delete") else bool(x.get("done")))
+    if "use_discount" in body:
+        if not await run_in_threadpool(feedback.use_discount, int(body["use_discount"] or 0)):
+            raise HTTPException(400, "لا يوجد خصم متاح لهذا الحساب.")
+    return {"ok": True}
 
 
 @app.get("/profile/delete-request")

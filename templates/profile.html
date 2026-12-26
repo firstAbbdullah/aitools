@@ -93,6 +93,14 @@
     <div id="fm-groups" aria-live="polite"></div>
   </section>
 
+  <section class="card" id="invites">
+    <h2>ادعُ زملاءك</h2>
+    <p class="muted">أرسل رابطك لزملائك. إذا اشترك أحدهم وأنت مشترك، تحصل على خصم 50% على تجديد اشتراكك، وخصم لكل زميل يشترك.</p>
+    <div class="row inv-link"><input type="text" id="inv-link" readonly dir="ltr" aria-label="رابط الدعوة"><button class="btn secondary sm" type="button" id="inv-copy">نسخ الرابط</button></div>
+    <ul class="inv-stats" id="inv-stats"></ul>
+    <div id="inv-note"></div>
+  </section>
+
   <section class="card" id="plan">
     <div class="row between"><h2>اشتراكي</h2><a class="btn ghost sm" href="/pricing">الباقات والأسعار</a></div>
     <div id="plan-state" class="plan-state"><p class="muted">جارٍ التحميل…</p></div>
@@ -1371,11 +1379,26 @@
     loadDel();
   }
 
+  // ---------- ادعُ زملاءك ----------
+  (async () => {
+    let d; try { d = await call('/profile/invites'); } catch (_) { return; }
+    const inp = document.getElementById('inv-link'); inp.value = d.link;
+    document.getElementById('inv-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(d.link); } catch (_) { inp.select(); document.execCommand('copy'); }
+      toast('نُسخ رابط الدعوة.');
+    };
+    document.getElementById('inv-stats').innerHTML = `<li><b>${d.joined}</b><span>سجّلوا من رابطك</span></li><li><b>${d.subscribed}</b><span>اشتركوا</span></li>
+      <li><b>${d.discounts}</b><span>${d.discounts === 1 ? 'خصم متاح' : 'خصومات متاحة'}</span></li>`;
+    document.getElementById('inv-note').innerHTML = d.discounts
+      ? '<div class="alert ok" role="status">عندك خصم 50% على تجديد اشتراكك. اذكره في ملاحظة التحويل عند التجديد، وتطبّقه الإدارة.</div>'
+      : d.eligible ? '' : '<p class="muted">الخصم لمن عنده اشتراك. إذا اشتركت، يُحسب لك كل زميل يشترك من رابطك بعد ذلك.</p>';
+  })();
+
   // ---------- one section at a time: the links at the top are tabs (the address keeps the section, #my-files…) ----------
   const nav = document.querySelector('.page-nav');
   const links = [...nav.querySelectorAll('a[href^="#"]')];
   // five tabs; the other sections are shown inside one of them (an old address such as #storage still opens its tab)
-  const TAB = {forms: 'identity', storage: 'security', devices: 'security', 'delete-account': 'security', appearance: 'security', audience: 'security', shares: 'activity'};
+  const TAB = {invites: 'plan', forms: 'identity', storage: 'security', devices: 'security', 'delete-account': 'security', appearance: 'security', audience: 'security', shares: 'activity'};
   const sections = [...document.querySelectorAll('main > section.card[id]')];
   nav.setAttribute('role', 'tablist');
   links.forEach(a => { a.setAttribute('role', 'tab'); a.id = 'tab-' + a.hash.slice(1); });

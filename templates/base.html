@@ -86,9 +86,19 @@ window.onToolOpen = function (id, fn) {
     <a href="/pricing">الباقات والاشتراك</a>
     <a href="/privacy">سياسة الخصوصية</a>
     <a href="/terms">شروط الاستخدام</a>
+    <a href="#" data-suggest>اقترح فكرة</a>
     <span class="colophon-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> للانتقال السريع</span>
   </div>
 </footer>
+<dialog class="dialog suggest-dlg" id="suggest-dlg" aria-labelledby="suggest-title">
+  <form method="dialog" id="suggest-form" class="grid">
+    <h2 id="suggest-title">اقترح فكرة</h2>
+    <p class="muted">أداة تحتاجها، أو شيء نحسّنه، أو مشكلة واجهتك. نقرأ كل اقتراح.</p>
+    <label class="field">اقتراحك<textarea name="text" rows="5" maxlength="1500" required></textarea></label>
+    <div id="suggest-msg"></div>
+    <div class="row"><button class="btn" type="submit" value="send">إرسال</button><button class="btn secondary" type="submit" value="cancel" formnovalidate>إلغاء</button></div>
+  </form>
+</dialog>
 <div class="cookie-bar no-print" id="cookie-bar" role="region" aria-label="ملفات تعريف الارتباط" hidden>
   <p>نستخدم ملفات ارتباط ضرورية فقط لتشغيل الموقع وحماية حسابك، ولا نستخدم أي ملفات إعلانية أو أدوات تتبّع. <a href="/privacy#cookies">سياسة الخصوصية</a></p>
   <button class="btn sm" type="button" id="cookie-ok">حسنًا</button>
@@ -113,6 +123,7 @@ window.onToolOpen = function (id, fn) {
 <script src="{{ static_url('js/dl_guard.js') }}" defer></script>
 <script src="{{ static_url('js/password_policy.js') }}" defer></script>
 <script src="{{ static_url('js/account.js') }}" defer></script>
+<script src="{{ static_url('js/feedback.js') }}" defer></script>
 <script src="{{ static_url('js/ui.js') }}" defer></script>
 <script src="{{ static_url('js/workflow.js') }}" defer></script>
 <script src="{{ static_url('js/compare.js') }}" defer></script>
