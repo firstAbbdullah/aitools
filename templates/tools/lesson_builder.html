@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <div class="card no-print" id="lb-upload">
   <h2>مُعدّ الدروس والعروض والأنشطة التفاعلية</h2>
   <p class="muted">ارفع ملف PDF للكتاب أو المذكرة، وحدد الصفحات المطلوبة، واحصل على بنك أسئلة بإجاباته، وشرائح عرض، ومسابقات تفاعلية، واستراتيجيات تدريس جاهزة.</p>
@@ -31,10 +32,12 @@
     </div>
   </div>
   <div class="row" style="margin-top:16px">
+    <button class="btn smart-btn hidden" id="lb-smart" disabled>{{ icon('spark', 16) }} إعداد الدرس بالذكاء الاصطناعي</button>
     <button class="btn" id="lb-run" disabled>إعداد المحتوى</button>
     <button type="button" class="btn secondary" id="lb-manual">أو ابدأ يدويًا دون ملف</button>
     <span class="muted" id="lb-status"></span>
   </div>
+  <p class="muted smart-left hidden" id="lb-smart-left"></p>
   <div id="lb-error"></div>
 </div>
 
@@ -53,6 +56,7 @@
     <div id="lb-warnings"></div>
     <div id="lb-lessons" class="muted" style="margin-top:10px"></div>
     <p class="muted" style="margin:10px 0 0">جميع الحقول قابلة للتعديل، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
+    <p class="smart-foot hidden" id="lb-smart-foot">أُعدّ هذا المحتوى بمساعدة الذكاء الاصطناعي من نص الكتاب؛ راجع الأسئلة وإجاباتها قبل التنزيل.</p>
   </div>
   <div class="tabs no-print" role="tablist">
     <button class="tab active" data-tab="questions">بنك الأسئلة والإجابات</button>

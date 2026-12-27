@@ -20,8 +20,9 @@
     if (f.size > MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${MAX_MB} ميجابايت`);
     state.file = f;
     $('lb-file-list').innerHTML = `<li>${esc(f.name)} <button title="إزالة">✕</button></li>`;
-    $('lb-file-list').querySelector('button').onclick = () => { state.file = null; $('lb-file-list').innerHTML = ''; $('lb-run').disabled = true; };
+    $('lb-file-list').querySelector('button').onclick = () => { state.file = null; $('lb-file-list').innerHTML = ''; $('lb-run').disabled = true; smartButton(); };
     $('lb-run').disabled = false;
+    smartButton();
   }
 
   $('lb-logo-btn').onclick = () => $('lb-logo').click();
@@ -58,7 +59,28 @@
   }
   const NETWORK = 'تعذّر الاتصال بالخادم؛ تحقق من اتصال الإنترنت ثم أعد المحاولة.';
 
-  $('lb-run').onclick = async () => {
+  // the smart preparation: shown when the admin turned it on; subscribers only, a few lessons a day
+  state.smart = {on: false};
+  function smartButton() {
+    const b = $('lb-smart'), st = state.smart, left = $('lb-smart-left');
+    b.classList.toggle('hidden', !st.on);
+    left.classList.toggle('hidden', !st.on);
+    $('lb-run').classList.toggle('secondary', !!(st.on && st.allowed && st.left));
+    if (!st.on) return;
+    b.disabled = !state.file || !st.allowed || !st.left;
+    left.innerHTML = !st.allowed
+      ? (st.reason === 'guest' ? 'الإعداد بالذكاء الاصطناعي للمشتركين: <a href="/login">سجّل دخولك</a>.' : 'الإعداد بالذكاء الاصطناعي للمشتركين: <a href="/pricing">اطّلع على الباقات</a>.')
+      : st.left ? `باقي لك اليوم: ${st.left} من ${st.daily} دروس` : `استخدمت دروسك لليوم (${st.daily}). يتجدد الحد غدًا، وتقدر تستخدم «إعداد المحتوى» الآن.`;
+  }
+  async function loadSmart() {
+    try { const r = await fetch(`/tools/${TOOL}/smart`); if (r.ok) state.smart = await r.json(); } catch (_) {}
+    smartButton();
+  }
+  loadSmart();
+  $('lb-smart').onclick = () => run(true, $('lb-smart'));
+  $('lb-run').onclick = () => run(false, $('lb-run'));
+
+  async function run(smart, btn) {
     showError('');
     if (!state.file) return showError('اختر ملف PDF للكتاب أو المذكرة أولًا.');
     const s = +$('lb-start').value || 0, e = +$('lb-end').value || 0;
@@ -68,7 +90,8 @@
     fd.append('files', state.file);
     [['start_page', 'lb-start'], ['end_page', 'lb-end'], ['level', 'lb-level'], ['questions', 'lb-questions'], ['slides', 'lb-slides']]
       .forEach(([k, id]) => fd.append(k, $(id).value));
-    busy($('lb-run'), true, 'جارٍ إعداد المحتوى...');
+    if (smart) fd.append('ai', '1');
+    busy(btn, true, smart ? 'جارٍ إعداد الدرس...' : 'جارٍ إعداد المحتوى...');
     $('lb-status').textContent = 'قد تستغرق المعالجة دقيقة أو أكثر حسب عدد الصفحات.';
     try {
       const res = await fetch(`/tools/${TOOL}/process`, {method: 'POST', body: fd}).catch(() => { throw new Error(NETWORK); });
@@ -82,8 +105,8 @@
       $('lb-result').classList.remove('hidden');
       $('lb-result').scrollIntoView({behavior: 'smooth'});
     } catch (err) { showError(err.message); }
-    finally { busy($('lb-run'), false); $('lb-status').textContent = ''; }
-  };
+    finally { busy(btn, false); $('lb-status').textContent = ''; if (smart) loadSmart(); else smartButton(); }
+  }
 
   function renderHeader() {
     const p = state.pack;
@@ -91,6 +114,7 @@
     $('lb-summary').innerHTML = `<span class="chip">الأسئلة<b>${count}</b></span><span class="chip">الشرائح<b>${p.slides.length}</b></span>
       <span class="chip">المسابقات<b>${p.quiz.length}</b></span><span class="chip">الاستراتيجيات<b>${p.strategies.length}</b></span>`;
     $('lb-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
+    $('lb-smart-foot').classList.toggle('hidden', !p.meta?.ai);
     $('lb-lessons').innerHTML = p.lessons.length ? '<b>الدروس المستخرجة:</b> ' + p.lessons.map(l => esc(l.title)).join(' • ') : '';
   }
 
@@ -122,8 +146,28 @@
   };
   const select = (label, path, value, items, type) => `<label class="field">${label}<select data-path="${path}" data-type="${type}">${
     items.map(([v, t]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-  const item = (title, path, body) => `<div class="edit-item"><div class="edit-head"><b>${title}</b>
-    <button type="button" class="btn secondary sm" data-del="${path}">حذف</button></div><div class="edit-grid">${body}</div></div>`;
+  const AGAIN = ['mcq', 'true_false', 'short_answer', 'quiz'];
+  const item = (title, path, body) => {
+    const [list, idx] = path.split('.'), it = state.pack[list]?.[+idx] || {};
+    const src = it.page ? ` <span class="q-src">من صفحة ${it.page}</span>` : '';
+    const again = state.pack.meta?.ai && state.pack.meta?.ai_ref && AGAIN.includes(list)
+      ? `<button type="button" class="btn secondary sm" data-again="${path}">↻ سؤال آخر</button>` : '';
+    return `<div class="edit-item"><div class="edit-head"><b>${title}${src}</b>
+    <span class="q-acts">${again}<button type="button" class="btn secondary sm" data-del="${path}">حذف</button></span></div><div class="edit-grid">${body}</div></div>`;
+  };
+  const textOf = q => q.question || q.statement || '';
+  async function again(btn) {
+    const [list, idx] = btn.dataset.again.split('.');
+    busy(btn, true, '...');
+    try {
+      const res = await fetch(`/tools/${TOOL}/smart/again`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ref: state.pack.meta.ai_ref, kind: list, avoid: state.pack[list].map(textOf)})});
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.item?.length) throw new Error(body?.detail || 'تعذّر إعداد سؤال آخر الآن؛ حاول بعد قليل.');
+      state.pack[list][+idx] = body.item[0];
+      render();
+    } catch (err) { busy(btn, false); alert(err.message); }
+  }
   const addBtn = (list, label) => `<button type="button" class="btn secondary sm" data-add="${list}">＋ ${label}</button>`;
 
   const VIEWS = {
@@ -186,7 +230,8 @@
     quiz: () => ({question: '', options: ['', '', '', ''], correct: 1, time: 20}),
   };
   body.addEventListener('click', e => {
-    const del = e.target.closest('[data-del]'), add = e.target.closest('[data-add]');
+    const del = e.target.closest('[data-del]'), add = e.target.closest('[data-add]'), ag = e.target.closest('[data-again]');
+    if (ag) return again(ag);
     if (del) {
       const [list, idx] = del.dataset.del.split('.');
       if (!confirm('حذف هذا العنصر؟')) return;

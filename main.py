@@ -52,6 +52,8 @@ import org_classes
 import portfolio_school
 import portfolio_share
 import portfolio_review
+import lesson_ai
+import lesson_builder
 import student_report
 import school_calendar
 import monthly
@@ -125,6 +127,7 @@ def _terms_config(kind: str | None = None) -> dict | None:
 
 
 templates.env.globals["terms_config"] = _terms_config
+templates.env.globals["smart_on"] = lambda: lesson_ai.switched_on() and llm.available()
 templates.env.globals["pf_waiting"] = lambda sid: portfolio_review.waiting(sid)  # the management tab's count
 templates.env.globals["password_policy"] = passwords.policy
 templates.env.globals["orgs_of"] = lambda user: billing.orgs_of(user["id"]) if user and user.get("id") and user.get("school_id") else []
@@ -2366,6 +2369,11 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
         raise HTTPException(400, "يمكن رفع ملف واحد فقط" if limit_files == 1 else f"يمكن رفع من 1 إلى {limit_files} ملفات")
     form = await request.form()
     options = {k: str(v)[:100] for k, v in form.items() if isinstance(v, str)}
+    options.pop("ai_uid", None)
+    if tool.id == "lesson_builder" and options.pop("ai", "") == "1":  # the smart preparation: a signed-in subscriber
+        user = auth.current_user(request)
+        if user:
+            options["ai_uid"] = user["id"]
     payload = []
     spooled = []
     try:
@@ -2398,6 +2406,26 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     storage.track("process", tool.id)
     storage.track("files", tool.id, len(payload))
     return result
+
+
+@app.get("/tools/lesson_builder/smart")
+async def lesson_smart_status(request: Request):
+    return await run_in_threadpool(lesson_ai.status, auth.current_user(request))
+
+
+@app.post("/tools/lesson_builder/smart/again")
+async def lesson_smart_again(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        raise HTTPException(401, "سجّل دخولك أولًا.")
+    body = await _json_body(request)
+    avoid = body.get("avoid") if isinstance(body.get("avoid"), list) else []
+    try:
+        item = await run_in_threadpool(lesson_ai.another, user["id"], str(body.get("ref") or "")[:64],
+                                       str(body.get("kind") or ""), [str(a)[:300] for a in avoid])
+    except lesson_ai.AgainError as exc:
+        raise HTTPException(400, str(exc))
+    return {"item": lesson_builder.normalize({body.get("kind"): [item]})[body.get("kind")][0:1]}
 
 
 # ---------- بنك الأسئلة: the teacher's grades, their subjects, and each subject's terms, units, lessons, questions ----------
@@ -3890,6 +3918,7 @@ async def admin_overview():
     disabled = set(storage.load_settings()["disabled_tools"])
     return {
         "api_key": {"masked": _mask(key), "source": source, "model": llm.MODEL},
+        "lesson_ai": lesson_ai.switched_on(),
         "tools": [{**t.public(), "enabled": t.id not in disabled} for t in REGISTRY.values()],
         "stats": storage.stats(),
         "errors": storage.errors(100),
@@ -3906,6 +3935,12 @@ async def admin_set_key(request: Request):
         raise HTTPException(400, "صيغة المفتاح غير صحيحة")
     storage.update_settings(gemini_api_key=key)
     return {"ok": True}
+
+
+@app.post("/admin/api/lesson-ai", dependencies=[Depends(auth.require_admin)])
+async def admin_lesson_ai(request: Request):
+    storage.update_settings(lesson_ai=bool((await _json_body(request)).get("on")))
+    return {"ok": True, "on": lesson_ai.switched_on()}
 
 
 @app.post("/admin/api/key/test", dependencies=[Depends(auth.require_admin)])

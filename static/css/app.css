@@ -3413,3 +3413,11 @@ div.ot-gh{cursor:default}
 .ct-rep-acts{gap:6px;flex-wrap:wrap}
 .ct-rep-note summary{cursor:pointer;font-size:.88rem;color:var(--accent);font-weight:600}
 .ct-rep-note textarea{width:100%;margin:6px 0}
+
+/* the lesson builder's smart preparation */
+.ai-tag{display:inline-flex;align-items:center;gap:4px;font-size:.74rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 24%,transparent);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.smart-btn{display:inline-flex;align-items:center;gap:7px}
+.smart-left{margin:10px 0 0;font-size:.86rem}
+.smart-foot{margin:10px 0 0;font-size:.82rem;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+.q-src{font-size:.78rem;color:var(--muted)}
+.edit-head .q-acts{display:flex;gap:6px;align-items:center}

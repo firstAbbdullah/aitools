@@ -120,6 +120,20 @@ CREATE TABLE IF NOT EXISTS portfolio_reviews (
     PRIMARY KEY (user_id, school_id)
 );
 CREATE INDEX IF NOT EXISTS portfolio_reviews_school ON portfolio_reviews(school_id);
+-- the lesson builder's smart preparation: daily uses and the lessons it prepared (lesson_ai.py)
+CREATE TABLE IF NOT EXISTS lesson_ai_uses (
+    user_id INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    lessons INTEGER NOT NULL DEFAULT 0,
+    again INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS lesson_ai_cache (
+    ref TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    pack TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS student_reports (
     user_id INTEGER NOT NULL,
     grade_id INTEGER NOT NULL,

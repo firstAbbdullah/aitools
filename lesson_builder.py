@@ -32,6 +32,7 @@ def options_from(raw: dict) -> dict:
         "slides": _clamp(raw.get("slides"), 3, 30, 10),
         "start": raw.get("start_page"),
         "end": raw.get("end_page"),
+        "ai_uid": raw.get("ai_uid") if isinstance(raw.get("ai_uid"), int) else None,
     }
 
 
@@ -42,6 +43,21 @@ def _snap_time(t) -> int:
 
 def _s(v, limit=2000) -> str:
     return re.sub(r"\s+", " ", str(v or "")).strip()[:limit]
+
+
+def _page(v) -> int | None:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return None
+    return n if 0 < n < 10000 else None
+
+
+def _with_page(item: dict, src: dict) -> dict:
+    page = _page(src.get("page"))
+    if page:
+        item["page"] = page
+    return item
 
 
 def normalize(pack: dict) -> dict:
@@ -55,15 +71,15 @@ def normalize(pack: dict) -> dict:
         opts = [_s(o, 300) for o in (q.get("options") or []) if _s(o)][:4]
         if _s(q.get("question")) and len(opts) >= 2:
             idx = _clamp(q.get("answer_index"), 0, len(opts) - 1, 0)
-            out["mcq"].append({"question": _s(q["question"], 600), "options": opts, "answer_index": idx,
-                               "explanation": _s(q.get("explanation"), 600)})
+            out["mcq"].append(_with_page({"question": _s(q["question"], 600), "options": opts, "answer_index": idx,
+                                          "explanation": _s(q.get("explanation"), 600)}, q))
     for q in pack.get("true_false") or []:
         if _s(q.get("statement")):
-            out["true_false"].append({"statement": _s(q["statement"], 600), "answer": bool(q.get("answer")),
-                                      "explanation": _s(q.get("explanation"), 600)})
+            out["true_false"].append(_with_page({"statement": _s(q["statement"], 600), "answer": bool(q.get("answer")),
+                                                 "explanation": _s(q.get("explanation"), 600)}, q))
     for q in pack.get("short_answer") or []:
         if _s(q.get("question")):
-            out["short_answer"].append({"question": _s(q["question"], 600), "answer": _s(q.get("answer"), 1000)})
+            out["short_answer"].append(_with_page({"question": _s(q["question"], 600), "answer": _s(q.get("answer"), 1000)}, q))
     for sl in pack.get("slides") or []:
         if _s(sl.get("title")):
             out["slides"].append({"title": _s(sl["title"], 150), "bullets": [_s(b, 300) for b in sl.get("bullets") or [] if _s(b)][:7],
@@ -116,8 +132,14 @@ def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
         log.warning("no usable text file=%s pages=%s-%s letters=%d ocr_available=%s",
                     name, s, e, pdf_text.letters(text), ext["ocr_available"])
         raise AnalysisError(pdf_text.no_text_message(ext, MSG_NO_TEXT))
+    smart, note = None, ""
+    if opts.get("ai_uid"):
+        import lesson_ai  # the smart preparation, only when the teacher chose it
+        smart, note = lesson_ai.generate(text, opts, opts["ai_uid"])
+        if note:
+            warnings.insert(0, note)
     try:
-        pack = _generate_local(text, opts)
+        pack = normalize(smart) if smart else _generate_local(text, opts)
     except Exception as exc:
         storage.log_error("lesson_builder.generate", exc, {"file": name, "pages": f"{s}-{e}", "chars": len(text)})
         raise AnalysisError("حدث خلل أثناء إعداد المحتوى من هذا الملف، يرجى المحاولة مرة أخرى أو تجربة نطاق صفحات آخر.")
@@ -131,10 +153,10 @@ def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
     log.info("done file=%s pages=%s-%s ocr_pages=%d mcq=%d tf=%d short=%d slides=%d quiz=%d strategies=%d",
              name, s, e, ocr_pages, len(pack["mcq"]), len(pack["true_false"]), len(pack["short_answer"]),
              len(pack["slides"]), len(pack["quiz"]), len(pack["strategies"]))
-    storage.track("lesson_local")
+    storage.track("lesson_ai_pack" if smart else "lesson_local")
     if ocr_pages:
         storage.track("lesson_ocr_pages", n=ocr_pages)
     pack.update({"meta": {"file": name, "pages": [s, e], "level": opts["level"], "level_label": LEVELS[opts["level"]],
-                          "ocr_pages": ocr_pages},
+                          "ocr_pages": ocr_pages, "ai": bool(smart), "ai_ref": (smart or {}).get("ai_ref", "")},
                  "warnings": warnings})
     return pack

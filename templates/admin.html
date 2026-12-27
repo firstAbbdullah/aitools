@@ -225,6 +225,7 @@
       <button class="btn secondary" id="key-clear">حذف المفتاح المحفوظ</button>
     </div>
     <div id="key-msg"></div>
+    <label class="check" style="margin-top:12px"><input type="checkbox" id="lesson-ai"> الإعداد بالذكاء الاصطناعي في مُعدّ الدروس (للمشتركين، 10 دروس يوميًا لكل معلم)</label>
   </section>
 
   <section class="card" id="sec-pass">
@@ -280,6 +281,7 @@ async function load() {
   $('pw-warn').innerHTML = d.default_password ? '<div class="alert error">تستخدم رمز الأدمن الافتراضي للتطوير. غيّره الآن من قسم «تغيير رمز الأدمن» أدناه.</div>' : '';
   const [label, cls] = SRC[d.api_key.source];
   $('key-status').className = 'badge ' + cls;
+  $('lesson-ai').checked = !!d.lesson_ai;
   $('key-status').textContent = label + (d.api_key.masked ? ` (${d.api_key.masked})` : '');
   $('key-model').textContent = d.api_key.model;
 
@@ -586,6 +588,10 @@ $('key-save').onclick = async () => {
 $('key-clear').onclick = async () => {
   if (!confirm('حذف المفتاح المحفوظ؟ سيُستخدم مفتاح متغير البيئة إن وُجد.')) return;
   await api('/admin/api/key', {method: 'POST', body: JSON.stringify({key: ''})}); msg('key-msg', 'تم حذف المفتاح المحفوظ'); load();
+};
+$('lesson-ai').onchange = async e => {
+  try { const r = await api('/admin/api/lesson-ai', {method: 'POST', body: JSON.stringify({on: e.target.checked})}); msg('key-msg', r.on ? 'شُغّل الإعداد بالذكاء الاصطناعي.' : 'أُوقف الإعداد بالذكاء الاصطناعي؛ تعمل الأداة بالطريقة العادية.'); }
+  catch (err) { e.target.checked = !e.target.checked; msg('key-msg', err.message, true); }
 };
 $('key-test').onclick = async () => {
   msg('key-msg', 'جارٍ الاختبار...');
