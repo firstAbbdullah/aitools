@@ -1116,6 +1116,36 @@ async def suggestion_send(request: Request):
     return {"ok": True}
 
 
+_bg_times: dict[str, list[float]] = {}
+
+
+@app.post("/api/logo/remove-background")
+async def logo_remove_background(request: Request, file: UploadFile = File(...)):
+    """A logo with its plain background taken away, for the choice shown before a logo is saved.
+    Nothing is stored: the page uploads the version the user picks, through the usual upload."""
+    import time
+    import logo_bg
+    ip = request.client.host if request.client else ""
+    now = time.time()
+    recent = [t for t in _bg_times.get(ip, []) if now - t < 600]
+    if len(recent) >= 30:
+        raise HTTPException(429, "محاولات كثيرة، حاول بعد قليل.")
+    _bg_times[ip] = recent + [now]
+    if len(_bg_times) > 5000:
+        _bg_times.clear()
+    try:
+        data = await file.read(uploads.MAX_LOGO_BYTES + 1)
+    finally:
+        await file.close()
+    if len(data) > uploads.MAX_LOGO_BYTES:
+        raise HTTPException(400, "حجم الشعار يتجاوز 5 ميجابايت.")
+    try:
+        png = await run_in_threadpool(logo_bg.remove_background, data)
+    except logo_bg.BackgroundError as exc:
+        raise HTTPException(422, str(exc))
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/profile/invites")
 async def profile_invites(request: Request):
     user = auth.require_user(request)

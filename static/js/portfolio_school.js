@@ -185,6 +185,7 @@
 
   // ---------------------------------------------------------------- export
   async function setLogo(file) {
+    file = await MJLogo.choose(file);
     if (!file) return;
     try { const meta = await upload(file, 'logo'); S.logo = {id: meta.id, name: meta.name}; save(); renderExport(); msg('أُضيف الشعار.', 'ok'); }
     catch (err) { msg(err.message, 'error'); }

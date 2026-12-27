@@ -3292,3 +3292,17 @@ div.ot-gh{cursor:default}
 .tour-acts .linkish{margin-inline-start:auto}
 .suggest-dlg{max-width:520px;width:calc(100vw - 32px)}
 .suggest-dlg form{padding:20px 22px}.suggest-dlg h2{margin:0}
+/* the choice before a logo is saved */
+.logo-dlg form{padding:20px 22px;display:grid;gap:12px}
+.logo-dlg h2{margin:0}.logo-dlg p{margin:0}
+.logo-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.logo-opt{display:grid;gap:4px;border:1.5px solid var(--line);border-radius:var(--radius);padding:10px;cursor:pointer;position:relative}
+.logo-opt:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+.logo-opt input{position:absolute;inset-inline-start:10px;top:10px;accent-color:var(--accent)}
+.logo-opt.off{opacity:.6;cursor:not-allowed}
+.logo-prev{height:130px;border-radius:var(--radius-sm);display:grid;place-items:center;overflow:hidden;font-size:.85rem}
+.logo-prev img{max-width:88%;max-height:110px;object-fit:contain}
+.checker{background-color:#fff;background-image:linear-gradient(45deg,#e6e6e6 25%,transparent 25%,transparent 75%,#e6e6e6 75%),linear-gradient(45deg,#e6e6e6 25%,transparent 25%,transparent 75%,#e6e6e6 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+.logo-opt small{font-size:.8rem}
+.logo-acts{justify-content:flex-start}
+@media (max-width:480px){.logo-opts{grid-template-columns:1fr}.logo-prev{height:100px}}

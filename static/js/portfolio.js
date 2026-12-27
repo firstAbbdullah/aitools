@@ -513,6 +513,8 @@
     rm.textContent = prof ? 'العودة إلى شعار ملفي الشخصي' : 'إزالة الشعار';
   }
   async function setLogo(file) {
+    file = await MJLogo.choose(file);
+    if (!file) return;
     const drop = $('pf-logo-drop');
     drop.classList.add('busy');
     try {
