@@ -2879,7 +2879,7 @@ button.cg-fish.caught{transition:top .9s cubic-bezier(.5,0,.6,1),rotate .9s;rota
 .page-nav[role="tablist"] a.current{color:var(--accent);border-bottom-color:var(--accent)}
 main > section.card[hidden]{display:none}
 .qb-nav.hidden{display:none}
-.qb-start{border:1px dashed var(--line-2);border-radius:var(--radius);padding:16px;background:var(--paper-2)}
+.qb-start{grid-column:1/-1;border:1px dashed var(--line-2);border-radius:var(--radius);padding:16px;background:var(--paper-2)}
 .qb-start p{margin:0 0 10px}
 .qb-start-steps{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;counter-reset:s}
 .qb-start-steps li{counter-increment:s;display:grid;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px}
