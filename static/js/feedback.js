@@ -28,8 +28,8 @@
     box.innerHTML = `<div class="rate-row"><span class="rate-q">${n ? 'تقييمك للأداة' : 'ما رأيك في هذه الأداة؟'}</span>
         <span class="rate-stars" role="group" aria-label="التقييم">${starsHtml(n)}</span>
         ${sum ? `<span class="rate-sum muted">★ ${sum.avg} من ${sum.n} تقييم</span>` : ''}</div>
-      <form class="rate-more"${n ? '' : ' hidden'}><input type="text" name="comment" maxlength="400" placeholder="تعليق قصير (اختياري): ما الذي أعجبك أو ما الذي ينقصها؟" value="${esc(mine?.comment || '')}">
-        <button class="btn secondary sm" type="submit">حفظ</button></form>`;
+      <form class="rate-more"><input type="text" name="comment" maxlength="400" placeholder="تعليق قصير (اختياري): ما الذي أعجبك أو ما الذي ينقصها؟" value="${esc(mine?.comment || '')}">
+        <button class="btn secondary sm" type="submit"${n ? '' : ' disabled'}>حفظ التقييم</button></form>`;
     box.dataset.stars = n;
   }
   async function save(box, stars, comment) {
@@ -44,11 +44,19 @@
     const pre = +box.dataset.mine || 0;
     drawBox(box, pre ? {stars: pre} : null, box.dataset.sum ? JSON.parse(box.dataset.sum) : null);
     if ('fetch' in box.dataset) send('/api/ratings/' + box.dataset.rate).then(d => { drawBox(box, d.mine, d.summary); box.dataset.loaded = '1'; }).catch(() => {});
-    box.addEventListener('click', e => {
+    box.addEventListener('click', e => {  // a star only picks; «حفظ التقييم» saves the stars and the comment together
       const b = e.target.closest('[data-stars]'); if (!b) return;
-      save(box, +b.dataset.stars, box.querySelector('[name=comment]')?.value || '');
+      const n = +b.dataset.stars;
+      box.dataset.stars = n;
+      box.querySelectorAll('[data-stars]').forEach(x => { const on = +x.dataset.stars <= n; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      box.querySelector('.rate-more [type=submit]').disabled = false;
+      box.querySelector('[name=comment]').focus();
     });
-    box.addEventListener('submit', e => { e.preventDefault(); save(box, +box.dataset.stars || 5, e.target.comment.value); });
+    box.addEventListener('submit', e => {
+      e.preventDefault();
+      if (!+box.dataset.stars) return toast('اختر عدد النجوم أولًا.', 'warn');
+      save(box, +box.dataset.stars, e.target.comment.value);
+    });
     box.addEventListener('focusin', async () => {  // the saved comment, fetched once
       if (box.dataset.loaded || !signedIn || !+box.dataset.stars) return;
       box.dataset.loaded = '1';
