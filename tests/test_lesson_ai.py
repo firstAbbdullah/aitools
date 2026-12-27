@@ -97,3 +97,19 @@ def test_guest_limit_failure_and_switch_fall_back_to_the_local_engine(monkeypatc
     assert "بالذكاء الاصطناعي</span>" not in browser("ai_fail").get("/").text
     storage.update_settings(lesson_ai=True)
     assert "بالذكاء الاصطناعي</span>" in browser("ai_fail").get("/").text
+
+
+def test_a_pasted_key_is_cleaned_before_it_is_checked():
+    import auth
+    c = TestClient(main.app)
+    import re
+    c.headers["X-CSRF-Token"] = re.search(r'name="csrf-token" content="([^"]+)"', c.get("/").text).group(1)
+    main.app.dependency_overrides[auth.require_admin] = lambda: None
+    try:
+        key = "AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"
+        assert c.post("/admin/api/key", json={"key": f"\u200f \"{key}\"\n"}).status_code == 200
+        assert storage.load_settings()["gemini_api_key"] == key
+        assert c.post("/admin/api/key", json={"key": "مفتاح غلط"}).status_code == 400
+    finally:
+        main.app.dependency_overrides.pop(auth.require_admin, None)
+        storage.update_settings(gemini_api_key="")

@@ -3930,9 +3930,10 @@ async def admin_overview():
 
 @app.post("/admin/api/key", dependencies=[Depends(auth.require_admin)])
 async def admin_set_key(request: Request):
-    key = str((await _json_body(request)).get("key") or "").strip()
-    if key and not re.fullmatch(r"[A-Za-z0-9_\-]{20,200}", key):
-        raise HTTPException(400, "صيغة المفتاح غير صحيحة")
+    # a copy from another page can bring spaces, a line break, quotes or invisible direction marks with it
+    key = re.sub(r"[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\"'`]", "", str((await _json_body(request)).get("key") or ""))
+    if key and not re.fullmatch(r"[A-Za-z0-9_\-.~+/=]{20,300}", key):
+        raise HTTPException(400, "صيغة المفتاح غير صحيحة؛ انسخه من جديد من Google AI Studio (يبدأ عادة بـ AIza).")
     storage.update_settings(gemini_api_key=key)
     return {"ok": True}
 
