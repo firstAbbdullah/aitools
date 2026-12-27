@@ -44,3 +44,19 @@ def test_what_cannot_be_cleared_is_refused():
     for data in (noise.getvalue(), clear.getvalue(), blank.getvalue(), b"not an image"):
         r = _post(data)
         assert r.status_code == 422 and r.json()["detail"]
+
+
+def test_a_logo_without_background_fills_the_portfolio_box():
+    import portfolio_exporters as pe
+    clear = _post(_logo()).content
+    assert pe._clear_around(clear) and not pe._clear_around(_logo())
+    drawn = {}
+
+    class Canv:
+        def setFillColor(self, c): pass
+        def roundRect(self, *a, **k): pass
+        def drawImage(self, img, x, y, width, height, mask=None): drawn["w"] = width
+    for flag in (False, True):
+        pe._logo_box(Canv(), (None, 200, 100, flag), 0, 100, 150, 96, 10)
+        drawn[flag] = drawn["w"]
+    assert drawn[True] > drawn[False]

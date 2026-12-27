@@ -607,13 +607,30 @@ def _fit(canv, text: str, font: str, size: float, width: float) -> float:
     return size
 
 
+def _clear_around(logo: bytes) -> bool:
+    """True for a logo whose corners are transparent: one uploaded «بدون خلفية»."""
+    import io
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(logo)) as img:
+            if "A" not in img.getbands():
+                return False
+            a = img.getchannel("A")
+            w, h = a.size
+            return max(a.getpixel(p) for p in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))) < 16
+    except Exception:
+        return False
+
+
 def _logo_box(canv, logo_mark, x: float, top: float, w: float, h: float, radius: float, fill="FFFFFF"):
     """The logo inside a white rounded box (the design's logo slot), whole and centred."""
     from reportlab.lib import colors
-    img, iw, ih = logo_mark
+    img, iw, ih = logo_mark[:3]
     canv.setFillColor(colors.HexColor("#" + fill))
     canv.roundRect(x, top - h, w, h, radius, stroke=0, fill=1)
-    pad = min(w, h) * 0.1
+    # a logo without its background (transparent around it) fills the box; one with its own background
+    # keeps a margin, so its background's edge does not touch the box's rounded corners
+    pad = min(w, h) * (0.04 if len(logo_mark) > 3 and logo_mark[3] else 0.1)
     sc = min((w - 2 * pad) / iw, (h - 2 * pad) / ih)
     canv.drawImage(img, x + (w - iw * sc) / 2, top - h + (h - ih * sc) / 2, width=iw * sc, height=ih * sc, mask="auto")
 
@@ -685,7 +702,7 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, cover: dic
     if ident.logo:
         try:
             lb, lw, lh = branding.logo_image(ident.logo, 240, 600)
-            mark = (ImageReader(lb), lw, lh)
+            mark = (ImageReader(lb), lw, lh, _clear_around(ident.logo))
         except Exception:
             mark = None
 
@@ -725,7 +742,7 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, cover: dic
                 self.setFillColor(colors.HexColor("#" + pal.primary))
                 self.drawRightString(w - margin, h - 10.5 * mm, branding.ar(branding.clip(ident.title, 70)))
                 if mark:
-                    img, iw, ih = mark
+                    img, iw, ih = mark[:3]
                     sc = min(7 * mm / ih, 30 * mm / iw)
                     self.drawImage(img, margin, h - 12 * mm, width=iw * sc, height=ih * sc, mask="auto")
             self.setStrokeColor(colors.HexColor("#" + D_LINE))
