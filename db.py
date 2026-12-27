@@ -91,6 +91,24 @@ CREATE TABLE IF NOT EXISTS referral_rewards (
     used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS referral_rewards_referrer ON referral_rewards(referrer_id);
+CREATE TABLE IF NOT EXISTS portfolio_states (
+    user_id INTEGER NOT NULL,
+    edition TEXT NOT NULL,
+    state TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, edition)
+);
+CREATE TABLE IF NOT EXISTS portfolio_shares (
+    user_id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    pass_hash TEXT,
+    pdf_file TEXT,
+    pdf_at TEXT,
+    pdf_pages INTEGER,
+    created_at TEXT NOT NULL,
+    views INTEGER NOT NULL DEFAULT 0,
+    last_view TEXT
+);
 CREATE TABLE IF NOT EXISTS deletion_requests (
     user_id INTEGER PRIMARY KEY,
     note TEXT NOT NULL DEFAULT '',
@@ -780,6 +798,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM user_devices WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM password_requests WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM deletion_requests WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM portfolio_states WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM portfolio_shares WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM tool_ratings WHERE user_id=?", (uid,))
         conn.execute("UPDATE suggestions SET user_id=NULL WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM referral_rewards WHERE referrer_id=?", (uid,))

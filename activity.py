@@ -33,6 +33,7 @@ EVENTS = {
     "share_revoked": ("تعطيل رابط مشاركة", "good"),
     "share_downloaded": ("تنزيل ملف عبر رابط مشاركة", ""),
     "share_password_failed": ("رمز مرور خاطئ على رابط مشاركة", "warn"),
+    "portfolio_shared": ("إنشاء رابط ملف الإنجاز", ""),
 }
 # the filter chips in the profile page
 GROUPS = {
@@ -40,7 +41,7 @@ GROUPS = {
     "security": ("password_changed", "password_failed", "password_reset", "account_status", "password_recovered",
                  "password_request", "recovery_code", "deletion_requested", "deletion_cancelled"),
     "files": ("file_deleted", "files_cleanup", "account_export", "profile_updated", "plan_activated", "school_joined", "school_left"),
-    "shares": ("share_created", "share_revoked", "share_downloaded", "share_password_failed"),
+    "shares": ("share_created", "share_revoked", "share_downloaded", "share_password_failed", "portfolio_shared"),
 }
 _CTRL = re.compile(r"[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 

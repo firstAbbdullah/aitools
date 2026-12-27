@@ -33,10 +33,31 @@
 {#- wide, narrow, narrow, wide… and the last of an odd count across the row; ui.js redoes it for the cards shown -#}
 {%- macro grid_at(pos, total) %}{% if pos == total and total % 2 %}g-full{% elif pos % 4 in (0, 1) %}g-wide{% else %}g-narrow{% endif %}{% endmacro -%}
 {%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV", ".docx": "Word", ".doc": "Word", ".pptx": "PowerPoint", ".ppt": "PowerPoint"} -%}
+{% if not user %}
+<section class="landing no-print" aria-labelledby="landing-title">
+  <div class="ld-main">
+    <p class="kicker">للمعلم والمتدرب والمدرسة</p>
+    <h1 id="landing-title">ملف إنجازك جاهز، وصفوفك منظّمة، في مكان واحد.</h1>
+    <p class="lead">ارفع شواهدك على عناصر تقييم الأداء الأحد عشر طوال السنة، وشارك ملفك برابط ورمز QR، وأدر صفوفك وغيابها ودرجاتها وشهاداتها، ثم صدّر كل شيء PDF أو Word أو Excel بهوية مدرستك.</p>
+    <div class="row ld-acts">
+      <button type="button" class="btn" data-open-login="user">ابدأ مجانًا</button>
+      <a class="btn secondary" href="/portfolio/school">جرّب ملف الإنجاز</a>
+      <a class="btn ghost" href="#tools-title">تصفّح الأدوات</a>
+    </div>
+    <p class="muted ld-note">بدون بطاقة. تقدر تستخدم الأدوات كزائر، والحساب يحفظ ملفاتك. <a href="/pricing">الباقات والأسعار</a></p>
+  </div>
+  <ul class="ld-feats">
+    <li><span class="ld-ico">{{ icon("portfolio", 22) }}</span><b>ملف الإنجاز</b><span>مرتب على العناصر الأحد عشر، بغلاف وفهرس، ورابط وQR للمقيّم، وشواهد تضيفها من جوالك.</span></li>
+    <li><span class="ld-ico">{{ icon("grid", 22) }}</span><b>صفوفي</b><span>كشف الطلاب، والغياب، والدرجات، وشهادات الشكر، والاختيار العشوائي، وتوزيع المنهج.</span></li>
+    <li><span class="ld-ico">{{ icon("shield", 22) }}</span><b>للمدرسة والمعهد</b><span>المدير يجهّز الصفوف ويرسلها للمعلمين، وجداولهم، وتقويم واحد للجميع.</span></li>
+    <li><span class="ld-ico">{{ icon("file", 22) }}</span><b>أدوات الملفات</b><span>دمج PDF وضغطه، وتحويل Word وPowerPoint وExcel والصور، بشعارك وألوانه.</span></li>
+  </ul>
+</section>
+{% endif %}
 <section class="masthead no-print" aria-labelledby="mast-title">
   <div class="mast-main">
     <p class="kicker" id="today-line">مكتب العمل اليومي</p>
-    <h1 id="mast-title">{% if user %}أهلًا {{ first_name }}، ماذا ننجز اليوم؟{% else %}من الملف الخام إلى ورقة جاهزة للطباعة.{% endif %}</h1>
+    {% if user %}<h1 id="mast-title">أهلًا {{ first_name }}، ماذا ننجز اليوم؟</h1>{% else %}<h2 id="mast-title" class="mast-h">من الملف الخام إلى ورقة جاهزة للطباعة.</h2>{% endif %}
     <p class="lead">اختر أداة، ارفع ملفك، راجع النتيجة، ثم حمّلها PDF أو Excel أو Word.</p>
     <button type="button" class="quick-search" data-open-palette>
       {{ icon("search", 20) }}<span>ابحث عن أداة أو صفحة وانتقل إليها مباشرة</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>

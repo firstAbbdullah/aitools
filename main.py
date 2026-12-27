@@ -50,6 +50,7 @@ import timetable
 import org_timetable
 import org_classes
 import portfolio_school
+import portfolio_share
 import school_calendar
 import monthly
 import terms
@@ -366,7 +367,7 @@ async def healthz():
 
 @app.get("/robots.txt", include_in_schema=False)
 async def robots(request: Request):
-    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /healthz\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\nDisallow: /q/\n"
+    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /healthz\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\nDisallow: /q/\nDisallow: /p/\n"
                              f"Sitemap: {request.base_url}sitemap.xml\n")
 
 
@@ -796,6 +797,7 @@ async def service_worker():
 async def manifest():
     return JSONResponse({"name": "منجزي", "short_name": "منجزي", "description": "أدوات المعلم والمتدرب في مكان واحد", "lang": "ar", "dir": "rtl",
                          "id": "/", "scope": "/", "start_url": "/", "display": "standalone", "orientation": "any", "background_color": "#F7F5F0", "theme_color": "#164E3B",
+                         "shortcuts": [{"name": "أضف شاهدًا", "url": "/portfolio/add"}, {"name": "صفوفي", "url": "/classes"}],
                          "icons": [{"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png"},
                                    {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
                         media_type="application/manifest+json")
@@ -4057,6 +4059,248 @@ async def portfolio_page(request: Request):
     return response
 
 
+# ---------- the school portfolio in the account, evidence from the phone, the link (portfolio_share.py) ----------
+
+@app.get("/portfolio/api/state")
+async def portfolio_state_get(request: Request):
+    user = auth.require_user(request)
+    got = await run_in_threadpool(portfolio_share.get_state, user["id"])
+    return got or {"state": None, "updated_at": None}
+
+
+@app.put("/portfolio/api/state")
+async def portfolio_state_put(request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    try:
+        at = await run_in_threadpool(portfolio_share.put_state, user["id"], body.get("state"), body.get("base"))
+    except portfolio_share.ShareError as exc:
+        if str(exc) == "stale":  # another device added something: the page takes the newer copy
+            got = await run_in_threadpool(portfolio_share.get_state, user["id"])
+            return JSONResponse({"detail": "stale", **(got or {})}, status_code=409)
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "updated_at": at}
+
+
+@app.get("/portfolio/add", response_class=HTMLResponse)
+async def portfolio_add_page(request: Request):
+    """«أضف شاهدًا»: from the phone, a file straight into one of the eleven elements."""
+    user = auth.current_user(request)
+    if not user:
+        return RedirectResponse("/login?next=/portfolio/add", status_code=303)
+    return templates.TemplateResponse(request, "portfolio_add.html", {
+        "user": user, "is_admin": auth.is_admin(request), "page": "portfolio",
+        "standards": [{"key": k, "title": t, "hints": h} for k, t, _a, h in portfolio_school.STANDARDS],
+        "counts": await run_in_threadpool(portfolio_share.counts, user["id"]),
+        "image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
+        "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024)})
+
+
+@app.post("/portfolio/api/evidence")
+async def portfolio_add_evidence(request: Request, file: UploadFile = File(...), key: str = Form(""), title: str = Form("")):
+    user = auth.require_user(request)
+    if key not in portfolio_school.TITLES:
+        raise HTTPException(400, "اختر العنصر.")
+    try:
+        limit = max(portfolio_evidence.MAX_BYTES.values())
+        data = await file.read(limit + 1)
+        name, ctype = file.filename or "", file.content_type or ""
+    finally:
+        await file.close()
+    if len(data) > limit:
+        raise HTTPException(413, "حجم الملف أكبر من المسموح.")
+    owner = portfolio_evidence.Owner.user(user["id"])
+    try:
+        meta = await run_in_threadpool(portfolio_evidence.store, owner, "evidence", name, ctype, data)
+    except PF_UPLOAD_ERRORS as exc:
+        raise HTTPException(400, str(exc))
+    try:
+        n = await run_in_threadpool(portfolio_share.add_evidence, user["id"], key, meta, title)
+    except portfolio_share.ShareError as exc:
+        await run_in_threadpool(portfolio_evidence.delete, owner, meta["id"])
+        raise HTTPException(400, str(exc))
+    storage.track("portfolio_upload")
+    return {"ok": True, "count": n, "title": portfolio_school.TITLES[key]}
+
+
+def _pf_share_json(request: Request, sh: dict | None) -> dict | None:
+    if not sh:
+        return None
+    url = f"{str(request.base_url).rstrip('/')}/p/{sh['token']}"
+    return {"url": url, "protected": bool(sh["pass_hash"]), "views": sh["views"], "last_view": sh["last_view"],
+            "pdf_at": sh["pdf_at"], "pdf_pages": sh["pdf_pages"], "created_at": sh["created_at"],
+            "qr": portfolio_share.qr_svg(url)}
+
+
+def _pf_share_pdf(user: dict) -> None:
+    """The PDF the link offers, made from the saved portfolio (not kept in «ملفاتي»)."""
+    got = portfolio_share.get_state(user["id"])
+    if not got:
+        raise portfolio_share.ShareError("ملف الإنجاز فارغ؛ أضف شواهد أولًا.")
+    owner = portfolio_evidence.Owner.user(user["id"])
+    try:
+        outputs, _w = _pf_build(owner, {**got["state"], "bundles": ["pdf"]}, user, [], ["pdf"], keep=False)
+    finally:
+        tempfiles.release_mupdf()
+    pdf = next((o for o in outputs if o["fmt"] == "pdf"), None)
+    if not pdf:
+        raise portfolio_share.ShareError("تعذّر تجهيز ملف PDF.")
+    portfolio_share.save_pdf(user["id"], pdf["content"], pdf.get("pages"))
+
+
+async def _pf_share_user(request: Request) -> dict:
+    user = auth.require_user(request)
+    if not await run_in_threadpool(billing.can_use, user["id"], "portfolio"):
+        raise HTTPException(402, "مشاركة ملف الإنجاز برابط تحتاج اشتراكًا. التفاصيل في صفحة «الباقات».")
+    return user
+
+
+@app.get("/portfolio/api/share")
+async def portfolio_share_get(request: Request):
+    user = auth.require_user(request)
+    return {"share": _pf_share_json(request, await run_in_threadpool(portfolio_share.share_of, user["id"]))}
+
+
+@app.post("/portfolio/api/share")
+async def portfolio_share_create(request: Request):
+    user = await _pf_share_user(request)
+    body = await _json_body(request)
+    try:
+        sh = await run_in_threadpool(portfolio_share.create_share, user["id"], str(body.get("password") or ""))
+        await run_in_threadpool(_pf_share_pdf, user)
+    except (portfolio_share.ShareError, portfolio.PortfolioError, portfolio_exporters.ExportError) as exc:
+        if not isinstance(exc, portfolio_share.ShareError) or "فارغ" in str(exc):
+            await run_in_threadpool(portfolio_share.stop_share, user["id"])
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(activity.record, request, user["id"], "portfolio_shared", "")
+    return {"share": _pf_share_json(request, await run_in_threadpool(portfolio_share.share_of, user["id"]))}
+
+
+@app.post("/portfolio/api/share/pdf")
+async def portfolio_share_refresh(request: Request):
+    user = await _pf_share_user(request)
+    if not await run_in_threadpool(portfolio_share.share_of, user["id"]):
+        raise HTTPException(404, "لا يوجد رابط.")
+    try:
+        await run_in_threadpool(_pf_share_pdf, user)
+    except (portfolio_share.ShareError, portfolio.PortfolioError, portfolio_exporters.ExportError) as exc:
+        raise HTTPException(400, str(exc))
+    return {"share": _pf_share_json(request, await run_in_threadpool(portfolio_share.share_of, user["id"]))}
+
+
+@app.post("/portfolio/api/share/password")
+async def portfolio_share_password(request: Request):
+    user = auth.require_user(request)
+    body = await _json_body(request)
+    try:
+        sh = await run_in_threadpool(portfolio_share.set_password, user["id"], str(body.get("password") or ""))
+    except portfolio_share.ShareError as exc:
+        raise HTTPException(400, str(exc))
+    return {"share": _pf_share_json(request, sh)}
+
+
+@app.delete("/portfolio/api/share")
+async def portfolio_share_stop(request: Request):
+    user = auth.require_user(request)
+    await run_in_threadpool(portfolio_share.stop_share, user["id"])
+    return {"ok": True}
+
+
+@app.get("/portfolio/api/share/qr.png")
+async def portfolio_share_qr(request: Request):
+    user = auth.require_user(request)
+    sh = await run_in_threadpool(portfolio_share.share_of, user["id"])
+    if not sh:
+        raise HTTPException(404, "لا يوجد رابط.")
+    png = portfolio_share.qr_png(f"{str(request.base_url).rstrip('/')}/p/{sh['token']}")
+    return Response(png, media_type="image/png", headers={"Content-Disposition": _attach_header("رمز-ملف-الإنجاز.png"),
+                                                          "Cache-Control": "no-store"})
+
+
+PF_SHARE_COOKIE = "pfs"
+
+
+def _pf_unlocked(request: Request, sh: dict) -> bool:
+    if not sh["pass_hash"]:
+        return True
+    try:
+        data = auth._serializer("pf-share").loads(request.cookies.get(PF_SHARE_COOKIE, ""), max_age=12 * 3600)
+    except Exception:
+        return False
+    return data.get("t") == sh["token"] and data.get("fp") == auth._fp(sh["pass_hash"])
+
+
+def _pf_public(request: Request, sh: dict | None, error: str = "", status: int = 200):
+    ctx = {"user": auth.current_user(request), "is_admin": auth.is_admin(request), "page": "share", "error": error,
+           "found": bool(sh), "locked": bool(sh) and not _pf_unlocked(request, sh)}
+    if sh and not ctx["locked"]:
+        ctx.update(owner=sh["full_name"] or sh["username"], organization=sh["organization"], token=sh["token"],
+                   pdf=bool(sh["pdf_at"]) and portfolio_share.pdf_path(sh["user_id"]) is not None,
+                   pdf_pages=sh["pdf_pages"], pdf_at=sh["pdf_at"], v=portfolio_share.view(sh["user_id"]))
+    elif sh:
+        ctx.update(token=sh["token"], owner=sh["full_name"] or sh["username"])
+    response = templates.TemplateResponse(request, "portfolio_public.html", ctx, status_code=status if sh else 404)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+@app.get("/p/{token}", response_class=HTMLResponse)
+async def portfolio_public(token: str, request: Request):
+    sh = await run_in_threadpool(portfolio_share.find, token)
+    if sh and _pf_unlocked(request, sh):
+        await run_in_threadpool(portfolio_share.mark_view, sh["user_id"])
+    return await run_in_threadpool(_pf_public, request, sh)
+
+
+@app.post("/p/{token}", response_class=HTMLResponse)
+async def portfolio_public_unlock(token: str, request: Request):
+    sh = await run_in_threadpool(portfolio_share.find, token)
+    if not sh:
+        return await run_in_threadpool(_pf_public, request, None)
+    form = await request.form()
+    if not _form_csrf_ok(request, form):
+        return await run_in_threadpool(_pf_public, request, sh, auth.CSRF_MESSAGE, 403)
+    account = f"pfshare{sh['user_id']}"
+    if auth.locked_out(request, "share", account):
+        return await run_in_threadpool(_pf_public, request, sh, "محاولات كثيرة، حاول بعد 5 دقائق.", 429)
+    password = str(form.get("password") or "")[:portfolio_share.PASS_MAX]
+    ok = bool(password) and bool(sh["pass_hash"]) and await run_in_threadpool(db.verify_secret, password, sh["pass_hash"])
+    auth._record(request, "share", ok, account)
+    if not ok:
+        return await run_in_threadpool(_pf_public, request, sh, "رمز المرور غير صحيح." if password else "اكتب رمز المرور.", 401)
+    response = RedirectResponse(f"/p/{token}", status_code=303)
+    response.set_cookie(PF_SHARE_COOKIE, auth._serializer("pf-share").dumps({"t": token, "fp": auth._fp(sh["pass_hash"])}),
+                        max_age=12 * 3600, httponly=True, samesite="lax", secure=auth._secure(request), path=f"/p/{token}")
+    return response
+
+
+@app.get("/p/{token}/f/{fid}")
+async def portfolio_public_file(token: str, fid: str, request: Request):
+    sh = await run_in_threadpool(portfolio_share.find, token)
+    meta = await run_in_threadpool(portfolio_share.file_allowed, sh["user_id"], fid) if sh and _pf_unlocked(request, sh) else None
+    owner = portfolio_evidence.Owner.user(sh["user_id"]) if meta else None
+    path = portfolio_evidence.path_for(owner, fid, meta["ext"]) if meta else None
+    if not path:
+        raise HTTPException(404, "الملف غير موجود")
+    inline = meta["ext"] in ("pdf", "png", "jpg", "jpeg", "webp")
+    disp = _attach_header(meta["name"]).replace("attachment", "inline", 1) if inline else _attach_header(meta["name"])
+    return FileResponse(path, media_type=portfolio_evidence.MEDIA[meta["ext"]],
+                        headers={"Content-Disposition": disp, "Cache-Control": "private, max-age=600"})
+
+
+@app.get("/p/{token}/pdf")
+async def portfolio_public_pdf(token: str, request: Request):
+    sh = await run_in_threadpool(portfolio_share.find, token)
+    path = portfolio_share.pdf_path(sh["user_id"]) if sh and _pf_unlocked(request, sh) else None
+    if not path:
+        raise HTTPException(404, "الملف غير موجود")
+    name = f"ملف-الإنجاز-{(sh['full_name'] or sh['username']).replace(' ', '-')}.pdf"
+    return FileResponse(path, media_type="application/pdf",
+                        headers={"Content-Disposition": _attach_header(name).replace("attachment", "inline", 1),
+                                 "Cache-Control": "private, no-store"})
+
+
 @app.post("/portfolio/api/files")
 async def portfolio_upload(request: Request, file: UploadFile = File(...), role: str = Form("")):
     owner = _pf_owner(request)
@@ -4147,7 +4391,7 @@ async def portfolio_demo(request: Request):
     return {"state": state}
 
 
-def _pf_build(owner, state, user, wanted, bundles):
+def _pf_build(owner, state, user, wanted, bundles, keep=True):
     profile = {"full_name": user.get("full_name") or "", "organization": user.get("organization") or ""} if user else None
     if user:  # one account, one teacher: the cover carries the account's own name, whatever the page sent
         if not profile["full_name"]:
@@ -4168,7 +4412,7 @@ def _pf_build(owner, state, user, wanted, bundles):
                         f"؛ لم يعد موجودًا على الخادم. ارفعه مرة أخرى في {step} ثم ولّد الملف من جديد.")
     for o in outputs:
         o["saved"] = None
-        if user and o["fmt"] in user_files.SAVED_FORMATS:  # each PDF also goes to «ملفاتي»
+        if keep and user and o["fmt"] in user_files.SAVED_FORMATS:  # each PDF also goes to «ملفاتي»
             try:
                 rec = user_files.save(user, "portfolio_builder", "ملف الإنجاز", o["fmt"], o["name"], o["content"],
                                       {"title": o["title"]})

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{% if owner %}ملف إنجاز {{ owner }}{% else %}ملف الإنجاز{% endif %} — منجزي{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+{% if not found %}
+  <div class="card pp-empty"><h1>الرابط غير متاح</h1><p class="muted">أوقف صاحب الملف هذا الرابط، أو الرابط غير صحيح.</p></div>
+{% elif locked %}
+  <div class="card pp-lock">
+    <p class="kicker">ملف الإنجاز</p>
+    <h1>ملف إنجاز {{ owner }}</h1>
+    <p class="muted">هذا الملف محمي برمز مرور. اطلبه من صاحب الملف.</p>
+    <form method="post" action="/p/{{ token }}" class="grid" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <label class="field">رمز المرور<input type="password" name="password" maxlength="64" required autofocus></label>
+      <button class="btn" type="submit">فتح الملف</button>
+      {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+    </form>
+  </div>
+{% else %}
+  <header class="pp-cover card">
+    <p class="kicker">ملف الإنجاز</p>
+    <h1>{{ owner }}</h1>
+    <dl class="pp-facts">
+      {% if v.cover.specialty %}<div><dt>التخصص</dt><dd>{{ v.cover.specialty }}</dd></div>{% endif %}
+      {% if v.cover.school or organization %}<div><dt>المدرسة</dt><dd>{{ v.cover.school or organization }}</dd></div>{% endif %}
+      {% if v.cover.stage %}<div><dt>المرحلة</dt><dd>{{ v.cover.stage }}</dd></div>{% endif %}
+      {% if v.cover.office %}<div><dt>إدارة التعليم</dt><dd>{{ v.cover.office }}</dd></div>{% endif %}
+      {% if v.cover.year %}<div><dt>العام الدراسي</dt><dd>{{ v.cover.year }}</dd></div>{% endif %}
+    </dl>
+    <p class="muted pp-sum">عناصر فيها شواهد: {{ v.filled }} من {{ v.parts|length }}</p>
+    {% if pdf %}<a class="btn" href="/p/{{ token }}/pdf" target="_blank" rel="noopener">{{ icon("file", 18) }} ملف الإنجاز PDF{% if pdf_pages %} · {{ pdf_pages }} صفحة{% endif %}</a>{% endif %}
+  </header>
+
+  <nav class="pp-toc card" aria-label="العناصر">
+    <ol>{% for p in v.parts %}<li class="{{ 'ok' if p.files or p.note else 'empty' }}"><a href="#{{ p.key }}">{{ p.title }}</a> <span class="muted">{{ p.files|length or '—' }}</span></li>{% endfor %}</ol>
+  </nav>
+
+  {% macro files(list) -%}
+    <ul class="pp-files">{% for f in list %}
+      <li>{% if f.kind == "image" %}<a href="/p/{{ token }}/f/{{ f.id }}" target="_blank" rel="noopener" class="pp-img"><img src="/p/{{ token }}/f/{{ f.id }}" alt="{{ f.title }}" loading="lazy"></a>
+        {% else %}<a href="/p/{{ token }}/f/{{ f.id }}" target="_blank" rel="noopener" class="pp-doc">{{ icon("file", 22) }}<span class="badge">{{ f.ext|upper }}</span></a>{% endif %}
+        <span class="pp-cap">{{ f.title }}</span></li>{% endfor %}
+    </ul>
+  {%- endmacro %}
+
+  {% if v.personal %}<section class="card pp-part"><h2>الملفات الشخصية</h2>{{ files(v.personal) }}</section>{% endif %}
+  {% for p in v.parts %}
+  <section class="card pp-part{{ ' empty' if not (p.files or p.note) }}" id="{{ p.key }}">
+    <h2><span class="pp-n">{{ p.n }}</span> {{ p.title }}</h2>
+    <p class="muted pp-about">{{ p.about }}</p>
+    {% if p.note %}<p class="pp-note">{{ p.note }}</p>{% endif %}
+    {% if p.files %}{{ files(p.files) }}{% elif not p.note %}<p class="muted">لا شواهد بعد.</p>{% endif %}
+  </section>
+  {% endfor %}
+  <p class="muted pp-foot">صُنع بـ «منجزي». يعرض هذا الرابط آخر ما حفظه صاحب الملف.</p>
+{% endif %}
+{% endblock %}

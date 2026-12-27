@@ -10,9 +10,10 @@
     <p class="muted">مرتب على عناصر تقييم الأداء الوظيفي الأحد عشر: لكل عنصر شواهده، ثم ملف واحد بغلاف وفهرس وفاصل لكل عنصر.</p>
   </div>
   {# the other edition only for an account in no school or institute: a member's edition is its workplace's #}
-  {% if not user or not user.school_id %}<div class="row"><a class="btn ghost sm" href="/portfolio?v=institute" data-noterms>نسخة المعاهد</a></div>{% endif %}
+  <div class="row">{% if user %}<a class="btn secondary sm" href="/portfolio/add">{{ icon("camera", 17) }} أضف شاهدًا من الجوال</a>{% endif %}
+  {% if not user or not user.school_id %}<a class="btn ghost sm" href="/portfolio?v=institute" data-noterms>نسخة المعاهد</a>{% endif %}</div>
 </header>
-<p class="muted" id="ps-save-state">{% if user %}يُحفظ تقدّمك في هذه الجلسة تلقائيًا، وتُحفظ الملفات التي تصدّرها في «ملفاتي».{% else %}أنت تستخدم الصفحة زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط. <a href="/login?next=/portfolio/school">سجّل الدخول</a> لتُحفظ ملفاتك.{% endif %}</p>
+<p class="muted" id="ps-save-state">{% if user %}يُحفظ ملف إنجازك في حسابك تلقائيًا، فتكمله من أي جهاز، وتُحفظ الملفات التي تصدّرها في «ملفاتي».{% else %}أنت تستخدم الصفحة زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط. <a href="/login?next=/portfolio/school">سجّل الدخول</a> لتُحفظ ملفاتك.{% endif %}</p>
 
 <div class="ps-layout">
   <nav class="card ps-nav" aria-label="العناصر">
@@ -77,6 +78,10 @@
       </fieldset>
       <div class="row pf-run-row"><button type="button" class="btn" id="ps-build">توليد ملف الإنجاز</button></div>
       <div id="ps-out" class="pf-summary" aria-live="polite"></div>
+      {% if user %}<fieldset class="pf-fieldset ps-share" id="ps-share"><legend>{{ icon("link", 17) }} مشاركة برابط</legend>
+        <p class="muted">رابط ورمز QR يفتحان ملف إنجازك من الجوال: العناصر الأحد عشر وشواهدها، وملف PDF. يعرض الرابط دائمًا آخر ما حفظته، وتوقفه متى شئت.</p>
+        <div id="ps-share-body"><p class="muted">جارٍ التحميل…</p></div>
+      </fieldset>{% endif %}
     </section>
 
     <div class="row between ps-foot">

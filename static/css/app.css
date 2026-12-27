@@ -3315,3 +3315,67 @@ div.ot-gh{cursor:default}
 .adm-cal h3{margin:18px 0 8px}
 @media (max-width:760px){.adm-cal .cal-row,.adm-cal #cal-events .cal-row{grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px}
   .adm-cal .cal-row>input[type=text],.adm-cal .cal-row>select{grid-column:1/-1}}
+/* «أضف شاهدًا» (the phone page) */
+.pa-wrap{max-width:640px;margin-inline:auto}
+.pa-form{display:grid;gap:14px}
+.pa-std{border:0;padding:0;margin:0}.pa-std legend{font-weight:700;margin-bottom:8px}
+.pa-std-list{display:grid;gap:6px}
+.pa-std-opt{display:grid;grid-template-columns:auto 26px 1fr auto;align-items:center;gap:8px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;cursor:pointer;background:var(--surface)}
+.pa-std-opt:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.pa-std-opt input{accent-color:var(--accent)}
+.pa-n{width:24px;height:24px;border-radius:50%;background:var(--paper-2);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.pa-t{font-weight:600;font-size:.95rem}
+.pa-c{font-size:.78rem;color:var(--muted);min-width:1.5em;text-align:center}
+.pa-c:not(:empty){background:var(--paper-2);border-radius:999px;padding:1px 8px}
+.pa-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pa-btn{justify-content:center;min-height:52px}
+.pa-chosen{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px}
+.pa-chosen img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+.pa-chosen span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pa-limits{margin:-6px 0 0;font-size:.82rem}
+.pa-save{min-height:50px;font-size:1.02rem}
+.pa-foot{text-align:center;margin-top:14px}
+/* the portfolio's link page (/p/...) */
+.pp-empty,.pp-lock{max-width:480px;margin:40px auto;display:grid;gap:10px}
+.pp-cover{display:grid;gap:10px;justify-items:start}
+.pp-cover h1{margin:0}
+.pp-facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0}
+.pp-facts div{display:grid}.pp-facts dt{font-size:.78rem;color:var(--muted)}.pp-facts dd{margin:0;font-weight:600}
+.pp-sum{margin:0}
+.pp-toc ol{margin:0;padding-inline-start:22px;columns:2;column-gap:28px}
+.pp-toc li{break-inside:avoid;padding:3px 0}.pp-toc li.empty a{color:var(--muted)}
+.pp-part h2{display:flex;align-items:center;gap:10px;margin:0 0 4px;font-size:1.15rem}
+.pp-n{width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:.9rem;flex:none}
+.pp-part.empty{opacity:.7}
+.pp-about{margin:0 0 8px;font-size:.88rem}
+.pp-note{white-space:pre-wrap;line-height:1.8;background:var(--paper-2);border-radius:var(--radius-sm);padding:10px 12px}
+.pp-files{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pp-files li{display:grid;gap:4px}
+.pp-img,.pp-doc{display:grid;place-items:center;aspect-ratio:4/3;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;background:var(--paper-2);color:var(--ink-2);gap:4px}
+.pp-img img{width:100%;height:100%;object-fit:cover}
+.pp-cap{font-size:.84rem;line-height:1.5}
+.pp-foot{text-align:center;font-size:.82rem}
+@media (max-width:640px){.pp-toc ol{columns:1}.pp-files{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.pp-toc{display:none}}
+/* the school portfolio: its link */
+.ps-share-new{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.ps-share-new .field{flex:1;min-width:220px;margin:0}
+.ps-share-on{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
+.ps-qr{display:grid;gap:6px;justify-items:center}
+.ps-qr svg{width:150px;height:150px;background:#fff;border-radius:10px;border:1px solid var(--line)}
+.ps-share-info{display:grid;gap:8px;min-width:0}.ps-share-info p{margin:0}
+.ps-share-pass summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:.9rem}
+.ps-share-pass .row{margin-top:6px}.ps-share-pass input{flex:1;min-width:0}
+@media (max-width:640px){.ps-share-on{grid-template-columns:1fr}.ps-qr{justify-self:center}}
+/* the visitor's introduction above the tools */
+.landing{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:center;padding:28px 0 22px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.landing h1{font-family:var(--display);font-weight:700;font-size:clamp(2rem,3.6vw,3rem);line-height:1.25;margin:4px 0 12px;max-width:20ch}
+.landing .lead{max-width:60ch;line-height:1.9}
+.ld-acts{gap:10px;margin:16px 0 8px;flex-wrap:wrap}
+.ld-note{font-size:.86rem;margin:0}
+.ld-feats{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ld-feats li{display:grid;gap:4px;align-content:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.ld-feats b{font-size:1rem}.ld-feats span:last-child{color:var(--muted);font-size:.86rem;line-height:1.7}
+.ld-ico{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent)}
+.mast-main h2.mast-h{font-family:var(--display);font-weight:700;font-size:clamp(1.4rem,2.4vw,1.9rem);line-height:1.3;margin:4px 0 12px}
+@media (max-width:900px){.landing{grid-template-columns:1fr;padding-top:14px}}
+@media (max-width:480px){.ld-feats{grid-template-columns:1fr}.landing h1{font-size:1.75rem}}

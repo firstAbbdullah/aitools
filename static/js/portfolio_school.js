@@ -36,7 +36,40 @@
     if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || 'جارٍ العمل…'; btn.disabled = true; }
     else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
   };
-  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* full */ } };
+  // a signed-in teacher's portfolio is kept in the account (portfolio_share.py): saved a moment after each change,
+  // and taken again from the server when another device (the phone page «أضف شاهدًا») added to it
+  let base = null, timer = null, saving = null;
+  const clean = () => { const c = JSON.parse(JSON.stringify(S)); [c.personal, ...Object.values(c.standards).map(p => p.files)].forEach(l => l.forEach(d => { delete d.missing; })); return c; };
+  async function push() {
+    timer = null;
+    if (saving) await saving;  // one save at a time: each carries the time the one before it got back
+    saving = (async () => {
+      const r = await fetch('/portfolio/api/state', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({state: clean(), base})});
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { base = d.updated_at; return; }
+      if (r.status === 409 && d.state) { adopt(d); msg('أُضيفت شواهد من جهاز آخر، فحُدّثت الصفحة بها.', 'ok'); }
+    })().catch(() => {}).finally(() => { saving = null; });
+    return saving;
+  }
+  const save = () => {
+    try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* full */ }
+    if (CFG.signed) { clearTimeout(timer); timer = setTimeout(push, 700); }
+  };
+  function adopt(got) {
+    const at = S.at;
+    S = {...blank(), ...got.state, at};
+    STD.forEach(s => { S.standards[s.key] = {note: '', files: [], ...(got.state.standards || {})[s.key]}; });
+    base = got.updated_at;
+    try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* full */ }
+    load();
+  }
+  async function pull() {
+    if (!CFG.signed || timer || saving) return;
+    try {
+      const got = await api('/portfolio/api/state');
+      if (got.state && got.updated_at !== base) adopt(got);
+    } catch (e) { /* offline */ }
+  }
   const listOf = key => key === 'personal' ? S.personal : S.standards[key].files;
   const done = key => (key === 'personal' ? S.personal.length : (S.standards[key].files.length || S.standards[key].note.trim()));
 
@@ -61,7 +94,7 @@
     $('ps-next').hidden = i === ORDER.length - 1;
     const std = STD.findIndex(s => s.key === S.at);
     $('ps-where').textContent = std >= 0 ? `العنصر ${std + 1} من ${STD.length}` : (S.at === 'personal' ? 'البداية' : 'آخر خطوة');
-    if (S.at === 'export') renderExport();
+    if (S.at === 'export') { renderExport(); share(); }
     if (focus) { const h = document.querySelector(`[data-panel="${S.at}"] h2`); h.setAttribute('tabindex', '-1'); h.focus(); window.scrollTo({top: 0, behavior: 'smooth'}); }
   }
   document.querySelectorAll('.ps-step').forEach(b => { b.onclick = () => go(b.dataset.go, true); });
@@ -259,5 +292,64 @@
       STD.forEach(s => { S.standards[s.key] = {note: '', files: [], ...(saved.standards || {})[s.key]}; });
     }
   } catch (e) { /* start blank */ }
-  load();
+  if (CFG.signed) {  // the account's copy wins; a first visit after this change moves the tab's work into the account
+    api('/portfolio/api/state').then(got => {
+      if (got.state) adopt(got);
+      else if (ORDER.some(k => k !== 'export' && listOf(k).length) || STD.some(x => S.standards[x.key].note)) push();
+      else load();
+    }).catch(() => load());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+  } else load();
+
+  // ---------------------------------------------------------------- the link (signed in)
+  async function share(action) {
+    const box = $('ps-share-body'); if (!box) return;
+    const call = (url, method, json) => api(url, {method, json});
+    try {
+      let d;
+      if (action === 'make') {
+        if (timer) { clearTimeout(timer); await push(); } if (saving) await saving;
+        d = await call('/portfolio/api/share', 'POST', {password: ($('ps-share-pass') || {}).value || ''});
+      } else if (action === 'pdf') {
+        if (timer) { clearTimeout(timer); await push(); } if (saving) await saving;
+        d = await call('/portfolio/api/share/pdf', 'POST', {});
+      } else if (action === 'pass') d = await call('/portfolio/api/share/password', 'POST', {password: $('ps-share-newpass').value});
+      else if (action === 'stop') { await api('/portfolio/api/share', {method: 'DELETE'}); d = {share: null}; }
+      else d = await api('/portfolio/api/share');
+      drawShare(d.share, action);
+    } catch (err) { msg(err.message, 'error'); drawShare(undefined); }
+  }
+  const when = v => v ? new Date(v).toLocaleString('ar-SA-u-ca-gregory', {dateStyle: 'medium', timeStyle: 'short'}) : '';
+  let lastShare = null;
+  function drawShare(sh, action) {
+    const box = $('ps-share-body');
+    if (sh === undefined) sh = lastShare;
+    lastShare = sh;
+    if (!sh) {
+      box.innerHTML = `<div class="ps-share-new"><label class="field">رمز مرور (اختياري)<input type="text" id="ps-share-pass" maxlength="64" autocomplete="off" placeholder="بدون رمز: يفتحه كل من لديه الرابط"></label>
+        <button type="button" class="btn" data-sh="make">إنشاء الرابط</button></div>`;
+    } else {
+      box.innerHTML = `<div class="ps-share-on">
+        <div class="ps-qr">${sh.qr}<a class="btn ghost sm" href="/portfolio/api/share/qr.png" download>تنزيل الرمز</a></div>
+        <div class="ps-share-info">
+          <div class="row inv-link"><input type="text" readonly value="${esc(sh.url)}" aria-label="الرابط" id="ps-share-url"><button type="button" class="btn secondary sm" data-sh="copy">نسخ</button><a class="btn ghost sm" href="${esc(sh.url)}" target="_blank" rel="noopener">فتح</a></div>
+          <p class="muted">${sh.protected ? '🔒 محمي برمز مرور.' : 'بدون رمز مرور.'} فُتح ${sh.views} ${sh.views === 1 ? 'مرة' : 'مرات'}${sh.last_view ? '، آخرها ' + when(sh.last_view) : ''}.</p>
+          <p class="muted">${sh.pdf_at ? `ملف PDF في الرابط من ${when(sh.pdf_at)}${sh.pdf_pages ? ` (${sh.pdf_pages} صفحة)` : ''}. الصفحة نفسها تعرض شواهدك أولًا بأول؛ حدّث الـPDF بعد إضافات كثيرة.` : 'لا يوجد ملف PDF بعد.'}</p>
+          <div class="row"><button type="button" class="btn secondary sm" data-sh="pdf">تحديث ملف PDF</button><button type="button" class="btn ghost sm red-text" data-sh="stop">إيقاف الرابط</button></div>
+          <details class="ps-share-pass"><summary>${sh.protected ? 'تغيير رمز المرور أو إزالته' : 'إضافة رمز مرور'}</summary>
+            <div class="row"><input type="text" id="ps-share-newpass" maxlength="64" autocomplete="off" placeholder="فارغ: بدون رمز"><button type="button" class="btn ghost sm" data-sh="pass">حفظ</button></div></details>
+        </div></div>`;
+      if (action === 'make') msg('أُنشئ الرابط. شاركه أو اعرض الرمز للمقيّم.', 'ok');
+      if (action === 'pdf') msg('حُدّث ملف PDF في الرابط.', 'ok');
+    }
+    box.querySelectorAll('[data-sh]').forEach(b => {
+      b.onclick = async () => {
+        const a = b.dataset.sh;
+        if (a === 'copy') { const i = $('ps-share-url'); i.select(); try { await navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } msg('نُسخ الرابط.', 'ok'); return; }
+        if (a === 'stop' && !await confirmBox('إيقاف الرابط؟ لن يفتح لأحد بعدها، ورابط جديد يكون مختلفًا.', {ok: 'إيقاف الرابط', danger: true})) return;
+        busy(b, true, a === 'make' || a === 'pdf' ? 'جارٍ تجهيز الملف…' : '…');
+        await share(a);
+      };
+    });
+  }
 })();
