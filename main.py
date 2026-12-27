@@ -125,6 +125,7 @@ def _terms_config(kind: str | None = None) -> dict | None:
 
 
 templates.env.globals["terms_config"] = _terms_config
+templates.env.globals["pf_waiting"] = lambda sid: portfolio_review.waiting(sid)  # the management tab's count
 templates.env.globals["password_policy"] = passwords.policy
 templates.env.globals["orgs_of"] = lambda user: billing.orgs_of(user["id"]) if user and user.get("id") and user.get("school_id") else []
 templates.env.globals["nav_tools"] = lambda: [{"id": t.id, "name": t.name, "description": t.description, "accept": t.accept,
@@ -909,7 +910,7 @@ async def user_page(request: Request):
     tools = enabled_tools()
     user = auth.current_user(request)
     ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB, "page": "home",
-           "aud_of": audience.of, "audiences": audience.AUDIENCES, "cat_of": audience.cats, "categories": audience.CATEGORIES,
+           "aud_of": lambda t: audience.of(t, terms.current()), "pf_institute": terms.current() == "institute", "audiences": audience.AUDIENCES, "cat_of": audience.cats, "categories": audience.CATEGORIES,
            "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request),
            "files_count": (await run_in_threadpool(db.count_files, user["id"]))[0] if user else 0,
            "ratings": await run_in_threadpool(feedback.summary), "my_ratings": await run_in_threadpool(feedback.mine_all, user["id"]) if user else {},
@@ -4355,7 +4356,7 @@ async def school_portfolios_page(request: Request, teacher_id: int | None = None
         return login_redirect(request.url.path)
     sid = await run_in_threadpool(_reviewer, user)
     ctx = {"user": user, "is_admin": auth.is_admin(request), "page": "school-portfolios", "allowed": bool(sid),
-           "statuses": portfolio_review.STATUSES}
+           "statuses": portfolio_review.STATUSES, "school": await run_in_threadpool(billing.get_school, sid) if sid else None}
     if sid and teacher_id is not None:
         one = await run_in_threadpool(portfolio_review.opened, sid, teacher_id)
         if not one:

@@ -28,9 +28,18 @@ TOOLS: dict[str, set[str]] = {
 }
 
 
-def of(tool_id: str) -> str:
-    """The audiences of a tool, space separated, for the card's data-aud attribute (a new tool: everyone)."""
-    return " ".join(sorted(TOOLS.get(tool_id, _EVERYONE)))
+# a school teacher has no trainers to schedule: that tool is an institute's (its staff still find it under «كل الأدوات»)
+INSTITUTE_ONLY = {"trainer_schedule"}
+
+
+def of(tool_id: str, kind: str = "") -> str:
+    """The audiences of a tool, space separated, for the card's data-aud attribute (a new tool: everyone).
+    kind: the account's 'school' or 'institute' (terms.current()), which moves an institute's tool out of a school
+    teacher's first tools."""
+    got = TOOLS.get(tool_id, _EVERYONE)
+    if kind == "school" and tool_id in INSTITUTE_ONLY:
+        got = got - {"teacher"}
+    return " ".join(sorted(got))
 
 
 # the home page's category chips: what a tool works on (a tool may sit in two)

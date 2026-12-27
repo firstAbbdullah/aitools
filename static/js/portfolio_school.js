@@ -354,7 +354,7 @@
   }
   // ---------------------------------------------------------------- the principal's review (a member of a school)
   async function review(action) {
-    const box = $('ps-review'); if (!box) return;
+    const box = $('ps-mgr'); if (!box) return;
     let r;
     try {
       if (action === 'send') {

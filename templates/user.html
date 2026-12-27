@@ -115,13 +115,13 @@
       <a class="tool-card" href="/portfolio" data-recent="portfolio">
         <span class="tc-head">
           <span class="tool-ico">{{ icon("portfolio", 28) }}</span>
-          <span class="tc-kind">مسار من 8 خطوات</span>
+          <span class="tc-kind">{% if pf_institute %}مسار من 8 خطوات{% else %}11 عنصرًا للتقييم{% endif %}</span>
         </span>
         <span class="tc-art">{{ art("portfolio") }}</span>
-        <span class="tool-text"><strong class="tool-name">ملف الإنجاز</strong><span class="tool-desc">ارفع مؤهلك وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول ووزّع المنهج على أيام تدريسك وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك وأسئلة اختباراتك ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصفحة عنوان وفهرس وملاحق.</span></span>
+        <span class="tool-text"><strong class="tool-name">ملف الإنجاز</strong><span class="tool-desc">{% if not pf_institute %}مرتب على عناصر تقييم الأداء الوظيفي الأحد عشر: ارفع شواهد كل عنصر طوال السنة، ولو من جوالك، واحصل على ملف واحد بغلاف وفهرس وفاصل لكل عنصر، وشاركه برابط ورمز QR أو أرسله لمدير مدرستك.{% else %}ارفع مؤهلك وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول ووزّع المنهج على أيام تدريسك وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك وأسئلة اختباراتك ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصفحة عنوان وفهرس وملاحق.{% endif %}</span></span>
         <span class="tc-foot">
-          <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta"><span class="tag">PDF</span><span class="tag">صورة</span><span class="tag">Excel</span></span></span>
-          <span class="tc-io"><span class="io-l">يُخرج</span><span class="tc-out"><span class="out out-pdf">PDF</span><span class="out">ZIP</span></span></span>
+          <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta"><span class="tag">PDF</span><span class="tag">صورة</span>{% if pf_institute %}<span class="tag">Excel</span>{% endif %}</span></span>
+          <span class="tc-io"><span class="io-l">يُخرج</span><span class="tc-out"><span class="out out-pdf">PDF</span>{% if not pf_institute %}<span class="out">Word</span>{% endif %}<span class="out">ZIP</span></span></span>
           <span class="tool-go"><span>افتح ملف الإنجاز</span>{{ icon("arrow", 18) }}</span>
         </span>
       </a>

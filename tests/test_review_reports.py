@@ -112,3 +112,32 @@ def test_parent_report_link_pdf_and_zip(make_user):
     c.put(f"/profile/classes/{gid}/students", json={"students": [st[0]]})
     assert v.get(f"/r/{l2}").status_code == 404
     assert "Disallow: /r/" in v.get("/robots.txt").text
+
+
+def test_audit_fixes_review_box_tab_and_home():
+    _school("fx_head")
+    db.create_user("fx_teacher", PASSWORD, "أ. هند")
+    _join("fx_head", "fx_teacher")
+    t, head = browser("fx_teacher"), browser("fx_head")
+    page = t.get("/portfolio/school").text
+    # one element per id: the export step's summary and the principal's review box apart
+    assert page.count('id="ps-review"') == 1 and page.count('id="ps-mgr"') == 1
+    # the management's tab, with what waits for review
+    t.post("/portfolio/api/evidence", data={"key": "s1"}, files={"file": ("a.png", _png(), "image/png")})
+    t.post("/portfolio/api/review", json={})
+    for url in ("/school", "/school/sections", "/school/portfolios"):
+        assert 'href="/school/portfolios"' in head.get(url).text
+    assert "1 للمراجعة" in head.get("/school/portfolios").text
+    # a school teacher's home: the eleven elements on the portfolio card, the trainers' schedule not among their tools
+    home = t.get("/").text
+    assert "11 عنصرًا للتقييم" in home and "قسّم الجدول" not in home
+    aud = re.search(r'data-aud="([^"]*)" data-tool-tab="trainer_schedule"', home).group(1)
+    assert "teacher" not in aud.split()
+    # an institute's trainer keeps it, and the institute's portfolio card
+    db.create_user("fx_ihead", PASSWORD, "أ. مدير المعهد")
+    billing.create_school("معهد الإتقان", "school_s", "fx_ihead", "institute")
+    db.create_user("fx_trainer", PASSWORD, "أ. مدرب")
+    _join("fx_ihead", "fx_trainer")
+    ihome = browser("fx_trainer").get("/").text
+    assert "teacher" in re.search(r'data-aud="([^"]*)" data-tool-tab="trainer_schedule"', ihome).group(1).split()
+    assert "مسار من 8 خطوات" in ihome

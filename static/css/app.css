@@ -3388,7 +3388,7 @@ div.ot-gh{cursor:default}
 .pr-note{margin-top:10px}.pr-note textarea{width:100%}
 .pr-said{margin:10px 0 0;background:color-mix(in srgb,#B4533A 8%,var(--surface));border-radius:var(--radius-sm);padding:8px 12px;line-height:1.7}
 .pr-decide{display:grid;gap:10px}.pr-decide textarea{width:100%}
-.ps-review{display:grid;gap:8px}.ps-review ul{margin:0;padding-inline-start:20px;line-height:1.8}
+.ps-mgr{display:grid;gap:8px;margin-bottom:14px}.ps-mgr p{margin:0}.ps-mgr ul{margin:0;padding-inline-start:20px;line-height:1.8}
 /* تقرير ولي الأمر (/r/...) */
 .sr-head{max-width:none}
 .sr-part h2{margin:0 0 10px;font-size:1.15rem}.sr-part h3{font-size:1rem;margin:14px 0 6px}

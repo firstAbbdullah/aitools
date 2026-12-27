@@ -32,10 +32,8 @@
     </section>
   </form>
 {% else %}
-  <header class="page-head">
-    <div><p class="kicker">إدارة المدرسة</p><h1>ملفات الإنجاز</h1>
-      <p class="muted">الملفات التي أرسلها المعلمون للمراجعة. تفتح ملف المعلم كما حفظه، وتكتب ملاحظاتك، وتعتمده أو تطلب استكماله.</p></div>
-  </header>
+  {% set tab = "portfolios" %}{% include "_org_tabs.html" %}
+  <p class="muted">الملفات التي أرسلها المعلمون للمراجعة. تفتح ملف المعلم كما حفظه، وتكتب ملاحظاتك، وتعتمده أو تطلب استكماله.</p>
   {% if rows %}
   <div class="card table-wrap"><table class="pr-table">
     <thead><tr><th>المعلم</th><th>العناصر المعبّأة</th><th>الشواهد</th><th>أُرسل</th><th>الحالة</th><th></th></tr></thead>

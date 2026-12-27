@@ -10,5 +10,6 @@
   {% if head %}<a href="/school" {% if tab == 'members' %}aria-current="page"{% endif %}>الأعضاء والدعوة <em>{{ school.used }} من {{ school.seats }}</em></a>{% endif %}
   <a href="/school/sections" {% if tab == 'sections' %}aria-current="page"{% endif %}>تجهيز {{ "البرامج" if school.kind == 'institute' else "الصفوف" }}</a>
   <a href="/school/timetables" {% if tab == 'timetables' %}aria-current="page"{% endif %}>جداول {{ school.words.members }}</a>
+  {% if school.kind != 'institute' %}{% set waiting = pf_waiting(school.id) %}<a href="/school/portfolios" {% if tab == 'portfolios' %}aria-current="page"{% endif %}>ملفات الإنجاز{% if waiting %} <em>{{ waiting }} للمراجعة</em>{% endif %}</a>{% endif %}
   {% if head and school.kind == 'institute' %}<a href="/school/calendar" {% if tab == 'calendar' %}aria-current="page"{% endif %}>تقويم المعهد</a>{% endif %}
 </nav>
