@@ -113,3 +113,13 @@ def test_a_pasted_key_is_cleaned_before_it_is_checked():
     finally:
         main.app.dependency_overrides.pop(auth.require_admin, None)
         storage.update_settings(gemini_api_key="")
+
+
+def test_the_service_client_is_kept_while_a_request_runs(monkeypatch):
+    import importlib
+    importlib.reload(llm)  # the real functions, not the fixture's stand-ins
+    monkeypatch.setattr(storage, "gemini_key", lambda: ("AIzaTestKey1234567890abcdefghij", "admin"))
+    a, b = llm._client(), llm._client()
+    assert a is b  # one client kept, never one made and dropped per call
+    monkeypatch.setattr(storage, "gemini_key", lambda: ("AIzaOtherKey1234567890abcdefgh", "admin"))
+    assert llm._client() is not a

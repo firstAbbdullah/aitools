@@ -1,4 +1,5 @@
 import json
+import threading
 
 from pydantic import BaseModel
 
@@ -32,12 +33,23 @@ def available() -> bool:
     return bool(storage.gemini_key()[0])
 
 
+_clients: dict = {}
+_clients_lock = threading.Lock()
+
+
 def _client():
+    """One client per key, kept for the process: a client made and dropped in one expression is garbage
+    collected mid-request, which closes its connection ("the client has been closed")."""
     from google import genai
     key, _ = storage.gemini_key()
     if not key:
         raise RuntimeError("GEMINI_API_KEY not configured")
-    return genai.Client(api_key=key)
+    with _clients_lock:
+        client = _clients.get(key)
+        if client is None:
+            _clients.clear()  # a new key replaces the old one
+            client = _clients[key] = genai.Client(api_key=key)
+        return client
 
 
 def generate_json(contents, schema, temperature: float = 0):
