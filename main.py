@@ -51,6 +51,8 @@ import org_timetable
 import org_classes
 import portfolio_school
 import portfolio_share
+import portfolio_review
+import student_report
 import school_calendar
 import monthly
 import terms
@@ -367,7 +369,7 @@ async def healthz():
 
 @app.get("/robots.txt", include_in_schema=False)
 async def robots(request: Request):
-    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /healthz\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\nDisallow: /q/\nDisallow: /p/\n"
+    return PlainTextResponse(f"User-agent: *\nDisallow: /admin\nDisallow: /healthz\nDisallow: /profile\nDisallow: /my-files\nDisallow: /share/\nDisallow: /q/\nDisallow: /p/\nDisallow: /r/\n"
                              f"Sitemap: {request.base_url}sitemap.xml\n")
 
 
@@ -2592,6 +2594,101 @@ async def _identity(user: dict, body: dict, title: str = "") -> branding.Identit
     return ident
 
 
+# ---------- تقرير ولي الأمر: a private link and a PDF per student (student_report.py) ----------
+
+def _report_url(request: Request, token: str) -> str:
+    return f"{str(request.base_url).rstrip('/')}/r/{token}"
+
+
+def _report_links(request: Request, rows: dict) -> dict:
+    return {sid: {"url": _report_url(request, r["token"]), "views": r["views"], "last_view": r["last_view"], "note": r["note"]}
+            for sid, r in rows.items()}
+
+
+@app.get("/profile/classes/{grade_id}/reports")
+async def class_reports(grade_id: int, request: Request):
+    user, _grade = await _class(request, grade_id)
+    return {"links": _report_links(request, await run_in_threadpool(student_report.links, user["id"], grade_id))}
+
+
+@app.post("/profile/classes/{grade_id}/reports")
+async def class_reports_all(grade_id: int, request: Request):
+    user, _grade = await _class(request, grade_id)
+    return {"links": _report_links(request, await run_in_threadpool(student_report.make_all, user["id"], grade_id))}
+
+
+@app.put("/profile/classes/{grade_id}/reports/{sid}")
+async def class_report_link(grade_id: int, sid: str, request: Request):
+    user, _grade = await _class(request, grade_id)
+    body = await _json_body(request)
+    try:
+        row = await run_in_threadpool(student_report.make, user["id"], grade_id, sid[:24], body.get("note") if "note" in body else None)
+    except student_report.ReportError as exc:
+        raise HTTPException(404, str(exc))
+    return {"link": _report_links(request, {sid: row})[sid]}
+
+
+@app.delete("/profile/classes/{grade_id}/reports/{sid}")
+async def class_report_stop(grade_id: int, sid: str, request: Request):
+    user, _grade = await _class(request, grade_id)
+    await run_in_threadpool(student_report.stop, user["id"], grade_id, None if sid == "all" else sid[:24])
+    return {"ok": True}
+
+
+async def _report_ident(user: dict) -> branding.Identity:
+    return await _identity(user, {}, "تقرير الطالب")
+
+
+@app.get("/profile/classes/{grade_id}/reports/{sid}/pdf")
+async def class_report_pdf(grade_id: int, sid: str, request: Request):
+    user, _grade = await _class(request, grade_id)
+    r = await run_in_threadpool(student_report.build, user["id"], grade_id, sid[:24])
+    if not r:
+        raise HTTPException(404, "الطالب غير موجود في هذا الصف.")
+    data = await run_in_threadpool(student_report.pdf, await _report_ident(user), r)
+    return _class_file(data, "pdf", f"تقرير-{r['student']}")
+
+
+@app.get("/profile/classes/{grade_id}/reports.zip")
+async def class_reports_zip(grade_id: int, request: Request):
+    user, grade = await _class(request, grade_id)
+    ident = await _report_ident(user)
+    fresh = lambda: branding.Identity(ident.title, ident.organization, ident.author, ident.logo, [], ident.palette)
+    try:
+        data, _n = await run_in_threadpool(student_report.zip_all, fresh, user["id"], grade_id)
+    except student_report.ReportError as exc:
+        raise HTTPException(400, str(exc))
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": _disposition("attachment", f"تقارير-{grade['name']}.zip"),
+                                                                 "Cache-Control": "no-store"})
+
+
+@app.get("/r/{token}", response_class=HTMLResponse)
+async def student_report_public(token: str, request: Request):
+    row = await run_in_threadpool(student_report.find, token)
+    r = await run_in_threadpool(student_report.build, row["user_id"], row["grade_id"], row["student_id"]) if row else None
+    if r:
+        await run_in_threadpool(student_report.mark_view, row["grade_id"], row["student_id"])
+    response = templates.TemplateResponse(request, "student_report.html", {
+        "user": auth.current_user(request), "is_admin": auth.is_admin(request), "page": "share", "r": r, "token": token,
+        "statuses": classes.STATUSES}, status_code=200 if r else 404)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.get("/r/{token}/pdf")
+async def student_report_public_pdf(token: str, request: Request):
+    row = await run_in_threadpool(student_report.find, token)
+    r = await run_in_threadpool(student_report.build, row["user_id"], row["grade_id"], row["student_id"]) if row else None
+    if not r:
+        raise HTTPException(404, "التقرير غير متاح")
+    owner = await run_in_threadpool(db.get_user, row["user_id"])
+    data = await run_in_threadpool(student_report.pdf, await _report_ident(owner), r)
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": _disposition("inline", f"تقرير-{r['student']}.pdf"), "Cache-Control": "no-store"})
+
+
 @app.get("/profile/classes/{grade_id}/students")
 async def class_students(grade_id: int, request: Request):
     user, grade = await _class(request, grade_id)
@@ -4215,6 +4312,89 @@ async def portfolio_share_qr(request: Request):
     png = portfolio_share.qr_png(f"{str(request.base_url).rstrip('/')}/p/{sh['token']}")
     return Response(png, media_type="image/png", headers={"Content-Disposition": _attach_header("رمز-ملف-الإنجاز.png"),
                                                           "Cache-Control": "no-store"})
+
+
+# ---------- مراجعة المدير: the teacher sends the portfolio, the principal or the vice reviews it (portfolio_review.py) ----------
+
+@app.get("/portfolio/api/review")
+async def portfolio_review_mine(request: Request):
+    user = auth.require_user(request)
+    return {"review": await run_in_threadpool(portfolio_review.mine, user["id"], user.get("school_id")),
+            "in_school": bool(user.get("school_id"))}
+
+
+@app.post("/portfolio/api/review")
+async def portfolio_review_send(request: Request):
+    user = auth.require_user(request)
+    try:
+        return {"review": await run_in_threadpool(portfolio_review.send, user["id"], user.get("school_id"))}
+    except portfolio_review.ReviewError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.delete("/portfolio/api/review")
+async def portfolio_review_withdraw(request: Request):
+    user = auth.require_user(request)
+    await run_in_threadpool(portfolio_review.withdraw, user["id"], user.get("school_id"))
+    return {"ok": True}
+
+
+def _reviewer(user: dict | None) -> int | None:
+    """The school whose sent portfolios this account reviews (its principal or vice), else None."""
+    if not user or user.get("school_role") not in portfolio_review.REVIEWERS:
+        return None
+    org = billing.org_of(user["id"])
+    return org["id"] if org else None
+
+
+@app.get("/school/portfolios", response_class=HTMLResponse)
+@app.get("/school/portfolios/{teacher_id}", response_class=HTMLResponse)
+async def school_portfolios_page(request: Request, teacher_id: int | None = None):
+    user = auth.current_user(request)
+    if not user:
+        return login_redirect(request.url.path)
+    sid = await run_in_threadpool(_reviewer, user)
+    ctx = {"user": user, "is_admin": auth.is_admin(request), "page": "school-portfolios", "allowed": bool(sid),
+           "statuses": portfolio_review.STATUSES}
+    if sid and teacher_id is not None:
+        one = await run_in_threadpool(portfolio_review.opened, sid, teacher_id)
+        if not one:
+            return RedirectResponse("/school/portfolios", status_code=303)
+        ctx.update(one=one, v=one["v"], file_base=f"/school/portfolios/{teacher_id}/f", review_edit=True,
+                   review_notes=one["review"]["notes"])
+    elif sid:
+        ctx["rows"] = await run_in_threadpool(portfolio_review.listing, sid)
+    response = templates.TemplateResponse(request, "portfolio_review.html", ctx, status_code=200 if sid else 403)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.put("/school/api/portfolios/{teacher_id}")
+async def school_portfolio_decide(teacher_id: int, request: Request):
+    user = auth.require_user(request)
+    sid = await run_in_threadpool(_reviewer, user)
+    if not sid:
+        raise HTTPException(403, "مراجعة ملفات الإنجاز للمدير أو الوكيل.")
+    body = await _json_body(request)
+    try:
+        review = await run_in_threadpool(portfolio_review.decide, sid, teacher_id, user["id"], str(body.get("status") or ""), body.get("notes"))
+    except portfolio_review.ReviewError as exc:
+        raise HTTPException(400, str(exc))
+    return {"review": review}
+
+
+@app.get("/school/portfolios/{teacher_id}/f/{fid}")
+async def school_portfolio_file(teacher_id: int, fid: str, request: Request):
+    user = auth.require_user(request)
+    sid = await run_in_threadpool(_reviewer, user)
+    meta = await run_in_threadpool(portfolio_review.file_allowed, sid, teacher_id, fid) if sid else None
+    path = portfolio_evidence.path_for(portfolio_evidence.Owner.user(teacher_id), fid, meta["ext"]) if meta else None
+    if not path:
+        raise HTTPException(404, "الملف غير موجود")
+    inline = meta["ext"] in ("pdf", "png", "jpg", "jpeg", "webp")
+    disp = _attach_header(meta["name"]).replace("attachment", "inline", 1) if inline else _attach_header(meta["name"])
+    return FileResponse(path, media_type=portfolio_evidence.MEDIA[meta["ext"]],
+                        headers={"Content-Disposition": disp, "Cache-Control": "private, max-age=600"})
 
 
 PF_SHARE_COOKIE = "pfs"

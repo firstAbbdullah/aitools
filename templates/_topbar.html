@@ -42,7 +42,8 @@
             <a href="/my-files" role="menuitem" class="m-only">{{ icon("folder", 17) }} ملفاتي</a>
             <a href="/pipelines" role="menuitem" class="m-only">{{ icon("flow", 17) }} مسارات العمل</a>
             {% if user.school_role in ('principal', 'vice') %}<p class="menu-sec">المدرسة</p>
-            <a href="{{ '/school' if user.school_role == 'principal' else '/school/sections' }}" role="menuitem">{{ icon("shield", 17) }} إدارة المدرسة</a>{% endif %}
+            <a href="{{ '/school' if user.school_role == 'principal' else '/school/sections' }}" role="menuitem">{{ icon("shield", 17) }} إدارة المدرسة</a>
+            <a href="/school/portfolios" role="menuitem">{{ icon("portfolio", 17) }} ملفات الإنجاز للمراجعة</a>{% endif %}
             <p class="menu-sec">الحساب</p>
             <a href="/profile" role="menuitem">{{ icon("id", 17) }} الملف والاشتراك</a>
             <a href="/?tour=1" role="menuitem">{{ icon("tour", 17) }} الجولة التعريفية</a>{% endif %}

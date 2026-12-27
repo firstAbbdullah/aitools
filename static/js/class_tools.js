@@ -1844,7 +1844,56 @@
     });
   }
 
-  const TOOLS = {students, mquiz, notes, remedial, monthly, attendance, marks, certificates, random, plan, games,
+  // ---------------------------------------------------------------- تقارير أولياء الأمور
+  async function parents() {
+    if (!roster.length) { box().innerHTML = noRoster(); return; }
+    let links = (await ctx.call(url('/reports'))).links;
+    const wa = (s, l) => 'https://wa.me/?text=' + encodeURIComponent(`تقرير ${s.name} في ${grade.name}: ${l.url}`);
+    const views = l => l.views ? `فُتح ${l.views === 1 ? 'مرة' : l.views === 2 ? 'مرتين' : l.views + ' مرات'}` : 'لم يُفتح بعد';
+    const row = s => {
+      const l = links[s.id];
+      return `<li class="ct-rep" data-sid="${esc(s.id)}"><div class="ct-rep-top"><b>${esc(s.name)}</b>
+        ${l ? `<span class="muted">${views(l)}</span>` : '<span class="muted">لا رابط</span>'}</div>
+        <div class="row ct-rep-acts">${l
+          ? `<a class="btn sm" href="${wa(s, l)}" target="_blank" rel="noopener">واتساب</a>
+             <button type="button" class="btn secondary sm" data-copy>نسخ الرابط</button>
+             <a class="btn ghost sm" href="${esc(l.url)}" target="_blank" rel="noopener">فتح</a>`
+          : `<button type="button" class="btn sm" data-make>إنشاء الرابط</button>`}
+          <a class="btn ghost sm" href="${url('/reports/' + encodeURIComponent(s.id) + '/pdf')}">PDF</a>
+          ${l ? '<button type="button" class="btn ghost sm red-text" data-stop>إيقاف</button>' : ''}</div>
+        <details class="ct-rep-note"${l && l.note ? ' open' : ''}><summary>ملاحظة المعلم في التقرير</summary>
+          <textarea rows="2" maxlength="600" placeholder="مثال: متميز في المشاركة، ونحتاج متابعة الواجبات في البيت.">${esc(l ? l.note : '')}</textarea>
+          <button type="button" class="btn ghost sm" data-note>حفظ الملاحظة</button></details></li>`;
+    };
+    const draw = () => {
+      const n = Object.keys(links).length;
+      box().innerHTML = `<p class="muted">لكل طالب رابط خاص يفتحه ولي أمره: غيابه ودرجاته ونقاطه وملاحظتك، بهوية مدرستك. يعرض الرابط دائمًا آخر ما سجّلته، ولا يظهر فيه أي طالب آخر.</p>
+        <div class="row ct-rep-all">${n < roster.length ? `<button type="button" class="btn" id="rep-all">روابط للصف كله</button>` : ''}
+          <a class="btn secondary" href="${url('/reports.zip')}">تقارير الصف PDF (ملف مضغوط)</a>
+          ${n ? '<button type="button" class="btn ghost red-text" id="rep-stop">إيقاف كل الروابط</button>' : ''}</div>
+        <ul class="ct-reps">${roster.map(row).join('')}</ul>`;
+      const all = $('#rep-all');
+      if (all) all.onclick = e => busy(e.currentTarget, async () => { links = (await ctx.call(url('/reports'), {method: 'POST'})).links; draw(); msg('أُنشئت روابط الطلاب.'); });
+      const st = $('#rep-stop');
+      if (st) st.onclick = async () => {
+        const ok = window.platformConfirm ? await window.platformConfirm('إيقاف روابط كل الطلاب؟ لن تفتح لأحد، والروابط الجديدة تكون مختلفة.', {ok: 'إيقاف', danger: true}) : confirm('إيقاف كل الروابط؟');
+        if (!ok) return;
+        await ctx.call(url('/reports/all'), {method: 'DELETE'}); links = {}; draw();
+      };
+      $$('.ct-rep').forEach(li => {
+        const sid = li.dataset.sid, s = roster.find(x => x.id === sid);
+        const put = async note => { links[sid] = (await ctx.call(url('/reports/' + encodeURIComponent(sid)), {method: 'PUT', json: note === undefined ? {} : {note}})).link; };
+        const b = (sel, fn) => { const el = li.querySelector(sel); if (el) el.onclick = fn; };
+        b('[data-make]', e => busy(e.currentTarget, async () => { await put(); draw(); }));
+        b('[data-note]', e => busy(e.currentTarget, async () => { await put(li.querySelector('textarea').value); draw(); toast ? toast('حُفظت الملاحظة.', 'ok') : msg('حُفظت الملاحظة.'); }));
+        b('[data-copy]', async () => { try { await navigator.clipboard.writeText(links[sid].url); msg(`نُسخ رابط ${s.name}.`); } catch (e) { prompt('انسخ الرابط:', links[sid].url); } });
+        b('[data-stop]', async () => { await ctx.call(url('/reports/' + encodeURIComponent(sid)), {method: 'DELETE'}); delete links[sid]; draw(); });
+      });
+    };
+    draw();
+  }
+
+  const TOOLS = {students, mquiz, notes, remedial, monthly, parents, attendance, marks, certificates, random, plan, games,
     'games-honor': gameHonor, 'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here

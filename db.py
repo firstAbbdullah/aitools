@@ -109,6 +109,28 @@ CREATE TABLE IF NOT EXISTS portfolio_shares (
     views INTEGER NOT NULL DEFAULT 0,
     last_view TEXT
 );
+CREATE TABLE IF NOT EXISTS portfolio_reviews (
+    user_id INTEGER NOT NULL,
+    school_id INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '{}',
+    sent_at TEXT NOT NULL,
+    reviewed_by INTEGER,
+    reviewed_at TEXT,
+    PRIMARY KEY (user_id, school_id)
+);
+CREATE INDEX IF NOT EXISTS portfolio_reviews_school ON portfolio_reviews(school_id);
+CREATE TABLE IF NOT EXISTS student_reports (
+    user_id INTEGER NOT NULL,
+    grade_id INTEGER NOT NULL,
+    student_id TEXT NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    views INTEGER NOT NULL DEFAULT 0,
+    last_view TEXT,
+    PRIMARY KEY (grade_id, student_id)
+);
 CREATE TABLE IF NOT EXISTS deletion_requests (
     user_id INTEGER PRIMARY KEY,
     note TEXT NOT NULL DEFAULT '',
@@ -800,6 +822,8 @@ def delete_user(uid: int) -> tuple[bool, str | None]:
         conn.execute("DELETE FROM deletion_requests WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM portfolio_states WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM portfolio_shares WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM portfolio_reviews WHERE user_id=? OR reviewed_by=?", (uid, uid))
+        conn.execute("DELETE FROM student_reports WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM tool_ratings WHERE user_id=?", (uid,))
         conn.execute("UPDATE suggestions SET user_id=NULL WHERE user_id=?", (uid,))
         conn.execute("DELETE FROM referral_rewards WHERE referrer_id=?", (uid,))
@@ -1623,6 +1647,7 @@ def delete_grade(uid: int, gid: int) -> bool:
         conn.execute("DELETE FROM class_notes WHERE user_id=? AND grade_id=?", (uid, gid))
         conn.execute("DELETE FROM class_docs WHERE user_id=? AND grade_id=?", (uid, gid))
         conn.execute("DELETE FROM class_attendance WHERE user_id=? AND grade_id=?", (uid, gid))
+        conn.execute("DELETE FROM student_reports WHERE user_id=? AND grade_id=?", (uid, gid))
     return True
 
 

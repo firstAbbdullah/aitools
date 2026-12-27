@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{% if r %}تقرير {{ r.student }}{% else %}تقرير الطالب{% endif %} — منجزي{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+{% if not r %}
+  <div class="card pp-empty"><h1>التقرير غير متاح</h1><p class="muted">أوقف المعلم هذا الرابط، أو الرابط غير صحيح.</p></div>
+{% else %}
+  {% macro n(x) %}{{ '' if x is none else (x|int if x == x|int else x) }}{% endmacro %}
+  <header class="card pp-cover sr-head">
+    <p class="kicker">تقرير الطالب{% if r.organization %} · {{ r.organization }}{% endif %}</p>
+    <h1>{{ r.student }}</h1>
+    <dl class="pp-facts">
+      <div><dt>الصف</dt><dd>{{ r.grade }}</dd></div>
+      {% if r.teacher %}<div><dt>المعلم</dt><dd>{{ r.teacher }}</dd></div>{% endif %}
+      <div><dt>حتى تاريخ</dt><dd>{{ r.at }}</dd></div>
+    </dl>
+    <a class="btn secondary sm" href="/r/{{ token }}/pdf" target="_blank" rel="noopener">{{ icon("file", 17) }} التقرير PDF</a>
+  </header>
+
+  <section class="card sr-part">
+    <h2>الحضور والغياب</h2>
+    {% set a = r.attendance %}
+    {% if a.recorded %}
+    <div class="sr-stats">
+      <div class="sr-big"><b>{{ a.rate }}%</b><span>نسبة الحضور</span></div>
+      {% for k, name in statuses.items() %}<div class="sr-st sr-{{ k }}"><b>{{ a.counts[k] }}</b><span>{{ name }}</span></div>{% endfor %}
+    </div>
+    <p class="muted">من {{ a.recorded }} يومًا مسجّلًا.</p>
+    {% if r.missed %}<details class="sr-days"><summary>أيام الغياب والتأخر ({{ r.missed|length }}{% if r.missed_more %}+{% endif %})</summary>
+      <ul>{% for m in r.missed %}<li><span>{{ m.day }}</span><span class="sr-tag sr-{{ m.status }}">{{ m.name }}</span></li>{% endfor %}</ul></details>{% endif %}
+    {% else %}<p class="muted">لم يُسجَّل حضور بعد.</p>{% endif %}
+  </section>
+
+  <section class="card sr-part">
+    <h2>الدرجات</h2>
+    {% for b in r.books %}
+      <h3>{{ b.name }} <span class="muted">— {{ n(b.total) }} من {{ n(b.max) }}{% if b.rate is not none %} ({{ b.rate }}%){% endif %}</span></h3>
+      <table class="sr-table"><thead><tr><th>البند</th><th>الدرجة</th><th>من</th></tr></thead>
+        <tbody>{% for i in b["items"] %}<tr><td>{{ i.name }}</td><td>{{ n(i.value) if i.value is not none else '—' }}</td><td>{{ n(i.max) }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="muted">لا درجات مرصودة بعد.</p>{% endfor %}
+  </section>
+
+  {% if r.reasons %}<section class="card sr-part"><h2>النقاط: {{ r.points }}</h2>
+    <ul class="sr-reasons">{% for x in r.reasons %}<li>{{ x.name }} <b>{{ x.n }}</b></li>{% endfor %}</ul></section>{% endif %}
+  {% if r.note %}<section class="card sr-part"><h2>ملاحظة المعلم</h2><p class="pp-note">{{ r.note }}</p></section>{% endif %}
+  <p class="muted pp-foot">يعرض هذا الرابط آخر ما سجّله المعلم. صُنع بـ «منجزي».</p>
+{% endif %}
+{% endblock %}

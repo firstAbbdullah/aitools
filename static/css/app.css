@@ -3379,3 +3379,37 @@ div.ot-gh{cursor:default}
 .mast-main h2.mast-h{font-family:var(--display);font-weight:700;font-size:clamp(1.4rem,2.4vw,1.9rem);line-height:1.3;margin:4px 0 12px}
 @media (max-width:900px){.landing{grid-template-columns:1fr;padding-top:14px}}
 @media (max-width:480px){.ld-feats{grid-template-columns:1fr}.landing h1{font-size:1.75rem}}
+/* the principal's review of the portfolios */
+.pr-st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.82rem;font-weight:700;background:var(--paper-2)}
+.pr-st.pr-sent{background:color-mix(in srgb,var(--second, #A8721F) 16%,var(--surface));color:var(--ink)}
+.pr-st.pr-approved{background:color-mix(in srgb,var(--accent) 16%,var(--surface));color:var(--accent)}
+.pr-st.pr-needs{background:color-mix(in srgb,#B4533A 14%,var(--surface));color:#8f3b26}
+.pr-table{width:100%;border-collapse:collapse}.pr-table th,.pr-table td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:start}
+.pr-note{margin-top:10px}.pr-note textarea{width:100%}
+.pr-said{margin:10px 0 0;background:color-mix(in srgb,#B4533A 8%,var(--surface));border-radius:var(--radius-sm);padding:8px 12px;line-height:1.7}
+.pr-decide{display:grid;gap:10px}.pr-decide textarea{width:100%}
+.ps-review{display:grid;gap:8px}.ps-review ul{margin:0;padding-inline-start:20px;line-height:1.8}
+/* تقرير ولي الأمر (/r/...) */
+.sr-head{max-width:none}
+.sr-part h2{margin:0 0 10px;font-size:1.15rem}.sr-part h3{font-size:1rem;margin:14px 0 6px}
+.sr-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.sr-stats>div{display:grid;justify-items:center;gap:2px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 4px;background:var(--surface)}
+.sr-stats b{font-size:1.35rem}.sr-stats span{font-size:.8rem;color:var(--muted)}
+.sr-big{background:color-mix(in srgb,var(--accent) 10%,var(--surface))!important}.sr-big b{color:var(--accent)}
+.sr-days summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.sr-days ul{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.sr-days li{display:flex;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.sr-tag{font-size:.8rem;font-weight:700;border-radius:999px;padding:0 8px;background:var(--paper-2)}
+.sr-tag.sr-a{color:#8f3b26}.sr-tag.sr-l{color:#7a5312}
+.sr-table{width:100%;border-collapse:collapse}.sr-table th,.sr-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:start}
+.sr-table td:not(:first-child),.sr-table th:not(:first-child){text-align:center;width:22%}
+.sr-reasons{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}.sr-reasons li{background:var(--paper-2);border-radius:999px;padding:4px 12px}
+@media (max-width:560px){.sr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sr-big{grid-column:1/-1}}
+/* صفوفي: تقارير أولياء الأمور */
+.ct-rep-all{gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.ct-reps{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.ct-rep{border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;display:grid;gap:8px;background:var(--surface)}
+.ct-rep-top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.ct-rep-acts{gap:6px;flex-wrap:wrap}
+.ct-rep-note summary{cursor:pointer;font-size:.88rem;color:var(--accent);font-weight:600}
+.ct-rep-note textarea{width:100%;margin:6px 0}

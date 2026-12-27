@@ -352,4 +352,36 @@
       };
     });
   }
+  // ---------------------------------------------------------------- the principal's review (a member of a school)
+  async function review(action) {
+    const box = $('ps-review'); if (!box) return;
+    let r;
+    try {
+      if (action === 'send') {
+        if (timer) { clearTimeout(timer); await push(); } if (saving) await saving;
+        r = (await api('/portfolio/api/review', {method: 'POST', json: {}})).review;
+        msg('أُرسل ملف إنجازك لإدارة المدرسة.', 'ok');
+      } else if (action === 'withdraw') { await api('/portfolio/api/review', {method: 'DELETE'}); r = null; }
+      else r = (await api('/portfolio/api/review')).review;
+    } catch (err) { msg(err.message, 'error'); return; }
+    const title = k => k === 'general' ? 'ملاحظة عامة' : (STD.find(x => x.key === k) || {}).title || k;
+    const notes = r && r.notes ? Object.entries(r.notes) : [];
+    const when = v => v ? v.slice(0, 10) : '';
+    box.hidden = false;
+    box.innerHTML = !r
+      ? `<p><b>مراجعة المدير:</b> أرسل ملف إنجازك لمدير المدرسة أو الوكيل متى ما جهز، فيراجعه ويكتب ملاحظاته. لا يراه أحد قبل أن ترسله.</p>
+         <div class="row"><button type="button" class="btn sm" data-rv="send">أرسل للمدير</button></div>`
+      : `<p><b>مراجعة المدير:</b> <span class="pr-st pr-${esc(r.status)}">${esc(r.status_name)}</span>
+           <span class="muted">· أُرسل ${when(r.sent_at)}${r.reviewed_at ? ` · رُوجع ${when(r.reviewed_at)}${r.reviewer ? ' (' + esc(r.reviewer) + ')' : ''}` : ''}</span></p>
+         ${notes.length ? `<ul>${notes.map(([k, v]) => `<li><b>${esc(title(k))}:</b> ${esc(v)}</li>`).join('')}</ul>` : ''}
+         <div class="row">${r.status === 'sent' ? '' : `<button type="button" class="btn sm${r.status === 'needs' ? '' : ' secondary'}" data-rv="send">${r.status === 'needs' ? 'استكملت، أرسل مجددًا' : 'أرسل التحديثات للمراجعة'}</button>`}
+           <button type="button" class="btn ghost sm" data-rv="withdraw">سحب الإرسال</button></div>`;
+    box.querySelectorAll('[data-rv]').forEach(b => {
+      b.onclick = async () => {
+        if (b.dataset.rv === 'withdraw' && !await confirmBox('سحب ملف إنجازك من المراجعة؟ تُحذف الحالة والملاحظات.', {ok: 'سحب', danger: true})) return;
+        busy(b, true, '…'); await review(b.dataset.rv);
+      };
+    });
+  }
+  if (CFG.signed) review();
 })();

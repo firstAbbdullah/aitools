@@ -1,0 +1,25 @@
+{# the eleven elements of a saved school portfolio: the link's page (/p/…) and the principal's review #}
+{% from "_icons.html" import icon %}
+  <nav class="pp-toc card" aria-label="العناصر">
+    <ol>{% for p in v.parts %}<li class="{{ 'ok' if p.files or p.note else 'empty' }}"><a href="#{{ p.key }}">{{ p.title }}</a> <span class="muted">{{ p.files|length or '—' }}</span></li>{% endfor %}</ol>
+  </nav>
+
+  {% macro files(list) -%}
+    <ul class="pp-files">{% for f in list %}
+      <li>{% if f.kind == "image" %}<a href="{{ file_base }}/{{ f.id }}" target="_blank" rel="noopener" class="pp-img"><img src="{{ file_base }}/{{ f.id }}" alt="{{ f.title }}" loading="lazy"></a>
+        {% else %}<a href="{{ file_base }}/{{ f.id }}" target="_blank" rel="noopener" class="pp-doc">{{ icon("file", 22) }}<span class="badge">{{ f.ext|upper }}</span></a>{% endif %}
+        <span class="pp-cap">{{ f.title }}</span></li>{% endfor %}
+    </ul>
+  {%- endmacro %}
+
+  {% if v.personal %}<section class="card pp-part"><h2>الملفات الشخصية</h2>{{ files(v.personal) }}</section>{% endif %}
+  {% for p in v.parts %}
+  <section class="card pp-part{{ ' empty' if not (p.files or p.note) }}" id="{{ p.key }}">
+    <h2><span class="pp-n">{{ p.n }}</span> {{ p.title }}</h2>
+    <p class="muted pp-about">{{ p.about }}</p>
+    {% if p.note %}<p class="pp-note">{{ p.note }}</p>{% endif %}
+    {% if p.files %}{{ files(p.files) }}{% elif not p.note %}<p class="muted">لا شواهد بعد.</p>{% endif %}
+    {% if review_edit %}<label class="field pr-note">ملاحظة على هذا العنصر<textarea name="{{ p.key }}" rows="2" maxlength="600" data-note>{{ (review_notes or {}).get(p.key, '') }}</textarea></label>
+    {% elif review_notes and review_notes.get(p.key) %}<p class="pr-said"><b>ملاحظة المراجع:</b> {{ review_notes[p.key] }}</p>{% endif %}
+  </section>
+  {% endfor %}

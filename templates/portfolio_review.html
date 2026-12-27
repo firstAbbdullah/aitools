@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{% if one %}ملف إنجاز {{ one.teacher.name }}{% else %}ملفات الإنجاز{% endif %} — منجزي{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% if not allowed %}
+  <div class="card pp-empty"><h1>ملفات الإنجاز</h1><p class="muted">هذه الصفحة لمدير المدرسة ووكيلها: فيها ملفات الإنجاز التي أرسلها المعلمون للمراجعة.</p></div>
+{% elif one %}
+  <header class="page-head">
+    <div>
+      <p class="kicker"><a href="/school/portfolios">ملفات الإنجاز</a></p>
+      <h1>ملف إنجاز {{ one.teacher.name }}</h1>
+      <p class="muted">أُرسل {{ one.review.sent_at[:10] }} · الحالة: <b class="pr-st pr-{{ one.review.status }}">{{ one.review.status_name }}</b>{% if one.review.reviewed_at %} · آخر مراجعة {{ one.review.reviewed_at[:10] }}{% if one.review.reviewer %} ({{ one.review.reviewer }}){% endif %}{% endif %}</p>
+    </div>
+  </header>
+  <section class="card pp-cover">
+    <dl class="pp-facts">
+      {% if v.cover.specialty %}<div><dt>التخصص</dt><dd>{{ v.cover.specialty }}</dd></div>{% endif %}
+      {% if v.cover.stage %}<div><dt>المرحلة</dt><dd>{{ v.cover.stage }}</dd></div>{% endif %}
+      {% if v.cover.year %}<div><dt>العام الدراسي</dt><dd>{{ v.cover.year }}</dd></div>{% endif %}
+    </dl>
+    <p class="muted pp-sum">عناصر فيها شواهد: {{ v.filled }} من {{ v.parts|length }}. اكتب ملاحظتك تحت أي عنصر، ثم اختر الحالة في آخر الصفحة.</p>
+  </section>
+  <form id="pr-form" data-teacher="{{ one.teacher.id }}">
+    {% include "_pf_view.html" %}
+    <section class="card pr-decide">
+      <label class="field">ملاحظة عامة (اختياري)<textarea name="general" rows="3" maxlength="600" data-note>{{ review_notes.get('general', '') }}</textarea></label>
+      <div class="row"><button type="button" class="btn" data-status="approved">{{ icon("check", 17) }} معتمد</button>
+        <button type="button" class="btn secondary" data-status="needs">يحتاج استكمال</button></div>
+      <p class="muted">يرى المعلم الحالة والملاحظات في صفحة ملف إنجازه.</p>
+      <div id="pr-msg" aria-live="polite"></div>
+    </section>
+  </form>
+{% else %}
+  <header class="page-head">
+    <div><p class="kicker">إدارة المدرسة</p><h1>ملفات الإنجاز</h1>
+      <p class="muted">الملفات التي أرسلها المعلمون للمراجعة. تفتح ملف المعلم كما حفظه، وتكتب ملاحظاتك، وتعتمده أو تطلب استكماله.</p></div>
+  </header>
+  {% if rows %}
+  <div class="card table-wrap"><table class="pr-table">
+    <thead><tr><th>المعلم</th><th>العناصر المعبّأة</th><th>الشواهد</th><th>أُرسل</th><th>الحالة</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td>{{ r.name }}</td><td>{{ r.filled }} / {{ r.total }}</td><td>{{ r.files }}</td><td>{{ r.sent_at[:10] }}</td>
+      <td><span class="pr-st pr-{{ r.status }}">{{ r.status_name }}</span></td>
+      <td><a class="btn sm{{ '' if r.status == 'sent' else ' secondary' }}" href="/school/portfolios/{{ r.id }}">{{ 'مراجعة' if r.status == 'sent' else 'فتح' }}</a></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <div class="card qb-start"><p class="muted">لم يرسل أي معلم ملف إنجازه بعد. يرسله المعلم من صفحة «ملف الإنجاز» بزر «أرسل للمدير».</p></div>
+  {% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if one %}<script src="{{ static_url('js/portfolio_review.js') }}" defer></script>{% endif %}{% endblock %}
