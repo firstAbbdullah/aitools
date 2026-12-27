@@ -140,3 +140,55 @@ def test_the_admin_names_the_model():
     finally:
         main.app.dependency_overrides.pop(auth.require_admin, None)
         storage.update_settings(gemini_model="")
+
+
+ACT = {
+    "title": "دورة الماء",
+    "concepts": [{"term": t, "definition": f"تعريف {t}"} for t in ("التبخر", "التكاثف", "الهطول", "الجريان")],
+    "cards": [{"kind": k, "front": f"بطاقة {k}", "back": "الإجابة"} for k in ("تطبيق", "مفهوم", "أكمل", "سؤال", "غريب")],
+    "warm": [{"question": f"إحماء {i}؟", "answer": "نعم"} for i in range(4)],
+    "choice": [{"question": f"اختر {i}", "options": ["التبخر", "ب", "ج", "د"], "answer_index": 0} for i in range(4)],
+    "big": [{"question": f"فسّر {i}", "answer": "لأن"} for i in range(4)],
+    "true_false": [{"statement": "الماء يتبخر بالحرارة.", "answer": True, "explanation": "صح"}],
+}
+
+
+def test_class_activities_smart_cards_challenge_and_true_false(monkeypatch):
+    def fake(contents, schema, temperature=0):
+        CALLS.append(schema)
+        if schema is lesson_ai.Activities:
+            return json.loads(json.dumps(ACT))
+        if schema is lesson_ai.Card:
+            return {"kind": "تطبيق", "front": "بطاقة جديدة", "back": "مثال"}
+        return {"question": "إحماء جديد؟", "answer": "نعم"}
+    import json
+    monkeypatch.setattr(llm, "generate_json", fake)
+    db.create_user("act_teacher", PASSWORD, "أ. ليلى")
+    c = browser("act_teacher")
+    text = "دورة الماء في الطبيعة. " * 20
+    r = c.post("/tools/class_activities/action/generate", json={"text": text, "ai": "1", "groups": 4, "duration": 40})
+    assert r.status_code == 200, r.text
+    pack = r.json()
+    assert pack["meta"]["ai"] and pack["meta"]["ai_ref"]
+    assert [c_["kind"] for c_ in pack["cards"]][:2] == ["مفهوم", "سؤال"]  # sorted by kind, an unknown kind becomes a question
+    assert [len(r_["items"]) for r_ in pack["rounds"]] == [4, 4, 4]
+    assert {it["team"] for it in pack["rounds"][0]["items"]} == {0, 1, 2, 3}
+    choice = pack["rounds"][1]["items"][0]
+    assert choice["answer"].endswith("التبخر")  # the right answer followed the shuffle
+    assert pack["true_false"][0]["answer"] is True and len(pack["matching"]) == 4
+    assert len(pack["activities"]) == 3 and pack["rules"]
+    # the daily count is the lesson builder's
+    assert c.get("/tools/lesson_builder/smart").json()["left"] == lesson_ai.DAILY - 1
+    again = c.post("/tools/class_activities/smart/again", json={"ref": pack["meta"]["ai_ref"], "kind": "card", "avoid": ["بطاقة مفهوم"]})
+    assert again.json()["item"] == {"kind": "تطبيق", "front": "بطاقة جديدة", "back": "مثال"}
+    again = c.post("/tools/class_activities/smart/again", json={"ref": pack["meta"]["ai_ref"], "kind": "warm", "team": 2})
+    assert again.json()["item"]["team"] == 2 and again.json()["item"]["question"] == "إحماء جديد؟"
+    assert c.post("/tools/class_activities/smart/again", json={"ref": pack["meta"]["ai_ref"], "kind": "mcq"}).status_code == 400
+    # without the choice, or when the service fails, the local engine prepares it
+    plain = c.post("/tools/class_activities/action/generate", json={"text": text, "groups": 4}).json()
+    assert not plain["meta"]["ai"]
+    monkeypatch.setattr(llm, "generate_json", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    with db.connect() as conn:
+        conn.execute("DELETE FROM lesson_ai_cache")
+    failed = c.post("/tools/class_activities/action/generate", json={"text": text, "ai": "1", "groups": 4}).json()
+    assert not failed["meta"]["ai"] and lesson_ai.FAIL_MSG in failed["warnings"]

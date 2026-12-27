@@ -239,12 +239,90 @@ def generate(text: str, raw_options: dict, seed: int = 11) -> dict:
     return pack
 
 
+# ---------- the smart preparation (lesson_ai): the service writes the items, the dealing and the guide stay here ----------
+
+def _card(c: dict) -> dict:
+    kind = c.get("kind") if c.get("kind") in CARD_KINDS else "سؤال"
+    return {"kind": kind, "front": _s(c.get("front"), 400), "back": _s(c.get("back"), 500)}
+
+
+def _open(q: dict) -> dict:
+    return {"question": _s(q.get("question")), "options": [], "answer": _s(q.get("answer"), 300)}
+
+
+def _choice(q: dict) -> dict:
+    opts = [_s(o, 200) for o in q.get("options") or [] if _s(o)][:4]
+    idx = _clamp(q.get("answer_index"), 0, max(0, len(opts) - 1), 0)
+    return {"question": _s(q.get("question")), "options": opts,
+            "answer": f"({LETTERS[idx]}) {opts[idx]}" if opts else ""}
+
+
+def _tf(q: dict) -> dict:
+    return {"statement": _s(q.get("statement")), "answer": q.get("answer") in (True, "true", 1, "1"),
+            "explanation": _s(q.get("explanation"))}
+
+
+def _match(m: dict) -> dict:
+    return {"term": _s(m.get("term"), 120), "definition": _s(m.get("definition"), 200)}
+
+
+SMART_ITEM = {"card": _card, "warm": _open, "choice": _choice, "big": _open, "act_tf": _tf, "match": _match}
+
+
+def smart_item(kind: str, raw: dict, team: int = 0) -> dict:
+    item = SMART_ITEM[kind](raw if isinstance(raw, dict) else {})
+    if kind in ("warm", "choice", "big"):
+        item["team"] = team
+    return item
+
+
+def smart_pack(data: dict, raw_options: dict) -> dict:
+    opts = options_from(raw_options)
+    n = opts["groups"]
+    teams = team_names(opts["mode"], n)
+    per_team = 2 if opts["duration"] >= 45 else 1
+    keep = lambda items, key: [x for x in items if x[key]]
+    cards = keep([_card(c) for c in data.get("cards") or [] if isinstance(c, dict)], "front")[:MAX_CARDS]
+    order = {k: i for i, k in enumerate(CARD_KINDS)}
+    cards.sort(key=lambda c: order[c["kind"]])
+    pools = (("الجولة الأولى: الإحماء السريع", 1, keep([_open(q) for q in data.get("warm") or [] if isinstance(q, dict)], "question")),
+             ("الجولة الثانية: اختر الإجابة", 2, [q for q in (_choice(q) for q in data.get("choice") or [] if isinstance(q, dict))
+                                                if q["question"] and len(q["options"]) >= 2]),
+             ("الجولة الثالثة: التحدي الكبير", 3, keep([_open(q) for q in data.get("big") or [] if isinstance(q, dict)], "question")))
+    rounds = [{"title": t, "points": pts, "items": _deal(pool, n, per_team)} for t, pts, pool in pools if pool]
+    tf_items = keep([_tf(q) for q in data.get("true_false") or [] if isinstance(q, dict)], "statement")[:MAX_TF]
+    concepts = [m for m in (_match(m) for m in data.get("concepts") or [] if isinstance(m, dict)) if m["term"] and m["definition"]]
+    warnings = []
+    if any(len(r["items"]) < n for r in rounds) or len(rounds) < 3:
+        warnings.append("لم تكفِ الأسئلة لكل الفرق في جميع الجولات؛ أكمل الأسئلة الناقصة يدويًا قبل التصدير.")
+    title = opts["title"] or _s(data.get("title"), 150)
+    return {"header": {"title": title, "stage": opts["stage"], "teacher": opts["teacher"],
+                       "organization": opts["organization"], "mode": opts["mode"], "mode_label": MODES[opts["mode"]],
+                       "duration": opts["duration"], "groups": n, "teams": teams},
+            "concepts": concepts[:12], "activities": _activities(opts, teams, {"cards": len(cards)}), "cards": cards,
+            "rules": _rules([r["points"] for r in rounds] or [1, 2, 3]), "rounds": rounds,
+            "true_false": tf_items, "matching": concepts[:MAX_MATCH], "warnings": warnings}
+
+
+def _prepare(text: str, options: dict) -> tuple[dict, dict]:
+    """The pack, by the service when the teacher chose it and may, else by the local engine; and its meta."""
+    uid = options.get("ai_uid") if isinstance(options.get("ai_uid"), int) else None
+    data, note = (None, "")
+    if uid:
+        import lesson_ai
+        data, note = lesson_ai.activities(text, options_from(options), uid)
+    pack = smart_pack(data, options) if data else generate(text, options)
+    if note:
+        pack["warnings"].insert(0, note)
+    return pack, {"ai": bool(data), "ai_ref": (data or {}).get("ai_ref", "")}
+
+
 def from_text(payload: dict) -> dict:
     text = str(payload.get("text") or "")[:MAX_CHARS]
     if pdf_text.letters(text) < MIN_LETTERS:
         raise AnalysisError("النص قصير جدًا. الصق فقرات الدرس أو مفاهيمه وأسئلته (سطرين على الأقل).")
-    pack = generate(text, payload)
-    pack["meta"] = {"source": "text", "chars": len(text)}
+    pack, smart = _prepare(text, payload)
+    pack["meta"] = {"source": "text", "chars": len(text), **smart}
     storage.track("activities_text")
     return pack
 
@@ -260,7 +338,7 @@ def build(files, options: dict) -> dict:
         raise AnalysisError(pdf_text.no_text_message(
             ext, "تعذر استخراج نص واضح من الصفحات المحددة. جرّب نطاق صفحات آخر أو نسخة أوضح من الملف."))
     try:
-        pack = generate(text, options)
+        pack, smart = _prepare(text, options)
     except AnalysisError:
         raise
     except Exception as exc:
@@ -268,7 +346,7 @@ def build(files, options: dict) -> dict:
         raise AnalysisError("حدث خلل أثناء إعداد الأنشطة من هذا الملف، جرّب نطاق صفحات آخر.")
     ocr_pages = sum(1 for p in ext["pages"] if p["method"].startswith("ocr"))
     pack["warnings"] = ext["warnings"] + pack["warnings"]
-    pack["meta"] = {"source": "pdf", "file": name, "pages": [ext["start"], ext["end"]], "ocr_pages": ocr_pages}
+    pack["meta"] = {"source": "pdf", "file": name, "pages": [ext["start"], ext["end"]], "ocr_pages": ocr_pages, **smart}
     log.info("done file=%s pages=%s-%s ocr_pages=%d", name, ext["start"], ext["end"], ocr_pages)
     return pack
 

@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <div class="card no-print" id="ca-setup">
   <h2>مُعدّ أنشطة الصف والمجموعات</h2>
   <p class="muted">أدخل بيانات الدرس، ثم الصق محتواه أو ارفع ملف PDF، واحصل على بطاقات مراجعة للقص، وتحدٍّ للمجموعات بجدول نقاط، ونشاط صح أم خطأ وربط مفاهيم، مع خطوات التنفيذ للمعلم.</p>
@@ -50,9 +51,11 @@
     </div>
   </div>
   <div class="row" style="margin-top:12px">
+    <button class="btn smart-btn hidden" id="ca-smart">{{ icon('spark', 16) }} إعداد الأنشطة بالذكاء الاصطناعي</button>
     <button class="btn" id="ca-run">إعداد الأنشطة</button>
     <span class="muted" id="ca-status"></span>
   </div>
+  <p class="muted smart-left hidden" id="ca-smart-left"></p>
   <div id="ca-error"></div>
 </div>
 
@@ -67,6 +70,7 @@
     </div>
     <div id="ca-warnings"></div>
     <p class="muted" style="margin:10px 0 0">جميع النصوص قابلة للتعديل، ويمكنك إضافة البطاقات والأسئلة أو حذفها، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
+    <p class="smart-foot hidden" id="ca-smart-foot">أُعدّت هذه الأنشطة بمساعدة الذكاء الاصطناعي من نص الدرس؛ راجع الأسئلة وإجاباتها قبل الطباعة.</p>
   </div>
   <div class="tabs no-print" role="tablist" id="ca-tabs">
     <button class="tab active" data-tab="guide">دليل المعلم</button>

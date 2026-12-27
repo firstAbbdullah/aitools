@@ -132,7 +132,7 @@
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
           <span class="tc-kind">{{ kit.kind }}</span>
-          {% if t.id == 'lesson_builder' and smart_on() %}<span class="ai-tag">{{ icon('spark', 13) }} بالذكاء الاصطناعي</span>{% endif %}
+          {% if t.id in ('lesson_builder', 'class_activities') and smart_on() %}<span class="ai-tag">{{ icon('spark', 13) }} بالذكاء الاصطناعي</span>{% endif %}
           {% if ratings.get(t.id) %}<span class="tc-rate" title="متوسط {{ ratings[t.id].avg }} من {{ ratings[t.id].n }} تقييم">★ {{ ratings[t.id].avg }}</span>{% endif %}
         </span>
         <span class="tc-art">{{ art(t.id) }}</span>

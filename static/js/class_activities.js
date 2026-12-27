@@ -55,16 +55,37 @@
     teacher: $('ca-teacher').value.trim(), organization: $('ca-organization').value.trim(), mode: $('ca-mode').value,
     duration: $('ca-duration').value, groups: $('ca-groups').value});
 
+  // ----- the smart preparation: shown when the admin turned it on; subscribers, the same daily count as the lesson builder -----
+  state.smart = {on: false};
+  function smartButton() {
+    const b = $('ca-smart'), st = state.smart, left = $('ca-smart-left');
+    b.classList.toggle('hidden', !st.on);
+    left.classList.toggle('hidden', !st.on);
+    $('ca-run').classList.toggle('secondary', !!(st.on && st.allowed && st.left));
+    if (!st.on) return;
+    b.disabled = !st.allowed || !st.left;
+    left.innerHTML = !st.allowed
+      ? (st.reason === 'guest' ? 'الإعداد بالذكاء الاصطناعي للمشتركين: <a href="/login">سجّل دخولك</a>.' : 'الإعداد بالذكاء الاصطناعي للمشتركين: <a href="/pricing">اطّلع على الباقات</a>.')
+      : st.left ? `باقي لك اليوم: ${st.left} من ${st.daily} (مشتركة مع مُعدّ الدروس)` : `استخدمت إعداداتك لليوم (${st.daily}). يتجدد الحد غدًا، وتقدر تستخدم «إعداد الأنشطة» الآن.`;
+  }
+  async function loadSmart() {
+    try { const r = await fetch(`/tools/${TOOL}/smart`); if (r.ok) state.smart = await r.json(); } catch (_) {}
+    smartButton();
+  }
+  loadSmart();
+  $('ca-smart').onclick = () => run(true, $('ca-smart'));
+
   // ----- generate -----
-  $('ca-run').onclick = async () => {
+  $('ca-run').onclick = () => run(false, $('ca-run'));
+  async function run(smart, btn) {
     showError('');
     let res;
-    busy($('ca-run'), true, 'جارٍ إعداد الأنشطة...');
+    busy(btn, true, 'جارٍ إعداد الأنشطة...');
     try {
       if (state.src === 'text') {
         if ($('ca-text').value.trim().length < 40) throw new Error('الصق نص الدرس أو مفاهيمه أولًا (سطرين على الأقل).');
         res = await fetch(`/tools/${TOOL}/action/generate`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({...settings(), text: $('ca-text').value})});
+          body: JSON.stringify({...settings(), text: $('ca-text').value, ...(smart ? {ai: '1'} : {})})});
       } else {
         if (!state.file) throw new Error('يرجى اختيار ملف PDF أولًا.');
         const s = +$('ca-from').value || 0, e = +$('ca-to').value || 0;
@@ -74,6 +95,7 @@
         Object.entries(settings()).forEach(([k, v]) => fd.append(k, v));
         fd.append('start_page', $('ca-from').value);
         fd.append('end_page', $('ca-to').value);
+        if (smart) fd.append('ai', '1');
         $('ca-status').textContent = 'قد تستغرق القراءة دقيقة إذا كانت الصفحات مصوّرة.';
         res = await fetch(`/tools/${TOOL}/process`, {method: 'POST', body: fd});
       }
@@ -87,8 +109,8 @@
       $('ca-result').classList.remove('hidden');
       $('ca-result').scrollIntoView({behavior: 'smooth'});
     } catch (err) { showError(err.message); }
-    finally { busy($('ca-run'), false); $('ca-status').textContent = ''; }
-  };
+    finally { busy(btn, false); $('ca-status').textContent = ''; if (smart) loadSmart(); else smartButton(); }
+  }
 
   // keep header in sync with the setup fields after generation
   ['ca-title', 'ca-stage', 'ca-teacher', 'ca-organization', 'ca-mode', 'ca-duration', 'ca-groups'].forEach(id => $(id).addEventListener('change', () => {
@@ -115,6 +137,7 @@
     $('ca-summary').innerHTML = `<span class="chip">البطاقات<b>${p.cards.length}</b></span><span class="chip">أسئلة التحدي<b>${qs}</b></span>
       <span class="chip">صح أم خطأ<b>${p.true_false.length}</b></span><span class="chip">الربط<b>${p.matching.length}</b></span>
       <span class="chip">الفرق<b>${p.header.teams.length}</b></span>`;
+    $('ca-smart-foot').classList.toggle('hidden', !p.meta?.ai);
     $('ca-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
   }
 
@@ -133,7 +156,9 @@
   };
   const sel = (path, value, items, type, label = '') => `${label ? `<label class="field">${label}` : ''}<select data-path="${path}" data-type="${type}">${
     items.map(([v, t]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>${label ? '</label>' : ''}`;
-  const del = path => `<button type="button" class="btn secondary sm" data-del="${path}" title="حذف">حذف</button>`;
+  const smartOn = () => state.pack?.meta?.ai && state.pack?.meta?.ai_ref;
+  const again = (path, label = '↻ سؤال آخر') => smartOn() && !/^rounds\.\d+$/.test(path) ? `<button type="button" class="btn secondary sm" data-again="${path}">${label}</button>` : '';
+  const del = path => `${again(path, /^cards\./.test(path) ? '↻ بطاقة أخرى' : /^matching\./.test(path) ? '↻ مفهوم آخر' : /^true_false\./.test(path) ? '↻ عبارة أخرى' : '↻ سؤال آخر')}<button type="button" class="btn secondary sm" data-del="${path}" title="حذف">حذف</button>`;
   const add = (list, label) => `<button type="button" class="btn secondary sm" data-add="${list}">＋ ${label}</button>`;
   const item = (title, path, body) => `<div class="edit-item"><div class="edit-head"><b>${title}</b>${del(path)}</div><div class="edit-grid">${body}</div></div>`;
 
@@ -216,7 +241,31 @@
     rounds: () => ({title: `الجولة ${state.pack.rounds.length + 1}`, points: 1, items: []}),
     items: list => ({team: list.length % state.pack.header.teams.length, question: '', options: [], answer: ''}),
   };
+  // which kind of item a path holds, for "another one": the challenge's rounds are warm-up, choice, then the big challenge
+  function kindOf(path) {
+    const m = path.match(/^rounds\.(\d+)\.items\.\d+$/);
+    if (m) return ['warm', 'choice'][+m[1]] || 'big';
+    return {cards: 'card', true_false: 'act_tf', matching: 'match'}[path.split('.')[0]];
+  }
+  const textOf = x => x.front || x.question || x.statement || x.term || '';
+  async function another(btn) {
+    const path = btn.dataset.again, kind = kindOf(path);
+    if (!kind || /^rounds\.\d+$/.test(path)) return;
+    const [list, key] = resolve(path);
+    busy(btn, true, '...');
+    try {
+      const res = await fetch(`/tools/${TOOL}/smart/again`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ref: state.pack.meta.ai_ref, kind, team: list[+key].team ?? 0, avoid: list.map(textOf)})});
+      const out = await res.json().catch(() => null);
+      if (!res.ok || !out?.item) throw new Error(out?.detail || 'تعذّر الإعداد الآن؛ حاول بعد قليل.');
+      list[+key] = out.item;
+      renderHeader();
+      render();
+    } catch (err) { busy(btn, false); alert(err.message); }
+  }
   body.addEventListener('click', e => {
+    const ag = e.target.closest('[data-again]');
+    if (ag) return another(ag);
     const d = e.target.closest('[data-del]'), a = e.target.closest('[data-add]');
     if (d) {
       if (!confirm('حذف هذا العنصر؟')) return;

@@ -26,7 +26,7 @@ log = logging.getLogger("platform.lesson_ai")
 
 
 FAIL_MSG = "الإعداد الذكي غير متاح الآن؛ جهّزنا لك الدرس بالطريقة العادية. تقدر تعيد المحاولة بعد قليل."
-LIMIT_MSG = f"استخدمت دروسك ال{'عشرة' if DAILY == 10 else DAILY} لليوم. يتجدد الحد غدًا، والأداة تعمل الآن بالطريقة العادية."
+LIMIT_MSG = "استخدمت إعداداتك العشرة لليوم. يتجدد الحد غدًا، والأداة تعمل الآن بالطريقة العادية."
 LEVEL_WORDS = {"beginner": "سهلة ومباشرة", "intermediate": "متوسطة", "advanced": "عميقة تقيس الفهم والتطبيق"}
 
 
@@ -224,7 +224,7 @@ def generate(text: str, opts: dict, uid: int) -> tuple[dict | None, str]:
         storage.log_error("lesson_ai.generate", exc, {"chars": len(text)})
         return None, FAIL_MSG
     if not isinstance(pack, dict) or not (pack.get("mcq") or pack.get("slides")):
-        log.warning("empty pack chars=%d", len(text))
+        storage.log_error("lesson_ai.generate", "the service returned no questions or slides", {"chars": len(text)})
         return None, FAIL_MSG
     _shuffle_mcq(pack, ref)
     for l in pack.get("lessons") or []:  # the objectives open the summary: the pack's shape has no field for them
@@ -237,9 +237,98 @@ def generate(text: str, opts: dict, uid: int) -> tuple[dict | None, str]:
     return dict(pack, ai_ref=ref), ""
 
 
-ONE = {"mcq": Mcq, "true_false": TrueFalse, "short_answer": Short, "quiz": Quiz}
+# ---------- معدّ أنشطة الصف: cards, the groups' challenge, true or false and matching, from the same daily lessons ----------
+
+class Card(BaseModel):
+    kind: str
+    front: str
+    back: str
+
+
+class Open(BaseModel):
+    question: str
+    answer: str
+
+
+class Choice(BaseModel):
+    question: str
+    options: list[str]
+    answer_index: int
+
+
+class ActTF(BaseModel):
+    statement: str
+    answer: bool
+    explanation: str
+
+
+class Activities(BaseModel):
+    title: str
+    concepts: list[Term]
+    cards: list[Card]
+    warm: list[Open]
+    choice: list[Choice]
+    big: list[Open]
+    true_false: list[ActTF]
+
+
+ACT_RULES = """أنت معلم سعودي خبير تُعدّ أنشطة صفية تفاعلية من نص درس عربي.
+قواعد صارمة:
+- اعتمد على نص الدرس المرفق فقط، ولا تضف معلومات من خارجه. إن لم يكفِ النص لعدد ما فأنتج أقل.
+- عربية فصحى سليمة وواضحة لطلاب المرحلة، بلا حشو، وجمل قصيرة تُقرأ بصوت مرتفع.
+- concepts: المفاهيم الأساسية بتعريف مختصر (حتى 20 كلمة) لنشاط الربط.
+- cards: بطاقات مراجعة، kind واحد من: مفهوم، سؤال، أكمل، تطبيق. front ما يُقرأ للطالب، back الإجابة أو المثال.
+  «مفهوم»: ما المقصود بكذا؟ «أكمل»: عبارة من الدرس فيها فراغ ..... «تطبيق»: موقف من حياة الطالب يطبق المفهوم.
+- warm: أسئلة إحماء سريعة جوابها كلمة أو جملة قصيرة.
+- choice: اختيار من متعدد بأربعة خيارات، واحد صحيح، answer_index يبدأ من 0.
+- big: أسئلة تحدٍّ تحتاج تفكيرًا وتشاورًا (لماذا، قارن، فسّر، ماذا يحدث لو) مع إجابة نموذجية مختصرة.
+- true_false: عبارات واضحة، نصفها تقريبًا خطأ، وexplanation يصحح العبارة الخاطئة أو يؤكد الصحيحة.
+- title: عنوان الدرس كما في النص."""
+
+
+def _act_prompt(opts: dict) -> str:
+    teams = opts["groups"]
+    per = 2 if opts["duration"] >= 45 else 1
+    stage = f" لطلاب {opts['stage']}" if opts.get("stage") else ""
+    return (f"{ACT_RULES}\n\nالمطلوب{stage}: حتى 8 مفاهيم، 16 بطاقة متنوعة الأنواع، و{teams * per} سؤال إحماء، "
+            f"و{teams * per} سؤال اختيار، و{teams * per} سؤال تحدٍّ، و10 عبارات صح وخطأ.")
+
+
+def activities(text: str, opts: dict, uid: int) -> tuple[dict | None, str]:
+    """What the class activities builder deals into its cards, rounds, true or false and matching, or None and why not."""
+    st = status({"id": uid})
+    if not st.get("allowed"):
+        return None, ""
+    text = text[:MAX_TEXT]
+    per = 2 if opts["duration"] >= 45 else 1
+    key = json.dumps(["activities", text, opts["groups"] * per, opts.get("stage", "")], ensure_ascii=False)
+    ref = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+    hit = _cached(ref)
+    if hit:
+        return dict(hit, ai_ref=ref), ""
+    if st["left"] <= 0:
+        return None, LIMIT_MSG
+    try:
+        data = llm.generate_json([_act_prompt(opts), "نص الدرس:\n" + text], Activities, temperature=0.5)
+    except Exception as exc:
+        storage.log_error("lesson_ai.activities", exc, {"chars": len(text)})
+        return None, FAIL_MSG
+    if not isinstance(data, dict) or not (data.get("cards") or data.get("choice") or data.get("true_false")):
+        storage.log_error("lesson_ai.activities", "the service returned no activities", {"chars": len(text)})
+        return None, FAIL_MSG
+    _shuffle_mcq({"mcq": data.get("choice") or []}, ref)
+    _keep(ref, text, data)
+    _count(uid, "lessons")
+    storage.track("activities_ai")
+    return dict(data, ai_ref=ref), ""
+
+
+ONE = {"mcq": Mcq, "true_false": TrueFalse, "short_answer": Short, "quiz": Quiz,
+       "card": Card, "warm": Open, "choice": Choice, "big": Open, "act_tf": ActTF, "match": Term}
 KIND_WORDS = {"mcq": "سؤال اختيار من متعدد واحد", "true_false": "عبارة صح وخطأ واحدة",
-              "short_answer": "سؤال قصير واحد بإجابته النموذجية", "quiz": "سؤال مسابقة واحد"}
+              "short_answer": "سؤال قصير واحد بإجابته النموذجية", "quiz": "سؤال مسابقة واحد",
+              "card": "بطاقة مراجعة واحدة", "warm": "سؤال إحماء سريع واحد", "choice": "سؤال اختيار من متعدد واحد",
+              "big": "سؤال تحدٍّ واحد", "act_tf": "عبارة صح وخطأ واحدة", "match": "مفهوم واحد وتعريفه المختصر"}
 
 
 class AgainError(Exception):
@@ -259,7 +348,8 @@ def another(uid: int, ref: str, kind: str, avoid: list[str]) -> dict:
     if not text:
         raise AgainError("انتهت صلاحية هذا الدرس؛ أعد إعداده ثم اطلب سؤالًا آخر.")
     have = "\n".join("- " + re.sub(r"\s+", " ", str(a))[:200] for a in avoid[:60] if str(a).strip())
-    prompt = f"{RULES}\n\nالمطلوب: {KIND_WORDS[kind]} فقط، مختلف عن هذه الأسئلة الموجودة:\n{have or '- لا يوجد'}"
+    rules = ACT_RULES if kind in ("card", "warm", "choice", "big", "act_tf", "match") else RULES
+    prompt = f"{rules}\n\nالمطلوب: {KIND_WORDS[kind]} فقط، مختلف عن هذه الأسئلة الموجودة:\n{have or '- لا يوجد'}"
     try:
         item = llm.generate_json([prompt, "نص الدرس:\n" + text], ONE[kind], temperature=0.8)
     except Exception as exc:
@@ -267,7 +357,7 @@ def another(uid: int, ref: str, kind: str, avoid: list[str]) -> dict:
         raise AgainError("تعذّر إعداد سؤال آخر الآن؛ حاول بعد قليل.") from exc
     if not isinstance(item, dict):
         raise AgainError("تعذّر إعداد سؤال آخر الآن؛ حاول بعد قليل.")
-    wrap = {kind: [item]}
+    wrap = {"mcq" if kind == "choice" else kind: [item]}
     _shuffle_mcq(wrap, ref + str(len(avoid)))
     _count(uid, "again")
-    return wrap[kind][0]
+    return item

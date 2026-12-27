@@ -53,6 +53,7 @@ import portfolio_school
 import portfolio_share
 import portfolio_review
 import lesson_ai
+import class_activities
 import lesson_builder
 import student_report
 import school_calendar
@@ -2370,7 +2371,7 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     form = await request.form()
     options = {k: str(v)[:100] for k, v in form.items() if isinstance(v, str)}
     options.pop("ai_uid", None)
-    if tool.id == "lesson_builder" and options.pop("ai", "") == "1":  # the smart preparation: a signed-in subscriber
+    if tool.id in SMART_TOOLS and options.pop("ai", "") == "1":  # the smart preparation: a signed-in subscriber
         user = auth.current_user(request)
         if user:
             options["ai_uid"] = user["id"]
@@ -2408,9 +2409,33 @@ async def process(tool_id: str, request: Request, files: list[UploadFile] = File
     return result
 
 
-@app.get("/tools/lesson_builder/smart")
-async def lesson_smart_status(request: Request):
+SMART_TOOLS = ("lesson_builder", "class_activities")  # the tools with the smart preparation (lesson_ai.py)
+
+
+@app.get("/tools/{tool_id}/smart")
+async def lesson_smart_status(tool_id: str, request: Request):
+    if tool_id not in SMART_TOOLS:
+        raise HTTPException(404, "غير متاح")
     return await run_in_threadpool(lesson_ai.status, auth.current_user(request))
+
+
+@app.post("/tools/class_activities/smart/again")
+async def activities_smart_again(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        raise HTTPException(401, "سجّل دخولك أولًا.")
+    body = await _json_body(request)
+    kind = str(body.get("kind") or "")
+    if kind not in class_activities.SMART_ITEM:
+        raise HTTPException(400, "نوع العنصر غير معروف.")
+    avoid = body.get("avoid") if isinstance(body.get("avoid"), list) else []
+    try:
+        raw = await run_in_threadpool(lesson_ai.another, user["id"], str(body.get("ref") or "")[:64], kind,
+                                      [str(a)[:300] for a in avoid])
+    except lesson_ai.AgainError as exc:
+        raise HTTPException(400, str(exc))
+    team = body.get("team") if isinstance(body.get("team"), int) else 0
+    return {"item": class_activities.smart_item(kind, raw, team)}
 
 
 @app.post("/tools/lesson_builder/smart/again")
@@ -3823,6 +3848,11 @@ async def tool_action(tool_id: str, name: str, request: Request):
     if not tool:
         raise HTTPException(404, "الأداة غير متاحة حاليًا")
     body = await _any_json_dict(request)
+    body.pop("ai_uid", None)
+    if tool.id in SMART_TOOLS and str(body.pop("ai", "")) == "1":  # the smart preparation: a signed-in subscriber
+        user = auth.current_user(request)
+        if user:
+            body["ai_uid"] = user["id"]
     try:
         return await run_in_threadpool(tool.action, name, body)
     except (ValueError, AnalysisError, TypeError, KeyError, AttributeError, IndexError) as exc:
