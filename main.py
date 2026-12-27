@@ -3917,7 +3917,7 @@ async def admin_overview():
     key, source = storage.gemini_key()
     disabled = set(storage.load_settings()["disabled_tools"])
     return {
-        "api_key": {"masked": _mask(key), "source": source, "model": llm.MODEL},
+        "api_key": {"masked": _mask(key), "source": source, "model": llm.model()},
         "lesson_ai": lesson_ai.switched_on(),
         "tools": [{**t.public(), "enabled": t.id not in disabled} for t in REGISTRY.values()],
         "stats": storage.stats(),
@@ -3936,6 +3936,15 @@ async def admin_set_key(request: Request):
         raise HTTPException(400, "صيغة المفتاح غير صحيحة؛ انسخه من جديد من Google AI Studio (يبدأ عادة بـ AIza).")
     storage.update_settings(gemini_api_key=key)
     return {"ok": True}
+
+
+@app.post("/admin/api/model", dependencies=[Depends(auth.require_admin)])
+async def admin_set_model(request: Request):
+    name = re.sub(r"^models/", "", re.sub(r"\s", "", str((await _json_body(request)).get("model") or "")))
+    if name and not re.fullmatch(r"[A-Za-z0-9.\-_]{3,60}", name):
+        raise HTTPException(400, "اسم النموذج غير صحيح؛ مثال: gemini-3.5-flash-lite")
+    storage.update_settings(gemini_model=name)
+    return {"ok": True, "model": llm.model()}
 
 
 @app.post("/admin/api/lesson-ai", dependencies=[Depends(auth.require_admin)])

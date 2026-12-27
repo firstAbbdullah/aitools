@@ -123,3 +123,20 @@ def test_the_service_client_is_kept_while_a_request_runs(monkeypatch):
     assert a is b  # one client kept, never one made and dropped per call
     monkeypatch.setattr(storage, "gemini_key", lambda: ("AIzaOtherKey1234567890abcdefgh", "admin"))
     assert llm._client() is not a
+
+
+def test_the_admin_names_the_model():
+    import auth
+    main.app.dependency_overrides[auth.require_admin] = lambda: None
+    c = TestClient(main.app)
+    import re
+    c.headers["X-CSRF-Token"] = re.search(r'name="csrf-token" content="([^"]+)"', c.get("/").text).group(1)
+    try:
+        assert llm.model() == llm.MODEL
+        assert c.post("/admin/api/model", json={"model": " models/gemini-9-pro "}).json()["model"] == "gemini-9-pro"
+        assert llm.model() == "gemini-9-pro"
+        assert c.post("/admin/api/model", json={"model": "bad name!"}).status_code == 400
+        assert c.post("/admin/api/model", json={"model": ""}).json()["model"] == llm.MODEL
+    finally:
+        main.app.dependency_overrides.pop(auth.require_admin, None)
+        storage.update_settings(gemini_model="")

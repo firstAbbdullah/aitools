@@ -224,6 +224,10 @@
       <button class="btn secondary" id="key-test">اختبار الاتصال</button>
       <button class="btn secondary" id="key-clear">حذف المفتاح المحفوظ</button>
     </div>
+    <div class="row" style="margin-top:10px">
+      <label class="field" style="flex:3">النموذج (اتركه فارغًا للافتراضي)<input type="text" id="model-input" placeholder="gemini-3.5-flash-lite" autocomplete="off" dir="ltr"></label>
+      <button class="btn secondary" id="model-save">حفظ النموذج</button>
+    </div>
     <div id="key-msg"></div>
     <label class="check" style="margin-top:12px"><input type="checkbox" id="lesson-ai"> الإعداد بالذكاء الاصطناعي في مُعدّ الدروس (للمشتركين، 10 دروس يوميًا لكل معلم)</label>
   </section>
@@ -588,6 +592,10 @@ $('key-save').onclick = async () => {
 $('key-clear').onclick = async () => {
   if (!confirm('حذف المفتاح المحفوظ؟ سيُستخدم مفتاح متغير البيئة إن وُجد.')) return;
   await api('/admin/api/key', {method: 'POST', body: JSON.stringify({key: ''})}); msg('key-msg', 'تم حذف المفتاح المحفوظ'); load();
+};
+$('model-save').onclick = async () => {
+  try { const r = await api('/admin/api/model', {method: 'POST', body: JSON.stringify({model: $('model-input').value})}); $('model-input').value = ''; msg('key-msg', 'النموذج الآن: ' + r.model); load(); }
+  catch (e) { msg('key-msg', e.message, true); }
 };
 $('lesson-ai').onchange = async e => {
   try { const r = await api('/admin/api/lesson-ai', {method: 'POST', body: JSON.stringify({on: e.target.checked})}); msg('key-msg', r.on ? 'شُغّل الإعداد بالذكاء الاصطناعي.' : 'أُوقف الإعداد بالذكاء الاصطناعي؛ تعمل الأداة بالطريقة العادية.'); }

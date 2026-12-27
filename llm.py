@@ -1,11 +1,16 @@
 import json
+import os
 import threading
 
 from pydantic import BaseModel
 
 import storage
 
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash-lite"  # the default; Google retires models, so the admin page can name another
+
+
+def model() -> str:
+    return (storage.load_settings().get("gemini_model") or os.getenv("GEMINI_MODEL", "") or MODEL).strip()
 FIELDS = ["specialty", "day", "time_slot", "level", "trainer", "subject", "room"]
 
 PROMPT = """You extract Arabic training timetables into structured rows.
@@ -55,7 +60,7 @@ def _client():
 def generate_json(contents, schema, temperature: float = 0):
     from google.genai import types
     resp = _client().models.generate_content(
-        model=MODEL,
+        model=model(),
         contents=contents,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -95,5 +100,5 @@ def extract_image(data: bytes, mime_type: str) -> list[dict]:
 
 
 def test_key() -> str:
-    resp = _client().models.generate_content(model=MODEL, contents=["Reply with: OK"])
+    resp = _client().models.generate_content(model=model(), contents=["Reply with: OK"])
     return (resp.text or "").strip()

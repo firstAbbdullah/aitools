@@ -121,7 +121,7 @@ python -m pytest tests -q
 | `uploads.py` | مسار التخزين `STORAGE_DIR`، وحفظ شعارات الجهات والتحقق منها |
 | `user_files.py` | «ملفاتي»: حفظ المخرجات، التحميل المضغوط، دمج PDF و Excel |
 | `storage.py` | الإعدادات، الإحصائيات، سجل الأخطاء (JSON في `DATA_DIR`) |
-| `llm.py` | استدعاء Gemini (`gemini-2.5-flash`، مخرجات JSON) |
+| `llm.py` | استدعاء Gemini (`gemini-3.5-flash-lite` افتراضيًا، ويُغيَّر من لوحة الأدمن أو `GEMINI_MODEL`؛ مخرجات JSON) |
 | `analyzer.py` | قراءة Excel/PDF، دمج الخلايا، تصحيح اتجاه النص العربي، توحيد الأيام والفترات، كشف التعارضات |
 | `exporters.py` | تصدير Excel (RTL) و PDF (ReportLab + arabic-reshaper + python-bidi + خط Amiri المدمج) |
 | `pdf_text.py` | استخراج نص PDF صفحة بصفحة مع OCR احتياطي |
