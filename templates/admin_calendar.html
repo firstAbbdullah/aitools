@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}التقويم الدراسي — لوحة التحكم — منجزي{% endblock %}
+{% block content %}
+  <header class="page-head">
+    <div>
+      <p class="kicker"><a href="/admin">لوحة التحكم</a></p>
+      <h1>التقويم الدراسي</h1>
+    </div>
+    <div class="row"><a class="btn secondary sm" href="/admin">العودة إلى لوحة التحكم</a></div>
+  </header>
+  <section class="card adm-cal" id="sec-cal">
+    <div class="row between"><h2>التقويم الرسمي</h2><button type="button" class="btn ghost sm" id="cal-reset">إرجاع التقويم الأصلي</button></div>
+    <p class="muted">التقويم الرسمي لكل المعلمين: الفصول والإجازات والاختبارات. عدّله إذا غيّرت الوزارة موعدًا، وكل معلم يضيف أيامه الخاصة فوقه. الإجازات لا تُحسب في تقرير الغياب، ولا يظهر فيها شريط الحصة، وتتخطاها «توزيع المنهج».</p>
+    <label class="field" style="max-width:320px">العام الدراسي<input type="text" id="cal-year" maxlength="60"></label>
+    <h3>الفصول الدراسية</h3><div id="cal-terms" class="cal-rows"></div>
+    <button type="button" class="btn ghost sm" id="cal-term-add">+ فصل</button>
+    <h3>الإجازات والاختبارات والمناسبات</h3><div id="cal-events" class="cal-rows"></div>
+    <div class="row"><button type="button" class="btn ghost sm" id="cal-ev-add">+ إضافة</button><button type="button" class="btn sm" id="cal-save">حفظ التقويم</button></div>
+    <div id="cal-msg"></div>
+  </section>
+
+{% endblock %}
+{% block scripts %}<script src="{{ static_url('js/admin_calendar.js') }}" defer></script>{% endblock %}

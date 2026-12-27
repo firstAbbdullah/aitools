@@ -141,3 +141,13 @@ def test_cookie_notice_on_every_page(guest):
         page = guest.get(url).text
         assert 'id="cookie-bar"' in page and 'href="/privacy#cookies"' in page
     assert 'id="cookies"' in guest.get("/privacy").text
+
+
+def test_the_school_calendar_has_its_own_admin_page():
+    from conftest import browser
+    assert browser().get("/admin/calendar", follow_redirects=False).headers["location"] == "/admin"
+    a = _admin()
+    page = a.get("/admin/calendar").text
+    assert 'id="sec-cal"' in page and "admin_calendar.js" in page
+    panel = a.get("/admin").text
+    assert 'id="sec-cal"' not in panel and 'href="/admin/calendar"' in panel

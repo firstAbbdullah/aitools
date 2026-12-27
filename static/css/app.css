@@ -3306,3 +3306,12 @@ div.ot-gh{cursor:default}
 .logo-opt small{font-size:.8rem}
 .logo-acts{justify-content:flex-start}
 @media (max-width:480px){.logo-opts{grid-template-columns:1fr}.logo-prev{height:100px}}
+/* the admin's school calendar page: one line per term or event */
+.adm-cal .cal-rows{gap:8px}
+.adm-cal .cal-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px;flex-wrap:nowrap}
+.adm-cal #cal-events .cal-row{grid-template-columns:minmax(0,2fr) minmax(120px,1fr) minmax(0,1fr) minmax(0,1fr) auto}
+.adm-cal .cal-row>input[type=text]{min-width:0}
+.adm-cal .cal-row .field{margin:0}
+.adm-cal h3{margin:18px 0 8px}
+@media (max-width:760px){.adm-cal .cal-row,.adm-cal #cal-events .cal-row{grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px}
+  .adm-cal .cal-row>input[type=text],.adm-cal .cal-row>select{grid-column:1/-1}}

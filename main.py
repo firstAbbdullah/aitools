@@ -3715,6 +3715,15 @@ async def admin_page(request: Request):
     return _admin_view(request)
 
 
+@app.get("/admin/calendar", response_class=HTMLResponse)
+async def admin_calendar_page(request: Request):
+    """The official school calendar, on a page of its own (it was a section of the admin panel)."""
+    if not auth.is_admin(request):
+        return RedirectResponse("/admin", status_code=303)
+    return templates.TemplateResponse(request, "admin_calendar.html", {"user": auth.current_user(request), "page": "admin",
+                                                                       "is_admin": True})
+
+
 def _form_csrf_ok(request: Request, form) -> bool:
     """A plain HTML form proves itself with its hidden field; a script posting a form sends the header instead."""
     return auth.csrf_matches(request, form.get(auth.CSRF_FIELD)) or auth.csrf_matches(request, request.headers.get(auth.CSRF_HEADER))
