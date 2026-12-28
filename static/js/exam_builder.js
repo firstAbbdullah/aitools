@@ -52,6 +52,7 @@
       catch (_) { $('saved').textContent = ''; }
     }, 400);
     total();
+    renderLive();
   }
   function total() {
     const n = S.parts.reduce((a, p) => a + p.items.filter(i => (i.text || '').trim()).length, 0);
@@ -114,6 +115,32 @@
     renderHead();
   }
   // ---------- the head of an exam made without a form ----------
+  // drawn as exam_builder._head writes it in Word, so the teacher sees what each choice gives
+  const SAMPLE = {office: 'بالمدينة المنورة', school: 'متوسطة النور', subject: 'العلوم', grade: 'الثاني المتوسط', time: 'ساعتان', term: 'الدور الأول', marks: true};
+  function headHTML(kind, h, title, parts) {
+    const e = v => esc(v || '');
+    title = title || (h.subject ? `اختبار مادة ${h.subject}` : 'اختبار');
+    if (kind === 'none') return `<div class="hd hd-none"><b class="hd-title">${e(title)}</b></div>`;
+    const sum = parts.reduce((a, p) => a + (parseFloat(p.marks) > 0 ? parseFloat(p.marks) : 0), 0);
+    if (kind === 'short') return `<div class="hd hd-short"><b class="hd-title">${e(title)}</b>
+      <table><tr><th>اسم الطالب:</th><td class="w"></td><th>الصف:</th><td>${e(h.grade)}</td></tr>
+      <tr><th>المادة:</th><td>${e(h.subject)}</td><th>الدرجة:</th><td>${sum ? '/ ' + sum : ''}</td></tr></table></div>`;
+    const office = h.office ? (h.office.startsWith('إدارة') ? h.office : 'إدارة التعليم ' + h.office) : '';
+    const ministry = ['المملكة العربية السعودية', 'وزارة التعليم', office, h.school].filter(Boolean).map(e).join('<br>');
+    const facts = [['المادة', h.subject], ['الصف', h.grade], ['الزمن', h.time]].filter(x => x[1]).map(x => `${x[0]}: ${e(x[1])}`).join('<br>');
+    const n = Math.max(parts.length, 1);
+    const marks = h.marks !== false ? `<table class="hd-marks"><tr><th></th>${Array.from({length: n}, (_, i) => `<th>السؤال ${ORD[i] || i + 1}</th>`).join('')}<th>المجموع</th></tr>
+      <tr><th>الدرجة</th>${'<td></td>'.repeat(n)}<td></td></tr><tr><th>من</th>${parts.length ? parts.map(p => `<td>${e(p.marks)}</td>`).join('') : '<td></td>'}<td>${sum || ''}</td></tr></table>` : '';
+    return `<div class="hd hd-${kind}"><table class="hd-top"><tr><td class="hd-min">${ministry}</td><td class="hd-mid">${e(title)}${h.term ? '<br>' + e(h.term) : ''}</td><td>${facts}</td></tr></table>
+      <table class="hd-name"><tr><td>اسم الطالب: ..............................</td><td>رقم الجلوس: ........</td></tr></table>${marks}</div>`;
+  }
+  document.querySelectorAll('[data-thumb]').forEach(t => {
+    t.innerHTML = headHTML(t.dataset.thumb, SAMPLE, 'اختبار نهاية الفصل', [{marks: 10}, {marks: 10}, {marks: 20}]);
+  });
+  function renderLive() {
+    const box = $('headlive');
+    if (box && S.header) box.innerHTML = headHTML(S.header.kind, S.header, S.title, S.parts);
+  }
   function renderHead() {
     const h = S.header = Object.assign({kind: 'official', marks: true}, S.header || {});
     document.querySelectorAll('input[name=eb-head]').forEach(r => { r.checked = r.value === h.kind; });
@@ -121,6 +148,7 @@
       if (i.type === 'checkbox') i.checked = h[i.dataset.head] !== false; else i.value = h[i.dataset.head] || '';
     });
     document.querySelectorAll('#eb-headfields [data-for]').forEach(l => { l.hidden = !l.dataset.for.split(' ').includes(h.kind); });
+    renderLive();
   }
   document.querySelectorAll('input[name=eb-head]').forEach(r => { r.onchange = () => { S.header.kind = r.value; save(); renderHead(); }; });
   document.querySelectorAll('#eb-headfields [data-head]').forEach(i => {

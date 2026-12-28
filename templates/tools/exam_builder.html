@@ -43,7 +43,7 @@
   </div>
   <fieldset class="eb-headbox hidden" id="eb-headbox"><legend>رأس الاختبار</legend>
     <div class="eb-heads" role="radiogroup" aria-label="شكل رأس الاختبار">
-      {% for k, label in eb_headers.items() %}<label class="eb-headpick"><input type="radio" name="eb-head" value="{{ k }}"{% if k == 'official' %} checked{% endif %}> {{ label }}</label>{% endfor %}
+      {% for k, label in eb_headers.items() %}<label class="eb-headpick"><input type="radio" name="eb-head" value="{{ k }}"{% if k == 'official' %} checked{% endif %}><span class="eb-thumb" data-thumb="{{ k }}" aria-hidden="true"></span><span class="eb-headname">{{ label }}</span></label>{% endfor %}
     </div>
     <div class="eb-headfields" id="eb-headfields">
       <label class="field" data-for="official box">إدارة التعليم<input type="text" data-head="office" maxlength="90" placeholder="مثال: بالمدينة المنورة"></label>
@@ -54,7 +54,8 @@
       <label class="field" data-for="official box">الفصل أو الدور<input type="text" data-head="term" maxlength="60" placeholder="مثال: الدور الأول 1447هـ"></label>
       <label class="pf-check" data-for="official box"><input type="checkbox" data-head="marks" checked> جدول الدرجات (درجة كل سؤال والمجموع)</label>
     </div>
-    <p class="muted eb-headnote">يظهر الرأس أعلى الصفحة الأولى: الوزارة والإدارة والمدرسة، والمادة والصف والزمن، واسم الطالب.</p>
+    <p class="muted eb-headnote">معاينة رأس الصفحة الأولى بما كتبته:</p>
+    <div class="eb-headlive" id="eb-headlive"></div>
   </fieldset>
   <div class="mt-pad-box" id="eb-math"></div>
   <div id="eb-parts"></div>
