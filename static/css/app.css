@@ -3472,3 +3472,11 @@ div.ot-gh{cursor:default}
 .eb-choice:has(>.mt-preview:not(.hidden)),.qb-choice:has(>.mt-preview:not(.hidden)){flex-wrap:wrap}
 .eb-choice>.mt-preview,.qb-choice>.mt-preview{flex-basis:100%;order:9;margin-inline-start:28px}
 .mt-hint b{unicode-bidi:isolate}
+/* the portfolio's designs: a small cover per design */
+.pf-designs{display:flex;flex-wrap:wrap;gap:12px}
+.pf-design{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border:2px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);cursor:pointer;width:134px;text-align:center;font-size:.88rem}
+.pf-design img{width:110px;height:156px;object-fit:cover;border-radius:4px;box-shadow:0 1px 4px rgb(0 0 0 / 12%);background:#fff}
+.pf-design input{position:absolute;opacity:0;pointer-events:none}
+.pf-design:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+.pf-design:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.pf-design-note{margin:8px 0 0;font-size:.85rem}

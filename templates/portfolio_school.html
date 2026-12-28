@@ -73,6 +73,13 @@
           <label class="field">العام الدراسي<input type="text" maxlength="24" data-cover="year" placeholder="مثال: 1448هـ"></label>
         </div>
       </fieldset>
+      <fieldset class="pf-fieldset pf-design-box"><legend>تصميم الملف</legend>
+        <div class="pf-designs" role="radiogroup" aria-label="تصميم الملف">
+          {% for k, name in pf_designs.items() %}<label class="pf-design"><input type="radio" name="ps-design" value="{{ k }}"{% if loop.first %} checked{% endif %}>
+            <img src="{{ static_url('img/portfolio/' ~ k ~ '.webp') }}" alt="" width="110" height="156" loading="lazy"><span>{{ name }}</span></label>{% endfor %}
+        </div>
+        <p class="muted pf-design-note">ألوان الشعار تظهر في أي تصميم، إلا «للطباعة بالأبيض والأسود». ملف Word القابل للتعديل يأخذ الألوان فقط.</p>
+      </fieldset>
       <fieldset class="pf-fieldset"><legend>الشعار</legend>
         <p class="muted" id="ps-logo-note">تأخذ الملفات ألوان الشعار. {% if user %}بدونه تُستخدم ألوان ملفك الشخصي.{% endif %}</p>
         <label class="pf-drop" data-drop="logo"><input type="file" accept=".png,.jpg,.jpeg,.webp" data-file="logo"><span>{{ icon("file", 20) }} ارفع شعار المدرسة أو الإدارة (اختياري)</span></label>

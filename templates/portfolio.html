@@ -185,6 +185,13 @@
         <label class="field pf-cover-wide">العبارة أسفل الغلاف<input type="text" maxlength="90" data-bind="cover.motto" placeholder="«التعليم رسالة… والإنجاز أثر يبقى»"></label>
       </div>
     </fieldset>
+    <fieldset class="pf-fieldset pf-design-box"><legend>تصميم الملف</legend>
+      <div class="pf-designs" role="radiogroup" aria-label="تصميم الملف">
+        {% for k, name in pf_designs.items() %}<label class="pf-design"><input type="radio" name="pf-design" value="{{ k }}"{% if loop.first %} checked{% endif %}>
+          <img src="{{ static_url('img/portfolio/' ~ k ~ '.webp') }}" alt="" width="110" height="156" loading="lazy"><span>{{ name }}</span></label>{% endfor %}
+      </div>
+      <p class="muted pf-design-note">ألوان الشعار أو الألوان التي تختارها تظهر في أي تصميم، إلا «للطباعة بالأبيض والأسود». ملف Word القابل للتعديل يأخذ الألوان فقط.</p>
+    </fieldset>
     <fieldset class="pf-fieldset pf-logo-box"><legend>الشعار والألوان</legend>
       <div class="pf-logo-row">
         <div class="pf-logo-preview" id="pf-logo-preview" aria-hidden="true"></div>

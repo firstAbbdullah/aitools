@@ -233,6 +233,7 @@
     $('ps-review').innerHTML = `<ul class="ps-review">${rows}</ul>${empty ? `<p class="alert" role="status">${empty} من العناصر بلا شواهد؛ لا تظهر في الملف. تقدر ترجع لها وتكمّلها.</p>` : ''}`;
     $('ps-review').querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => go(b.dataset.jump, true); });
     document.querySelectorAll('input[name=ps-bundle]').forEach(c => { c.checked = S.bundles.includes(c.value); c.onchange = () => { S.bundles = [...document.querySelectorAll('input[name=ps-bundle]:checked')].map(x => x.value); save(); }; });
+    document.querySelectorAll('input[name=ps-design]').forEach(c => { c.checked = c.value === (S.design || 'waves'); c.onchange = () => { S.design = c.value; save(); }; });
     document.querySelectorAll('[data-cover]').forEach(i => { i.value = S.cover[i.dataset.cover] || ''; i.oninput = () => { S.cover[i.dataset.cover] = i.value; save(); }; });
     $('ps-logo-remove').hidden = !S.logo;
     $('ps-logo-note').textContent = S.logo ? `الشعار: «${stem(S.logo.name)}». تأخذ الملفات ألوانه.` : 'تأخذ الملفات ألوان الشعار.' + (CFG.signed ? ' بدونه تُستخدم ألوان ملفك الشخصي.' : '');

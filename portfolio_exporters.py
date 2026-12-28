@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import re
+import sys
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -20,6 +21,7 @@ import class_activities
 import curriculum_planner
 import lesson_builder
 import portfolio
+import portfolio_designs
 import portfolio_evidence as ev
 import tempfiles
 
@@ -698,6 +700,7 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, cover: dic
     from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen.canvas import Canvas
     pal = ident.palette
+    design = getattr(ident, "design", "waves")
     mark = None
     if ident.logo:
         try:
@@ -712,6 +715,7 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, cover: dic
             self._saved = []
             self.band = False
             self.logo_mark = mark
+            self.design = design
 
         def showPage(self):
             self._saved.append(dict(self.__dict__))
@@ -723,7 +727,10 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, cover: dic
             for state in self._saved:
                 self.__dict__.update(state)
                 if has_cover and self._pageNumber == 1:
-                    _draw_cover(self, *self._pagesize, pal, cover or {}, mark)
+                    if design == "waves":
+                        _draw_cover(self, *self._pagesize, pal, cover or {}, mark)
+                    else:
+                        portfolio_designs.cover(design, self, *self._pagesize, pal, cover or {}, mark)
                 else:
                     self._decorate(total)
                 super().showPage()
@@ -733,7 +740,9 @@ def _canvas(ident: branding.Identity, margin: float, has_cover: bool, cover: dic
         def _decorate(self, total: int):
             w, h = self._pagesize
             self.saveState()
-            if not self.band:
+            if not self.band and design != "waves":
+                portfolio_designs.header(design, self, sys.modules[__name__], w, h, margin, pal, ident.title, mark)
+            elif not self.band:
                 self.setFillColor(colors.HexColor("#" + pal.primary))
                 self.rect(0, h - 3 * mm, w, 3 * mm, stroke=0, fill=1)
                 self.setFillColor(colors.HexColor("#" + pal.secondary))
@@ -788,6 +797,11 @@ class _Band:
                 w = c._pagesize[0]
                 x0 = -ax
                 y_top = c._pagesize[1] - ay  # the page's top edge, in this flowable's coordinates
+                design = getattr(c, "design", "waves")
+                if design != "waves":
+                    portfolio_designs.band(design, c, sys.modules[__name__], k, x0, y_top, w, self.full, pal,
+                                           number, label, title)
+                    return
                 c.saveState()
                 c.setFillColor(colors.HexColor("#" + pal.secondary))
                 c.rect(x0, y_top - self.full, w, self.full, stroke=0, fill=1)
@@ -1138,6 +1152,8 @@ def build(state: dict, logo: bytes | None, profile: dict | None, wanted: list, b
     picked = chosen_colors(state.get("colors"))
     if picked:  # colours the teacher picked from the logo win over the ones read from it
         ident.palette = custom_palette(*picked)
+    ident.design = portfolio_designs.pick(state.get("design"))
+    ident.palette = portfolio_designs.palette_for(ident.design, ident.palette, bool(picked) or bool(logo))
     order, titles, names = _edition(state)
     keys = [k for k, _ in order if k in secs and k in wanted]
     out = []

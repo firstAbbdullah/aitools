@@ -55,6 +55,7 @@ import portfolio_review
 import lesson_ai
 import bank_catalog
 import shared_bank
+import portfolio_designs
 import mathtext
 import pdf_text
 import class_activities
@@ -4378,7 +4379,7 @@ async def portfolio_school_page(request: Request):
         "limits": {"per": portfolio_school.MAX_PER_STANDARD, "personal": portfolio.MAX_PERSONAL,
                    "image_mb": portfolio_evidence.MAX_BYTES["image"] // (1024 * 1024),
                    "pdf_mb": portfolio_evidence.MAX_BYTES["pdf"] // (1024 * 1024), "note": portfolio_school.NOTE_LEN},
-        "grades": grades, "categories": portfolio.CATEGORIES})
+        "grades": grades, "categories": portfolio.CATEGORIES, "pf_designs": portfolio_designs.DESIGNS})
     response.headers["Cache-Control"] = "no-store"
     if not user and not portfolio_evidence.GUEST_RE.match(request.cookies.get(PF_COOKIE, "")):
         response.set_cookie(PF_COOKIE, secrets.token_urlsafe(32), httponly=True, samesite="strict",
@@ -4402,6 +4403,7 @@ async def portfolio_page(request: Request):
                    "cases": portfolio.MAX_CASES, "evidence": portfolio.MAX_EVIDENCE,
                    "exam_pages": portfolio_evidence.MAX_PDF_PAGES},
         "remedies": portfolio.REMEDIES, "results": portfolio.RESULTS, "exam_kinds": portfolio.EXAM_KINDS,
+        "pf_designs": portfolio_designs.DESIGNS,
         "tools_off": [s for s, t in portfolio.TOOL_OF.items() if not get_enabled(t)],
         "profile_colors": await run_in_threadpool(_pf_profile_colors, user)})
     response.headers["Cache-Control"] = "no-store"

@@ -480,6 +480,7 @@
       return `<label class="pf-check${ok ? '' : ' off'}"><input type="checkbox" name="pf-out" value="${k}"${ok && ex.outputs.includes(k) ? ' checked' : ''}${ok ? '' : ' disabled'}> ${esc(l)}${ok ? '' : ' <span class="muted">(لا محتوى بعد)</span>'}</label>`;
     }).join('');
     document.querySelectorAll('input[name=pf-bundle]').forEach(c => { c.checked = ex.bundles.includes(c.value); });
+    document.querySelectorAll('input[name=pf-design]').forEach(c => { c.checked = c.value === (S.design || 'waves'); });
     renderLogo();
     renderSummary();
   }
@@ -612,6 +613,7 @@
   };
   document.addEventListener('change', e => {
     const n = e.target.name;
+    if (n === 'pf-design') { S.design = e.target.value; lastBuild = null; touch(); return; }
     if (!['pf-out', 'pf-bundle'].includes(n)) return;
     const pick = name => [...document.querySelectorAll(`input[name=${name}]:checked`)].map(c => c.value);
     S.export = {outputs: pick('pf-out'), bundles: pick('pf-bundle')};
