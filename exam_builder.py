@@ -250,6 +250,10 @@ def _find_marker(doc):
 
 # ---------------------------------------------------------------- writing the questions
 
+SIDE_GAP = 425       # twips (0.75 cm) on each side of a line on the page
+SIDE_GAP_CELL = 170  # inside a table cell of the form, which has its own margins
+
+
 class _Writer:
     """Paragraphs and tables written at the end of the body, moved to their place once all are written."""
 
@@ -257,6 +261,8 @@ class _Writer:
         self.doc, self.font, self.size, self.in_cell, self.width = doc, font, size, in_cell, width_emu
         self.digits = digits
         self.made = []
+        # room on both sides of every line, so a question never starts or ends on the form's frame or border
+        self.gap = SIDE_GAP_CELL if in_cell else SIDE_GAP
 
     def num(self, n) -> str:
         return eastern(n) if self.digits == "eastern" else str(n)
@@ -314,15 +320,15 @@ class _Writer:
         if tab:  # one stop at the line's far end (the left of a right-to-left line), "dot" for a writing line
             tabs = self._el("w:tabs")
             room = 40 if tab == "dot" else 1100  # the brackets after the stop need their own width
-            tabs.append(self._el("w:tab", val="left", leader=tab, pos=max(int(self.width / 635) - room, 1000)))
+            pos = int(self.width / 635) - self.gap - room  # inside the line's end, which the gap moved in
+            tabs.append(self._el("w:tab", val="left", leader=tab, pos=max(pos, 1000)))
             ppr.append(tabs)
         ppr.append(self._el("w:bidi"))
         sp = {"before": int(before * 20), "after": int(after * 20)}
         if line:
             sp |= {"line": int(line * 20), "lineRule": "exact"}
         ppr.append(self._el("w:spacing", **sp))
-        if indent:
-            ppr.append(self._el("w:ind", left=int(indent * 20)))
+        ppr.append(self._el("w:ind", left=self.gap + int(indent * 20), right=self.gap))
         if align:
             ppr.append(self._el("w:jc", val=align))
         return p
@@ -335,9 +341,10 @@ class _Writer:
         tblpr = t._tbl.tblPr
         for child in list(tblpr):
             tblpr.remove(child)
-        tw = int(self.width / 635)
+        tw = int(self.width / 635) - 2 * self.gap
         tblpr.append(self._el("w:bidiVisual"))
         tblpr.append(self._el("w:tblW", w=tw, type="dxa"))
+        tblpr.append(self._el("w:tblInd", w=self.gap, type="dxa"))
         borders = self._el("w:tblBorders")
         for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
             borders.append(self._el(f"w:{side}", val="nil"))
