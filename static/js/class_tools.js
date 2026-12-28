@@ -8,6 +8,7 @@
   const D = window.Dictation;
   let ctx = null, grade = null, roster = [], timer = null, saver = null, kind = null;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const show = s => window.MathText ? MathText.render(s) : esc(s);  // a question's «$…$» drawn as an equation
   const rid = () => Math.random().toString(36).slice(2, 12);
   const $ = sel => box().querySelector(sel);
   const $$ = sel => [...box().querySelectorAll(sel)];
@@ -1098,8 +1099,8 @@
             <div class="row between ct-stage-head"><b>سؤال ${i + 1} من ${qs.length}</b><div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
             ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
             <div class="ct-q-kind">${esc(CFG.kinds[q.kind])}</div>
-            <div class="ct-q-text"><bdi>${esc(q.text)}</bdi></div>
-            ${choices.length ? `<ol class="ct-choices${q.kind === 'tf' ? ' tf' : ''}">${choices.map(([c, v], k) => `<li style="--tc:var(--${TONES[k % 4]})" data-v="${String(v)}"><button type="button" class="ct-choice"><span>${q.kind === 'tf' ? '' : LET[k]}</span><bdi>${esc(c)}</bdi></button></li>`).join('')}</ol><div class="ct-verdict" id="ct-verdict" aria-live="polite"></div>`
+            <div class="ct-q-text"><bdi>${show(q.text)}</bdi></div>
+            ${choices.length ? `<ol class="ct-choices${q.kind === 'tf' ? ' tf' : ''}">${choices.map(([c, v], k) => `<li style="--tc:var(--${TONES[k % 4]})" data-v="${String(v)}"><button type="button" class="ct-choice"><span>${q.kind === 'tf' ? '' : LET[k]}</span><bdi>${show(c)}</bdi></button></li>`).join('')}</ol><div class="ct-verdict" id="ct-verdict" aria-live="polite"></div>`
               : `<div class="ct-essay-answer hidden" id="ct-essay">${q.answer ? `<b>الإجابة النموذجية:</b> <bdi>${esc(q.answer)}</bdi>` : 'لا توجد إجابة نموذجية لهذا السؤال.'}</div>`}
             <div class="row ct-quiz-btns"><button type="button" class="btn" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'السؤال التالي ←' : 'النتيجة'}</button></div>
             ${teams ? `<div class="ct-quiz-teams" id="ct-quiz-teams" style="--n:${Math.min(teams.teams.length, 4)}">${teams.teams.map((x, k) => `<button type="button" class="ct-qteam" style="--tc:var(--${TONES[k % 4]})" data-k="${k}"><bdi>${esc(x.name)}</bdi> <b>${x.score}</b></button>`).join('')}<small class="muted">اضغط الفريق الذي أجاب صحيحًا (+1)</small></div>` : ''}
@@ -1217,7 +1218,7 @@
           <div class="ct-stage ct-quiz ct-tf" id="ct-stage">
             <div class="row between ct-stage-head"><b>عبارة ${i + 1} من ${qs.length}</b><div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
             ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
-            <div class="ct-q-text ct-tf-text"><bdi>${esc(q.text)}</bdi></div>
+            <div class="ct-q-text ct-tf-text"><bdi>${show(q.text)}</bdi></div>
             <div class="ct-tf-pick"><button type="button" class="ct-tf-btn yes" data-tf="true">صح</button><button type="button" class="ct-tf-btn no" data-tf="false">خطأ</button></div>
             <div class="ct-tf-answer" id="ct-tf-answer" aria-live="polite"></div>
             <div class="row ct-quiz-btns ct-center"><button type="button" class="btn ghost" id="ct-show">إظهار الإجابة</button><button type="button" class="btn secondary" id="ct-next">${i + 1 < qs.length ? 'التالية ←' : 'النتيجة'}</button></div>

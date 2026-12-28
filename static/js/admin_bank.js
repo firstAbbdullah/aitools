@@ -50,7 +50,7 @@
   const units = d => d.data.terms[d.term].units;
   const qCount = d => units(d).reduce((t, u) => t + u.lessons.reduce((a, l) => a + l.questions.length, 0), 0);
   function answerLine(q) {
-    if (q.kind === 'mcq') return `<div class="bank-choices">${q.choices.map((c, k) => `<span${k === q.answer ? ' class="ok"' : ''}>${LETTERS[k]}) ${esc(c)}</span>`).join('')}</div>`;
+    if (q.kind === 'mcq') return `<div class="bank-choices">${q.choices.map((c, k) => `<span${k === q.answer ? ' class="ok"' : ''}>${LETTERS[k]}) ${window.MathText ? MathText.render(c) : esc(c)}</span>`).join('')}</div>`;
     if (q.kind === 'tf') return `<small class="muted">الإجابة: ${q.answer ? 'صح' : 'خطأ'}</small>`;
     return q.answer ? `<small class="muted">الإجابة: ${esc(q.answer)}</small>` : '';
   }

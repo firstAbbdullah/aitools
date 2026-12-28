@@ -20,9 +20,9 @@ RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/s
         tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng poppler-utils fontconfig \
         fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core \
     && (apt-get install -y --no-install-recommends -t bookworm-backports \
-            libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui \
+            libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui libreoffice-math-nogui \
         || apt-get install -y --no-install-recommends \
-            libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui) \
+            libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui libreoffice-math-nogui) \
     && (apt-get install -y --no-install-recommends fonts-hosny-amiri || echo "Amiri package unavailable, using bundled font") \
     && rm -rf /var/lib/apt/lists/* \
     && (soffice --version || true)

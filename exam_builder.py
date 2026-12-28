@@ -292,6 +292,15 @@ class _Writer:
                     r.add_text(piece)
         return r
 
+    def rich(self, p, text: str, bold=False, size=None):
+        """Text whose «$…$» parts are equations (mathtext.py): runs and m:oMath side by side in the paragraph."""
+        import mathtext
+        for kind, piece in mathtext.split(text):
+            if kind == "text":
+                self.run(p, piece, bold=bold, size=size)
+            else:
+                p._p.append(mathtext.omml(piece, self.font, size or self.size, bold))
+
     def para(self, container=None, align=None, before=0.0, after=4.0, keep_next=False, indent=0.0,
              tab: str | None = None, line: float | None = None):
         p = (container or self.doc).add_paragraph()
@@ -347,7 +356,7 @@ class _Writer:
             first._p.addprevious(p._p)
             first._p.getparent().remove(first._p)
             self.run(p, f"{LETTERS[i]}) ", bold=True)
-            self.run(p, c)
+            self.rich(p, c)
 
 
 def _width(doc) -> int:
@@ -394,6 +403,7 @@ def _is_empty(p_el) -> bool:
 def write(exam: dict, form: Path | None, dest: Path) -> dict:
     """The exam written into the form (or a plain document), saved to `dest`. Returns facts for the summary."""
     import docx
+    import mathtext
     from docx.oxml.ns import qn
     doc = _open(form) if form is not None else docx.Document()
     marker = _find_marker(doc) if form is not None else None
@@ -429,21 +439,22 @@ def write(exam: dict, form: Path | None, dest: Path) -> dict:
             if part["type"] == "tf":
                 p = w.para(after=3, indent=6, tab="none")
                 w.run(p, label, bold=True)
-                w.run(p, item["text"] + "\t")
+                w.rich(p, item["text"])
+                w.run(p, "\t")
                 w.run(p, "(        )", bold=True)
                 continue
             q = w.para(after=2, indent=6, keep_next=True)
             w.run(q, label, bold=True)
-            w.run(q, item["text"])
+            w.rich(q, item["text"])
             if part["type"] == "mcq":
-                short = all(len(c) <= 24 for c in item["choices"]) and len(item["choices"]) <= 4
+                short = all(len(mathtext.plain(c)) <= 24 for c in item["choices"]) and len(item["choices"]) <= 4
                 if short and not in_cell:
                     w.choices_table(item["choices"])
                 else:
                     for k, c in enumerate(item["choices"]):
                         p = w.para(after=1, indent=22, keep_next=k < len(item["choices"]) - 1)
                         w.run(p, f"{LETTERS[k]}) ", bold=True)
-                        w.run(p, c)
+                        w.rich(p, c)
                 w.para(after=2, line=6)
             else:
                 for k in range(item["lines"]):

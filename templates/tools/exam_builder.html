@@ -41,6 +41,7 @@
       <select id="eb-digits"><option value="eastern">١، ٢، ٣</option><option value="latin">1، 2، 3</option></select>
     </label>
   </div>
+  <div class="mt-pad-box" id="eb-math"></div>
   <div id="eb-parts"></div>
   <div class="eb-empty" id="eb-empty">ابدأ بإضافة سؤال رئيسي من الأزرار التالية.</div>
   <div class="eb-add" role="group" aria-label="إضافة سؤال رئيسي">
@@ -102,5 +103,6 @@
 <script id="eb-config" type="application/json">{{ {"kinds": eb_kinds, "instructions": eb_instructions, "limits": eb_limits} | tojson }}</script>
 <script src="{{ static_url('js/dictation.js') }}" defer></script>
 <script src="{{ static_url('js/form_picker.js') }}" defer></script>
+<script src="{{ static_url('js/math_text.js') }}" defer></script>
 <script src="{{ static_url('js/exam_bank.js') }}" defer></script>
 <script src="{{ static_url('js/exam_builder.js') }}" defer></script>

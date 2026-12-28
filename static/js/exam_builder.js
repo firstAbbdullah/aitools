@@ -132,6 +132,7 @@
     if (last) { last.scrollIntoView({behavior: 'smooth', block: 'center'}); last.querySelector('.eb-items textarea')?.focus(); }
   }
   document.querySelectorAll('[data-eb-add]').forEach(b => { b.onclick = () => addPart(b.dataset.ebAdd); });
+  if (window.MathText) MathText.pad($('math'));
 
   function itemNode(part, item, i, pi) {
     const li = document.createElement('li');
@@ -144,6 +145,7 @@
     ta.value = item.text || '';
     ta.oninput = () => { item.text = ta.value; save(); };
     withMic(ta);
+    if (window.MathText) MathText.attach(ta);
     if (part.type === 'mcq') {
       const box = document.createElement('div');
       box.className = 'eb-choices';
@@ -155,6 +157,7 @@
         inp.value = c || '';
         inp.oninput = () => { item.choices[k] = inp.value; save(); };
         withMic(inp);
+        if (window.MathText) MathText.attach(inp);
         if (item.choices.length > 2) {
           const x = document.createElement('button');
           x.type = 'button'; x.className = 'eb-x sm'; x.setAttribute('aria-label', `حذف الخيار ${LETTERS[k]}`); x.textContent = '×';

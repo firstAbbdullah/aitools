@@ -474,6 +474,7 @@
     ta.value = q.text || '';
     ta.oninput = () => { q.text = ta.value; save(); };
     withMic(ta);
+    if (window.MathText) MathText.attach(ta);
     const lv = li.querySelector('.qb-level');
     lv.value = q.level || '';
     lv.onchange = () => { q.level = lv.value; save(); };
@@ -491,6 +492,7 @@
         r.onchange = () => { q.answer = k; save(); };
         t.value = c || '';
         t.oninput = () => { q.choices[k] = t.value; save(); };
+        if (window.MathText) MathText.attach(t);
         const x = row.querySelector('.eb-x');
         if (x) x.onclick = () => { q.choices.splice(k, 1); if (q.answer === k) q.answer = null; else if (q.answer > k) q.answer--; save(); renderLesson(); };
         box.appendChild(row);
@@ -524,6 +526,7 @@
       sel.onchange = () => { q.lines = Number(sel.value); save(); };
       m.value = q.answer || '';
       m.oninput = () => { q.answer = m.value; save(); };
+      if (window.MathText) MathText.attach(m);
       li.appendChild(box);
     }
     const a = k => li.querySelector(`.qb-q-top [data-a="${k}"]`);
@@ -550,10 +553,12 @@
     };
   });
   $('voice-off').classList.toggle('hidden', !!(D && D.supported));
+  if (window.MathText) MathText.pad($("math"));
 
 
   // ---------- the shared banks: «بنك منجزي» and «بنك المدرسة» (shared_bank.py) ----------
   const SRC = {public: 'بنك منجزي', school: 'بنك المدرسة'};
+  const rich = t => window.MathText ? MathText.render(t) : esc(t);
   const shared = {open: false, data: null, src: 'public', unit: null, lesson: null, qs: []};
   const subUrl = () => `/profile/question-bank/subjects/${cur.id}`;
   function sharedBar() {
@@ -631,8 +636,8 @@
     $('shared-qs').innerHTML = `<div class="row between"><label class="check"><input type="checkbox" id="qb-pick-all" checked> تحديد الكل (${shared.qs.length})</label>
       <span class="row"><button type="button" class="btn sm" id="qb-take">أضف المحدد لبنكي</button></span></div>
       <ol class="qb-shared-list">${shared.qs.map(q => `<li><label class="check"><input type="checkbox" data-pick="${q.id}" checked>
-        <span><span class="qb-kind">${esc(CFG.kinds[q.kind])}</span> ${esc(q.text)}${q.kind === 'mcq' ? `<span class="qb-shared-choices">${q.choices.map((c, k) => `<span${k === q.answer ? ' class="ok"' : ''}>${LETTERS[k]}) ${esc(c)}</span>`).join('')}</span>` : ''}
-        ${q.kind !== 'mcq' && answerOf(q) ? `<small class="muted">الإجابة: ${esc(answerOf(q))}</small>` : ''}${q.by ? `<small class="muted"> · من: ${esc(q.by)}</small>` : ''}</span></label>
+        <span><span class="qb-kind">${esc(CFG.kinds[q.kind])}</span> ${rich(q.text)}${q.kind === 'mcq' ? `<span class="qb-shared-choices">${q.choices.map((c, k) => `<span${k === q.answer ? ' class="ok"' : ''}>${LETTERS[k]}) ${rich(c)}</span>`).join('')}</span>` : ''}
+        ${q.kind !== 'mcq' && answerOf(q) ? `<small class="muted">الإجابة: ${rich(answerOf(q))}</small>` : ''}${q.by ? `<small class="muted"> · من: ${esc(q.by)}</small>` : ''}</span></label>
         ${mine(q) ? `<button type="button" class="eb-x sm" data-drop="${q.id}" aria-label="حذف من بنك المدرسة">×</button>` : ''}</li>`).join('')}</ol>`;
     const boxes = () => [...$('shared-qs').querySelectorAll('[data-pick]')];
     $('pick-all').onchange = e => boxes().forEach(b => { b.checked = e.target.checked; });

@@ -5,7 +5,7 @@
 (() => {
   const LET = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
   let K;  // the kit of the game being played
-  const $ = s => K.$(s), $$ = s => K.$$(s), esc = s => K.esc(s);
+  const $ = s => K.$(s), $$ = s => K.$$(s), esc = s => K.esc(s), show = s => window.MathText ? MathText.render(s) : esc(s);
   const FX = () => K.FX;
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -97,8 +97,8 @@
   };
   // a question with its choices as buttons to touch; done(right) after the colours show
   function askCard(el, it, done, {wait = 1150, suspense = false} = {}) {
-    el.innerHTML = `<div class="ct-q-text cg-q"><bdi>${esc(it.q)}</bdi></div>
-      <ol class="ct-choices${it.opts.length === 2 ? ' tf' : ''}">${it.opts.map((o, k) => `<li style="--tc:${tone(k)}" data-k="${k}"><button type="button" class="ct-choice"><span>${LET[k] || ''}</span><bdi>${esc(o)}</bdi></button></li>`).join('')}</ol>
+    el.innerHTML = `<div class="ct-q-text cg-q"><bdi>${show(it.q)}</bdi></div>
+      <ol class="ct-choices${it.opts.length === 2 ? ' tf' : ''}">${it.opts.map((o, k) => `<li style="--tc:${tone(k)}" data-k="${k}"><button type="button" class="ct-choice"><span>${LET[k] || ''}</span><bdi>${show(o)}</bdi></button></li>`).join('')}</ol>
       <div class="ct-verdict" aria-live="polite"></div>`;
     el.classList.remove('cg-in'); void el.offsetWidth; el.classList.add('cg-in');
     let over = false;
@@ -217,7 +217,7 @@
         stopQ();
         const it = qs[i];
         head(`${name} — سؤال ${i + 1} من ${qs.length}${bar.teams ? ` · الدور: ${bar.name()}` : ''}`);
-        $('#cg-ask').innerHTML = `<small>${mode === 'bubbles' ? 'افقع الفقاعة الصحيحة' : mode === 'fish' ? 'اصطد السمكة الصحيحة' : 'اضرب الخلد الذي يحمل الإجابة'}</small><bdi>${esc(it.q)}</bdi>`;
+        $('#cg-ask').innerHTML = `<small>${mode === 'bubbles' ? 'افقع الفقاعة الصحيحة' : mode === 'fish' ? 'اصطد السمكة الصحيحة' : 'اضرب الخلد الذي يحمل الإجابة'}</small><bdi>${show(it.q)}</bdi>`;
         $('#cg-ask').classList.remove('cg-in'); void $('#cg-ask').offsetWidth; $('#cg-ask').classList.add('cg-in');
         const field = $('#cg-field'), layer = $('#cg-layer');
         layer.innerHTML = '';
@@ -559,7 +559,7 @@
         const got = new Set();
         let wrong = 0;
         head(`الكلمة السرية — ${i + 1} من ${qs.length}`);
-        $('#cg-hint').innerHTML = `<small>التلميح</small><bdi>${esc(it.q)}</bdi>`;
+        $('#cg-hint').innerHTML = `<small>التلميح</small><bdi>${show(it.q)}</bdi>`;
         $('#cg-next').classList.add('hidden');
         const draw = reveal => {
           $('#cg-word').innerHTML = [...word].map(c => c === ' ' ? '<span class="gap"></span>' : `<span class="${got.has(norm(c)) || reveal ? 'on' : ''}">${got.has(norm(c)) || reveal ? esc(c) : ''}</span>`).join('');

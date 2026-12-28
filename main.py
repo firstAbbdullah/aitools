@@ -55,6 +55,7 @@ import portfolio_review
 import lesson_ai
 import bank_catalog
 import shared_bank
+import mathtext
 import pdf_text
 import class_activities
 import lesson_builder
@@ -104,6 +105,7 @@ class _Static(StaticFiles):
 app.mount("/static", _Static(directory=BASE / "static"), name="static")
 templates = Jinja2Templates(directory=BASE / "templates")
 # every page gets the tool list for the quick-jump palette (Ctrl+K)
+templates.env.filters["math"] = mathtext.html  # a question's «$…$» drawn as an equation (mathtext.py)
 templates.env.globals["csrf_token"] = lambda request: getattr(getattr(request, "state", None), "csrf", "")
 
 _static_versions: dict[str, str] = {}

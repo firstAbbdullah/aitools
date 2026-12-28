@@ -101,6 +101,7 @@
         <div class="hidden" id="qb-lesson-body">
           <div class="row between qb-lesson-head"><h3 id="qb-lesson-h"></h3><span class="row"><span class="muted" id="qb-lesson-count"></span>{% if qb.in_school and not qb.institute %}<button type="button" class="btn ghost sm hidden" id="qb-share">شارك مع مدرستي</button>{% endif %}</span></div>
           <p class="hint hidden" id="qb-voice-off">الإملاء بالصوت غير متاح في هذا المتصفح؛ استخدم Chrome أو Edge أو Safari.</p>
+          <div class="mt-pad-box" id="qb-math"></div>
           <ol class="qb-qs" id="qb-qs"></ol>
           <div class="eb-add" role="group" aria-label="إضافة سؤال">
             {% for k, label in qb.kinds.items() %}<button type="button" class="btn secondary" data-qb-add="{{ k }}">+ {{ label }}</button>{% endfor %}
@@ -117,6 +118,7 @@
 <script src="{{ static_url('js/game_fx.js') }}" defer></script>
 <script src="{{ static_url('js/class_tools.js') }}" defer></script>
 <script src="{{ static_url('js/class_games.js') }}" defer></script>
+<script src="{{ static_url('js/math_text.js') }}" defer></script>
 <script src="{{ static_url('js/question_bank.js') }}" defer></script>
 <script src="{{ static_url('js/school_calendar.js') }}" defer></script>
 {% endblock %}

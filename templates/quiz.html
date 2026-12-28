@@ -21,9 +21,9 @@
       <label class="field mq-name">اسمك الكامل<input type="text" name="name" required maxlength="60" autocomplete="name" placeholder="مثال: محمد أحمد العتيبي"></label>
       {% for q in quiz.questions %}
       <fieldset class="mq-q card" data-q="{{ q.id }}" data-kind="{{ q.kind }}">
-        <legend><span class="mq-n">{{ loop.index }}</span> <bdi>{{ q.text }}</bdi></legend>
+        <legend><span class="mq-n">{{ loop.index }}</span> <bdi>{{ q.text | math }}</bdi></legend>
         {% if q.kind == "mcq" %}
-          {% for i, c in q.choices %}<label class="mq-opt"><input type="radio" name="q-{{ q.id }}" value="{{ i }}"> <bdi>{{ c }}</bdi></label>{% endfor %}
+          {% for i, c in q.choices %}<label class="mq-opt"><input type="radio" name="q-{{ q.id }}" value="{{ i }}"> <bdi>{{ c | math }}</bdi></label>{% endfor %}
         {% elif q.kind == "tf" %}
           <div class="mq-tf"><label class="mq-opt"><input type="radio" name="q-{{ q.id }}" value="true"> صح</label><label class="mq-opt"><input type="radio" name="q-{{ q.id }}" value="false"> خطأ</label></div>
         {% else %}
@@ -40,10 +40,12 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if quiz and quiz.is_open %}
+<script src="{{ static_url('js/math_text.js') }}"></script>
 <script>
 (() => {
   const f = document.getElementById('mq-form'), done = document.getElementById('mq-done'), msg = document.getElementById('mq-msg');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const show = s => window.MathText ? MathText.render(s) : esc(s);
   const say = (t) => { msg.innerHTML = `<div class="alert error" role="alert">${esc(t)}</div>`; msg.scrollIntoView({block: 'center'}); };
   const KEY = 'mq-' + location.pathname;
   // a page reloaded by mistake keeps what was typed
@@ -73,9 +75,9 @@
       else html += '<p class="muted">سيعلن معلمك النتائج.</p>';
       html += '</div>';
       if (r.review) html += r.review.map((q, i) => `<div class="mq-rev card ${q.ok === true ? 'ok' : q.ok === false ? 'no' : ''}">
-        <p><span class="mq-n">${i + 1}</span> <bdi>${esc(q.text)}</bdi></p>
+        <p><span class="mq-n">${i + 1}</span> <bdi>${show(q.text)}</bdi></p>
         ${q.kind === 'essay' ? `<p class="muted">إجابتك: <bdi>${esc(q.mine || '—')}</bdi></p>`
-          : `<p>${q.ok ? '✓ إجابة صحيحة' : `✗ إجابتك: <bdi>${esc(q.kind === 'tf' ? (q.mine === undefined || q.mine === null ? '—' : q.mine ? 'صح' : 'خطأ') : (q.mine_text || '—'))}</bdi> — الصحيحة: <b><bdi>${esc(q.kind === 'tf' ? (q.right ? 'صح' : 'خطأ') : q.right)}</bdi></b>`}</p>`}</div>`).join('');
+          : `<p>${q.ok ? '✓ إجابة صحيحة' : `✗ إجابتك: <bdi>${esc(q.kind === 'tf' ? (q.mine === undefined || q.mine === null ? '—' : q.mine ? 'صح' : 'خطأ') : (q.mine_text || '—'))}</bdi> — الصحيحة: <b><bdi>${show(q.kind === 'tf' ? (q.right ? 'صح' : 'خطأ') : q.right)}</bdi></b>`}</p>`}</div>`).join('');
       f.hidden = true; done.innerHTML = html; done.hidden = false; scrollTo(0, 0);
     } catch (_) { btn.disabled = false; say('تعذّر الاتصال؛ تحقق من الإنترنت ثم أعد الإرسال.'); }
   };
