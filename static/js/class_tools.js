@@ -1471,41 +1471,107 @@
     if (g.drawn.length) { const w = g.words.find(x => x.word === g.drawn[g.drawn.length - 1]); if (w) showCall(w); }
   }
 
-  // ---------- اختبار قصير بالجوال: questions from the bank, a link / QR code, marked at once (essays by the teacher) ----------
+  // ---------- الاختبارات القصيرة: «فصلي بالجوال» (a QR code on the class screen) or «إلكتروني» (a link sent home) ----------
   const fmtN = x => (Math.round(x * 100) / 100).toString();
   const when = v => new Date(v).toLocaleString('ar-SA-u-ca-gregory', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
-  let SHOWS = {};
+  const localInput = iso => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  const STATE = {open: ['مفتوح', 'ok'], soon: ['لم يبدأ', 'warn'], closed: ['مغلق', 'no']};
+  const MQ_ICON = {class: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10.5 18.5h3"/>', online: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'};
+  let SHOWS = {}, MODES = {}, KEEPS = {}, LIM = {};
+  const tries = n => n === 2 ? 'محاولتان' : `${n} محاولات`;
+  const mins = m => m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتان' : m <= 10 ? `${m} دقائق` : `${m} دقيقة`;
+  const took = s => s == null ? '—' : s < 60 ? `${s} ث` : `${Math.floor(s / 60)} د ${s % 60 ? (s % 60) + ' ث' : ''}`;
   async function mquiz() {
     let data;
     try { data = await ctx.call(url('/quizzes')); } catch (err) { msg(err.message, true); return; }
-    SHOWS = data.show;
-    box().innerHTML = `<div class="row between"><p class="muted" style="margin:0">اختر أسئلة من «بنك الأسئلة»، واعرض الرابط أو رمز QR على الشاشة، فيحل الطلاب من جوالاتهم بدون حساب.</p>
+    SHOWS = data.show; MODES = data.modes; KEEPS = data.keep; LIM = data.limits;
+    box().innerHTML = `<div class="row between"><p class="muted" style="margin:0">اختر أسئلة من «بنك الأسئلة»، ثم اختر: <b>فصلي بالجوال</b> يحله الطلاب في الفصل من رمز QR على الشاشة، أو <b>إلكتروني</b> ترسل رابطه للطالب أو ولي أمره فيحله من البيت.</p>
         <button type="button" class="btn" id="mq-new">+ اختبار جديد</button></div>
-      <div class="table-wrap"><table class="list"><thead><tr><th>الاختبار</th><th>الأسئلة</th><th>الإجابات</th><th>الحالة</th><th>أُنشئ</th><th></th></tr></thead><tbody>
-      ${data.quizzes.map(q => `<tr><td><b><bdi>${esc(q.title)}</bdi></b></td><td>${q.questions}</td><td>${q.answers}</td>
-        <td><span class="badge ${q.is_open ? 'ok' : 'no'}">${q.is_open ? 'مفتوح' : 'مغلق'}</span></td><td>${when(q.created_at)}</td>
-        <td><button type="button" class="btn secondary sm" data-open="${q.id}">فتح</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">لا توجد اختبارات بعد.</td></tr>'}
+      <div class="table-wrap"><table class="list"><thead><tr><th>الاختبار</th><th>النوع</th><th>الأسئلة</th><th>سلّموا</th><th>الحالة</th><th>أُنشئ</th><th></th></tr></thead><tbody>
+      ${data.quizzes.map(q => { const [st, tone] = STATE[q.state] || STATE.open; return `<tr><td><b><bdi>${esc(q.title)}</bdi></b></td>
+        <td><span class="badge">${esc(MODES[q.mode])}</span></td><td>${q.questions}</td><td>${q.answers}${q.solving ? ` <span class="badge warn">${q.solving} يحل الآن</span>` : ''}</td>
+        <td><span class="badge ${tone}">${st}</span>${q.mode === 'online' && q.state === 'open' && q.closes_at ? `<br><small class="muted">حتى ${when(q.closes_at)}</small>` : ''}</td><td>${when(q.created_at)}</td>
+        <td><button type="button" class="btn secondary sm" data-open="${q.id}">فتح</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">لا توجد اختبارات بعد.</td></tr>'}
       </tbody></table></div>`;
     $('#mq-new').onclick = () => mquizNew(data.max);
     $$('[data-open]').forEach(b => { b.onclick = () => mquizOne(Number(b.dataset.open)); });
   }
+  // the online quiz's choices: the same form when making it and when changing it later
+  function onlineForm(st) {
+    st = st || {};
+    const closes = st.closes_at ? 'custom' : 'none';
+    return `<fieldset class="mq-set" id="mq-set"><legend>إعدادات الاختبار الإلكتروني</legend>
+      <div class="mq-set-grid">
+        <label class="field">مدة إتاحة الاختبار
+          <select id="mq-window"><option value="none" ${closes === 'none' ? 'selected' : ''}>مفتوح حتى أغلقه بنفسي</option><option value="1">يوم واحد من الآن</option><option value="2">يومان من الآن</option><option value="7">أسبوع من الآن</option><option value="custom" ${closes === 'custom' ? 'selected' : ''}>من وقت إلى وقت أحدده</option></select></label>
+        <label class="field mq-custom">يُفتح<input type="datetime-local" id="mq-opens" value="${localInput(st.opens_at)}"></label>
+        <label class="field mq-custom">يُغلق<input type="datetime-local" id="mq-closes" value="${localInput(st.closes_at)}"></label>
+        <label class="field">مؤقت الحل بالدقائق<input type="number" id="mq-minutes" min="0" max="${LIM.minutes}" value="${st.minutes || ''}" placeholder="بدون مؤقت"><small class="muted">يبدأ عند دخول الطالب</small></label>
+        <label class="field">رمز الدخول (اختياري)<input type="text" id="mq-code" maxlength="20" value="${esc(st.code || '')}" placeholder="بدون رمز: يدخل كل من لديه الرابط"></label>
+        <label class="field">عدد المحاولات<select id="mq-attempts">${Array.from({length: LIM.attempts}, (_, i) => `<option value="${i + 1}" ${(st.attempts || 1) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+        <label class="field mq-keep">الدرجة المحسوبة<select id="mq-keep">${Object.entries(KEEPS).map(([k, v]) => `<option value="${k}" ${(st.keep || 'best') === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        <label class="field">عرض الأسئلة<select id="mq-paging"><option value="all">كلها في صفحة واحدة</option><option value="one" ${st.paging === 'one' ? 'selected' : ''}>سؤال سؤال</option></select></label>
+        <label class="field">شهادة شكر لمن يحصل على<select id="mq-cert"><option value="">بدون شهادة</option>${[100, 95, 90, 85, 80, 75, 70, 60, 50].map(p => `<option value="${p}" ${st.cert === p ? 'selected' : ''}>${p}% فأكثر</option>`).join('')}</select></label>
+      </div>
+      <div class="row mq-checks">
+        <label class="check-row"><input type="checkbox" id="mq-shq" ${st.shuffle_q ? 'checked' : ''}> خلط ترتيب الأسئلة لكل طالب</label>
+        <label class="check-row"><input type="checkbox" id="mq-shc" ${st.shuffle_c ? 'checked' : ''}> خلط ترتيب الخيارات</label>
+        <label class="check-row mq-after"><input type="checkbox" id="mq-after" ${st.after_close ? 'checked' : ''}> لا تظهر النتيجة إلا بعد إغلاق الاختبار</label>
+      </div></fieldset>`;
+  }
+  function wireOnline() {
+    const sync = () => {
+      const w = $('#mq-window').value, custom = w === 'custom';
+      $$('.mq-custom').forEach(x => { x.hidden = !custom; });
+      $('.mq-keep').hidden = $('#mq-attempts').value === '1';
+      $('.mq-after').hidden = w === 'none';
+    };
+    $('#mq-window').onchange = $('#mq-attempts').onchange = sync; sync();
+  }
+  function readOnline() {
+    const w = $('#mq-window').value, now = new Date();
+    let opens = null, closes = null;
+    if (w === 'custom') {
+      opens = $('#mq-opens').value ? new Date($('#mq-opens').value) : null;
+      closes = $('#mq-closes').value ? new Date($('#mq-closes').value) : null;
+      if (!closes) throw new Error('حدد وقت إغلاق الاختبار.');
+    } else if (w !== 'none') closes = new Date(now.getTime() + Number(w) * 864e5);
+    return {opens_at: opens && opens.toISOString(), closes_at: closes && closes.toISOString(), minutes: Number($('#mq-minutes').value) || 0,
+      code: $('#mq-code').value.trim(), attempts: Number($('#mq-attempts').value), keep: $('#mq-keep').value, paging: $('#mq-paging').value,
+      cert: $('#mq-cert').value ? Number($('#mq-cert').value) : null, shuffle_q: $('#mq-shq').checked, shuffle_c: $('#mq-shc').checked,
+      after_close: $('#mq-after').checked && w !== 'none'};
+  }
   async function mquizNew(max) {
     const KIND = {mcq: 'اختيار', tf: 'صح وخطأ', essay: 'مقالي'};
     box().innerHTML = `<button type="button" class="btn ghost sm" id="mq-back">→ الاختبارات</button>
+      <div class="mq-modes" role="radiogroup" aria-label="نوع الاختبار">${Object.entries(MODES).map(([k, v], i) => `<label class="mq-mode"><input type="radio" name="mq-mode" value="${k}" ${i ? '' : 'checked'}>
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${MQ_ICON[k]}</svg>
+        <b>${esc(v)}</b><small class="muted">${k === 'class' ? 'رمز QR على شاشة الفصل، والطلاب يحلون الآن من جوالاتهم' : 'رابط ترسله للطالب أو ولي أمره، بمؤقت ومدة إتاحة وخيارات أكثر'}</small></label>`).join('')}</div>
       <div class="ct-range"><label class="field">عنوان الاختبار<input type="text" id="mq-title" maxlength="80" placeholder="اختبار قصير"></label>
       <label class="field">بعد الإرسال يرى الطالب<select id="mq-show">${Object.entries(SHOWS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div>
+      <div id="mq-online" hidden>${onlineForm()}</div>
       <div id="mq-pick"></div>
       <div class="row between"><label class="check-row"><input type="checkbox" id="mq-all"> تحديد الكل</label><span class="muted" id="mq-count"></span></div>
+      <p class="muted mq-marknote">درجة كل سؤال 1، وتقدر تغيّرها في الخانة بجانب السؤال بعد تحديده.</p>
       <div id="mq-pool" class="mq-pool"></div>
       <div class="row"><button type="button" class="btn" id="mq-make">إنشاء الاختبار والرابط</button></div>`;
     $('#mq-back').onclick = mquiz;
+    wireOnline();
+    const mode = () => box().querySelector('input[name=mq-mode]:checked').value;
+    $$('input[name=mq-mode]').forEach(r => { r.onchange = () => { $('#mq-online').hidden = mode() !== 'online'; }; });
     let pool = [];
-    const count = () => { const n = $$('#mq-pool input:checked').length; $('#mq-count').textContent = `المختار ${n} من ${pool.length}` + (n > max ? ` — الحد ${max}` : ''); };
+    const count = () => {
+      const on = $$('#mq-pool input[type=checkbox]:checked'), n = on.length;
+      const total = on.reduce((a, c) => a + (Number(c.closest('.mq-pick').querySelector('.mq-w').value) || 1), 0);
+      $('#mq-count').textContent = `المختار ${n} من ${pool.length}` + (n ? ` · مجموع الدرجات ${fmtN(total)}` : '') + (n > max ? ` — الحد ${max}` : '');
+      $$('#mq-pool .mq-pick').forEach(l => { l.querySelector('.mq-w').hidden = !l.querySelector('input[type=checkbox]').checked; });
+    };
     let picker = null;
     const usable = q => q.kind === 'essay' || (q.kind === 'mcq' ? Number.isInteger(q.answer) : typeof q.answer === 'boolean');
     const renderPool = () => {
       pool = picker ? picker.pool(usable) : [];
-      $('#mq-pool').innerHTML = pool.map((q, i) => `<label class="mq-pick"><input type="checkbox" value="${i}"><span class="badge">${KIND[q.kind]}</span> <bdi>${esc(q.text)}</bdi></label>`).join('')
+      $('#mq-pool').innerHTML = pool.map((q, i) => `<div class="mq-pick"><label><input type="checkbox" value="${i}"><span class="badge">${KIND[q.kind]}</span> <bdi>${esc(q.text)}</bdi></label>
+          <input type="number" class="mq-w" min="0.5" max="${LIM.mark}" step="0.5" value="1" aria-label="درجة السؤال" hidden></div>`).join('')
         || '<p class="muted">لا توجد أسئلة لها إجابة محددة في هذا الاختيار.</p>';
       $('#mq-all').checked = false; count();
     };
@@ -1513,11 +1579,15 @@
     if (!picker.ready) { $('#mq-make').disabled = true; return; }
     renderPool();
     box().addEventListener('change', e => { if (e.target.closest('#mq-pool')) count(); });
-    $('#mq-all').onchange = e => { $$('#mq-pool input').forEach((c, i) => { c.checked = e.target.checked && i < max; }); count(); };
+    box().addEventListener('input', e => { if (e.target.classList.contains('mq-w')) count(); });
+    $('#mq-all').onchange = e => { $$('#mq-pool input[type=checkbox]').forEach((c, i) => { c.checked = e.target.checked && i < max; }); count(); };
     $('#mq-make').onclick = e => busy(e.currentTarget, async () => {
-      const qs = $$('#mq-pool input:checked').map(c => pool[Number(c.value)]);
-      if (!qs.length) throw new Error('اختر سؤالًا واحدًا على الأقل.');
-      const q = await ctx.call(url('/quizzes'), {method: 'POST', json: {title: $('#mq-title').value, show: $('#mq-show').value, questions: qs}});
+      const on = $$('#mq-pool input[type=checkbox]:checked');
+      if (!on.length) throw new Error('اختر سؤالًا واحدًا على الأقل.');
+      const qs = on.map(c => pool[Number(c.value)]), marks = {};
+      on.forEach((c, i) => { const w = Number(c.closest('.mq-pick').querySelector('.mq-w').value) || 1; if (w !== 1) marks[qs[i].id] = w; });
+      const m = mode(), settings = m === 'online' ? Object.assign(readOnline(), {marks}) : {marks};
+      const q = await ctx.call(url('/quizzes'), {method: 'POST', json: {title: $('#mq-title').value, show: $('#mq-show').value, questions: qs, mode: m, settings}});
       mquizOne(q.id);
     });
   }
@@ -1525,45 +1595,67 @@
     let q, books = [];
     const load = async () => { q = await ctx.call(url(`/quizzes/${id}`)); };
     try { await load(); books = (await ctx.call(url('/marks'))).books; } catch (err) { msg(err.message, true); return; }
+    const online = q.mode === 'online', st = q.settings || {};
     const opts = sel => `<option value="">— اختر الطالب —</option>` + roster.map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
     const essays = q.questions.filter(x => x.kind === 'essay');
+    const markOf = qid => (st.marks || {})[qid] || 1;
+    const share = `${q.title}\n${q.link}${st.code ? `\nرمز الدخول: ${st.code}` : ''}`;
     box().innerHTML = `<button type="button" class="btn ghost sm" id="mq-back">→ الاختبارات</button>
-      <div class="mq-share">
-        <img src="${url(`/quizzes/${id}/qr.svg`)}" alt="رمز QR لرابط الاختبار" class="mq-qr" id="mq-qr">
+      <div class="mq-share${online ? ' mq-share-wide' : ''}">
+        ${online ? '' : `<img src="${url(`/quizzes/${id}/qr.svg`)}" alt="رمز QR لرابط الاختبار" class="mq-qr" id="mq-qr">`}
         <div class="grid">
-          <h3 style="margin:0"><bdi>${esc(q.title)}</bdi></h3>
+          <h3 style="margin:0"><bdi>${esc(q.title)}</bdi> <span class="badge">${esc(MODES[q.mode])}</span> <span class="badge ${STATE[q.state][1]}" id="mq-state">${STATE[q.state][0]}</span></h3>
           <div class="row invite-row"><input type="text" readonly dir="ltr" value="${esc(q.link)}" id="mq-link" aria-label="رابط الاختبار"><button type="button" class="btn secondary sm" id="mq-copy">نسخ</button></div>
-          <div class="row"><button type="button" class="btn sm" id="mq-screen">⛶ اعرض على الشاشة</button>
+          <div class="row">${online ? `<a class="btn sm" id="mq-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">إرسال عبر واتساب</a>
+              <button type="button" class="btn secondary sm" id="mq-copy-all">نسخ الرابط مع ${st.code ? 'الرمز' : 'العنوان'}</button>` : '<button type="button" class="btn sm" id="mq-screen">⛶ اعرض على الشاشة</button>'}
             <label class="check-row"><input type="checkbox" id="mq-open" ${q.is_open ? 'checked' : ''}> يستقبل إجابات</label></div>
+          ${online ? `<p class="muted mq-sum">${[st.closes_at ? `متاح حتى ${when(st.closes_at)}` : 'متاح حتى تغلقه', st.opens_at ? `يُفتح ${when(st.opens_at)}` : '', st.minutes ? `مؤقت ${mins(st.minutes)}` : 'بدون مؤقت',
+              st.code ? `رمز الدخول: ${esc(st.code)}` : 'بدون رمز دخول', (st.attempts || 1) > 1 ? `${tries(st.attempts)} (${esc(KEEPS[st.keep || 'best'])})` : 'محاولة واحدة',
+              st.cert ? `شهادة لمن يحصل على ${st.cert}%` : ''].filter(Boolean).join(' · ')}</p>` : ''}
           <label class="field">بعد الإرسال يرى الطالب<select id="mq-show">${Object.entries(SHOWS).map(([k, v]) => `<option value="${k}" ${k === q.show ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
         </div>
       </div>
-      <div class="row between"><h3 style="margin:0">الإجابات <span class="badge" id="mq-n"></span></h3><button type="button" class="btn ghost sm" id="mq-refresh">تحديث</button></div>
-      <div class="table-wrap"><table class="list"><thead><tr><th>الاسم كما كتبه</th><th>الطالب في الكشف</th><th>الدرجة</th><th>وقت الإرسال</th><th></th></tr></thead><tbody id="mq-rows"></tbody></table></div>
+      ${online ? `<details class="mq-edit"><summary>تعديل الإعدادات</summary>${onlineForm(st)}<button type="button" class="btn secondary" id="mq-save-set">حفظ الإعدادات</button></details>` : ''}
+      <div class="row between"><h3 style="margin:0">الطلاب <span class="badge" id="mq-n"></span></h3><button type="button" class="btn ghost sm" id="mq-refresh">تحديث</button></div>
+      <div class="table-wrap"><table class="list"><thead><tr><th><input type="checkbox" id="mq-pick-all" aria-label="تحديد الكل للسجل" checked></th><th>الاسم كما كتبه</th><th>الطالب في الكشف</th><th>الدرجة</th>${online ? '<th>الحالة</th><th>المدة</th><th title="عدد مرات مغادرة صفحة الاختبار">خرج من الصفحة</th>' : ''}<th>الوقت</th><th></th></tr></thead><tbody id="mq-rows"></tbody></table></div>
       <div id="mq-essay"></div>
-      <div class="mq-tomarks card"><h3 style="margin-top:0">إضافة الدرجات إلى سجل الدرجات</h3>
-        <p class="muted">تُضاف درجة كل طالب ربطته بالكشف عمودًا جديدًا، والدرجة العظمى ${q.questions.length}.</p>
+      <div class="mq-tomarks card"><h3 style="margin-top:0">نقل الدرجات إلى سجل الدرجات</h3>
+        <p class="muted">لا تُنقل الدرجات إلا بضغطك. يُضاف للطلاب المحددين في الجدول، ممن ربطتهم بالكشف، عمود جديد درجته العظمى ${fmtN(q.max)}.</p>
         <div class="ct-range">${books.length ? `<label class="field">السجل<select id="mq-book">${books.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>` : ''}
         <label class="field">اسم العمود<input type="text" id="mq-col" maxlength="40" value="${esc(q.title.slice(0, 40))}"></label></div>
-        <button type="button" class="btn secondary" id="mq-push">أضف إلى السجل</button></div>
+        <button type="button" class="btn secondary" id="mq-push">انقل الدرجات للسجل</button></div>
       <div class="row"><button type="button" class="btn ghost sm danger" id="mq-del">حذف الاختبار</button></div>`;
+    const unpicked = new Set();
     const rows = () => {
-      $('#mq-n').textContent = q.submissions.length;
-      $('#mq-rows').innerHTML = q.submissions.map(s => `<tr><td><bdi>${esc(s.name)}</bdi></td>
+      const done = q.submissions.filter(s => s.status === 'done').length, solving = q.submissions.length - done;
+      $('#mq-n').textContent = done + (solving ? ` · ${solving} يحل الآن` : '');
+      $('#mq-state').textContent = STATE[q.state][0]; $('#mq-state').className = 'badge ' + STATE[q.state][1];
+      $('#mq-rows').innerHTML = q.submissions.map(s => `<tr${s.status === 'started' ? ' class="mq-live"' : ''}><td><input type="checkbox" data-pick="${s.id}" aria-label="للسجل" ${unpicked.has(s.id) || s.status !== 'done' ? '' : 'checked'} ${s.status !== 'done' ? 'disabled' : ''}></td>
+        <td><bdi>${esc(s.name)}</bdi></td>
         <td><select data-link="${s.id}" aria-label="الطالب">${opts(q.matches[s.id])}</select></td>
-        <td><b>${fmtN(s.score.total)}</b> من ${s.score.max}${s.score.waiting ? ` <span class="badge warn">${s.score.waiting} للتصحيح</span>` : ''}</td>
+        <td>${s.status === 'done' || s.attempts ? `<b>${fmtN(s.score.total)}</b> من ${fmtN(s.score.max)}${s.score.waiting ? ` <span class="badge warn">${s.score.waiting} للتصحيح</span>` : ''}` : '—'}</td>
+        ${online ? `<td>${s.status === 'started' ? '<span class="badge warn">يحل الآن</span>' : '<span class="badge ok">سلّم</span>'}${s.attempts > 1 ? ` <small class="muted">${tries(s.attempts)}</small>` : ''}</td>
+          <td>${took(s.seconds)}</td><td>${s.leaves ? `<span class="badge ${s.leaves > 2 ? 'no' : 'warn'}">${s.leaves}</span>` : '0'}</td>` : ''}
         <td>${when(s.created_at)}</td>
-        <td class="actions">${essays.length ? `<button type="button" class="btn secondary sm" data-essay="${s.id}">تصحيح المقالي</button>` : ''}<button type="button" class="btn ghost sm" data-drop="${s.id}">حذف</button></td></tr>`).join('')
-        || '<tr><td colspan="5" class="muted">لم تصل إجابات بعد. تتحدث القائمة تلقائيًا.</td></tr>';
+        <td class="actions">${essays.length && s.status === 'done' ? `<button type="button" class="btn secondary sm" data-essay="${s.id}">تصحيح المقالي</button>` : ''}<button type="button" class="btn ghost sm" data-drop="${s.id}">حذف</button></td></tr>`).join('')
+        || `<tr><td colspan="${online ? 9 : 6}" class="muted">لم يدخل أحد بعد. تتحدث القائمة تلقائيًا.</td></tr>`;
     };
     rows();
     const refresh = async () => { try { await load(); rows(); } catch (_) { /* keep the last list */ } };
-    const tick = setInterval(() => { if (!document.hidden && q.is_open) refresh(); }, 8000);
+    const tick = setInterval(() => { if (!document.hidden && q.state !== 'closed') refresh(); }, 8000);
     stopper = () => clearInterval(tick);
     $('#mq-back').onclick = () => { stop(); mquiz(); };
     $('#mq-refresh').onclick = refresh;
-    $('#mq-copy').onclick = async () => { try { await navigator.clipboard.writeText(q.link); toast('نُسخ الرابط.'); } catch (_) { $('#mq-link').select(); } };
-    $('#mq-screen').onclick = () => {
+    const copy = async (text, done) => { try { await navigator.clipboard.writeText(text); toast(done); } catch (_) { $('#mq-link').select(); } };
+    $('#mq-copy').onclick = () => copy(q.link, 'نُسخ الرابط.');
+    if (online) {
+      $('#mq-copy-all').onclick = () => copy(share, 'نُسخ الرابط مع ' + (st.code ? 'الرمز.' : 'العنوان.'));
+      wireOnline();
+      $('#mq-save-set').onclick = e => busy(e.currentTarget, async () => {
+        q = await ctx.call(url(`/quizzes/${id}`), {method: 'POST', json: {settings: Object.assign(readOnline(), {marks: st.marks || {}})}});
+        toast('حُفظت الإعدادات.'); stop(); mquizOne(id);
+      });
+    } else $('#mq-screen').onclick = () => {
       const d = document.createElement('div');
       d.className = 'mq-big'; d.tabIndex = -1;
       d.innerHTML = `<div class="mq-big-in"><h2><bdi>${esc(q.title)}</bdi></h2><img src="${url(`/quizzes/${id}/qr.svg`)}" alt="رمز QR"><p dir="ltr">${esc(q.link)}</p><p class="muted">امسح الرمز بكاميرا الجوال · اضغط في أي مكان للإغلاق</p></div>`;
@@ -1574,7 +1666,10 @@
     const patch = async body => { q = await ctx.call(url(`/quizzes/${id}`), {method: 'POST', json: body}); rows(); };
     $('#mq-open').onchange = e => patch({is_open: e.target.checked}).then(() => toast(e.target.checked ? 'الاختبار يستقبل إجابات.' : 'أُغلق الاختبار.')).catch(err => msg(err.message, true));
     $('#mq-show').onchange = e => patch({show: e.target.value}).catch(err => msg(err.message, true));
+    $('#mq-pick-all').onchange = e => { q.submissions.forEach(s => { if (e.target.checked) unpicked.delete(s.id); else unpicked.add(s.id); }); rows(); };
     $('#mq-rows').onchange = async e => {
+      const pick = e.target.closest('[data-pick]');
+      if (pick) { if (pick.checked) unpicked.delete(Number(pick.dataset.pick)); else unpicked.add(Number(pick.dataset.pick)); return; }
       const sel = e.target.closest('[data-link]'); if (!sel) return;
       try { q = await ctx.call(url(`/quizzes/${id}/answers/${sel.dataset.link}`), {method: 'POST', json: {student_id: sel.value || null}}); rows(); }
       catch (err) { msg(err.message, true); }
@@ -1583,29 +1678,36 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.drop) {
         const s = q.submissions.find(x => x.id === Number(b.dataset.drop));
-        if (!await ctx.ask(`حذف إجابة «${s.name}»؟ يستطيع الطالب الإرسال مرة أخرى بعد الحذف.`, {title: 'حذف الإجابة؟', ok: 'حذف'})) return;
+        if (!await ctx.ask(`حذف «${s.name}» وإجاباته؟ يستطيع الطالب البدء من جديد بعد الحذف.`, {title: 'حذف الإجابة؟', ok: 'حذف'})) return;
         try { q = await ctx.call(url(`/quizzes/${id}/answers/${s.id}`), {method: 'DELETE'}); rows(); $('#mq-essay').innerHTML = ''; } catch (err) { msg(err.message, true); }
       } else if (b.dataset.essay) essayPanel(Number(b.dataset.essay));
     };
     function essayPanel(sid) {
       const s = q.submissions.find(x => x.id === sid); if (!s) return;
+      const steps = m => Array.from({length: m * 2 + 1}, (_, i) => i / 2);
       $('#mq-essay').innerHTML = `<div class="card mq-essay"><h3 style="margin-top:0">تصحيح المقالي: <bdi>${esc(s.name)}</bdi></h3>
-        ${essays.map(x => `<div class="mq-e"><p><b><bdi>${esc(x.text)}</bdi></b></p>${x.answer ? `<p class="muted">الإجابة النموذجية: <bdi>${esc(x.answer)}</bdi></p>` : ''}
+        ${essays.map(x => { const m = markOf(x.id); return `<div class="mq-e"><p><b><bdi>${esc(x.text)}</bdi></b> <span class="muted">(من ${fmtN(m)})</span></p>${x.answer ? `<p class="muted">الإجابة النموذجية: <bdi>${esc(x.answer)}</bdi></p>` : ''}
           <p class="mq-e-ans"><bdi>${esc(s.answers[x.id] || '— لم يجب —')}</bdi></p>
-          <div class="row" role="radiogroup" aria-label="درجة السؤال">${[[0, 'صفر'], [0.5, 'نصف درجة'], [1, 'درجة كاملة']].map(([v, l]) => `<label class="check-row"><input type="radio" name="e-${esc(x.id)}" value="${v}" ${s.essay[x.id] === v ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>`).join('')}
+          ${m === 1 ? `<div class="row" role="radiogroup" aria-label="درجة السؤال">${[[0, 'صفر'], [0.5, 'نصف درجة'], [1, 'درجة كاملة']].map(([v, l]) => `<label class="check-row"><input type="radio" name="e-${esc(x.id)}" value="${v}" ${s.essay[x.id] === v ? 'checked' : ''}> ${l}</label>`).join('')}</div>`
+            : `<label class="field mq-e-mark">الدرجة<select name="e-${esc(x.id)}"><option value="">— لم تُصحح —</option>${steps(m).map(v => `<option value="${v}" ${s.essay[x.id] === v ? 'selected' : ''}>${fmtN(v)}</option>`).join('')}</select></label>`}</div>`; }).join('')}
         <button type="button" class="btn" id="mq-e-save">حفظ الدرجات</button></div>`;
       $('#mq-e-save').onclick = ev => busy(ev.currentTarget, async () => {
         const marks = {};
-        essays.forEach(x => { const c = box().querySelector(`input[name="e-${CSS.escape(x.id)}"]:checked`); if (c) marks[x.id] = Number(c.value); });
+        essays.forEach(x => {
+          const c = box().querySelector(`input[name="e-${CSS.escape(x.id)}"]:checked`) || box().querySelector(`select[name="e-${CSS.escape(x.id)}"]`);
+          if (c && c.value !== '') marks[x.id] = Number(c.value);
+        });
         q = await ctx.call(url(`/quizzes/${id}/answers/${sid}`), {method: 'POST', json: {essay: marks}}); rows();
-        const next = q.submissions.find(x => x.score.waiting);
+        const next = q.submissions.find(x => x.status === 'done' && x.score.waiting);
         if (next) essayPanel(next.id); else { $('#mq-essay').innerHTML = ''; toast('صُحّحت كل الإجابات المقالية.'); }
       });
       $('#mq-essay').scrollIntoView({block: 'start'});
     }
     $('#mq-push').onclick = e => busy(e.currentTarget, async () => {
-      const r = await ctx.call(url(`/quizzes/${id}/to-marks`), {method: 'POST', json: {book: $('#mq-book')?.value, name: $('#mq-col').value}});
-      toast(`أُضيفت ${r.added === 1 ? 'درجة طالب واحد' : r.added + ' درجات'} إلى «${r.book}» في عمود «${r.column}».`);
+      const subs = q.submissions.filter(s => s.status === 'done' && !unpicked.has(s.id)).map(s => s.id);
+      if (!subs.length) throw new Error('حدد طالبًا واحدًا على الأقل في الجدول.');
+      const r = await ctx.call(url(`/quizzes/${id}/to-marks`), {method: 'POST', json: {book: $('#mq-book')?.value, name: $('#mq-col').value, subs}});
+      toast(`نُقلت ${r.added === 1 ? 'درجة طالب واحد' : r.added + ' درجات'} إلى «${r.book}» في عمود «${r.column}».`);
     });
     $('#mq-del').onclick = async () => {
       if (!await ctx.ask('حذف الاختبار وكل إجاباته؟ يتوقف الرابط.', {title: 'حذف الاختبار؟', ok: 'حذف'})) return;

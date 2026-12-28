@@ -3367,7 +3367,9 @@ def _quiz_link(request: Request, token: str) -> str:
 async def class_quizzes(grade_id: int, request: Request):
     user, _ = await _class(request, grade_id)
     items = await run_in_threadpool(quizzes.list_for, user["id"], grade_id)
-    return {"quizzes": [dict(q, link=_quiz_link(request, q["token"])) for q in items], "show": quizzes.SHOW, "max": quizzes.MAX_QUESTIONS}
+    return {"quizzes": [dict(q, link=_quiz_link(request, q["token"])) for q in items], "show": quizzes.SHOW, "max": quizzes.MAX_QUESTIONS,
+            "modes": quizzes.MODES, "keep": quizzes.KEEP,
+            "limits": {"minutes": quizzes.MAX_MINUTES, "attempts": quizzes.MAX_ATTEMPTS, "days": quizzes.MAX_DAYS, "mark": quizzes.MAX_MARK}}
 
 
 @app.post("/profile/classes/{grade_id}/quizzes")
@@ -3375,7 +3377,8 @@ async def class_quiz_new(grade_id: int, request: Request):
     user, _ = await _class(request, grade_id)
     body = await _json_body(request)
     try:
-        q = await run_in_threadpool(quizzes.create, user["id"], grade_id, str(body.get("title") or ""), body.get("questions"), str(body.get("show") or ""))
+        q = await run_in_threadpool(quizzes.create, user["id"], grade_id, str(body.get("title") or ""), body.get("questions"),
+                                    str(body.get("show") or ""), str(body.get("mode") or "class"), body.get("settings"))
     except quizzes.QuizError as exc:
         raise HTTPException(400, str(exc))
     return dict(q, link=_quiz_link(request, q["token"]))
@@ -3408,9 +3411,12 @@ async def class_quiz_update(grade_id: int, qid: int, request: Request):
     user, _ = await _class(request, grade_id)
     body = await _json_body(request)
     try:
-        q = await run_in_threadpool(lambda: quizzes.update(user["id"], grade_id, qid, is_open=body.get("is_open"), show=body.get("show"), title=body.get("title")))
+        q = await run_in_threadpool(lambda: quizzes.update(user["id"], grade_id, qid, is_open=body.get("is_open"), show=body.get("show"),
+                                                           title=body.get("title"), settings=body.get("settings")))
     except LookupError:
         q = None
+    except quizzes.QuizError as exc:
+        raise HTTPException(400, str(exc))
     return await _quiz_view(request, user, grade_id, q)
 
 
@@ -3464,12 +3470,15 @@ async def class_quiz_to_marks(grade_id: int, qid: int, request: Request):
             raise HTTPException(400, "اختر سجل الدرجات.")
         book = {"id": "b" + secrets.token_hex(4), "name": "الدرجات", "columns": [], "values": {}}
         saved["books"].append(book)
-    col = {"id": "c" + secrets.token_hex(4), "name": classes.text(body.get("name"), 40) or q["title"][:40], "max": len(q["questions"])}
+    col = {"id": "c" + secrets.token_hex(4), "name": classes.text(body.get("name"), 40) or q["title"][:40], "max": q["max"]}
+    picked = set(body["subs"]) if isinstance(body.get("subs"), list) else None  # the teacher's choice of students
+    if picked is not None and not picked:
+        raise HTTPException(400, "حدد طالبًا واحدًا على الأقل.")
     book["columns"].append(col)
     n = 0
     for sub in q["submissions"]:
         sid = found.get(sub["id"])
-        if sid:
+        if sid and sub["status"] == "done" and (picked is None or sub["id"] in picked):
             book["values"].setdefault(sid, {})[col["id"]] = sub["score"]["total"]
             n += 1
     try:
@@ -3498,6 +3507,51 @@ async def quiz_submit(token: str, request: Request):
         return await run_in_threadpool(quizzes.submit, token, str(body.get("name") or "")[:200], body.get("answers"))
     except quizzes.QuizError as exc:
         raise HTTPException(400, str(exc))
+
+
+@app.post("/q/{token}/{step}")
+async def quiz_online(token: str, step: str, request: Request):
+    """«إلكتروني»: start (or carry on), save as it goes, send, and the result."""
+    body = await _json_body(request)
+    session = body.get("session") if isinstance(body.get("session"), str) else None
+    try:
+        if step == "start":
+            return await run_in_threadpool(quizzes.start, token, str(body.get("name") or "")[:200], str(body.get("code") or "")[:60], session)
+        if step == "save":
+            return await run_in_threadpool(quizzes.save, token, session, body.get("answers"), body.get("leaves"))
+        if step == "send":
+            return await run_in_threadpool(quizzes.send, token, session, body.get("answers"), body.get("leaves"))
+        if step == "result":
+            return await run_in_threadpool(quizzes.result, token, session)
+    except quizzes.QuizError as exc:
+        raise HTTPException(400, str(exc))
+    raise HTTPException(404, "Not found")
+
+
+@app.post("/q/{token}/certificate/pdf")
+async def quiz_certificate(token: str, request: Request):
+    """The certificate of a student whose mark reached the teacher's percent."""
+    body = await _json_body(request)
+    try:
+        got = await run_in_threadpool(quizzes.cert_for, token, str(body.get("session") or ""))
+    except quizzes.QuizError as exc:
+        raise HTTPException(400, str(exc))
+    if not got:
+        raise HTTPException(403, "الشهادة غير متاحة لهذه المحاولة.")
+    quiz, name = got
+    teacher = await run_in_threadpool(db.get_user, quiz["user_id"])
+    grade = await run_in_threadpool(db.own_grade, quiz["user_id"], quiz["grade_id"])
+    try:
+        ident = await _identity(teacher, {}, "")
+        text = (f"يسرّنا أن نقدّم هذه الشهادة إلى {{الاسم}}، تقديرًا للتميّز في «{quiz['title']}»، "
+                "مع أطيب التمنيات بدوام التفوّق والنجاح.")
+        data = await run_in_threadpool(certificates.render, ident, (grade or {}).get("label") or "", [name],
+                                       "شهادة شكر وتقدير", text, classes.text(teacher.get("full_name"), 80), "", "", None,
+                                       teacher["id"])
+    except (classes.ClassError, certificates.CertError) as exc:
+        raise HTTPException(400, str(exc))
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": "attachment; filename*=UTF-8''" + quote(f"شهادة-{name}.pdf"), "Cache-Control": "no-store"})
 
 
 @app.post("/profile/classes/{grade_id}/certificates")

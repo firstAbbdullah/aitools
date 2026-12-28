@@ -448,6 +448,11 @@ USER_COLUMNS = {
 
 
 SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT", "timetable": "TEXT", "sections": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
+# the short quizzes: «فصلي بالجوال» (class) or «إلكتروني» (online) and its settings; one student's attempt
+QUIZ_COLUMNS = {"mode": "TEXT NOT NULL DEFAULT 'class'", "settings": "TEXT NOT NULL DEFAULT '{}'"}
+QUIZ_ANSWER_COLUMNS = {"status": "TEXT NOT NULL DEFAULT 'done'", "session": "TEXT", "started_at": "TEXT", "deadline": "TEXT",
+                       "draft": "TEXT NOT NULL DEFAULT '{}'", "leaves": "INTEGER NOT NULL DEFAULT 0",
+                       "attempt": "INTEGER NOT NULL DEFAULT 1", "history": "TEXT NOT NULL DEFAULT '[]'", "seed": "INTEGER"}
 SUBJECT_COLUMNS = {"catalog": "TEXT NOT NULL DEFAULT ''"}  # the curriculum subject it is tied to (bank_catalog), '' if none
 GRADE_COLUMNS = {"archived": "TEXT",
                  # an institute's order: the diploma and the level a section (شعبة) sits under; empty for a short course
@@ -462,7 +467,7 @@ def grade_label(g: dict) -> str:
 def _migrate(conn) -> None:
     """Add columns introduced after the first release to existing tables."""
     for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS), ("qb_grades", GRADE_COLUMNS), ("schools", SCHOOL_COLUMNS),
-                           ("qb_subjects", SUBJECT_COLUMNS)):
+                           ("qb_subjects", SUBJECT_COLUMNS), ("quizzes", QUIZ_COLUMNS), ("quiz_answers", QUIZ_ANSWER_COLUMNS)):
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         with conn:
             for name, decl in columns.items():

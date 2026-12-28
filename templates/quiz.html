@@ -10,11 +10,27 @@
 {% else %}
   <section class="mq" id="mq">
     <header class="mq-head">
-      <p class="kicker">اختبار قصير</p>
+      <p class="kicker">{{ "اختبار إلكتروني" if quiz.mode == "online" else "اختبار قصير" }}</p>
       <h1>{{ quiz.title }}</h1>
-      <p class="muted">{{ quiz.questions|length }} {{ "سؤال" if quiz.questions|length in (1, 2) or quiz.questions|length > 10 else "أسئلة" }}</p>
+      <p class="muted">{{ quiz.count }} {{ "سؤال" if quiz.count in (1, 2) or quiz.count > 10 else "أسئلة" }}</p>
     </header>
-    {% if not quiz.is_open %}
+    {% if quiz.mode == "online" %}
+    <div class="mq-facts" id="qo-facts" data-closes="{{ quiz.closes_at or '' }}" data-opens="{{ quiz.opens_at or '' }}">
+      {% if quiz.minutes %}<span class="badge">⏱ {{ quiz.minutes }} دقيقة تبدأ عند دخولك</span>{% endif %}
+      <span class="badge">الدرجة من {{ quiz.max | round(1) | replace(".0", "") }}</span>
+      {% if quiz.attempts > 1 %}<span class="badge">{{ "محاولتان" if quiz.attempts == 2 else quiz.attempts ~ " محاولات" }}</span>{% endif %}
+      <span class="badge" id="qo-window" hidden></span>
+    </div>
+    <div id="qo-msg"></div>
+    <form class="card mq-start" id="qo-start" novalidate hidden>
+      <label class="field">اسمك الكامل<input type="text" name="name" required maxlength="60" autocomplete="name" placeholder="مثال: محمد أحمد العتيبي"></label>
+      {% if quiz.code %}<label class="field">رمز الدخول<input type="text" name="code" required maxlength="20" autocomplete="off" placeholder="الرمز الذي أعطاك إياه معلمك"></label>{% endif %}
+      <button class="btn" type="submit">ابدأ الاختبار</button>
+      {% if quiz.minutes %}<p class="muted">يبدأ المؤقت عند الضغط، وتُرسل إجاباتك تلقائيًا عند انتهاء الوقت.</p>{% endif %}
+    </form>
+    <div id="qo-paper" hidden></div>
+    <div id="qo-done" hidden></div>
+    {% elif not quiz.is_open %}
       <div class="alert" role="status">أُغلق هذا الاختبار؛ لم يعد يستقبل إجابات.</div>
     {% else %}
     <form id="mq-form" novalidate>
@@ -39,7 +55,11 @@
   </section>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if quiz and quiz.is_open %}
+{% block scripts %}{% if quiz and quiz.mode == "online" %}
+<script src="{{ static_url('js/math_text.js') }}"></script>
+<script id="qo-cfg" type="application/json">{{ {"state": quiz.state, "paging": quiz.paging, "count": quiz.count} | tojson }}</script>
+<script src="{{ static_url('js/quiz_online.js') }}" defer></script>
+{% elif quiz and quiz.is_open %}
 <script src="{{ static_url('js/math_text.js') }}"></script>
 <script>
 (() => {
