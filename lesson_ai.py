@@ -361,3 +361,73 @@ def another(uid: int, ref: str, kind: str, avoid: list[str]) -> dict:
     _shuffle_mcq(wrap, ref + str(len(avoid)))
     _count(uid, "again")
     return item
+
+
+# ---------- «بنك منجزي»: the admin's textbook pages → units, lessons and their questions (reviewed before publishing) ----------
+
+class BankQ(BaseModel):
+    kind: str
+    text: str
+    choices: list[str]
+    answer_index: int
+    answer_true: bool
+    model_answer: str
+    level: str
+
+
+class BankLesson(BaseModel):
+    name: str
+    questions: list[BankQ]
+
+
+class BankUnit(BaseModel):
+    name: str
+    lessons: list[BankLesson]
+
+
+BANK_RULES = """أنت معلم سعودي خبير تبني بنك أسئلة من صفحات كتاب مدرسي عربي.
+قواعد صارمة:
+- اعتمد على نص الصفحات المرفقة فقط، ولا تضف معلومات من خارجها.
+- رتّب الناتج كما في الكتاب: الوحدات بأسمائها، وفي كل وحدة دروسها بأسمائها كما وردت في العناوين (بلا أرقام الصفحات).
+- إن لم يظهر اسم الوحدة فاجعله اسم أول درس.
+- لكل درس أسئلة متنوعة: kind واحد من mcq (اختيار من متعدد) أو tf (صح وخطأ) أو essay (سؤال قصير أو مقالي).
+- mcq: أربعة خيارات في choices، واحد صحيح، answer_index يبدأ من 0. tf: answer_true. essay: model_answer إجابة نموذجية مختصرة.
+- level واحد من easy أو medium أو hard، ونوّع بينها.
+- عربية فصحى سليمة لطلاب المرحلة، وأسئلة تقيس الفهم لا الحفظ الحرفي فقط. لا تكرر سؤالًا."""
+
+
+def bank_from_text(text: str, per_lesson: int, stage: str = "") -> list[dict]:
+    """Units → lessons → questions in the teacher's bank format. Raises on a failed call; the admin sees why."""
+    prompt = (f"{BANK_RULES}\n\nالمطلوب{(' لطلاب ' + stage) if stage else ''}: نحو {per_lesson} سؤالًا لكل درس "
+              "(نصفها اختيار من متعدد، وربعها صح وخطأ، والباقي أسئلة قصيرة).")
+    units = llm.generate_json([prompt, "نص الصفحات:\n" + text[:MAX_TEXT]], list[BankUnit], temperature=0.4) or []
+    storage.track("bank_ai")
+    rng = random.Random(len(text))
+    out = []
+    for u in units if isinstance(units, list) else []:
+        lessons = []
+        for le in u.get("lessons") or []:
+            qs = []
+            for q in le.get("questions") or []:
+                kind = q.get("kind") if q.get("kind") in ("mcq", "tf", "essay") else "essay"
+                item = {"kind": kind, "text": str(q.get("text") or "").strip(),
+                        "level": q.get("level") if q.get("level") in ("easy", "medium", "hard") else ""}
+                if kind == "mcq":
+                    choices = [str(c).strip() for c in q.get("choices") or [] if str(c).strip()][:6]
+                    idx = int(q.get("answer_index") or 0)
+                    if len(choices) < 2 or not 0 <= idx < len(choices):
+                        continue
+                    right = choices[idx]
+                    rng.shuffle(choices)
+                    item.update(choices=choices, answer=choices.index(right))
+                elif kind == "tf":
+                    item["answer"] = bool(q.get("answer_true"))
+                else:
+                    item.update(answer=str(q.get("model_answer") or "").strip(), lines=3)
+                if item["text"]:
+                    qs.append(item)
+            if qs:
+                lessons.append({"name": str(le.get("name") or "").strip(), "questions": qs})
+        if lessons:
+            out.append({"name": str(u.get("name") or "").strip(), "lessons": lessons})
+    return out

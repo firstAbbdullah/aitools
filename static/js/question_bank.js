@@ -271,12 +271,31 @@
     view('subjects');
     $('subject-name').focus();
   }
+  // the curriculum: a grade of the Saudi general education and one of its subjects (bank_catalog.py)
+  const CAT = CFG.catalog || {grades: {}, subjects: {}, stages: {}};
+  function fillSubjects(gSel, sSel, keep = '') {
+    const subs = CAT.subjects[gSel.value] || {};
+    sSel.innerHTML = gSel.value ? '<option value="">— اختر المادة —</option>' + Object.entries(subs).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')
+      : '<option value="">— اختر الصف أولًا —</option>';
+    sSel.disabled = !gSel.value;
+    if (keep && subs[keep]) sSel.value = keep;
+  }
+  const catOf = (gSel, sSel) => gSel && gSel.value && sSel.value ? `${gSel.value}:${sSel.value}` : '';
+  if ($('cat-grade')) {
+    $('cat-grade').onchange = () => fillSubjects($('cat-grade'), $('cat-subject'));
+    $('cat-subject').onchange = () => {
+      const label = (CAT.subjects[$('cat-grade').value] || {})[$('cat-subject').value];
+      if (label && !$('subject-name').value.trim()) $('subject-name').value = label;
+    };
+  }
   $('subject-add').onsubmit = async e => {
     e.preventDefault(); msg('msg', '');
     const name = $('subject-name').value.trim();
     if (!name) return;
     try {
-      const body = await call(`/profile/question-bank/grades/${grade.id}/subjects`, {method: 'POST', json: {name}});
+      const catalog = catOf($('cat-grade'), $('cat-subject'));
+      const body = await call(`/profile/question-bank/grades/${grade.id}/subjects`, {method: 'POST', json: {name, catalog}});
+      if ($('cat-grade')) { $('cat-grade').value = ''; fillSubjects($('cat-grade'), $('cat-subject')); }
       grade.subjects.push({...body.subject, terms: undefined}); $('subject-name').value = '';
       show(body.subject);
     } catch (err) { msg('msg', err.message, true); }
@@ -313,6 +332,7 @@
     $('saved').textContent = '';
     mark(`#s${cur.id}`);
     view('editor');
+    sharedClose(); sharedBar();
   }
   function pickTerm(k) {
     term = k;
@@ -323,6 +343,7 @@
     const first = U().find(u => u.lessons.length);
     lessonId = first ? first.lessons[0].id : null;
     termCounts(); renderTree(); renderLesson();
+    if (shared.open) sharedTree();
   }
   function termCounts() {
     for (const k of Object.keys(CFG.terms)) {
@@ -428,6 +449,7 @@
     $('lesson-body').classList.toggle('hidden', !le);
     if (!le) return;
     $('lesson-h').innerHTML = `<bdi>${esc(u.name)}</bdi> ← <bdi>${esc(le.name)}</bdi>`;
+    if ($('share')) $('share').classList.toggle('hidden', !(cur.catalog && le.questions.length));
     const counts = Object.keys(CFG.kinds).map(k => [k, le.questions.filter(q => q.kind === k).length]).filter(([, n]) => n);
     $('lesson-count').textContent = le.questions.length ? `${qWord(le.questions.length)}: ${counts.map(([k, n]) => `${CFG.kinds[k]} ${n}`).join('، ')}` : '';
     const box = $('qs');
@@ -444,7 +466,7 @@
   function questionNode(le, q, i) {
     const li = document.createElement('li');
     li.className = `qb-q kind-${q.kind}`;
-    li.innerHTML = `<div class="qb-q-top"><span class="qb-kind">${esc(CFG.kinds[q.kind])}</span>
+    li.innerHTML = `<div class="qb-q-top"><span class="qb-kind">${esc(CFG.kinds[q.kind])}</span>${q.by ? `<small class="muted qb-by">من: ${esc(q.by)}</small>` : ''}
       <select class="qb-level" aria-label="مستوى السؤال"><option value="">المستوى</option>${Object.entries(CFG.levels).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
       <div class="qb-mini"><button type="button" data-a="up" aria-label="نقل للأعلى">↑</button><button type="button" data-a="down" aria-label="نقل للأسفل">↓</button><button type="button" data-a="del" aria-label="حذف السؤال">×</button></div></div>
       <label class="qb-text"><span class="sr-only">نص السؤال ${i + 1}</span><textarea rows="2" maxlength="${L.text}" placeholder="${q.kind === 'tf' ? 'اكتب العبارة…' : 'اكتب السؤال…'}"></textarea></label>`;
@@ -529,6 +551,130 @@
   });
   $('voice-off').classList.toggle('hidden', !!(D && D.supported));
 
+
+  // ---------- the shared banks: «بنك منجزي» and «بنك المدرسة» (shared_bank.py) ----------
+  const SRC = {public: 'بنك منجزي', school: 'بنك المدرسة'};
+  const shared = {open: false, data: null, src: 'public', unit: null, lesson: null, qs: []};
+  const subUrl = () => `/profile/question-bank/subjects/${cur.id}`;
+  function sharedBar() {
+    const bar = $('shared-bar');
+    if (!bar) return;
+    if (cur.catalog) {
+      bar.innerHTML = `<span class="muted">في المنهج: <b>${esc(cur.catalog_label)}</b></span>
+        <button type="button" class="btn sm" id="qb-shared-open">أسئلة جاهزة لهذه المادة</button>
+        <button type="button" class="btn ghost sm" id="qb-cat-change">تغيير</button>`;
+      $('shared-open').onclick = sharedOpen;
+      $('cat-change').onclick = () => catForm(true);
+    } else catForm(false);
+  }
+  function catForm(changing) {
+    const bar = $('shared-bar');
+    const [g, sub] = (cur.catalog || ':').split(':');
+    bar.innerHTML = `<span class="muted">${changing ? 'اختر الصف والمادة:' : 'اربط المادة بالمنهج لتظهر لك أسئلة جاهزة' + (CFG.in_school ? ' وأسئلة زملائك في المدرسة' : '') + ':'}</span>
+      <select id="qb-link-grade" aria-label="الصف في المنهج"><option value="">— الصف —</option>${Object.entries(CAT.stages).map(([st, sl]) => `<optgroup label="${esc(sl)}">${
+        Object.entries(CAT.grades).filter(([k]) => k[0] === st).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</optgroup>`).join('')}</select>
+      <select id="qb-link-subject" aria-label="المادة في المنهج" disabled></select>
+      <button type="button" class="btn sm" id="qb-link-save">ربط</button>${changing ? '<button type="button" class="btn ghost sm" id="qb-link-cancel">إلغاء</button>' : ''}`;
+    $('link-grade').value = g || '';
+    fillSubjects($('link-grade'), $('link-subject'), sub);
+    $('link-grade').onchange = () => fillSubjects($('link-grade'), $('link-subject'));
+    if (changing) $('link-cancel').onclick = sharedBar;
+    $('link-save').onclick = async () => {
+      const catalog = catOf($('link-grade'), $('link-subject'));
+      if (!catalog) return msg('ed-msg', 'اختر الصف والمادة.', true);
+      try {
+        const r = await call(`${subUrl()}/catalog`, {method: 'PUT', json: {catalog}});
+        cur.catalog = r.catalog; cur.catalog_label = r.catalog_label;
+        const s = grade.subjects.find(x => x.id === cur.id); if (s) Object.assign(s, {catalog: r.catalog, catalog_label: r.catalog_label});
+        msg('ed-msg', ''); sharedBar(); renderLesson(); sharedOpen();
+      } catch (err) { msg('ed-msg', err.message, true); }
+    };
+  }
+  function sharedClose() { shared.open = false; if ($('shared')) $('shared').classList.add('hidden'); }
+  if ($('shared-close')) $('shared-close').onclick = sharedClose;
+  async function sharedOpen() {
+    try { shared.data = await call(`${subUrl()}/shared`); }
+    catch (err) { return msg('ed-msg', err.message, true); }
+    shared.open = true; shared.unit = shared.lesson = null; shared.qs = [];
+    if (!shared.data.school && shared.src === 'school') shared.src = 'public';
+    $('shared').classList.remove('hidden');
+    sharedTree();
+    $('shared').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  }
+  const countIn = units => (units || []).reduce((t, u) => t + u.lessons.reduce((a, l) => a + l.n, 0), 0);
+  function sharedTree() {
+    const d = shared.data;
+    $('shared-src').innerHTML = Object.keys(SRC).filter(k => d[k]).map(k => `<button type="button" class="seg-btn${k === shared.src ? ' active' : ''}" data-src="${k}">${SRC[k]} <small>(${countIn(d[k][term])})</small></button>`).join('');
+    $('shared-src').querySelectorAll('[data-src]').forEach(b => { b.onclick = () => { shared.src = b.dataset.src; shared.unit = shared.lesson = null; sharedTree(); }; });
+    const units = d[shared.src]?.[term] || [];
+    $('shared-tree').innerHTML = units.length ? units.map(u => `<div class="qb-shared-unit"><b>${esc(u.name)}</b><ul>${u.lessons.map(l =>
+      `<li><button type="button" class="qb-lesson-btn${l.id === shared.lesson ? ' on' : ''}" data-u="${u.id}" data-l="${l.id}"><bdi>${esc(l.name)}</bdi><small>${l.n}</small></button></li>`).join('')}</ul></div>`).join('')
+      : `<p class="muted">${shared.src === 'school' ? `لا أسئلة في بنك المدرسة لهذه المادة في ${esc(CFG.terms[term])} بعد. شارك دروسك بزر «شارك مع مدرستي» ليجدها زملاؤك.` : `لا أسئلة جاهزة لهذه المادة في ${esc(CFG.terms[term])} بعد؛ نضيفها تباعًا.`}</p>`;
+    $('shared-tree').querySelectorAll('[data-l]').forEach(b => { b.onclick = () => sharedLesson(b.dataset.u, b.dataset.l); });
+    if (!shared.lesson) $('shared-qs').innerHTML = units.length ? '<p class="muted">اختر درسًا لترى أسئلته وتضيفها لبنكك.</p>' : '';
+  }
+  async function sharedLesson(unitId, lessonId) {
+    shared.unit = unitId; shared.lesson = lessonId;
+    sharedTree();
+    $('shared-qs').innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+    try { shared.qs = (await call(`${subUrl()}/shared/${shared.src}/${term}/${unitId}/${lessonId}`)).questions; }
+    catch (err) { $('shared-qs').innerHTML = ''; return msg('ed-msg', err.message, true); }
+    sharedQs();
+  }
+  function answerOf(q) {
+    if (q.kind === 'mcq') return q.answer != null ? `${LETTERS[q.answer]}) ${q.choices[q.answer]}` : '';
+    if (q.kind === 'tf') return q.answer == null ? '' : q.answer ? 'صح' : 'خطأ';
+    return q.answer || '';
+  }
+  function sharedQs() {
+    const mine = q => shared.src === 'school' && (CFG.head || (q.by && q.by === CFG.me));
+    $('shared-qs').innerHTML = `<div class="row between"><label class="check"><input type="checkbox" id="qb-pick-all" checked> تحديد الكل (${shared.qs.length})</label>
+      <span class="row"><button type="button" class="btn sm" id="qb-take">أضف المحدد لبنكي</button></span></div>
+      <ol class="qb-shared-list">${shared.qs.map(q => `<li><label class="check"><input type="checkbox" data-pick="${q.id}" checked>
+        <span><span class="qb-kind">${esc(CFG.kinds[q.kind])}</span> ${esc(q.text)}${q.kind === 'mcq' ? `<span class="qb-shared-choices">${q.choices.map((c, k) => `<span${k === q.answer ? ' class="ok"' : ''}>${LETTERS[k]}) ${esc(c)}</span>`).join('')}</span>` : ''}
+        ${q.kind !== 'mcq' && answerOf(q) ? `<small class="muted">الإجابة: ${esc(answerOf(q))}</small>` : ''}${q.by ? `<small class="muted"> · من: ${esc(q.by)}</small>` : ''}</span></label>
+        ${mine(q) ? `<button type="button" class="eb-x sm" data-drop="${q.id}" aria-label="حذف من بنك المدرسة">×</button>` : ''}</li>`).join('')}</ol>`;
+    const boxes = () => [...$('shared-qs').querySelectorAll('[data-pick]')];
+    $('pick-all').onchange = e => boxes().forEach(b => { b.checked = e.target.checked; });
+    $('take').onclick = async () => {
+      const ids = boxes().filter(b => b.checked).map(b => b.dataset.pick);
+      if (!ids.length) return msg('ed-msg', 'حدد سؤالًا واحدًا على الأقل.', true);
+      const btn = $('take'); btn.disabled = true;
+      try {
+        await flush();
+        const r = await call(`${subUrl()}/take`, {method: 'POST', json: {src: shared.src, term, unit: shared.unit, lesson: shared.lesson, ids: ids.length === shared.qs.length ? undefined : ids}});
+        cur.terms = r.subject.terms;
+        const g = tree.find(x => x.id === cur.grade_id), i = g ? g.subjects.findIndex(x => x.id === cur.id) : -1;
+        if (i >= 0) g.subjects[i] = {...g.subjects[i], counts: r.subject.counts};
+        const name = shared.data[shared.src][term].flatMap(u => u.lessons).find(l => l.id === shared.lesson)?.name;
+        const [, le] = (() => { for (const u of U()) for (const l of u.lessons) if (l.name === name) return [u, l]; return [null, null]; })();
+        if (le) lessonId = le.id;
+        termCounts(); renderTree(); renderLesson();
+        msg('ed-msg', r.added ? `أُضيف ${qWord(r.added)} إلى بنكك في «${name || 'الدرس'}». تقدر تعدّلها كما تشاء.` : 'هذه الأسئلة موجودة في بنكك من قبل.');
+      } catch (err) { msg('ed-msg', err.message, true); }
+      finally { btn.disabled = false; }
+    };
+    $('shared-qs').querySelectorAll('[data-drop]').forEach(b => { b.onclick = async () => {
+      if (!await ask('حذف هذا السؤال من بنك المدرسة؟ يبقى في بنوك من أضافه منهم.', {title: 'حذف من بنك المدرسة؟', ok: 'حذف', danger: true})) return;
+      try {
+        await call(`${subUrl()}/shared/school/${term}/${b.dataset.drop}`, {method: 'DELETE'});
+        shared.data = await call(`${subUrl()}/shared`);
+        const still = shared.data.school[term].some(u => u.lessons.some(l => l.id === shared.lesson));
+        if (still) sharedLesson(shared.unit, shared.lesson); else { shared.lesson = null; sharedTree(); }
+      } catch (err) { msg('ed-msg', err.message, true); }
+    }; });
+  }
+  if ($('share')) $('share').onclick = async () => {
+    const [u, le] = findLesson();
+    if (!le) return;
+    if (!await ask(`مشاركة أسئلة «${le.name}» (${qWord(le.questions.length)}) مع معلمي مدرستك في «${cur.catalog_label}»؟ يظهر اسمك عليها، ويقدرون نسخها لبنوكهم.`, {title: 'مشاركة مع المدرسة؟', ok: 'شارك'})) return;
+    try {
+      await flush();
+      const r = await call(`${subUrl()}/share`, {method: 'POST', json: {term, unit: u.id, lesson: le.id}});
+      msg('ed-msg', r.added ? `أُضيف إلى بنك المدرسة: ${qWord(r.added)}، باسمك.` : 'أسئلة هذا الدرس موجودة في بنك المدرسة من قبل.');
+      if (shared.open) sharedOpen();
+    } catch (err) { msg('ed-msg', err.message, true); }
+  };
 
   // ---------- the subject's name, deleting it ----------
   $('subject-rename').onclick = async () => {

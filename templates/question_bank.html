@@ -55,8 +55,11 @@
     <p class="muted">مواد هذا الصف. افتح المادة لتضيف وحداتها ودروسها وأسئلتها.</p>
     <div class="qb-tiles" id="qb-subjects"></div>
     <form class="qb-add-row" id="qb-subject-add">
+      {% if not qb.institute %}<label class="field">الصف في المنهج<select id="qb-cat-grade" data-cat-grade><option value="">— اختياري —</option>{% for st, st_label in qb.catalog.stages.items() %}<optgroup label="{{ st_label }}">{% for k, v in qb.catalog.grades.items() if k[0] == st %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+      <label class="field">المادة في المنهج<select id="qb-cat-subject" data-cat-subject disabled><option value="">— اختر الصف أولًا —</option></select></label>{% endif %}
       <label class="field">اسم المادة<input type="text" id="qb-subject-name" maxlength="{{ qb.limits.name }}" placeholder="مثال: العلوم" required></label>
       <button class="btn" type="submit">+ إضافة مادة</button>
+      {% if not qb.institute %}<p class="muted qb-cat-hint">اختر الصف والمادة من المنهج لتظهر لك أسئلة جاهزة{% if qb.in_school %}، وأسئلة زملائك في المدرسة{% endif %}.</p>{% endif %}
     </form>
   </section>
 
@@ -81,6 +84,12 @@
       {% for k, label in qb.terms.items() %}<button type="button" class="seg-btn{% if loop.first %} active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-term="{{ k }}">{{ label }} <small data-term-count="{{ k }}"></small></button>{% endfor %}
     </div>
     <div id="qb-ed-msg"></div>
+    {% if not qb.institute %}<div class="qb-shared-bar" id="qb-shared-bar"></div>
+    <section class="qb-shared hidden" id="qb-shared" aria-labelledby="qb-shared-h">
+      <div class="row between"><h3 id="qb-shared-h">أسئلة جاهزة لهذه المادة</h3><button type="button" class="btn ghost sm" id="qb-shared-close">إغلاق</button></div>
+      <div class="seg qb-shared-src" role="tablist" id="qb-shared-src"></div>
+      <div class="qb-shared-body"><div class="qb-shared-tree" id="qb-shared-tree"></div><div class="qb-shared-qs" id="qb-shared-qs"></div></div>
+    </section>{% endif %}
     <div class="qb-layout">
       <nav class="qb-tree" aria-label="الوحدات والدروس">
         <h3>الوحدات والدروس</h3>
@@ -90,7 +99,7 @@
       <div class="qb-lesson" id="qb-lesson">
         <div class="qb-pick-lesson" id="qb-no-lesson"><p class="muted">أضف وحدة ثم درسًا، واختر الدرس لتكتب أسئلته.</p></div>
         <div class="hidden" id="qb-lesson-body">
-          <div class="row between qb-lesson-head"><h3 id="qb-lesson-h"></h3><span class="muted" id="qb-lesson-count"></span></div>
+          <div class="row between qb-lesson-head"><h3 id="qb-lesson-h"></h3><span class="row"><span class="muted" id="qb-lesson-count"></span>{% if qb.in_school and not qb.institute %}<button type="button" class="btn ghost sm hidden" id="qb-share">شارك مع مدرستي</button>{% endif %}</span></div>
           <p class="hint hidden" id="qb-voice-off">الإملاء بالصوت غير متاح في هذا المتصفح؛ استخدم Chrome أو Edge أو Safari.</p>
           <ol class="qb-qs" id="qb-qs"></ol>
           <div class="eb-add" role="group" aria-label="إضافة سؤال">

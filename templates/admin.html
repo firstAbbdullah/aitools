@@ -23,7 +23,7 @@
       <p class="kicker">منطقة الإدارة</p>
       <h1>لوحة تحكم الأدمن</h1>
       <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-insights">نظرة عامة</a><a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-feedback">التقييمات</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
+        <a href="#sec-insights">نظرة عامة</a><a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-feedback">التقييمات</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-bank">بنك منجزي</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
       </nav>
     </div>
     <div class="row"><a class="btn secondary sm" href="/admin/calendar">التقويم الدراسي</a><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
@@ -180,6 +180,27 @@
     <div class="table-wrap"><table class="list"><thead><tr><th style="width:170px">الوقت</th><th style="width:200px">المصدر</th><th>الرسالة</th></tr></thead><tbody id="errors-body"></tbody></table></div>
   </section>
   <h2 class="group-title" id="settings-title">الإعدادات والأمان</h2>
+  <section class="card" id="sec-bank">
+    <h2>بنك منجزي (أسئلة جاهزة للمعلمين)</h2>
+    <p class="muted">ارفع صفحات من كتاب المادة (وحدة أو درسًا، حتى 40 صفحة)، فتُستخرج الدروس بأسمائها وأسئلتها في مسودة. راجعها واحذف أو عدّل ما تشاء، ثم انشرها لتظهر لكل معلم ربط مادته بهذا الصف والمادة.</p>
+    <div id="bank-ai-off"></div>
+    <form id="bank-form" class="row" autocomplete="off">
+      <label class="field">الصف<select id="bank-grade" required></select></label>
+      <label class="field">المادة<select id="bank-subject" required disabled></select></label>
+      <label class="field">الفصل الدراسي<select id="bank-term" required></select></label>
+      <label class="field">ملف الكتاب (PDF)<input type="file" id="bank-file" accept=".pdf" required></label>
+      <label class="field">من صفحة<input type="number" id="bank-from" min="1" placeholder="1"></label>
+      <label class="field">إلى صفحة<input type="number" id="bank-to" min="1" placeholder="آخر صفحة"></label>
+      <label class="field">أسئلة لكل درس<input type="number" id="bank-per" min="3" max="20" value="8"></label>
+      <button class="btn" type="submit" id="bank-go">إعداد الأسئلة</button>
+    </form>
+    <div id="bank-msg"></div>
+    <h3>المسودات للمراجعة</h3>
+    <div id="bank-drafts"></div>
+    <h3>المنشور في بنك منجزي</h3>
+    <div class="table-wrap"><table class="list"><thead><tr><th>المادة والصف</th><th>الفصل الأول</th><th>الفصل الثاني</th><th>الفصل الثالث</th><th>آخر تحديث</th></tr></thead><tbody id="bank-public"></tbody></table></div>
+  </section>
+
   <section class="card" id="sec-backup">
     <div class="row between"><h2>النسخ الاحتياطي وسلامة قاعدة البيانات</h2><span class="badge" id="bk-count">0</span></div>
     <p class="muted">نسخة متسقة من قاعدة البيانات (الحسابات، الملفات المحفوظة، المسودات، روابط المشاركة، سجل النشاط) تُؤخذ أثناء عمل المنصة دون إيقافها، ثم تُفحص سلامتها قبل حفظها. تُحفظ في مجلد خاص على الخادم بعيدًا عن ملفات الرفع، ولا تُنزَّل إلا بعد إعادة إدخال رمز الأدمن لأنها تحتوي على بصمات كلمات المرور. لا تتضمن ملفات المستخدمين نفسها.</p>
@@ -249,6 +270,7 @@
 {% endblock %}
 {% block scripts %}{% if logged_in %}
 <script src="{{ static_url('js/admin_backup.js') }}" defer></script>
+<script src="{{ static_url('js/admin_bank.js') }}" defer></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

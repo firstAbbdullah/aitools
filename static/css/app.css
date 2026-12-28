@@ -3421,3 +3421,29 @@ div.ot-gh{cursor:default}
 .smart-foot{margin:10px 0 0;font-size:.82rem;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
 .q-src{font-size:.78rem;color:var(--muted)}
 .edit-head .q-acts{display:flex;gap:6px;align-items:center}
+
+/* the shared banks in a subject: the curriculum bar and the panel of ready questions */
+.qb-cat-hint{flex-basis:100%;margin:2px 0 0;font-size:.85rem}
+.qb-shared-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px;padding:10px 12px;border:1px dashed var(--line);border-radius:var(--radius-sm);background:var(--paper-2)}
+.qb-shared-bar select{min-width:160px}
+.qb-shared{margin:10px 0;padding:14px;border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:var(--radius);background:var(--surface)}
+.qb-shared h3{margin:0}
+.seg.qb-shared-src{grid-template-columns:repeat(2,auto);margin:10px 0;width:max-content;max-width:100%}
+.qb-shared-body{display:grid;grid-template-columns:minmax(200px,280px) 1fr;gap:16px;align-items:start}
+.qb-shared-unit{margin-bottom:10px}.qb-shared-unit ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}
+.qb-shared-list{margin:10px 0 0;padding-inline-start:22px;display:grid;gap:8px}
+.qb-shared-list li{display:flex;gap:6px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
+.qb-shared-list .check{align-items:flex-start;gap:8px}
+.qb-shared-choices{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:.88rem;color:var(--muted)}
+.qb-shared-choices .ok{color:var(--accent);font-weight:700}
+.qb-shared-list small{display:inline-block;margin-top:3px}
+.qb-by{margin-inline-start:6px}
+@media (max-width:760px){.qb-shared-body{grid-template-columns:minmax(0,1fr)}}
+/* admin: «بنك منجزي» drafts */
+.bank-draft{border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;margin:8px 0}
+.bank-draft summary{cursor:pointer}
+.bank-unit{margin:12px 0;padding-inline-start:8px;border-inline-start:3px solid var(--line)}
+.bank-lesson{margin:8px 0 8px 0;padding-inline-start:10px}
+.bank-lesson ol{display:grid;gap:8px;padding-inline-start:22px}
+.bank-q{display:flex;gap:8px;align-items:flex-start}.bank-q textarea{flex:1}
+.bank-choices{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.88rem;color:var(--muted);margin-top:4px}.bank-choices .ok{color:var(--accent);font-weight:700}

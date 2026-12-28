@@ -60,6 +60,9 @@ def _question(q) -> dict | None:
         return None
     out = {"id": _id(q.get("id")), "kind": kind, "text": text,
            "level": q.get("level") if q.get("level") in LEVELS else ""}
+    by = _text(q.get("by"), 60)  # who wrote it, on a question taken from a shared bank
+    if by:
+        out["by"] = by
     if kind == "mcq":
         raw = q.get("choices") if isinstance(q.get("choices"), list) else []
         choices = [_text(c, MAX_CHOICE) for c in raw[:MAX_CHOICES]]

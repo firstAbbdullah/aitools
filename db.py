@@ -273,6 +273,27 @@ CREATE TABLE IF NOT EXISTS qb_subjects (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS qb_subjects_owner ON qb_subjects(user_id, grade_id);
+-- the shared banks (shared_bank.py): «بنك منجزي» the admin publishes, its drafts, and each school's bank; a subject's JSON
+CREATE TABLE IF NOT EXISTS bank_public (
+    catalog TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bank_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    catalog TEXT NOT NULL,
+    term TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bank_school (
+    school_id INTEGER NOT NULL,
+    catalog TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (school_id, catalog)
+);
 CREATE TABLE IF NOT EXISTS class_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -427,6 +448,7 @@ USER_COLUMNS = {
 
 
 SCHOOL_COLUMNS = {"kind": "TEXT", "calendar": "TEXT", "timetable": "TEXT", "sections": "TEXT"}  # 'school' or 'institute'; an institute's own year (JSON, set by its manager)
+SUBJECT_COLUMNS = {"catalog": "TEXT NOT NULL DEFAULT ''"}  # the curriculum subject it is tied to (bank_catalog), '' if none
 GRADE_COLUMNS = {"archived": "TEXT",
                  # an institute's order: the diploma and the level a section (شعبة) sits under; empty for a short course
                  "diploma": "TEXT NOT NULL DEFAULT ''", "level": "TEXT NOT NULL DEFAULT ''"}
@@ -439,7 +461,8 @@ def grade_label(g: dict) -> str:
 
 def _migrate(conn) -> None:
     """Add columns introduced after the first release to existing tables."""
-    for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS), ("qb_grades", GRADE_COLUMNS), ("schools", SCHOOL_COLUMNS)):
+    for table, columns in (("users", USER_COLUMNS), ("user_files", FILE_COLUMNS), ("qb_grades", GRADE_COLUMNS), ("schools", SCHOOL_COLUMNS),
+                           ("qb_subjects", SUBJECT_COLUMNS)):
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         with conn:
             for name, decl in columns.items():
@@ -1614,14 +1637,14 @@ def bank_tree(uid: int) -> list[dict]:
     """The grades in order, each with its subjects (without their questions, but with the data for counting)."""
     with connect() as conn:
         grades = [dict(r) for r in conn.execute("SELECT id, name, position, archived, diploma, level FROM qb_grades WHERE user_id=? ORDER BY position, id", (uid,))]
-        subs = conn.execute("SELECT id, grade_id, name, data, updated_at FROM qb_subjects WHERE user_id=? ORDER BY id", (uid,)).fetchall()
+        subs = conn.execute("SELECT id, grade_id, name, data, updated_at, catalog FROM qb_subjects WHERE user_id=? ORDER BY id", (uid,)).fetchall()
     by = {g["id"]: g for g in grades}
     for g in grades:
         g["subjects"] = []
     for r in subs:
         if r["grade_id"] in by:
             by[r["grade_id"]]["subjects"].append({"id": r["id"], "name": r["name"], "data": json.loads(r["data"]),
-                                                   "updated_at": r["updated_at"]})
+                                                   "updated_at": r["updated_at"], "catalog": r["catalog"] or ""})
     return grades
 
 
@@ -1751,10 +1774,15 @@ def save_attendance(uid: int, gid: int, day: str, marks: dict, max_days: int) ->
 
 def _subject(row) -> dict:
     return {"id": row["id"], "grade_id": row["grade_id"], "name": row["name"], "data": json.loads(row["data"]),
-            "updated_at": row["updated_at"]}
+            "updated_at": row["updated_at"], "catalog": row["catalog"] or ""}
 
 
-def add_subject(uid: int, gid: int, name: str, data: dict, per_grade: int, in_all: int) -> dict | None:
+def set_subject_catalog(uid: int, sid: int, catalog: str) -> bool:
+    with connect() as conn:
+        return conn.execute("UPDATE qb_subjects SET catalog=? WHERE user_id=? AND id=?", (catalog, uid, sid)).rowcount > 0
+
+
+def add_subject(uid: int, gid: int, name: str, data: dict, per_grade: int, in_all: int, catalog: str = "") -> dict | None:
     now = _now()
     with connect() as conn:
         if not conn.execute("SELECT 1 FROM qb_grades WHERE user_id=? AND id=?", (uid, gid)).fetchone():
@@ -1764,8 +1792,8 @@ def add_subject(uid: int, gid: int, name: str, data: dict, per_grade: int, in_al
         if (conn.execute("SELECT COUNT(*) FROM qb_subjects WHERE user_id=? AND grade_id=?", (uid, gid)).fetchone()[0] >= per_grade
                 or conn.execute("SELECT COUNT(*) FROM qb_subjects WHERE user_id=?", (uid,)).fetchone()[0] >= in_all):
             raise ValueError("full")
-        cur = conn.execute("INSERT INTO qb_subjects (user_id, grade_id, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-                           (uid, gid, name, json.dumps(data, ensure_ascii=False), now, now))
+        cur = conn.execute("INSERT INTO qb_subjects (user_id, grade_id, name, data, created_at, updated_at, catalog) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                           (uid, gid, name, json.dumps(data, ensure_ascii=False), now, now, catalog))
         row = conn.execute("SELECT * FROM qb_subjects WHERE id=?", (cur.lastrowid,)).fetchone()
     return _subject(row)
 

@@ -53,6 +53,9 @@ import portfolio_school
 import portfolio_share
 import portfolio_review
 import lesson_ai
+import bank_catalog
+import shared_bank
+import pdf_text
 import class_activities
 import lesson_builder
 import student_report
@@ -2456,7 +2459,8 @@ async def lesson_smart_again(request: Request):
 # ---------- بنك الأسئلة: the teacher's grades, their subjects, and each subject's terms, units, lessons, questions ----------
 
 def _subject_json(sub: dict, full: bool = False) -> dict:
-    out = {"id": sub["id"], "name": sub["name"], "updated_at": sub["updated_at"], "counts": question_bank.counts(sub["data"])}
+    out = {"id": sub["id"], "name": sub["name"], "updated_at": sub["updated_at"], "counts": question_bank.counts(sub["data"]),
+           "catalog": sub.get("catalog", ""), "catalog_label": bank_catalog.label(sub.get("catalog", ""))}
     if "grade_id" in sub:
         out["grade_id"] = sub["grade_id"]
     if full:
@@ -2489,6 +2493,9 @@ async def classes_page(request: Request):
         "qb": {"terms": qb.TERMS, "kinds": qb.KINDS, "levels": qb.LEVELS, "statuses": classes.STATUSES,
                "institute": terms.current() == "institute",  # sections under a diploma and a level
                "certificate": classes.DEFAULT_TEXT, "calendars": classes.CALENDARS,
+               "catalog": bank_catalog.for_page(), "in_school": bool(user.get("school_id")),
+               "me": (user.get("full_name") or user.get("username") or "").strip(),
+               "head": user.get("school_role") in ("principal", "vice"),
                "limits": {"grades": qb.MAX_GRADES, "subjects": qb.MAX_SUBJECTS, "units": qb.MAX_UNITS,
                           "lessons": qb.MAX_LESSONS, "questions": qb.MAX_QUESTIONS, "text": qb.MAX_TEXT,
                           "choice": qb.MAX_CHOICE, "choices": qb.MAX_CHOICES, "lines": qb.MAX_LINES, "name": qb.MAX_NAME,
@@ -2567,9 +2574,12 @@ async def bank_grade_delete(grade_id: int, request: Request):
 async def bank_subject_add(grade_id: int, request: Request):
     user = auth.require_user(request)
     try:
-        name = question_bank.name((await _json_body(request)).get("name"), "اسم المادة")
+        body = await _json_body(request)
+        catalog = str(body.get("catalog") or "")
+        catalog = catalog if bank_catalog.valid(catalog) else ""
+        name = question_bank.name(body.get("name"), "اسم المادة")
         sub = await run_in_threadpool(db.add_subject, user["id"], grade_id, name, question_bank.empty(),
-                                      question_bank.MAX_SUBJECTS, question_bank.MAX_ALL_SUBJECTS)
+                                      question_bank.MAX_SUBJECTS, question_bank.MAX_ALL_SUBJECTS, catalog)
     except AnalysisError as exc:
         raise HTTPException(400, _safe_detail(exc, "bank subject"))
     except ValueError as exc:
@@ -2611,6 +2621,92 @@ async def bank_subject_delete(subject_id: int, request: Request):
     user = auth.require_user(request)
     if not await run_in_threadpool(db.delete_subject, user["id"], subject_id):
         raise HTTPException(404, "المادة غير موجودة.")
+    return {"ok": True}
+
+
+# ---------- the shared banks: «بنك منجزي» and «بنك المدرسة» beside the teacher's own (shared_bank.py) ----------
+
+async def _own_subject(request: Request, subject_id: int) -> tuple[dict, dict]:
+    user = auth.require_user(request)
+    sub = await run_in_threadpool(db.get_subject, user["id"], subject_id)
+    if not sub:
+        raise HTTPException(404, "المادة غير موجودة.")
+    return user, sub
+
+
+@app.put("/profile/question-bank/subjects/{subject_id}/catalog")
+async def bank_subject_catalog(subject_id: int, request: Request):
+    user, sub = await _own_subject(request, subject_id)
+    catalog = str((await _json_body(request)).get("catalog") or "")
+    if catalog and not bank_catalog.valid(catalog):
+        raise HTTPException(400, "اختر الصف والمادة من القائمة.")
+    await run_in_threadpool(db.set_subject_catalog, user["id"], subject_id, catalog)
+    return {"ok": True, "catalog": catalog, "catalog_label": bank_catalog.label(catalog)}
+
+
+@app.get("/profile/question-bank/subjects/{subject_id}/shared")
+async def bank_shared(subject_id: int, request: Request):
+    """The shared banks of the subject: the tree of each (units, lessons, counts), not the questions."""
+    user, sub = await _own_subject(request, subject_id)
+    if not sub["catalog"]:
+        return {"catalog": ""}
+    def read():
+        out = {"catalog": sub["catalog"], "label": bank_catalog.label(sub["catalog"]),
+               "public": shared_bank.summary(shared_bank.public(sub["catalog"]))}
+        if user.get("school_id"):
+            out["school"] = shared_bank.summary(shared_bank.school(user["school_id"], sub["catalog"]))
+        return out
+    return await run_in_threadpool(read)
+
+
+@app.get("/profile/question-bank/subjects/{subject_id}/shared/{src}/{term}/{unit_id}/{lesson_id}")
+async def bank_shared_lesson(subject_id: int, src: str, term: str, unit_id: str, lesson_id: str, request: Request):
+    user, sub = await _own_subject(request, subject_id)
+    try:
+        data = await run_in_threadpool(shared_bank.source, user, src, sub["catalog"])
+        return shared_bank.lesson(data, term, unit_id, lesson_id)
+    except AnalysisError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/profile/question-bank/subjects/{subject_id}/take")
+async def bank_take(subject_id: int, request: Request):
+    """Copy a lesson's questions (all, or the ones picked) from a shared bank into the teacher's subject."""
+    user, sub = await _own_subject(request, subject_id)
+    body = await _json_body(request)
+    ids = body.get("ids") if isinstance(body.get("ids"), list) else None
+    try:
+        data, n = await run_in_threadpool(shared_bank.take, user, sub, str(body.get("src") or ""), str(body.get("term") or ""),
+                                          str(body.get("unit") or ""), str(body.get("lesson") or ""),
+                                          [str(i) for i in ids] if ids is not None else None)
+        saved = await run_in_threadpool(db.save_subject, user["id"], subject_id, None, data)
+    except AnalysisError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "added": n, "subject": _subject_json(saved, True)}
+
+
+@app.post("/profile/question-bank/subjects/{subject_id}/share")
+async def bank_share(subject_id: int, request: Request):
+    """Put one of the teacher's lessons into their school's bank of this subject."""
+    user, sub = await _own_subject(request, subject_id)
+    body = await _json_body(request)
+    try:
+        n = await run_in_threadpool(shared_bank.share, user, sub, str(body.get("term") or ""),
+                                    str(body.get("unit") or ""), str(body.get("lesson") or ""))
+    except AnalysisError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "added": n}
+
+
+@app.delete("/profile/question-bank/subjects/{subject_id}/shared/school/{term}/{question_id}")
+async def bank_school_drop(subject_id: int, term: str, question_id: str, request: Request):
+    user, sub = await _own_subject(request, subject_id)
+    try:
+        ok = await run_in_threadpool(shared_bank.drop_school_question, user, sub["catalog"], term, question_id)
+    except AnalysisError as exc:
+        raise HTTPException(403, str(exc))
+    if not ok:
+        raise HTTPException(404, "السؤال غير موجود.")
     return {"ok": True}
 
 
@@ -3965,6 +4061,84 @@ async def admin_set_key(request: Request):
     if key and not re.fullmatch(r"[A-Za-z0-9_\-.~+/=]{20,300}", key):
         raise HTTPException(400, "صيغة المفتاح غير صحيحة؛ انسخه من جديد من Google AI Studio (يبدأ عادة بـ AIza).")
     storage.update_settings(gemini_api_key=key)
+    return {"ok": True}
+
+
+# ---------- «بنك منجزي»: the admin turns textbook pages into a draft, reviews it, then publishes it ----------
+
+@app.get("/admin/api/bank", dependencies=[Depends(auth.require_admin)])
+async def admin_bank():
+    return {"catalog": bank_catalog.for_page(), "terms": question_bank.TERMS, "ai": llm.available(),
+            "drafts": await run_in_threadpool(shared_bank.drafts),
+            "public": await run_in_threadpool(shared_bank.public_listing)}
+
+
+@app.post("/admin/api/bank/draft", dependencies=[Depends(auth.require_admin)])
+async def admin_bank_draft(request: Request, file: UploadFile = File(...)):
+    form = await request.form()
+    catalog, term = str(form.get("catalog") or ""), str(form.get("term") or "")
+    if not bank_catalog.valid(catalog) or term not in question_bank.TERMS:
+        await file.close()
+        raise HTTPException(400, "اختر الصف والمادة والفصل الدراسي.")
+    try:
+        data = await file.read(MAX_FILE_MB * 1024 * 1024 + 1)
+        name = Path(file.filename or "book.pdf").name
+    finally:
+        await file.close()
+    if len(data) > MAX_FILE_MB * 1024 * 1024 or not name.lower().endswith(".pdf") or not safety.signature_ok(name, data):
+        raise HTTPException(400, f"ارفع ملف PDF حتى {MAX_FILE_MB} ميجابايت.")
+    per = max(3, min(20, int(str(form.get("per_lesson") or "8")) if str(form.get("per_lesson") or "8").isdigit() else 8))
+
+    def run():
+        ext = pdf_text.extract(data, form.get("start_page"), form.get("end_page"), max_pages=40)
+        if pdf_text.letters(ext["text"]) < 200:
+            raise AnalysisError(pdf_text.no_text_message(ext, "لم أجد نصًا واضحًا في هذه الصفحات."))
+        units = lesson_ai.bank_from_text(ext["text"], per, bank_catalog.GRADES[catalog.split(":")[0]])
+        if not units:
+            raise AnalysisError("لم تخرج أسئلة من هذه الصفحات؛ جرّب صفحات درس أو وحدة.")
+        pages = f"{name} ص{ext['start']}-{ext['end']}"
+        return shared_bank.add_draft(catalog, term, pages, units)
+    try:
+        draft_id = await run_in_threadpool(run)
+    except AnalysisError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        storage.log_error("admin.bank_draft", exc, {"catalog": catalog})
+        raise HTTPException(400, f"تعذّر إعداد الأسئلة: {type(exc).__name__}: {str(exc)[:200]}")
+    return {"ok": True, "id": draft_id}
+
+
+@app.put("/admin/api/bank/draft/{draft_id}", dependencies=[Depends(auth.require_admin)])
+async def admin_bank_draft_save(draft_id: int, request: Request):
+    try:
+        ok = await run_in_threadpool(shared_bank.save_draft, draft_id, await _json_body(request))
+    except AnalysisError as exc:
+        raise HTTPException(400, str(exc))
+    if not ok:
+        raise HTTPException(404, "المسودة غير موجودة.")
+    return {"ok": True}
+
+
+@app.post("/admin/api/bank/draft/{draft_id}/publish", dependencies=[Depends(auth.require_admin)])
+async def admin_bank_publish(draft_id: int):
+    try:
+        n = await run_in_threadpool(shared_bank.publish, draft_id)
+    except AnalysisError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "added": n}
+
+
+@app.delete("/admin/api/bank/draft/{draft_id}", dependencies=[Depends(auth.require_admin)])
+async def admin_bank_draft_drop(draft_id: int):
+    await run_in_threadpool(shared_bank.drop_draft, draft_id)
+    return {"ok": True}
+
+
+@app.delete("/admin/api/bank/public/{catalog}/{term}", dependencies=[Depends(auth.require_admin)])
+async def admin_bank_clear(catalog: str, term: str):
+    if not bank_catalog.valid(catalog) or term not in question_bank.TERMS:
+        raise HTTPException(400, "غير معروف.")
+    await run_in_threadpool(shared_bank.clear_public, catalog, term)
     return {"ok": True}
 
 
