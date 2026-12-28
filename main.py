@@ -69,6 +69,7 @@ from tools import REGISTRY, enabled_tools, get_enabled
 
 BASE = Path(__file__).parent
 MAX_FILE_MB = 20
+MAX_BOOK_MB = 100  # a whole textbook, uploaded by the admin for «بنك منجزي»
 MAX_FILES = 10
 MAX_LOGO_MB = 5
 MAX_IMAGE_MB = 10
@@ -160,6 +161,8 @@ class BodyLimit:
             return max(1, tool.max_files if tool else 1) * per_file + mb
         if len(parts) == 4 and parts[:2] == ["profile", "pipelines"] and parts[3] == "run":
             return MAX_FILE_MB * mb + mb  # one file, like a tool upload
+        if path == "/admin/api/bank/draft":
+            return MAX_BOOK_MB * mb + mb
         if path == "/profile/logo":
             return MAX_LOGO_MB * mb + 64 * 1024
         if path == "/profile/forms":
@@ -4081,12 +4084,12 @@ async def admin_bank_draft(request: Request, file: UploadFile = File(...)):
         await file.close()
         raise HTTPException(400, "اختر الصف والمادة والفصل الدراسي.")
     try:
-        data = await file.read(MAX_FILE_MB * 1024 * 1024 + 1)
+        data = await file.read(MAX_BOOK_MB * 1024 * 1024 + 1)
         name = Path(file.filename or "book.pdf").name
     finally:
         await file.close()
-    if len(data) > MAX_FILE_MB * 1024 * 1024 or not name.lower().endswith(".pdf") or not safety.signature_ok(name, data):
-        raise HTTPException(400, f"ارفع ملف PDF حتى {MAX_FILE_MB} ميجابايت.")
+    if len(data) > MAX_BOOK_MB * 1024 * 1024 or not name.lower().endswith(".pdf") or not safety.signature_ok(name, data):
+        raise HTTPException(400, f"ارفع ملف PDF حتى {MAX_BOOK_MB} ميجابايت.")
     per = max(3, min(20, int(str(form.get("per_lesson") or "8")) if str(form.get("per_lesson") or "8").isdigit() else 8))
 
     def run():

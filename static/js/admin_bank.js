@@ -100,6 +100,7 @@
     if (!$('bank-grade').value || !$('bank-subject').value) return say('اختر الصف والمادة.', 'error');
     const f = $('bank-file').files[0];
     if (!f) return say('اختر ملف PDF.', 'error');
+    if (f.size > 100 * 1024 * 1024) return say('الملف أكبر من 100 ميجابايت؛ قسّم الكتاب أو ارفع جزء الوحدة فقط.', 'error');
     const fd = new FormData();
     fd.append('file', f);
     fd.append('catalog', `${$('bank-grade').value}:${$('bank-subject').value}`);
@@ -109,7 +110,8 @@
     fd.append('per_lesson', $('bank-per').value);
     const btn = $('bank-go'); btn.disabled = true; const label = btn.textContent; btn.textContent = 'جارٍ الإعداد… قد يستغرق دقيقة أو أكثر';
     say('');
-    try { await call('/admin/api/bank/draft', {method: 'POST', body: fd}); say('جُهّزت المسودة؛ راجعها في الأسفل ثم انشرها.'); $('bank-file').value = ''; await load(); }
+    try { await call('/admin/api/bank/draft', {method: 'POST', body: fd}).catch(err => {
+        throw err instanceof TypeError ? new Error('انقطع الاتصال أثناء الرفع أو الإعداد؛ تأكد من الإنترنت، وجرّب صفحات أقل.') : err; }); say('جُهّزت المسودة؛ راجعها في الأسفل ثم انشرها.'); $('bank-file').value = ''; await load(); }
     catch (err) { say(err.message, 'error'); }
     finally { btn.disabled = !cfg?.ai; btn.textContent = label; }
   };

@@ -107,6 +107,10 @@ def test_the_admin_drafts_reviews_and_publishes(monkeypatch):
         r = c.post("/admin/api/bank/draft", data={"catalog": "s1:physics", "term": "2", "per_lesson": "6"},
                    files={"file": ("فيزياء.pdf", samples.lesson_pdf(), "application/pdf")})
         assert r.status_code == 200, r.text
+        big = samples.lesson_pdf() + b"%" + b" " * (18 * 1024 * 1024)  # a textbook past the 16 MB of other requests
+        r2 = c.post("/admin/api/bank/draft", data={"catalog": "s1:physics", "term": "2"}, files={"file": ("كتاب.pdf", big, "application/pdf")})
+        assert r2.status_code == 200, r2.text
+        c.delete(f"/admin/api/bank/draft/{r2.json()['id']}")
         d = c.get("/admin/api/bank").json()["drafts"][0]
         assert d["id"] == r.json()["id"] and d["label"].startswith("الفيزياء")
         data = d["data"]
