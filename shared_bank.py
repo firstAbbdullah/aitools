@@ -5,6 +5,7 @@ bank (the copy is theirs to change), and shares a lesson of their own into their
 import json
 import re
 import secrets
+from pathlib import Path
 from datetime import datetime, timezone
 
 import bank_catalog
@@ -237,3 +238,30 @@ def clear_public(catalog: str, term: str) -> None:
     if term in data["terms"]:
         data["terms"][term] = {"units": []}
     _save_public(catalog, data)
+
+
+# ---------- ready question files shipped with the platform ----------
+SEED_DIR = Path(__file__).with_name("bank_seed")
+
+
+def add_seeds(folder: Path = SEED_DIR) -> int:
+    """Each bank_seed/*.json ({catalog, term, source, units}) not added before becomes a draft for the admin to review
+    and publish; a file is added once, even if its draft is later deleted. Returns how many drafts were added."""
+    added = 0
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        with db.connect() as conn:
+            if conn.execute("SELECT 1 FROM bank_seeds WHERE name=?", (path.name,)).fetchone():
+                continue
+        try:
+            seed = json.loads(path.read_text(encoding="utf-8"))
+            if not bank_catalog.valid(seed.get("catalog")) or seed.get("term") not in question_bank.TERMS:
+                raise ValueError("catalog or term")
+            add_draft(seed["catalog"], seed["term"], seed.get("source") or "أسئلة منجزي الجاهزة", seed.get("units") or [])
+        except (ValueError, AnalysisError) as exc:
+            import storage
+            storage.log_error("bank.seed", exc, {"file": path.name})
+            continue
+        with db.connect() as conn:
+            conn.execute("INSERT OR IGNORE INTO bank_seeds(name, added_at) VALUES(?,?)", (path.name, _now()))
+        added += 1
+    return added

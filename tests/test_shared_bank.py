@@ -123,3 +123,24 @@ def test_the_admin_drafts_reviews_and_publishes(monkeypatch):
         assert shared_bank.public("s1:physics")["terms"]["2"]["units"] == []
     finally:
         main.app.dependency_overrides.pop(auth.require_admin, None)
+
+
+def test_ready_question_files_become_drafts_once(tmp_path):
+    import json
+    with db.connect() as conn:
+        conn.execute("DELETE FROM bank_seeds")
+    before = len(shared_bank.drafts())
+    (tmp_path / "a.json").write_text(json.dumps({"catalog": "m2:science", "term": "1", "units": [
+        {"name": "الوحدة", "lessons": [{"name": "الدرس", "questions": [{"kind": "tf", "text": "سؤال", "answer": True}]}]}]}), encoding="utf-8")
+    (tmp_path / "bad.json").write_text(json.dumps({"catalog": "x:y", "term": "1", "units": []}), encoding="utf-8")
+    assert shared_bank.add_seeds(tmp_path) == 1
+    assert shared_bank.add_seeds(tmp_path) == 0  # each file is added once
+    assert len(shared_bank.drafts()) == before + 1
+    # the files shipped with the platform are well formed
+    for path in shared_bank.SEED_DIR.glob("*.json"):
+        seed = json.loads(path.read_text(encoding="utf-8"))
+        assert shared_bank.bank_catalog.valid(seed["catalog"]) and seed["term"] in ("1", "2", "3")
+        for u in seed["units"]:
+            for le in u["lessons"]:
+                for q in le["questions"]:
+                    assert q["text"] and (q["kind"] != "mcq" or 0 <= q["answer"] < len(q["choices"]))

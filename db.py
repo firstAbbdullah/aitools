@@ -287,6 +287,11 @@ CREATE TABLE IF NOT EXISTS bank_drafts (
     data TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+-- the ready question files shipped in bank_seed/ that were already added as drafts, so each is added once
+CREATE TABLE IF NOT EXISTS bank_seeds (
+    name TEXT PRIMARY KEY,
+    added_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS bank_school (
     school_id INTEGER NOT NULL,
     catalog TEXT NOT NULL,

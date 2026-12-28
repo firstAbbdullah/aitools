@@ -85,6 +85,10 @@ async def lifespan(_app):
     tempfiles.start_background()
     user_files.start_cleanup_background()  # accounts that turned on auto-cleanup: checked every hour
     backups.start_background()  # the automatic database backup, when the admin turned it on
+    try:  # ready question files (bank_seed/) join the admin's drafts once, for review before publishing
+        shared_bank.add_seeds()
+    except Exception as exc:
+        storage.log_error("bank.seed", exc, {})
     yield
 
 
