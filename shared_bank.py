@@ -242,11 +242,16 @@ def clear_public(catalog: str, term: str) -> None:
 
 # ---------- ready question files shipped with the platform ----------
 SEED_DIR = Path(__file__).with_name("bank_seed")
+# drafts of ready files that were taken back (the science questions for the second intermediate grade, first term)
+RETIRED = [("m2:science", "1", "أسئلة منجزي الجاهزة — للمراجعة")]
 
 
 def add_seeds(folder: Path = SEED_DIR) -> int:
     """Each bank_seed/*.json ({catalog, term, source, units}) not added before becomes a draft for the admin to review
     and publish; a file is added once, even if its draft is later deleted. Returns how many drafts were added."""
+    with db.connect() as conn:  # a ready file taken back: its draft goes too, unless the admin already published it
+        for catalog, term, source in RETIRED:
+            conn.execute("DELETE FROM bank_drafts WHERE catalog=? AND term=? AND source=?", (catalog, term, source))
     added = 0
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         with db.connect() as conn:

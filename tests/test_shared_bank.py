@@ -136,6 +136,9 @@ def test_ready_question_files_become_drafts_once(tmp_path):
     assert shared_bank.add_seeds(tmp_path) == 1
     assert shared_bank.add_seeds(tmp_path) == 0  # each file is added once
     assert len(shared_bank.drafts()) == before + 1
+    shared_bank.add_draft("m2:science", "1", "أسئلة منجزي الجاهزة — للمراجعة", [])
+    shared_bank.add_seeds(tmp_path)  # the draft of a file taken back is removed
+    assert len(shared_bank.drafts()) == before + 1
     # the files shipped with the platform are well formed
     for path in shared_bank.SEED_DIR.glob("*.json"):
         seed = json.loads(path.read_text(encoding="utf-8"))
