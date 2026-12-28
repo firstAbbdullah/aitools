@@ -1719,36 +1719,76 @@
 
   // ---------- تحليل الاختبار: the class, each student, and the reports ----------
   const LEVEL_TONE = {'سهل': 'ok', 'متوسط': 'warn', 'صعب': 'no'};
-  const bar = (label, v, top, text) => `<div class="qs-bar" title="${esc(label)}: ${esc(text ?? fmtN(v))}"><span class="qs-bar-l"><bdi>${esc(label)}</bdi></span>
-    <span class="qs-bar-t"><i style="width:${top ? Math.max(0, Math.min(100, 100 * v / top)) : 0}%"></i></span><b>${esc(text ?? fmtN(v))}</b></div>`;
   const kids = n => n === 0 ? '0' : n === 1 ? 'طالب' : n === 2 ? 'طالبان' : n <= 10 ? `${n} طلاب` : `${n} طالبًا`;
   const tile = (v, k) => `<div class="qs-tile"><b>${v}</b><span>${esc(k)}</span></div>`;
+  // a share's level: easy (80% and up), medium (40% and up), hard; the colour comes from the CSS class
+  const lvl = v => v >= 80 ? 'ok' : v >= 40 ? 'mid' : 'no';
+  function arc(c, r, a0, a1) {  // clockwise from the top, angles in radians
+    const p = a => `${(c + r * Math.sin(a)).toFixed(2)} ${(c - r * Math.cos(a)).toFixed(2)}`;
+    return `M${p(a0)} A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p(a1)}`;
+  }
+  // one share on a ring with a rounded end; the number in the middle unless `bare`
+  function ring(v, size = 86, thick = 10, bare = false) {
+    const r = (size - thick) / 2, c = size / 2, end = 2 * Math.PI * Math.min(Math.max(v, 0), 99.9) / 100;
+    return `<svg class="qs-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${fmtN(v)}%">
+      <circle class="qs-track" cx="${c}" cy="${c}" r="${r}" stroke-width="${thick}"/>
+      ${v > 0 ? `<path class="qs-lv-${lvl(v)}" d="${arc(c, r, 0, end)}" stroke-width="${thick}" stroke-linecap="round"/>` : ''}
+      ${bare ? '' : `<text x="${c}" y="${c}" dy=".35em" font-size="${(size / 5.2).toFixed(1)}">${fmtN(v)}%</text>`}</svg>`;
+  }
+  // a donut of parts {v, cls, t}; a small gap between segments, each one's words in its tooltip
+  function donut(parts, center, sub, size = 150, thick = 26) {
+    const live = parts.filter(p => p.v > 0), total = live.reduce((s, p) => s + p.v, 0) || 1;
+    const r = (size - thick) / 2, c = size / 2, gap = live.length > 1 ? 2 / r : 0;
+    let a = 0, out = '';
+    live.forEach(p => {
+      const span = 2 * Math.PI * p.v / total;
+      out += live.length === 1
+        ? `<circle class="${p.cls}" cx="${c}" cy="${c}" r="${r}" stroke-width="${thick}"><title>${esc(p.t)}</title></circle>`
+        : `<path class="${p.cls}" d="${arc(c, r, a + gap / 2, a + span - gap / 2)}" stroke-width="${thick}"><title>${esc(p.t)}</title></path>`;
+      a += span;
+    });
+    return `<svg class="qs-ring qs-donut" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(parts.map(p => p.t).join('، '))}">
+      <circle class="qs-track" cx="${c}" cy="${c}" r="${r}" stroke-width="${thick}"/>${out}
+      <text x="${c}" y="${c - (sub ? 4 : 0)}" dy=".35em" font-size="${(size / 6.2).toFixed(1)}">${center}</text>
+      ${sub ? `<text class="qs-sub-t" x="${c}" y="${c + size / 7}" dy=".35em" font-size="${(size / 13).toFixed(1)}">${esc(sub)}</text>` : ''}</svg>`;
+  }
+  const legend = items => `<ul class="qs-legend">${items.map(([cls, label, v]) => `<li class="${v === 0 ? 'zero' : ''}"><i class="${cls}"></i><span><bdi>${esc(label)}</bdi></span><b>${v ?? ''}</b></li>`).join('')}</ul>`;
+  const ringCard = (name, v) => `<div class="qs-rcard">${ring(v)}<span><bdi>${esc(name)}</bdi></span><span class="badge ${LEVEL_TONE[v >= 80 ? 'سهل' : v >= 40 ? 'متوسط' : 'صعب']}">${v >= 80 ? 'سهل' : v >= 40 ? 'متوسط' : 'صعب'}</span></div>`;
   async function quizStats(id, back) {
     let a;
     try { a = await ctx.call(url(`/quizzes/${id}/analysis`)); } catch (err) { msg(err.message, true); return; }
-    const top = Math.max(1, ...(a.bands || []).map(b => b.count));
     const lessons = a.lessons.length > 1 || (a.lessons[0] && a.lessons[0].lesson !== 'بدون درس محدد');
+    // the bands run from the highest down, so the highest is the darkest step of the accent
+    const bands = (a.bands || []).map((b, i) => ({v: b.count, cls: `qs-seq${i}`, t: `${b.label}%: ${kids(b.count)}`, label: b.label + '%'}));
+    const failed = a.sent - a.passed;
     box().innerHTML = `<button type="button" class="btn ghost sm" id="qs-back">→ الاختبار</button>
-      <div class="row between"><h3 style="margin:0">تحليل: <bdi>${esc(a.title)}</bdi></h3>
+      <div class="row between"><div><h3 style="margin:0">تحليل: <bdi>${esc(a.title)}</bdi></h3>${a.sent ? `<p class="muted qs-sub">${kids(a.sent)} سلّموا · الدرجة العظمى ${fmtN(a.max)}</p>` : ''}</div>
         <div class="row"><button type="button" class="btn sm" id="qs-pdf">تقرير الصف PDF</button><button type="button" class="btn secondary sm" id="qs-xlsx">Excel</button>
           <button type="button" class="btn secondary sm" id="qs-all">تقارير الطلاب PDF</button></div></div>
       ${!a.sent ? '<p class="muted">لم يسلّم أحد هذا الاختبار بعد.</p>' : `
-      <div class="qs-tiles">${tile(`${fmtN(a.avg)} <small>من ${fmtN(a.max)}</small>`, 'المتوسط')}${tile(fmtN(a.avg_pct) + '%', 'نسبة المتوسط')}${tile(fmtN(a.high), 'أعلى درجة')}${tile(fmtN(a.low), 'أدنى درجة')}${tile(fmtN(a.pass_pct) + '%', 'نسبة النجاح (50% فأكثر)')}${tile(a.sent, 'سلّموا')}</div>
+      <div class="qs-tiles">${tile(`${fmtN(a.avg)} <small>من ${fmtN(a.max)}</small>`, 'المتوسط')}${tile(fmtN(a.high), 'أعلى درجة')}${tile(fmtN(a.low), 'أدنى درجة')}${tile(a.sent, 'سلّموا')}</div>
       ${a.waiting ? `<p class="alert" role="status">${a.waiting} من الطلاب لديهم إجابات مقالية لم تُصحح، وتُحسب صفرًا حتى تصحيحها.</p>` : ''}
       <div class="qs-cols">
-        <section class="qs-card"><h4>توزيع الدرجات</h4><p class="muted qs-sub">عدد الطلاب في كل فئة نسبة</p>${a.bands.map(b => bar(b.label + '%', b.count, top, kids(b.count))).join('')}</section>
-        ${lessons ? `<section class="qs-card"><h4>مستوى الصف في كل درس</h4><p class="muted qs-sub">نسبة الإجابات الصحيحة، الأضعف أولًا</p>${a.lessons.map(x => bar(x.lesson, x.share, 100, fmtN(x.share) + '%')).join('')}</section>` : ''}
+        <section class="qs-card"><h4>توزيع الدرجات</h4><p class="muted qs-sub">عدد الطلاب في كل فئة</p>
+          <div class="qs-donut-row">${donut(bands, a.sent, a.sent === 1 ? 'طالب' : a.sent === 2 ? 'طالبان' : a.sent <= 10 ? 'طلاب' : 'طالبًا')}${legend(bands.map(b => [b.cls, b.label, b.v]))}</div></section>
+        <section class="qs-card"><h4>النجاح</h4><p class="muted qs-sub">50% فأكثر</p>
+          <div class="qs-donut-row">${donut([{v: a.passed, cls: 'qs-pass', t: `ناجح: ${a.passed}`}, {v: failed, cls: 'qs-fail', t: `يحتاج دعمًا: ${failed}`}], fmtN(a.pass_pct) + '%', 'نسبة النجاح')}
+            ${legend([['qs-pass', 'ناجح', a.passed], ['qs-fail', 'يحتاج دعمًا', failed]])}</div></section>
+        <section class="qs-card"><h4>متوسط الصف</h4><p class="muted qs-sub">نسبة المتوسط من الدرجة العظمى</p>
+          <div class="qs-donut-row">${ring(a.avg_pct, 150, 22)}<ul class="qs-legend"><li><i class="qs-lv-${lvl(a.avg_pct)}"></i><span>المتوسط ${fmtN(a.avg)} من ${fmtN(a.max)}</span><b></b></li>
+            <li><span></span><span class="muted">الوسيط ${fmtN(a.median)} · أعلى ${fmtN(a.high)} · أدنى ${fmtN(a.low)}</span><b></b></li></ul></div></section>
       </div>
-      <h4>الأسئلة</h4>
-      <div class="table-wrap"><table class="list qs-q"><thead><tr><th>م</th><th>السؤال</th>${lessons ? '<th>الدرس</th>' : ''}<th>نسبة الصحيح</th><th>المستوى</th><th>الخيار الخاطئ الأكثر</th></tr></thead><tbody>
-        ${a.questions.map(q => `<tr><td>${q.n}</td><td><bdi>${show(q.text)}</bdi></td>${lessons ? `<td><bdi>${esc(q.lesson)}</bdi></td>` : ''}
-          <td>${bar('', q.share, 100, fmtN(q.share) + '%')}</td><td><span class="badge ${LEVEL_TONE[q.level]}">${q.level}</span></td>
-          <td>${q.trap ? `<bdi>${show(q.trap.text)}</bdi> <span class="muted">(${q.trap.count})</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>
-      <h4>الطلاب</h4>
+      ${lessons ? `<section class="qs-card qs-block"><h4>مستوى الصف في كل درس</h4><p class="muted qs-sub">نسبة الإجابات الصحيحة، الأضعف أولًا</p>
+        <div class="qs-rings">${a.lessons.map(x => ringCard(x.lesson, x.share)).join('')}</div></section>` : ''}
+      <section class="qs-card qs-block"><h4>الأسئلة</h4><p class="muted qs-sub">نسبة من أجاب صحيحًا في كل سؤال</p>
+        <div class="qs-qs">${a.questions.map(q => `<div class="qs-qcard">${ring(q.share, 64, 8)}<div><p><bdi>${q.n}. ${show(q.text)}</bdi></p>
+          <div class="qs-meta"><span class="badge ${LEVEL_TONE[q.level]}">${q.level}</span>${lessons ? `<span><bdi>${esc(q.lesson)}</bdi></span>` : ''}
+          <span>· الخيار الخاطئ الأكثر: ${q.trap ? `<bdi>${show(q.trap.text)}</bdi> (${q.trap.count})` : '—'}</span></div></div></div>`).join('')}</div></section>
+      <section class="qs-card qs-block"><h4>الطلاب</h4>
       <div class="table-wrap"><table class="list"><thead><tr><th>م</th><th>الطالب</th><th>الدرجة</th><th>النسبة</th><th></th></tr></thead><tbody id="qs-students">
         ${a.students.map((s, i) => `<tr><td>${i + 1}</td><td><bdi>${esc(s.name)}</bdi></td><td>${fmtN(s.total)} من ${fmtN(a.max)}${s.waiting ? ' <span class="badge warn">للتصحيح</span>' : ''}</td>
-          <td><span class="badge ${s.pct >= 80 ? 'ok' : s.pct >= 50 ? '' : 'no'}">${fmtN(s.pct)}%</span></td>
-          <td class="actions"><button type="button" class="btn secondary sm" data-one="${s.id}">التفاصيل</button><button type="button" class="btn ghost sm" data-one-pdf="${s.id}">PDF</button></td></tr>`).join('')}</tbody></table></div>
+          <td><span class="qs-pill">${ring(s.pct, 30, 5, true)}<b>${fmtN(s.pct)}%</b></span></td>
+          <td class="actions"><button type="button" class="btn secondary sm" data-one="${s.id}">التفاصيل</button><button type="button" class="btn ghost sm" data-one-pdf="${s.id}">PDF</button></td></tr>`).join('')}</tbody></table></div></section>
       <div id="qs-one"></div>`}`;
     $('#qs-back').onclick = back;
     const file = (btn, body, name) => busy(btn, () => download(`/quizzes/${id}/report`, body, name));
@@ -1762,9 +1802,10 @@
       let s;
       try { s = await ctx.call(url(`/quizzes/${id}/analysis/${b.dataset.one}`)); } catch (err) { msg(err.message, true); return; }
       const STATE = {right: ['صحيحة', 'ok'], wrong: ['خاطئة', 'no'], part: ['جزئية', 'warn'], pending: ['للتصحيح', 'warn']};
-      $('#qs-one').innerHTML = `<div class="card qs-student"><h3 style="margin-top:0"><bdi>${esc(s.name)}</bdi>: ${fmtN(s.total)} من ${fmtN(s.max)} (${fmtN(s.pct)}%)</h3>
-        ${s.strong.length ? `<p>نقاط القوة: <b>${s.strong.map(esc).join('، ')}</b></p>` : ''}${s.weak.length ? `<p>يحتاج دعمًا في: <b>${s.weak.map(esc).join('، ')}</b></p>` : ''}
-        ${s.lessons.length > 1 ? s.lessons.map(x => bar(x.lesson, x.share, 100, fmtN(x.share) + '%')).join('') : ''}
+      $('#qs-one').innerHTML = `<div class="card qs-student"><div class="qs-donut-row">${ring(s.pct, 96, 12)}<div><h3 style="margin:0"><bdi>${esc(s.name)}</bdi></h3>
+        <p class="muted" style="margin:2px 0 6px">${fmtN(s.total)} من ${fmtN(s.max)}</p>
+        ${s.strong.length ? `<p style="margin:2px 0">نقاط القوة: <b>${s.strong.map(esc).join('، ')}</b></p>` : ''}${s.weak.length ? `<p style="margin:2px 0">يحتاج دعمًا في: <b>${s.weak.map(esc).join('، ')}</b></p>` : ''}</div></div>
+        ${s.lessons.length > 1 ? `<div class="qs-rings">${s.lessons.map(x => ringCard(x.lesson, x.share)).join('')}</div>` : ''}
         <div class="table-wrap"><table class="list"><thead><tr><th>م</th><th>السؤال</th><th>إجابته</th><th>الصحيحة</th><th>الدرجة</th></tr></thead><tbody>
         ${s.questions.map(r => `<tr><td>${r.n}</td><td><bdi>${show(r.text)}</bdi></td><td><bdi>${show(r.mine)}</bdi></td><td><bdi>${show(r.right)}</bdi></td>
           <td><span class="badge ${STATE[r.state][1]}">${STATE[r.state][0]}</span> ${fmtN(r.got)} / ${fmtN(r.mark)}</td></tr>`).join('')}</tbody></table></div></div>`;

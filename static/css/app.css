@@ -3523,20 +3523,39 @@ div.ot-gh{cursor:default}
 tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 .mq-e-mark{max-width:180px}
 .mq-share.mq-share-wide{grid-template-columns:1fr}.mq-share-wide .invite-row input{flex:1;min-width:0}
-/* quiz analysis: figure tiles, plain horizontal bars, the student's details */
-.qs-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
-.qs-tile{border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px;text-align:center;background:var(--surface)}
-.qs-tile b{display:block;font-size:1.35rem;color:var(--accent);font-variant-numeric:tabular-nums}
+/* quiz analysis: figure tiles, donuts and rings, the student's details */
+.qs-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.qs-tile{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.qs-tile b{display:block;font-size:1.5rem;line-height:1.15;font-variant-numeric:tabular-nums}
 .qs-tile b small{font-size:.8rem;color:var(--muted);font-weight:400}
 .qs-tile span{font-size:.82rem;color:var(--muted)}
-.qs-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:6px}
-.qs-card{border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 14px}
-.qs-card h4{margin:0}.qs-sub{margin:2px 0 8px;font-size:.82rem}
-.qs-bar{display:grid;grid-template-columns:minmax(70px,34%) 1fr auto;gap:8px;align-items:center;margin:4px 0;font-size:.88rem}
-.qs-q .qs-bar{grid-template-columns:1fr auto;min-width:120px}.qs-q .qs-bar-l{display:none}
-.qs-bar-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.qs-bar-t{height:10px;border-radius:4px;background:color-mix(in srgb,var(--accent) 12%,transparent);overflow:hidden}
-.qs-bar-t i{display:block;height:100%;background:var(--accent);border-radius:4px}
-.qs-bar b{font-weight:600;font-variant-numeric:tabular-nums;min-width:3.5em;text-align:start}
+.qs-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}
+.qs-card{border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--surface)}
+.qs-card h4{margin:0}.qs-sub{margin:2px 0 10px;font-size:.82rem}
+.qs-block{margin-top:12px}
+.qs-donut-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.qs-ring{flex:none;overflow:visible}
+.qs-ring circle,.qs-ring path{fill:none}
+.qs-ring text{text-anchor:middle;font-weight:700;fill:var(--ink);font-family:inherit;font-variant-numeric:tabular-nums}
+.qs-ring .qs-sub-t{font-weight:400;fill:var(--muted)}
+.qs-track{stroke:var(--sunk)}
+.qs-lv-ok{stroke:var(--ok);background:var(--ok)}.qs-lv-mid{stroke:var(--second);background:var(--second)}.qs-lv-no{stroke:var(--third);background:var(--third)}
+.qs-pass{stroke:var(--accent);background:var(--accent)}.qs-fail{stroke:var(--third);background:var(--third)}
+.qs-seq0{--s:100%}.qs-seq1{--s:78%}.qs-seq2{--s:60%}.qs-seq3{--s:44%}.qs-seq4{--s:30%}.qs-seq5{--s:18%}
+[class*=qs-seq]{stroke:color-mix(in srgb,var(--accent) var(--s),var(--mix));background:color-mix(in srgb,var(--accent) var(--s),var(--mix))}
+.qs-donut path:hover,.qs-donut circle:not(.qs-track):hover{opacity:.82}
+.qs-legend{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:.86rem;flex:1;min-width:140px}
+.qs-legend li{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center}
+.qs-legend i{width:12px;height:12px;border-radius:3px}
+.qs-legend li.zero{color:var(--faint)}
+.qs-legend b{font-weight:600;font-variant-numeric:tabular-nums}
+.qs-rings{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:8px 0}
+.qs-rcard{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:10px 6px;border:1px solid var(--line);border-radius:12px}
+.qs-rcard>span:first-of-type{font-size:.88rem;font-weight:600}
+.qs-qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
+.qs-qcard{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.qs-qcard p{margin:0;font-weight:600;font-size:.92rem}
+.qs-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:.8rem;color:var(--muted)}
+.qs-pill{display:inline-flex;align-items:center;gap:6px}.qs-pill b{font-variant-numeric:tabular-nums}
 .qs-verdict{font-size:1.05rem;margin:4px 0}
 .qs-student{margin-top:12px}
