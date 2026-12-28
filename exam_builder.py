@@ -250,6 +250,7 @@ def _find_marker(doc):
 
 # ---------------------------------------------------------------- writing the questions
 
+FIRST_GAP = 26       # points between the form's head and the first question
 SIDE_GAP = 425       # twips (0.75 cm) on each side of a line on the page
 SIDE_GAP_CELL = 170  # inside a table cell of the form, which has its own margins
 
@@ -435,7 +436,7 @@ def write(exam: dict, form: Path | None, dest: Path) -> dict:
         w.para(after=6)  # a little room under the form's content
     items = 0
     for n, part in enumerate(exam["parts"]):
-        head = w.para(before=8 if n else 2, after=4, keep_next=True)
+        head = w.para(before=8 if n else FIRST_GAP, after=4, keep_next=True)
         w.run(head, f"السؤال {ORDINALS[n]}: ", bold=True, size=size + 1)
         w.run(head, part["title"], bold=True, size=size + 1)
         if part["marks"]:
