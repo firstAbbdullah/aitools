@@ -44,6 +44,9 @@ INSTRUCTIONS = {"mcq": "اختر الإجابة الصحيحة فيما يلي",
                 "tf": "ضع علامة (✓) أمام العبارة الصحيحة وعلامة (✗) أمام العبارة الخاطئة",
                 "essay": "أجب عن الأسئلة التالية"}
 CLOSING = "انتهت الأسئلة، مع تمنياتي لكم بالتوفيق والنجاح"
+# the head of an exam made without a form: what the school's paper would carry
+HEADERS = {"official": "رسمي", "box": "مؤطّر بجدول", "short": "مختصر", "none": "بدون رأس (العنوان فقط)"}
+HEAD_FIELDS = {"office": 90, "school": 90, "subject": 60, "grade": 60, "time": 30, "term": 60}
 ORDINALS = ("الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر",
             "الحادي عشر", "الثاني عشر")
 LETTERS = ("أ", "ب", "ج", "د", "هـ", "و")
@@ -178,7 +181,12 @@ def parse(payload: dict) -> dict:
     if not parts:
         raise AnalysisError("اكتب نص سؤال واحد على الأقل.")
     closing = payload.get("closing")
-    return {"title": _clean(payload.get("title"), MAX_TITLE).replace("\n", " "),
+    raw_head = payload.get("header") if isinstance(payload.get("header"), dict) else {}
+    header = {k: _clean(raw_head.get(k), n).replace("\n", " ") for k, n in HEAD_FIELDS.items()}
+    header["kind"] = raw_head.get("kind") if raw_head.get("kind") in HEADERS else "none"
+    header["marks"] = raw_head.get("marks") is not False
+    return {"header": header,
+            "title": _clean(payload.get("title"), MAX_TITLE).replace("\n", " "),
             "closing": CLOSING if closing is None else _clean(closing, 200).replace("\n", " "),
             "digits": "latin" if payload.get("digits") == "latin" else "eastern",
             "parts": parts}
@@ -334,6 +342,52 @@ class _Writer:
             ppr.append(self._el("w:jc", val=align))
         return p
 
+    def table(self, rows: list[list[str]], widths: list[float], borders=True, shade: set | None = None,
+              bold: set | None = None, align="center", size=None, gap=True):
+        """A table across the line (first column on the right): rows of cell texts (\\n for lines), widths as
+        parts of the line, `shade` and `bold` sets of (row, col), with -1 for a whole row or column."""
+        from docx.oxml.ns import qn
+        tw = int(self.width / 635) - (2 * self.gap if gap else 0)
+        t = self.doc.add_table(rows=len(rows), cols=len(widths))
+        self.made.append(t._tbl)
+        tblpr = t._tbl.tblPr
+        for child in list(tblpr):
+            tblpr.remove(child)
+        tblpr.append(self._el("w:bidiVisual"))
+        tblpr.append(self._el("w:tblW", w=tw, type="dxa"))
+        if gap:
+            tblpr.append(self._el("w:tblInd", w=self.gap, type="dxa"))
+        b = self._el("w:tblBorders")
+        for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+            b.append(self._el(f"w:{side}", val="single" if borders else "nil", sz=8, space=0, color="000000"))
+        tblpr.append(b)
+        tblpr.append(self._el("w:tblLayout", type="fixed"))
+        total = sum(widths)
+        cols = [int(tw * x / total) for x in widths]
+        ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        for gc, wd in zip(t._tbl.tblGrid.findall(f"{ns}gridCol"), cols):
+            gc.set(f"{ns}w", str(wd))
+        shade, bold = shade or set(), bold or set()
+        for r, row in enumerate(rows):
+            t.rows[r]._tr.get_or_add_trPr().append(self._el("w:cantSplit"))
+            for c, text in enumerate(row):
+                cell = t.cell(r, c)
+                tcpr = cell._tc.get_or_add_tcPr()
+                tcpr.append(self._el("w:tcW", w=cols[c], type="dxa"))
+                if (r, c) in shade or (-1, c) in shade or (r, -1) in shade:
+                    tcpr.append(self._el("w:shd", val="clear", color="auto", fill="E7E7E7"))
+                tcpr.append(self._el("w:vAlign", val="center"))
+                first = cell.paragraphs[0]
+                for k, ln in enumerate(str(text).split("\n")):
+                    p = self.para(cell, align=align, after=1, before=1)
+                    p._p.get_or_add_pPr().find(qn("w:ind")).set(qn("w:left"), "40")
+                    p._p.get_or_add_pPr().find(qn("w:ind")).set(qn("w:right"), "40")
+                    first._p.addprevious(p._p)
+                    if ln:
+                        self.rich(p, ln, bold=(r, c) in bold or (-1, c) in bold or (r, -1) in bold, size=size)
+                first._p.getparent().remove(first._p)
+        return t
+
     def choices_table(self, choices: list[str]):
         """Short choices side by side in one borderless row (أ on the right)."""
         n = len(choices)
@@ -408,6 +462,57 @@ def _is_empty(p_el) -> bool:
     return True
 
 
+def _marks_cell(x: float, w) -> str:
+    if not x:
+        return ""
+    return w.num(int(x)) if x == int(x) else w.num(f"{x:g}").replace(".", "٫")
+
+
+def _office(name: str) -> str:
+    if not name:
+        return ""
+    return name if name.startswith("إدارة") else f"إدارة التعليم {name}"
+
+
+def _head(w, exam: dict, size: float) -> None:
+    """The head of an exam made without a form (HEADERS): who it is from, the subject, the student's line and
+    the table of marks."""
+    h, kind = exam["header"], exam["header"]["kind"]
+    title = exam["title"] or (f"اختبار مادة {h['subject']}" if h["subject"] else "اختبار")
+    total = sum(p["marks_value"] for p in exam["parts"])
+    if kind == "short":
+        w.run(w.para(align="center", after=6), title, bold=True, size=size + 4)
+        rows = [["اسم الطالب:", "", "الصف:", h["grade"]],
+                ["المادة:", h["subject"], "الدرجة:", f"/ {_marks_cell(total, w)}" if total else ""]]
+        w.table(rows, [1.1, 3, 0.8, 1.6], shade={(-1, 0), (-1, 2)}, bold={(-1, 0), (-1, 2)}, size=size)
+    else:
+        boxed = kind == "box"
+        ministry = "\n".join(x for x in ("المملكة العربية السعودية", "وزارة التعليم", _office(h["office"]),
+                                          h["school"]) if x)
+        facts = "\n".join(f"{label}: {h[k]}" for k, label in (("subject", "المادة"), ("grade", "الصف"),
+                                                                ("time", "الزمن")) if h[k])
+        middle = title + (f"\n{h['term']}" if h["term"] else "")
+        w.table([[ministry, middle, facts]], [1.3, 1.6, 1.3], borders=boxed, shade={(0, 1)} if boxed else set(),
+                bold={(0, 0), (0, 1)}, size=size - 1)
+        if not boxed:  # a double rule under the head
+            p = w.para(after=6)
+            bdr = w._el("w:pBdr")
+            bdr.append(w._el("w:bottom", val="double", sz=6, space=1, color="000000"))
+            p._p.get_or_add_pPr().insert(0, bdr)
+        else:
+            w.para(after=0)
+        w.table([["اسم الطالب: ..............................................................",
+                  "رقم الجلوس: ................"]], [3, 1.3], borders=boxed, align="right", size=size)
+        if h["marks"] and exam["parts"]:
+            w.para(after=0)
+            names = [f"السؤال {ORDINALS[i]}" for i in range(len(exam["parts"]))]
+            rows = [["", *names, "المجموع"], ["الدرجة", *[""] * len(names), ""],
+                    ["من", *[_marks_cell(p["marks_value"], w) for p in exam["parts"]], _marks_cell(total, w)]]
+            w.table(rows, [1.2, *[1] * len(names), 1.2], shade={(0, -1), (-1, 0)}, bold={(0, -1), (-1, 0)},
+                    size=size - 2)
+    w.para(after=6)
+
+
 def write(exam: dict, form: Path | None, dest: Path) -> dict:
     """The exam written into the form (or a plain document), saved to `dest`. Returns facts for the summary."""
     import docx
@@ -430,7 +535,9 @@ def write(exam: dict, form: Path | None, dest: Path) -> dict:
     in_cell = marker is not None and any(a.tag == qn("w:tc") for a in marker._p.iterancestors())
     w = _Writer(doc, font, size, in_cell, _width(doc), exam["digits"])
 
-    if form is None and exam["title"]:
+    if form is None and exam["header"]["kind"] != "none":
+        _head(w, exam, size)
+    elif form is None and exam["title"]:
         w.run(w.para(align="center", after=10), exam["title"], bold=True, size=size + 5)
     elif marker is None:
         w.para(after=6)  # a little room under the form's content

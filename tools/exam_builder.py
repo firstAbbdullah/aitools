@@ -18,7 +18,7 @@ class ExamBuilderTool(Tool):
 
     def context(self):
         return {"eb_max_mb": exam_builder.MAX_MB, "eb_kinds": exam_builder.KINDS,
-                "eb_instructions": exam_builder.INSTRUCTIONS, "eb_closing": exam_builder.CLOSING,
+                "eb_instructions": exam_builder.INSTRUCTIONS, "eb_closing": exam_builder.CLOSING, "eb_headers": exam_builder.HEADERS,
                 "eb_limits": {"parts": exam_builder.MAX_PARTS, "items": exam_builder.MAX_ITEMS,
                               "choices": exam_builder.MAX_CHOICES, "lines": exam_builder.MAX_LINES,
                               "text": exam_builder.MAX_TEXT, "choice": exam_builder.MAX_CHOICE}}

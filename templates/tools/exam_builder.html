@@ -41,6 +41,21 @@
       <select id="eb-digits"><option value="eastern">١، ٢، ٣</option><option value="latin">1، 2، 3</option></select>
     </label>
   </div>
+  <fieldset class="eb-headbox hidden" id="eb-headbox"><legend>رأس الاختبار</legend>
+    <div class="eb-heads" role="radiogroup" aria-label="شكل رأس الاختبار">
+      {% for k, label in eb_headers.items() %}<label class="eb-headpick"><input type="radio" name="eb-head" value="{{ k }}"{% if k == 'official' %} checked{% endif %}> {{ label }}</label>{% endfor %}
+    </div>
+    <div class="eb-headfields" id="eb-headfields">
+      <label class="field" data-for="official box">إدارة التعليم<input type="text" data-head="office" maxlength="90" placeholder="مثال: بالمدينة المنورة"></label>
+      <label class="field" data-for="official box">المدرسة<input type="text" data-head="school" maxlength="90"></label>
+      <label class="field" data-for="official box short">المادة<input type="text" data-head="subject" maxlength="60"></label>
+      <label class="field" data-for="official box short">الصف<input type="text" data-head="grade" maxlength="60"></label>
+      <label class="field" data-for="official box">الزمن<input type="text" data-head="time" maxlength="30" placeholder="مثال: ساعتان"></label>
+      <label class="field" data-for="official box">الفصل أو الدور<input type="text" data-head="term" maxlength="60" placeholder="مثال: الدور الأول 1447هـ"></label>
+      <label class="pf-check" data-for="official box"><input type="checkbox" data-head="marks" checked> جدول الدرجات (درجة كل سؤال والمجموع)</label>
+    </div>
+    <p class="muted eb-headnote">يظهر الرأس أعلى الصفحة الأولى: الوزارة والإدارة والمدرسة، والمادة والصف والزمن، واسم الطالب.</p>
+  </fieldset>
   <div class="mt-pad-box" id="eb-math"></div>
   <div id="eb-parts"></div>
   <div class="eb-empty" id="eb-empty">ابدأ بإضافة سؤال رئيسي من الأزرار التالية.</div>

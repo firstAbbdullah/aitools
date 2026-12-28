@@ -147,3 +147,24 @@ def test_the_site_lets_its_own_pages_use_the_microphone_for_dictation():
     """Permissions-Policy «microphone=()» made the browser refuse dictation even after the user allowed it."""
     h = _client().get("/").headers["permissions-policy"]
     assert "microphone=(self)" in h and "camera=()" in h
+
+
+def test_ready_heads_without_a_form(tmp_path):
+    """An exam made without a form gets the head the teacher picked: the ministry, the school, the subject and
+    the marks table; «بدون رأس» keeps only the title, and an unknown kind falls back to it."""
+    parts = [{"type": "mcq", "marks": 10, "items": [{"text": "سؤال", "choices": ["أ", "ب"]}]},
+             {"type": "tf", "marks": 5, "items": [{"text": "عبارة"}]}]
+    head = {"office": "بالمدينة المنورة", "school": "متوسطة النور", "subject": "العلوم", "grade": "الثاني", "time": "ساعتان"}
+    for kind in ("official", "box", "short"):
+        exam = eb.parse({"title": "اختبار", "header": {"kind": kind, **head}, "parts": parts})
+        eb.write(exam, None, tmp_path / f"{kind}.docx")
+        d = docx.Document(tmp_path / f"{kind}.docx")
+        cells = " ".join(c.text for t in d.tables for r in t.rows for c in r.cells)
+        assert "العلوم" in cells
+        if kind != "short":
+            assert "وزارة التعليم" in cells and "إدارة التعليم بالمدينة المنورة" in cells and "المجموع" in cells
+    assert eb.parse({"header": {"kind": "evil"}, "parts": parts})["header"]["kind"] == "none"
+    exam = eb.parse({"title": "اختبار", "parts": parts})
+    eb.write(exam, None, tmp_path / "none.docx")
+    d = docx.Document(tmp_path / "none.docx")
+    assert "وزارة التعليم" not in " ".join(c.text for t in d.tables for r in t.rows for c in r.cells)

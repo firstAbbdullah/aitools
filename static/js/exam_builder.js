@@ -110,7 +110,22 @@
     }
     $('form-change').textContent = has ? 'تغيير النموذج' : 'رفع نموذج';
     $('editor').classList.toggle('hidden', !has && !S.noForm);
+    $('headbox').classList.toggle('hidden', has || !S.noForm);
+    renderHead();
   }
+  // ---------- the head of an exam made without a form ----------
+  function renderHead() {
+    const h = S.header = Object.assign({kind: 'official', marks: true}, S.header || {});
+    document.querySelectorAll('input[name=eb-head]').forEach(r => { r.checked = r.value === h.kind; });
+    document.querySelectorAll('#eb-headfields [data-head]').forEach(i => {
+      if (i.type === 'checkbox') i.checked = h[i.dataset.head] !== false; else i.value = h[i.dataset.head] || '';
+    });
+    document.querySelectorAll('#eb-headfields [data-for]').forEach(l => { l.hidden = !l.dataset.for.split(' ').includes(h.kind); });
+  }
+  document.querySelectorAll('input[name=eb-head]').forEach(r => { r.onchange = () => { S.header.kind = r.value; save(); renderHead(); }; });
+  document.querySelectorAll('#eb-headfields [data-head]').forEach(i => {
+    i.oninput = i.onchange = () => { S.header[i.dataset.head] = i.type === 'checkbox' ? i.checked : i.value; save(); };
+  });
   $('no-form').onclick = () => { S.noForm = true; save(); showForm(); if (!S.parts.length) addPart('mcq'); };
   $('form-change').onclick = () => { $('form-save').innerHTML = ''; form = null; sessionStorage.removeItem(FORM); S.noForm = false; save(); showForm(); $('editor').classList.add('hidden'); };
 
@@ -252,7 +267,7 @@
     const filled = S.parts.reduce((a, p) => a + p.items.filter(i => (i.text || '').trim()).length, 0);
     if (!filled) return showError('error', 'اكتب نص سؤال واحد على الأقل.');
     const body = {title: S.title, digits: S.digits, closing: S.closing, parts: S.parts};
-    if (form) body.token = form.token;
+    if (form) body.token = form.token; else body.header = S.header;
     busy($('build'), true, 'جارٍ تجهيز الاختبار…');
     try {
       let out;
