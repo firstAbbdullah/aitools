@@ -44,6 +44,7 @@ import user_forms
 import question_bank
 import classes
 import quizzes
+import quiz_stats
 import behaviour
 import remedial
 import timetable
@@ -3487,6 +3488,99 @@ async def class_quiz_to_marks(grade_id: int, qid: int, request: Request):
         raise HTTPException(400, str(exc))
     await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "marks", data)
     return {"ok": True, "added": n, "book": book["name"], "column": col["name"]}
+
+
+# ---------- تحليل الاختبارات القصيرة (quiz_stats.py): the class, each student, the impact, and their reports ----------
+
+async def _quiz_for_stats(user: dict, grade_id: int, qid) -> tuple:
+    try:
+        q = await run_in_threadpool(quizzes.get, user["id"], grade_id, int(qid))
+    except (TypeError, ValueError):
+        q = None
+    if not q:
+        raise HTTPException(404, "الاختبار غير موجود.")
+    roster = await _roster(user, grade_id)
+    found = quizzes.matches(q, roster)
+    name = {s["id"]: s["name"] for s in roster}
+    return q, {sub: name[sid] for sub, sid in found.items() if sid in name}, roster, found
+
+
+@app.get("/profile/classes/{grade_id}/quizzes/{qid}/analysis")
+async def class_quiz_analysis(grade_id: int, qid: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    q, names, _, _ = await _quiz_for_stats(user, grade_id, qid)
+    return quiz_stats.analyze(q, names)
+
+
+@app.get("/profile/classes/{grade_id}/quizzes/{qid}/analysis/{sub_id}")
+async def class_quiz_student(grade_id: int, qid: int, sub_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    q, names, _, _ = await _quiz_for_stats(user, grade_id, qid)
+    sub = next((s for s in q["submissions"] if s["id"] == sub_id and s["status"] == "done"), None)
+    if not sub:
+        raise HTTPException(404, "لم يسلّم هذا الطالب.")
+    return quiz_stats.student(q, sub, names.get(sub_id))
+
+
+@app.post("/profile/classes/{grade_id}/quizzes/{qid}/report")
+async def class_quiz_report(grade_id: int, qid: int, request: Request):
+    """The class's analysis (PDF or Excel), or a page per student (PDF) for the ones picked."""
+    user, grade = await _class(request, grade_id)
+    body = await _json_body(request)
+    q, names, _, _ = await _quiz_for_stats(user, grade_id, qid)
+    fmt = "xlsx" if body.get("fmt") == "xlsx" else "pdf"
+    ident = await _identity(user, {}, "")
+    teacher = user.get("full_name") or ""
+    try:
+        if body.get("kind") == "students":
+            picked = set(body["subs"]) if isinstance(body.get("subs"), list) else None
+            items = [quiz_stats.student(q, s, names.get(s["id"])) for s in q["submissions"]
+                     if s["status"] == "done" and (picked is None or s["id"] in picked)]
+            items.sort(key=lambda x: x["name"])
+            data = await run_in_threadpool(quiz_stats.students_pdf, ident, grade["label"], teacher, q["title"], items)
+            fmt, name = "pdf", f"تقارير-الطلاب-{q['title']}"
+        else:
+            a = quiz_stats.analyze(q, names)
+            if fmt == "xlsx":
+                data = await run_in_threadpool(quiz_stats.class_xlsx, ident, grade["label"], q, a, names)
+            else:
+                data = await run_in_threadpool(quiz_stats.class_pdf, ident, grade["label"], teacher, a)
+            name = f"تحليل-{q['title']}"
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, fmt, name)
+
+
+async def _impact(request: Request, grade_id: int, pre, post) -> tuple:
+    user, grade = await _class(request, grade_id)
+    if str(pre) == str(post):
+        raise HTTPException(400, "اختر اختبارين مختلفين: قبلي وبعدي.")
+    a, _, roster, a_ids = await _quiz_for_stats(user, grade_id, pre)
+    b, _, _, b_ids = await _quiz_for_stats(user, grade_id, post)
+    if not roster:
+        raise HTTPException(400, "أضف طلاب الصف أولًا في «كشف الطلاب»؛ يُربط بها الطالب في الاختبارين.")
+    return user, grade, quiz_stats.impact(a, b, a_ids, b_ids, roster)
+
+
+@app.get("/profile/classes/{grade_id}/impact")
+async def class_impact(grade_id: int, request: Request):
+    """قياس الأثر: a quiz before teaching and one after, for the same students."""
+    _, _, d = await _impact(request, grade_id, request.query_params.get("pre"), request.query_params.get("post"))
+    return d
+
+
+@app.post("/profile/classes/{grade_id}/impact/report")
+async def class_impact_report(grade_id: int, request: Request):
+    body = await _json_body(request)
+    user, grade, d = await _impact(request, grade_id, body.get("pre"), body.get("post"))
+    ident = await _identity(user, {}, "")
+    if body.get("fmt") == "xlsx":
+        data, fmt = await run_in_threadpool(quiz_stats.impact_xlsx, ident, grade["label"], d), "xlsx"
+    else:
+        data, fmt = await run_in_threadpool(quiz_stats.impact_pdf, ident, grade["label"], user.get("full_name") or "", d), "pdf"
+    storage.track("export")
+    return _class_file(data, fmt, f"قياس-الأثر-{grade['name']}")
 
 
 @app.get("/q/{token}", response_class=HTMLResponse)

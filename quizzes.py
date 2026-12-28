@@ -71,8 +71,8 @@ def clean_questions(items) -> list[dict]:
     if not isinstance(items, list):
         raise QuizError("اختر أسئلة الاختبار.")
     out, seen = [], set()
-    for q in items[:MAX_QUESTIONS * 2]:
-        q = question_bank._question(q)
+    for raw in items[:MAX_QUESTIONS * 2]:
+        q = question_bank._question(raw)
         if not q or q["id"] in seen:
             continue
         if q["kind"] == "mcq" and (q["answer"] is None or len([c for c in q["choices"] if c]) < 2):
@@ -80,6 +80,9 @@ def clean_questions(items) -> list[dict]:
         if q["kind"] == "tf" and q["answer"] is None:
             continue
         seen.add(q["id"])
+        lesson = _name(raw.get("lesson"))[:80] if isinstance(raw, dict) else ""
+        if lesson:  # for the analysis by lesson
+            q["lesson"] = lesson
         out.append(q)
     if not out:
         raise QuizError("اختر سؤالًا واحدًا على الأقل له إجابة محددة في «بنك الأسئلة».")

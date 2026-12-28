@@ -1168,7 +1168,7 @@
     await load();
     return {ready: true, pool: test => {
       const u = q('unit').value;
-      return units().filter(x => !u || x.id === u).flatMap(x => x.lessons.flatMap(l => l.questions)).filter(test);
+      return units().filter(x => !u || x.id === u).flatMap(x => x.lessons.flatMap(l => l.questions.map(q => Object.assign({}, q, {lesson: l.name})))).filter(test);
     }};
   }
   const rightText = q => q.kind === 'mcq' && Number.isInteger(q.answer) ? (q.choices[q.answer] || '').trim() : '';
@@ -1486,7 +1486,7 @@
     try { data = await ctx.call(url('/quizzes')); } catch (err) { msg(err.message, true); return; }
     SHOWS = data.show; MODES = data.modes; KEEPS = data.keep; LIM = data.limits;
     box().innerHTML = `<div class="row between"><p class="muted" style="margin:0">اختر أسئلة من «بنك الأسئلة»، ثم اختر: <b>فصلي بالجوال</b> يحله الطلاب في الفصل من رمز QR على الشاشة، أو <b>إلكتروني</b> ترسل رابطه للطالب أو ولي أمره فيحله من البيت.</p>
-        <button type="button" class="btn" id="mq-new">+ اختبار جديد</button></div>
+        <div class="row"><button type="button" class="btn secondary" id="mq-impact">قياس الأثر</button><button type="button" class="btn" id="mq-new">+ اختبار جديد</button></div></div>
       <div class="table-wrap"><table class="list"><thead><tr><th>الاختبار</th><th>النوع</th><th>الأسئلة</th><th>سلّموا</th><th>الحالة</th><th>أُنشئ</th><th></th></tr></thead><tbody>
       ${data.quizzes.map(q => { const [st, tone] = STATE[q.state] || STATE.open; return `<tr><td><b><bdi>${esc(q.title)}</bdi></b></td>
         <td><span class="badge">${esc(MODES[q.mode])}</span></td><td>${q.questions}</td><td>${q.answers}${q.solving ? ` <span class="badge warn">${q.solving} يحل الآن</span>` : ''}</td>
@@ -1494,6 +1494,7 @@
         <td><button type="button" class="btn secondary sm" data-open="${q.id}">فتح</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">لا توجد اختبارات بعد.</td></tr>'}
       </tbody></table></div>`;
     $('#mq-new').onclick = () => mquizNew(data.max);
+    $('#mq-impact').onclick = () => impactView(data.quizzes);
     $$('[data-open]').forEach(b => { b.onclick = () => mquizOne(Number(b.dataset.open)); });
   }
   // the online quiz's choices: the same form when making it and when changing it later
@@ -1616,7 +1617,7 @@
         </div>
       </div>
       ${online ? `<details class="mq-edit"><summary>تعديل الإعدادات</summary>${onlineForm(st)}<button type="button" class="btn secondary" id="mq-save-set">حفظ الإعدادات</button></details>` : ''}
-      <div class="row between"><h3 style="margin:0">الطلاب <span class="badge" id="mq-n"></span></h3><button type="button" class="btn ghost sm" id="mq-refresh">تحديث</button></div>
+      <div class="row between"><h3 style="margin:0">الطلاب <span class="badge" id="mq-n"></span></h3><div class="row"><button type="button" class="btn sm" id="mq-stats">التحليل والتقارير</button><button type="button" class="btn ghost sm" id="mq-refresh">تحديث</button></div></div>
       <div class="table-wrap"><table class="list"><thead><tr><th><input type="checkbox" id="mq-pick-all" aria-label="تحديد الكل للسجل" checked></th><th>الاسم كما كتبه</th><th>الطالب في الكشف</th><th>الدرجة</th>${online ? '<th>الحالة</th><th>المدة</th><th title="عدد مرات مغادرة صفحة الاختبار">خرج من الصفحة</th>' : ''}<th>الوقت</th><th></th></tr></thead><tbody id="mq-rows"></tbody></table></div>
       <div id="mq-essay"></div>
       <div class="mq-tomarks card"><h3 style="margin-top:0">نقل الدرجات إلى سجل الدرجات</h3>
@@ -1646,6 +1647,7 @@
     stopper = () => clearInterval(tick);
     $('#mq-back').onclick = () => { stop(); mquiz(); };
     $('#mq-refresh').onclick = refresh;
+    $('#mq-stats').onclick = () => { stop(); quizStats(id, () => mquizOne(id)); };
     const copy = async (text, done) => { try { await navigator.clipboard.writeText(text); toast(done); } catch (_) { $('#mq-link').select(); } };
     $('#mq-copy').onclick = () => copy(q.link, 'نُسخ الرابط.');
     if (online) {
@@ -1713,6 +1715,93 @@
       if (!await ctx.ask('حذف الاختبار وكل إجاباته؟ يتوقف الرابط.', {title: 'حذف الاختبار؟', ok: 'حذف'})) return;
       try { await ctx.call(url(`/quizzes/${id}`), {method: 'DELETE'}); stop(); mquiz(); } catch (err) { msg(err.message, true); }
     };
+  }
+
+  // ---------- تحليل الاختبار: the class, each student, and the reports ----------
+  const LEVEL_TONE = {'سهل': 'ok', 'متوسط': 'warn', 'صعب': 'no'};
+  const bar = (label, v, top, text) => `<div class="qs-bar" title="${esc(label)}: ${esc(text ?? fmtN(v))}"><span class="qs-bar-l"><bdi>${esc(label)}</bdi></span>
+    <span class="qs-bar-t"><i style="width:${top ? Math.max(0, Math.min(100, 100 * v / top)) : 0}%"></i></span><b>${esc(text ?? fmtN(v))}</b></div>`;
+  const kids = n => n === 0 ? '0' : n === 1 ? 'طالب' : n === 2 ? 'طالبان' : n <= 10 ? `${n} طلاب` : `${n} طالبًا`;
+  const tile = (v, k) => `<div class="qs-tile"><b>${v}</b><span>${esc(k)}</span></div>`;
+  async function quizStats(id, back) {
+    let a;
+    try { a = await ctx.call(url(`/quizzes/${id}/analysis`)); } catch (err) { msg(err.message, true); return; }
+    const top = Math.max(1, ...(a.bands || []).map(b => b.count));
+    const lessons = a.lessons.length > 1 || (a.lessons[0] && a.lessons[0].lesson !== 'بدون درس محدد');
+    box().innerHTML = `<button type="button" class="btn ghost sm" id="qs-back">→ الاختبار</button>
+      <div class="row between"><h3 style="margin:0">تحليل: <bdi>${esc(a.title)}</bdi></h3>
+        <div class="row"><button type="button" class="btn sm" id="qs-pdf">تقرير الصف PDF</button><button type="button" class="btn secondary sm" id="qs-xlsx">Excel</button>
+          <button type="button" class="btn secondary sm" id="qs-all">تقارير الطلاب PDF</button></div></div>
+      ${!a.sent ? '<p class="muted">لم يسلّم أحد هذا الاختبار بعد.</p>' : `
+      <div class="qs-tiles">${tile(`${fmtN(a.avg)} <small>من ${fmtN(a.max)}</small>`, 'المتوسط')}${tile(fmtN(a.avg_pct) + '%', 'نسبة المتوسط')}${tile(fmtN(a.high), 'أعلى درجة')}${tile(fmtN(a.low), 'أدنى درجة')}${tile(fmtN(a.pass_pct) + '%', 'نسبة النجاح (50% فأكثر)')}${tile(a.sent, 'سلّموا')}</div>
+      ${a.waiting ? `<p class="alert" role="status">${a.waiting} من الطلاب لديهم إجابات مقالية لم تُصحح، وتُحسب صفرًا حتى تصحيحها.</p>` : ''}
+      <div class="qs-cols">
+        <section class="qs-card"><h4>توزيع الدرجات</h4><p class="muted qs-sub">عدد الطلاب في كل فئة نسبة</p>${a.bands.map(b => bar(b.label + '%', b.count, top, kids(b.count))).join('')}</section>
+        ${lessons ? `<section class="qs-card"><h4>مستوى الصف في كل درس</h4><p class="muted qs-sub">نسبة الإجابات الصحيحة، الأضعف أولًا</p>${a.lessons.map(x => bar(x.lesson, x.share, 100, fmtN(x.share) + '%')).join('')}</section>` : ''}
+      </div>
+      <h4>الأسئلة</h4>
+      <div class="table-wrap"><table class="list qs-q"><thead><tr><th>م</th><th>السؤال</th>${lessons ? '<th>الدرس</th>' : ''}<th>نسبة الصحيح</th><th>المستوى</th><th>الخيار الخاطئ الأكثر</th></tr></thead><tbody>
+        ${a.questions.map(q => `<tr><td>${q.n}</td><td><bdi>${show(q.text)}</bdi></td>${lessons ? `<td><bdi>${esc(q.lesson)}</bdi></td>` : ''}
+          <td>${bar('', q.share, 100, fmtN(q.share) + '%')}</td><td><span class="badge ${LEVEL_TONE[q.level]}">${q.level}</span></td>
+          <td>${q.trap ? `<bdi>${show(q.trap.text)}</bdi> <span class="muted">(${q.trap.count})</span>` : '—'}</td></tr>`).join('')}</tbody></table></div>
+      <h4>الطلاب</h4>
+      <div class="table-wrap"><table class="list"><thead><tr><th>م</th><th>الطالب</th><th>الدرجة</th><th>النسبة</th><th></th></tr></thead><tbody id="qs-students">
+        ${a.students.map((s, i) => `<tr><td>${i + 1}</td><td><bdi>${esc(s.name)}</bdi></td><td>${fmtN(s.total)} من ${fmtN(a.max)}${s.waiting ? ' <span class="badge warn">للتصحيح</span>' : ''}</td>
+          <td><span class="badge ${s.pct >= 80 ? 'ok' : s.pct >= 50 ? '' : 'no'}">${fmtN(s.pct)}%</span></td>
+          <td class="actions"><button type="button" class="btn secondary sm" data-one="${s.id}">التفاصيل</button><button type="button" class="btn ghost sm" data-one-pdf="${s.id}">PDF</button></td></tr>`).join('')}</tbody></table></div>
+      <div id="qs-one"></div>`}`;
+    $('#qs-back').onclick = back;
+    const file = (btn, body, name) => busy(btn, () => download(`/quizzes/${id}/report`, body, name));
+    $('#qs-pdf').onclick = e => file(e.currentTarget, {}, 'تحليل.pdf');
+    $('#qs-xlsx').onclick = e => file(e.currentTarget, {fmt: 'xlsx'}, 'تحليل.xlsx');
+    $('#qs-all').onclick = e => file(e.currentTarget, {kind: 'students'}, 'تقارير-الطلاب.pdf');
+    if (!a.sent) { $('#qs-all').disabled = true; return; }
+    $('#qs-students').onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.onePdf) return file(b, {kind: 'students', subs: [Number(b.dataset.onePdf)]}, 'تقرير-الطالب.pdf');
+      let s;
+      try { s = await ctx.call(url(`/quizzes/${id}/analysis/${b.dataset.one}`)); } catch (err) { msg(err.message, true); return; }
+      const STATE = {right: ['صحيحة', 'ok'], wrong: ['خاطئة', 'no'], part: ['جزئية', 'warn'], pending: ['للتصحيح', 'warn']};
+      $('#qs-one').innerHTML = `<div class="card qs-student"><h3 style="margin-top:0"><bdi>${esc(s.name)}</bdi>: ${fmtN(s.total)} من ${fmtN(s.max)} (${fmtN(s.pct)}%)</h3>
+        ${s.strong.length ? `<p>نقاط القوة: <b>${s.strong.map(esc).join('، ')}</b></p>` : ''}${s.weak.length ? `<p>يحتاج دعمًا في: <b>${s.weak.map(esc).join('، ')}</b></p>` : ''}
+        ${s.lessons.length > 1 ? s.lessons.map(x => bar(x.lesson, x.share, 100, fmtN(x.share) + '%')).join('') : ''}
+        <div class="table-wrap"><table class="list"><thead><tr><th>م</th><th>السؤال</th><th>إجابته</th><th>الصحيحة</th><th>الدرجة</th></tr></thead><tbody>
+        ${s.questions.map(r => `<tr><td>${r.n}</td><td><bdi>${show(r.text)}</bdi></td><td><bdi>${show(r.mine)}</bdi></td><td><bdi>${show(r.right)}</bdi></td>
+          <td><span class="badge ${STATE[r.state][1]}">${STATE[r.state][0]}</span> ${fmtN(r.got)} / ${fmtN(r.mark)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      $('#qs-one').scrollIntoView({block: 'start'});
+    };
+  }
+  // ---------- قياس الأثر: a quiz before teaching and one after, for the same students ----------
+  async function impactView(list) {
+    const done = list.filter(q => q.answers);
+    box().innerHTML = `<button type="button" class="btn ghost sm" id="qs-back">→ الاختبارات</button>
+      <h3>قياس الأثر</h3>
+      <p class="muted">اختر اختبارًا قبل التدريس واختبارًا بعده، ويُقارن مستوى الطلاب أنفسهم فيهما. يُربط كل طالب بكشف الصف، فتأكد من ربط الأسماء في صفحة كل اختبار.</p>
+      ${done.length < 2 ? '<p class="alert">تحتاج اختبارين على الأقل سلّمهما طلاب.</p>' : `
+      <div class="ct-range"><label class="field">الاختبار القبلي<select id="qs-pre">${done.map((q, i) => `<option value="${q.id}" ${i === done.length - 1 ? 'selected' : ''}>${esc(q.title)} — ${when(q.created_at)}</option>`).join('')}</select></label>
+        <label class="field">الاختبار البعدي<select id="qs-post">${done.map((q, i) => `<option value="${q.id}" ${i === 0 ? 'selected' : ''}>${esc(q.title)} — ${when(q.created_at)}</option>`).join('')}</select></label></div>
+      <div class="row"><button type="button" class="btn" id="qs-run">قارن</button></div>
+      <div id="qs-impact"></div>`}`;
+    $('#qs-back').onclick = mquiz;
+    if (done.length < 2) return;
+    $('#qs-run').onclick = e => busy(e.currentTarget, async () => {
+      const pre = $('#qs-pre').value, post = $('#qs-post').value;
+      const d = await ctx.call(url(`/impact?pre=${pre}&post=${post}`));
+      const sign = x => (x > 0 ? '+' : '') + fmtN(x);
+      $('#qs-impact').innerHTML = !d.rows.length ? '<p class="alert">لا يوجد طلاب حلّوا الاختبارين وارتبطوا بكشف الصف.</p>' : `
+        <div class="qs-tiles">${tile(fmtN(d.pre_avg) + '%', 'متوسط القبلي')}${tile(fmtN(d.post_avg) + '%', 'متوسط البعدي')}${tile(`<bdi dir="ltr">${sign(d.change)}%</bdi>`, 'التغير')}${tile(d.gain == null ? '—' : fmtN(d.gain), 'الكسب المعدّل')}${tile(`${d.improved} من ${d.both}`, 'تحسّنوا')}</div>
+        <p class="qs-verdict"><b>${esc(d.verdict)}</b></p>
+        <p class="muted">الناجحون (50% فأكثر): ${d.pre_pass} قبل التدريس و${d.post_pass} بعده. تحسّن ${d.improved}، وثبت ${d.same}، وتراجع ${d.declined}.${d.only_pre || d.only_post ? ` ${d.only_pre + d.only_post} طالبًا حلّوا اختبارًا واحدًا فقط فلم يُحسبوا.` : ''}${d.unmatched ? ` ${d.unmatched} إجابة غير مربوطة بالكشف.` : ''}</p>
+        <p class="muted qs-sub">الكسب المعدّل = (البعدي − القبلي) ÷ (100 − القبلي): كم تحقق من التحسن الممكن. 0.7 فأكثر أثر مرتفع، و0.3 فأكثر متوسط.</p>
+        <div class="row"><button type="button" class="btn sm" id="qs-ipdf">تقرير PDF</button><button type="button" class="btn secondary sm" id="qs-ixlsx">Excel</button></div>
+        <div class="table-wrap"><table class="list"><thead><tr><th>م</th><th>الطالب</th><th>القبلي</th><th>البعدي</th><th>التغير</th><th>الكسب المعدّل</th></tr></thead><tbody>
+        ${d.rows.map((r, i) => `<tr><td>${i + 1}</td><td><bdi>${esc(r.name)}</bdi></td><td>${fmtN(r.pre)}%</td><td>${fmtN(r.post)}%</td>
+          <td><span class="badge ${r.change > 0 ? 'ok' : r.change < 0 ? 'no' : ''}"><bdi dir="ltr">${sign(r.change)}</bdi></span></td><td>${r.gain == null ? '—' : fmtN(r.gain)}</td></tr>`).join('')}</tbody></table></div>`;
+      if (d.rows.length) {
+        $('#qs-ipdf').onclick = ev => busy(ev.currentTarget, () => download('/impact/report', {pre, post}, 'قياس-الأثر.pdf'));
+        $('#qs-ixlsx').onclick = ev => busy(ev.currentTarget, () => download('/impact/report', {pre, post, fmt: 'xlsx'}, 'قياس-الأثر.xlsx'));
+      }
+    });
   }
 
   // ---------- سجل الملاحظات السلوكية: quick buttons or own words, for one student or several; a PDF per student ----------
