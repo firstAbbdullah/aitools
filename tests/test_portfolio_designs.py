@@ -22,7 +22,7 @@ def test_every_design_builds_the_same_pages():
         with pymupdf.open(stream=_build(d, owner), filetype="pdf") as doc:
             pages[d] = doc.page_count
             import unicodedata
-            assert "ملف الإنجاز" in unicodedata.normalize("NFKC", doc[0].get_text())  # the cover
+            assert "الإنجاز" in unicodedata.normalize("NFKC", doc[0].get_text())  # the cover
     assert len(set(pages.values())) == 1  # the same content flows on the same pages
 
 

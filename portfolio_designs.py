@@ -7,7 +7,7 @@ DESIGNS = {  # id: name shown to the teacher
     "waves": "أمواج",
     "formal": "رسمي بإطار",
     "modern": "عصري بشريط جانبي",
-    "kids": "ملوّن للابتدائي",
+    "kids": "ملوّن",
     "print": "للطباعة بالأبيض والأسود",
 }
 DEFAULT = "waves"
