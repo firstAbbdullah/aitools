@@ -470,7 +470,13 @@ def write(exam: dict, form: Path | None, dest: Path) -> dict:
                     w.run(p, "\t")
                 w.para(after=2, line=6)
     if exam["closing"]:
-        w.run(w.para(align="center", before=14, after=0), exam["closing"], bold=True)
+        end = w.para(align="center", before=14, after=0 if in_cell else 12)
+        if not in_cell:  # at the foot of the last page, however far down the last question ends
+            ppr = end._p.get_or_add_pPr()
+            frame = w._el("w:framePr", w=int(w.width / 635), hAnchor="margin", vAnchor="margin",
+                          xAlign="center", yAlign="bottom", wrap="around")
+            ppr.insert(0, frame)
+        w.run(end, exam["closing"], bold=True)
 
     body = doc.element.body
     if marker is not None:
