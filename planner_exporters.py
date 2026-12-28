@@ -147,7 +147,7 @@ def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
         sc = min(17 * mm / h, 55 * mm / w)
         story.append(Image(lb, width=w * sc, height=h * sc))
         story.append(Spacer(1, 2 * mm))
-    story.append(Paragraph(ar(plan["header"].get("title") or DEFAULT_TITLE), title_st))
+    story.append(Paragraph(escape(ar(plan["header"].get("title") or DEFAULT_TITLE)), title_st))
     story.append(Spacer(1, 3 * mm))
 
     pairs = _info_pairs(plan)

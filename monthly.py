@@ -1,6 +1,7 @@
 """التقرير الشهري: one grade's month for the principal, as a PDF the teacher sends: attendance (holidays left out),
 behaviour notes, remedial plans and mobile quizzes in the month, and the honour board's first three."""
 from datetime import date, timedelta
+from xml.sax.saxutils import escape
 
 import behaviour
 import quizzes
@@ -142,7 +143,7 @@ def file(ident: Identity, grade: str, teacher: str, label: str, data: dict, cale
                 from reportlab.platypus import Paragraph
                 cell = ParagraphStyle("c", fontName="Amiri", fontSize=10, leading=14, alignment=TA_RIGHT)
                 rows = [["م", "اسم الطالب", "سلبية", "إيجابية", "آخر ملاحظة سلبية"]] + [
-                    [str(i), r["name"], str(r["bad"]), str(r["good"]), Paragraph(branding.ar(r["last_bad"]), cell)] for i, r in enumerate(nt["bad_rows"], 1)]
+                    [str(i), r["name"], str(r["bad"]), str(r["good"]), Paragraph(escape(branding.ar(r["last_bad"])), cell)] for i, r in enumerate(nt["bad_rows"], 1)]
                 out.append(_pdf_table(rows, [10 * mm, 50 * mm, 18 * mm, 18 * mm, width - 96 * mm], ident, 10.5, first_wide=0))
             if nt["good_rows"]:
                 out.append(Spacer(1, 2 * mm))

@@ -3,6 +3,7 @@ their own words. A good note gives the student a point on the honour board and a
 from the start of the board's term, so a new term starts from zero and a deleted note gives its point back). A PDF
 report of one student's notes for any period, for the parents or the counsellor."""
 import re
+from xml.sax.saxutils import escape
 import secrets
 from datetime import date, datetime, timezone
 
@@ -121,7 +122,7 @@ def report(ident: Identity, grade: str, student: dict, items: list[dict], start:
         rows = [["التاريخ", "النوع", "الملاحظة"]]
         for n in items:
             what = " — ".join(x for x in (n["label"], n["text"]) if x)
-            rows.append([full_date(date.fromisoformat(n["day"]), calendar), KINDS[n["kind"]], Paragraph(ar(what), cell)])
+            rows.append([full_date(date.fromisoformat(n["day"]), calendar), KINDS[n["kind"]], Paragraph(escape(ar(what)), cell)])
         t = _pdf_table(rows, [32 * mm, 22 * mm, width - 54 * mm], ident, 10.5, first_wide=0)
         extra = [("ALIGN", (0, 1), (0, -1), "RIGHT")]
         for k, n in enumerate(items, 1):

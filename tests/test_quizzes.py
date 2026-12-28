@@ -146,3 +146,25 @@ def test_online_quiz(make_user):
     assert b.post(f"/q/{t3}/result", json={"session": p4["session"]}).json()["score"]["total"] == 1
     assert c.post(f"/profile/classes/{gid}/quizzes", json={"title": "x", "questions": QS, "mode": "online",
                                                           "settings": {"closes_at": "2001-01-01T00:00:00Z"}}).status_code == 400
+
+
+def test_entry_code_guesses_wait_and_names_stay_text(make_user):
+    import main
+    import quiz_stats
+    import branding
+    c, _ = make_user()
+    gid, _ = _setup(c)
+    q = c.post(f"/profile/classes/{gid}/quizzes", json={"title": "رمز", "questions": QS, "show": "score", "mode": "online",
+                                                         "settings": {"code": "7391"}}).json()
+    token = q["link"].rsplit("/", 1)[-1]
+    main._code_fails.clear()
+    s = browser()
+    for i in range(main.CODE_TRIES):
+        assert s.post(f"/q/{token}/start", json={"name": "طالب", "code": str(1000 + i)}).status_code == 400
+    blocked = s.post(f"/q/{token}/start", json={"name": "طالب", "code": "7391"})
+    assert blocked.status_code == 429  # even the right code waits: the guesser learns nothing
+    main._code_fails.clear()
+    assert s.post(f"/q/{token}/start", json={"name": "طالب", "code": "7391"}).status_code == 200
+    # a name or an answer with markup in it is printed as it is, not read as formatting
+    branding.register_fonts()
+    quiz_stats._cell('<font size="60">سعد</font> <img src="x.png"/> x < 5').wrap(300, 100)

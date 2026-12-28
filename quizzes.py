@@ -34,6 +34,7 @@ MAX_DAYS = 90            # the longest an online quiz stays open
 GRACE = 30               # seconds after the timer in which a late send still counts (a slow connection)
 MODES = {"class": "فصلي بالجوال", "online": "إلكتروني"}
 SHOW = {"full": "الدرجة والإجابات الصحيحة", "score": "الدرجة فقط", "none": "لا شيء (أعلن النتائج بنفسك)"}
+WRONG_CODE = "رمز الدخول غير صحيح."
 KEEP = {"best": "أعلى درجة", "last": "آخر محاولة"}
 
 
@@ -508,7 +509,7 @@ def start(token: str, name: str, code: str, session: str | None = None) -> dict:
         if now_state == "closed":
             raise QuizError("انتهى وقت هذا الاختبار؛ لم يعد يستقبل إجابات.")
         if st.get("code") and name_key(code or "") != name_key(st["code"]):
-            raise QuizError("رمز الدخول غير صحيح.")
+            raise QuizError(WRONG_CODE)
         name = _name(name)
         if len(name) < 2:
             raise QuizError("اكتب اسمك.")

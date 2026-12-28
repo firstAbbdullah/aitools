@@ -4,6 +4,7 @@ import io
 import json
 import re
 import secrets
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -3607,6 +3608,10 @@ async def quiz_submit(token: str, request: Request):
         raise HTTPException(400, str(exc))
 
 
+CODE_TRIES = 15  # wrong entry codes from one address on one quiz in 5 minutes (a class behind one school address)
+_code_fails: dict = {}
+
+
 @app.post("/q/{token}/{step}")
 async def quiz_online(token: str, step: str, request: Request):
     """«إلكتروني»: start (or carry on), save as it goes, send, and the result."""
@@ -3614,7 +3619,21 @@ async def quiz_online(token: str, step: str, request: Request):
     session = body.get("session") if isinstance(body.get("session"), str) else None
     try:
         if step == "start":
-            return await run_in_threadpool(quizzes.start, token, str(body.get("name") or "")[:200], str(body.get("code") or "")[:60], session)
+            # the entry code can't be guessed by trying them all: past CODE_TRIES wrong codes in 5 minutes from one
+            # address on one quiz, it waits. Counted per address and quiz, so no one can lock a whole class out.
+            key = (request.client.host if request.client else "", token[:40])
+            now = time.time()
+            tries = _code_fails[key] = [t for t in _code_fails.get(key, []) if now - t < 300]
+            if len(tries) >= CODE_TRIES:
+                raise HTTPException(429, "محاولات كثيرة لرمز الدخول، حاول بعد 5 دقائق.")
+            try:
+                return await run_in_threadpool(quizzes.start, token, str(body.get("name") or "")[:200], str(body.get("code") or "")[:60], session)
+            except quizzes.QuizError as exc:
+                if str(exc) == quizzes.WRONG_CODE:
+                    tries.append(now)
+                    if len(_code_fails) > 20000:  # memory stays bounded whatever arrives
+                        _code_fails.clear()
+                raise
         if step == "save":
             return await run_in_threadpool(quizzes.save, token, session, body.get("answers"), body.get("leaves"))
         if step == "send":

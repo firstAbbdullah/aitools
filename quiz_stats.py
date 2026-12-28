@@ -225,7 +225,8 @@ def _cell(text: str, size: float = 9.5):
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import Paragraph
     import mathtext
-    return Paragraph(branding.ar(mathtext.plain(text)), ParagraphStyle("c", fontName="Amiri", fontSize=size, leading=size * 1.4,
+    from xml.sax.saxutils import escape  # a student's name or answer is plain text, never markup
+    return Paragraph(escape(branding.ar(mathtext.plain(text))), ParagraphStyle("c", fontName="Amiri", fontSize=size, leading=size * 1.4,
                                                                        alignment=TA_RIGHT))
 
 
