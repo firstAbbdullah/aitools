@@ -2,7 +2,7 @@
 {% block meta %}<meta name="robots" content="noindex">{% endblock %}
 {% block title %}الانضمام إلى مدرسة — منجزي{% endblock %}
 {% block content %}
-  <section class="notfound">
+  <section class="sj"><div class="sj-env"><span class="sj-stamp" aria-hidden="true">منجزي</span>
   {% if not school %}
     <h1>رابط الدعوة غير صحيح</h1>
     <p class="muted">ربما أنشأ مدير المدرسة رابطًا جديدًا. اطلب منه الرابط الحالي.</p>
@@ -29,7 +29,7 @@
       <div id="join-msg"></div>
     {% endif %}
   {% endif %}
-  </section>
+  </div></section>
 {% endblock %}
 {% block scripts %}{% if school and user %}
 <script>

@@ -7,7 +7,7 @@
     <h1>{{ "سياسة الخصوصية" if doc == "privacy" else "شروط الاستخدام" }}</h1>
     <p class="muted">آخر تحديث: {{ updated }} · <a href="{{ '/terms' if doc == 'privacy' else '/privacy' }}">{{ "شروط الاستخدام" if doc == "privacy" else "سياسة الخصوصية" }}</a></p>
   </header>
-
+<div class="legal-lay"><nav class="legal-toc" id="legal-toc" aria-label="أقسام الصفحة"></nav><div class="legal-doc">
 {% if doc == "privacy" %}
   <section class="card">
     <h2>باختصار</h2>
@@ -157,5 +157,17 @@
     {% if contact %}<p><b>للتواصل:</b> {{ contact }}</p>{% endif %}
   </section>
 {% endif %}
+</div></div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {  // the page's sections as a list on the side
+  const nav = document.getElementById('legal-toc'); if (!nav) return;
+  const hs = [...document.querySelectorAll('.legal-doc h2')];
+  hs.forEach((h, i) => { h.id = h.id || `s${i + 1}`; });
+  nav.innerHTML = '<b>في هذه الصفحة</b>' + hs.map(h => `<a href="#${h.id}"></a>`).join('');
+  nav.querySelectorAll('a').forEach((a, i) => { a.textContent = hs[i].textContent; });
+})();
+</script>
 {% endblock %}

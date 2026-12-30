@@ -7,43 +7,46 @@
   <div class="card pp-empty"><h1>التقرير غير متاح</h1><p class="muted">أوقف المعلم هذا الرابط، أو الرابط غير صحيح.</p></div>
 {% else %}
   {% macro n(x) %}{{ '' if x is none else (x|int if x == x|int else x) }}{% endmacro %}
-  <header class="card pp-cover sr-head">
-    <p class="kicker">تقرير الطالب{% if r.organization %} · {{ r.organization }}{% endif %}</p>
+  <div class="sr-card">
+  <header class="sr-cover">
+    <p class="sr-kicker">تقرير الطالب</p>
     <h1>{{ r.student }}</h1>
-    <dl class="pp-facts">
-      <div><dt>الصف</dt><dd>{{ r.grade }}</dd></div>
-      {% if r.teacher %}<div><dt>المعلم</dt><dd>{{ r.teacher }}</dd></div>{% endif %}
-      <div><dt>حتى تاريخ</dt><dd>{{ r.at }}</dd></div>
+    <dl>
+      <dt>الصف</dt><dd>{{ r.grade }}</dd>
+      {% if r.teacher %}<dt>المعلم</dt><dd>{{ r.teacher }}</dd>{% endif %}
+      {% if r.organization %}<dt>المدرسة</dt><dd>{{ r.organization }}</dd>{% endif %}
+      <dt>حتى تاريخ</dt><dd>{{ r.at }}</dd>
     </dl>
-    <a class="btn secondary sm" href="/r/{{ token }}/pdf" target="_blank" rel="noopener">{{ icon("file", 17) }} التقرير PDF</a>
+    <a class="btn sr-pdf" href="/r/{{ token }}/pdf" target="_blank" rel="noopener">{{ icon("file", 17) }} التقرير PDF</a>
   </header>
 
-  <section class="card sr-part">
-    <h2>الحضور والغياب</h2>
+  <div class="sr-boxes">
+  <section class="sr-box" style="--c:var(--accent)">
+    <h2><i aria-hidden="true">✓</i>الحضور والغياب</h2>
     {% set a = r.attendance %}
     {% if a.recorded %}
-    <div class="sr-stats">
-      <div class="sr-big"><b>{{ a.rate }}%</b><span>نسبة الحضور</span></div>
-      {% for k, name in statuses.items() %}<div class="sr-st sr-{{ k }}"><b>{{ a.counts[k] }}</b><span>{{ name }}</span></div>{% endfor %}
-    </div>
-    <p class="muted">من {{ a.recorded }} يومًا مسجّلًا.</p>
+    <div class="sr-ring"><svg width="78" height="78" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" fill="none" stroke="var(--sunk)" stroke-width="5"/><circle cx="18" cy="18" r="15" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round" stroke-dasharray="{{ (a.rate or 0) * 0.9425 }} 94.25" transform="rotate(-90 18 18)"/></svg>
+      <div><b>{{ a.rate }}%</b><span class="muted">نسبة الحضور من {{ a.recorded }} يومًا مسجّلًا</span></div></div>
+    <div class="sr-counts">{% for k, name in statuses.items() %}{% if k != 'p' %}<span class="sr-tag sr-{{ k }}">{{ name }} {{ a.counts[k] }}</span>{% endif %}{% endfor %}</div>
     {% if r.missed %}<details class="sr-days"><summary>أيام الغياب والتأخر ({{ r.missed|length }}{% if r.missed_more %}+{% endif %})</summary>
       <ul>{% for m in r.missed %}<li><span>{{ m.day }}</span><span class="sr-tag sr-{{ m.status }}">{{ m.name }}</span></li>{% endfor %}</ul></details>{% endif %}
     {% else %}<p class="muted">لم يُسجَّل حضور بعد.</p>{% endif %}
   </section>
 
-  <section class="card sr-part">
-    <h2>الدرجات</h2>
+  <section class="sr-box" style="--c:var(--fourth)">
+    <h2><i aria-hidden="true">▦</i>الدرجات</h2>
     {% for b in r.books %}
-      <h3>{{ b.name }} <span class="muted">— {{ n(b.total) }} من {{ n(b.max) }}{% if b.rate is not none %} ({{ b.rate }}%){% endif %}</span></h3>
-      <table class="sr-table"><thead><tr><th>البند</th><th>الدرجة</th><th>من</th></tr></thead>
-        <tbody>{% for i in b["items"] %}<tr><td>{{ i.name }}</td><td>{{ n(i.value) if i.value is not none else '—' }}</td><td>{{ n(i.max) }}</td></tr>{% endfor %}</tbody></table>
+      <h3>{{ b.name }} <span class="muted">{{ n(b.total) }} من {{ n(b.max) }}{% if b.rate is not none %} · {{ b.rate }}%{% endif %}</span></h3>
+      <ul class="sr-marks">{% for i in b["items"] %}<li><span>{{ i.name }}</span><b>{{ n(i.value) if i.value is not none else '—' }} / {{ n(i.max) }}</b>
+        <i class="sr-bar" aria-hidden="true"><i style="width:{{ ((i.value or 0) / i.max * 100)|round|int if i.max else 0 }}%"></i></i></li>{% endfor %}</ul>
     {% else %}<p class="muted">لا درجات مرصودة بعد.</p>{% endfor %}
   </section>
 
-  {% if r.reasons %}<section class="card sr-part"><h2>النقاط: {{ r.points }}</h2>
-    <ul class="sr-reasons">{% for x in r.reasons %}<li>{{ x.name }} <b>{{ x.n }}</b></li>{% endfor %}</ul></section>{% endif %}
-  {% if r.note %}<section class="card sr-part"><h2>ملاحظة المعلم</h2><p class="pp-note">{{ r.note }}</p></section>{% endif %}
+  {% if r.reasons %}<section class="sr-box" style="--c:var(--second)"><h2><i aria-hidden="true">★</i>النقاط: {{ r.points }}</h2>
+    <ul class="sr-reasons">{% for x in r.reasons %}<li>{{ x.name }} <b>×{{ x.n }}</b></li>{% endfor %}</ul></section>{% endif %}
+  {% if r.note %}<section class="sr-box" style="--c:var(--third)"><h2><i aria-hidden="true">✎</i>كلمة المعلم</h2><p class="sr-note">{{ r.note }}</p></section>{% endif %}
+  </div>
+  </div>
   <p class="muted pp-foot">يعرض هذا الرابط آخر ما سجّله المعلم. صُنع بـ «منجزي».</p>
 {% endif %}
 {% endblock %}

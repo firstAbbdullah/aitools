@@ -12,18 +12,20 @@
     </div>
   </header>
   <form class="card pa-form" id="pa-form">
-    <fieldset class="pa-std"><legend>العنصر</legend>
-      <div class="pa-std-list">
-        {% for s in standards %}<label class="pa-std-opt"><input type="radio" name="key" value="{{ s.key }}" required>
-          <span class="pa-n">{{ loop.index }}</span><span class="pa-t">{{ s.title }}</span><span class="pa-c" data-count="{{ s.key }}">{{ counts[s.key] or '' }}</span></label>{% endfor %}
-      </div>
-    </fieldset>
+    <div class="pa-cam">
     <div class="pa-pick">
       <label class="btn pa-btn">{{ icon("camera", 18) }} التقط صورة<input type="file" accept="image/*" capture="environment" id="pa-camera" hidden></label>
       <label class="btn secondary pa-btn">{{ icon("file", 18) }} اختر ملفًا<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" id="pa-file" hidden></label>
     </div>
     <div class="pa-chosen" id="pa-chosen" hidden><img id="pa-thumb" alt=""><span id="pa-name"></span><button type="button" class="btn ghost sm" id="pa-clear">تغيير</button></div>
     <p class="muted pa-limits">صورة حتى {{ image_mb }} ميجابايت، أو PDF حتى {{ pdf_mb }} ميجابايت.</p>
+    </div>
+    <fieldset class="pa-std"><legend>لأي عنصر؟</legend>
+      <div class="pa-std-list">
+        {% for s in standards %}<label class="pa-std-opt"><input type="radio" name="key" value="{{ s.key }}" required>
+          <span class="pa-n">{{ loop.index }}</span><span class="pa-t">{{ s.title }}</span><span class="pa-c" data-count="{{ s.key }}">{{ counts[s.key] or '' }}</span></label>{% endfor %}
+      </div>
+    </fieldset>
     <label class="field">عنوان الشاهد (اختياري)<input type="text" name="title" maxlength="160" placeholder="مثال: درس تطبيقي — استراتيجية التعلم التعاوني"></label>
     <button class="btn pa-save" type="submit" id="pa-save" disabled>حفظ الشاهد</button>
     <div id="pa-msg" aria-live="polite"></div>
