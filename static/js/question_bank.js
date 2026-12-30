@@ -132,6 +132,40 @@
     return `<button type="button" class="qb-tile" style="--tc:var(--${t})" ${attrs}><b><bdi>${esc(name)}</bdi></b>${lines.map(l => `<small>${esc(l)}</small>`).join('')}</button>`;
   }
 
+  // a grade on «صفوفي» is a notebook: its students as dots, three figures, and the things done in it most
+  const pct = x => x == null ? '—' : `${x}%`;
+  function book(g, gi) {
+    const a = g.glance || {}, n = g.students || 0, q = g.subjects.reduce((k, s) => k + s.counts.questions, 0);
+    const dots = Math.min(n, 30), off = Math.min(a.absent || 0, dots);
+    const kids = n ? `<div class="qb-kids" aria-hidden="true">${Array.from({length: dots}, (_, i) => `<i${i >= dots - off ? ' class="a"' : ''}></i>`).join('')}</div>
+        <small class="qb-kids-n">${esc(HUB[1].hint(g))}${a.marked ? (a.absent ? ` · غاب ${a.absent} اليوم` : ' · حضروا كلهم اليوم') : ''}</small>` : '<small class="qb-kids-n">لا طلاب بعد</small>';
+    const go = (k, label, main) => `<button type="button" class="qb-act${main ? ' main' : ''}" data-go="${g.id}:${k}">${label}</button>`;
+    const acts = n ? go('attendance', 'الغياب', 1) + go('marks', 'الدرجات') + go('mquiz', 'اختبار قصير') + go('certificates', 'شهادات')
+      : go('students', 'أضف الطلاب', 1) + go('students', 'استيراد من Excel');
+    return `<article class="qb-book" style="--tc:var(--${tone(gi)})" data-book="${g.id}">
+      <span class="qb-now-tag hidden">الآن</span>
+      <button type="button" class="qb-book-open" data-g="${g.id}"><b><bdi>${esc(g.name)}</bdi></b>
+        <small>${g.subjects.length ? g.subjects.map(s => `<bdi>${esc(s.name)}</bdi>`).join('، ') : 'لا مواد بعد'}</small></button>
+      ${kids}
+      <div class="qb-stats"><div><b>${pct(a.rate)}</b><small>الحضور</small></div><div><b>${a.quizzes || 0}</b><small>اختبارات</small></div><div><b>${q}</b><small>أسئلة</small></div></div>
+      <div class="qb-acts">${acts}</div></article>`;
+  }
+  // the period now (جدول حصصي), on the board and as a tag on its grade's notebook
+  function nowBox() {
+    const box = document.getElementById('qb-now');
+    const w = window.MjTimetable && window.MjTimetable.where();
+    const p = w && (w.cur || (w.next && w.next.at <= 60 ? w.next : null));
+    document.querySelectorAll('.qb-now-tag').forEach(t => t.classList.toggle('hidden', !(w && w.cur && t.parentElement.dataset.book === String(w.cur.grade))));
+    if (!box) return;
+    if (!p || !tree.some(g => g.id === p.grade)) { box.classList.add('hidden'); return; }
+    box.innerHTML = `<div><small>${p === w.cur ? `الحصة ${esc(p.label)} الآن` : `الحصة ${esc(p.label)} بعد ${esc(p.inMins)}`} · ${esc(p.clock)}</small>
+      <b><bdi>${esc(p.gname)}</bdi></b>${p.subject ? ` · <bdi>${esc(p.subject)}</bdi>` : ''}${p.room ? ` · <bdi>${esc(p.room)}</bdi>` : ''}</div>
+      <a class="btn chalk sm" href="#g${+p.grade}-attendance">حضّر الغياب</a>`;
+    box.classList.remove('hidden');
+  }
+  window.addEventListener('mj-timetable', nowBox);
+  setInterval(nowBox, 30000);
+
   // 1. the grades
   function showGrades() {
     grade = null; cur = null;
@@ -139,8 +173,7 @@
     const live = tree.filter(g => !g.archived);
     $('grades-count').textContent = String(live.length);
     $('tab-n').textContent = String(live.length);
-    const gTile = (g, gi) => tile(g.name,
-        [HUB[1].hint(g), `${sWord(g.subjects.length)} · ${qWord(g.subjects.reduce((n, s) => n + s.counts.questions, 0))}`], tone(gi), `data-g="${g.id}"`);
+    const gTile = (g, gi) => book(g, gi);
     $('grades').classList.toggle('qb-tree', INST && live.some(g => g.diploma));
     $('grades').innerHTML = live.length ? (INST && live.some(g => g.diploma) ? treeHtml(live, gTile) : live.map(gTile).join(''))
       : `<div class="qb-empty qb-start"><p><b>ابدأ بإضافة أول صف تدرّسه</b> — اكتب اسمه في الأسفل، مثل «أول متوسط» أو «شعبة أ».</p>
@@ -148,6 +181,10 @@
             <li><b>أضف طلابه</b><span>كتابة أو بالصوت أو من ملف Excel مثل كشف نور.</span></li>
             <li><b>استخدمه كل يوم</b><span>الغياب، والدرجات، والشهادات، والألعاب ولوحة الشرف على شاشة الفصل.</span></li></ol></div>`;
     $('grades').querySelectorAll('[data-g]').forEach(b => { b.onclick = () => showHub(tree.find(g => g.id === Number(b.dataset.g))); });
+    $('grades').querySelectorAll('[data-go]').forEach(b => {
+      b.onclick = () => { const [id, k] = b.dataset.go.split(':'); grade = tree.find(g => g.id === Number(id)); openTool(k); };
+    });
+    nowBox();
     showYear(); fillLists();
     view('grades');
   }

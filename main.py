@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
@@ -2521,7 +2521,10 @@ async def bank_tree(request: Request):
     user = auth.require_user(request)
     grades = await run_in_threadpool(db.bank_tree, user["id"])
     sizes = await run_in_threadpool(db.class_sizes, user["id"])
+    today = (datetime.now(timezone.utc) + timedelta(hours=3)).date()  # the school day in Saudi Arabia
+    glance = await run_in_threadpool(db.class_glance, user["id"], today.isoformat(), (today - timedelta(days=60)).isoformat())
     return {"grades": [{"id": g["id"], "name": g["name"], "students": sizes.get(g["id"], 0), "archived": g["archived"],
+                        "glance": glance.get(g["id"]),
                         "diploma": g["diploma"], "level": g["level"],
                         "subjects": [_subject_json(s) for s in g["subjects"]]} for g in grades],
             "terms": question_bank.TERMS}

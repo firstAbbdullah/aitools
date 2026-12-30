@@ -34,7 +34,8 @@
     const list = tt.periods.map((p, i) => ({i, ...p, cell: tt.cells[`${day}-${i}`]})).filter(p => p.cell);
     const cur = list.find(p => mins(p.start) <= t && t < mins(p.end));
     const next = list.find(p => mins(p.start) > t);
-    const one = p => p && {i: p.i, start: p.start, end: p.end, grade: p.cell.grade, gname: name(p.cell.grade), subject: p.cell.subject, room: p.cell.room || '', at: mins(p.start) - t};
+    const one = p => p && {i: p.i, start: p.start, end: p.end, grade: p.cell.grade, gname: name(p.cell.grade), subject: p.cell.subject, room: p.cell.room || '', at: mins(p.start) - t,
+      label: ORD[p.i] || String(p.i + 1), clock: clock(p.start), inMins: inMins(Math.max(1, Math.round(mins(p.start) - t)))};
     return {cur: one(cur), next: one(next), day, date: now.toDateString()};
   }
 
@@ -104,7 +105,9 @@
   async function start(force) {
     state = await load(force);
     render(); plan(); today();
+    window.dispatchEvent(new Event('mj-timetable'));
   }
+  window.MjTimetable = {where: () => where(state)};
   start();
   setInterval(() => { render(); today(); }, 30000);
   setInterval(() => start(), AGE);

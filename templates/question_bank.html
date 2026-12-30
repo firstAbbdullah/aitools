@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block title %}صفوفي — منجزي{% endblock %}
 {% block content %}
-  <header class="page-head">
-    <div>
-      <p class="kicker">للمعلم والمدرب</p>
-      <h1>صفوفي</h1>
-      <p class="muted qb-lead">أضف صفوفك، وفي كل صف تجد: بنك الأسئلة، وكشف الطلاب، والغياب والحضور، وسجل الدرجات، وشهادات الشكر، والاختيار العشوائي والمجموعات، والألعاب التعليمية، وتوزيع المنهج.</p>
+  <section class="pg-board" aria-labelledby="qb-title">
+    <div class="pg-board-text">
+      <h1 id="qb-title">صفوفي</h1>
+      <p class="qb-lead">كل صف دفتر: طلابه وغيابه ودرجاته واختباراته وشهاداته، وبنك أسئلته وتوزيع منهجه.</p>
+      <div class="pg-board-acts"><a class="btn chalk-line sm" href="/#exam_builder">{{ icon("exam_builder", 16) }} معد الأسئلة</a></div>
     </div>
-    <a class="btn secondary sm" href="/#exam_builder">{{ icon("exam_builder", 16) }} معد الأسئلة</a>
-  </header>
+    <div class="qb-now hidden" id="qb-now" aria-live="polite"></div>
+  </section>
+  <div class="pg-ledge" aria-hidden="true"></div>
 
   <div class="qb-nav">
     <button type="button" class="btn ghost sm qb-back hidden" id="qb-back">→ رجوع</button>
@@ -26,7 +27,7 @@
   <section class="card" id="qb-grades-view" aria-labelledby="qb-grades-h">
     <div class="row between"><h2 id="qb-grades-h">صفوفك</h2><span class="badge" id="qb-grades-count">0</span></div>
     <p class="muted">أضف الصفوف أو الشُّعب أو الدورات التي تدرّسها بالأسماء التي تريدها، ثم افتح أي صف.</p>
-    <div class="qb-tiles" id="qb-grades"></div>
+    <div class="qb-tiles qb-books" id="qb-grades"></div>
     <form class="qb-add-row" id="qb-grade-add">
       {% if qb.institute %}<label class="field" data-noterms>الدبلوم (اختياري)<input type="text" id="qb-grade-diploma" maxlength="60" list="qb-diplomas" placeholder="مثال: دبلوم الحاسب"></label>
       <label class="field" data-noterms>المستوى (اختياري)<input type="text" id="qb-grade-level" maxlength="60" list="qb-levels" placeholder="مثال: المستوى الأول"></label>

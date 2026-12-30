@@ -195,3 +195,18 @@ def test_classes_page_tabs():
     for t in ('data-tab="grades"', 'href="#schedule" data-tab="schedule"', 'href="#calendar" data-tab="calendar"'):
         assert t in tabs
     assert 'id="tt-box"' in page and 'id="sc-box"' in page
+
+
+def test_grade_card_glance(make_user):
+    """«صفوفي» cards: absent today and the attendance rate come with the grades."""
+    from datetime import datetime, timedelta, timezone
+    c, _ = make_user()
+    gid = _grade(c, "أول متوسط")
+    a, b = (s["id"] for s in _roster(c, gid, ["سعد علي", "خالد فهد"]))
+    today = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
+    c.put(f"/profile/classes/{gid}/attendance/{today.isoformat()}", json={"marks": {a: "p", b: "a"}})
+    c.put(f"/profile/classes/{gid}/attendance/{(today - timedelta(days=1)).isoformat()}", json={"marks": {a: "p", b: "l"}})
+    g = next(x for x in c.get("/profile/question-bank").json()["grades"] if x["id"] == gid)
+    assert g["glance"] == {"absent": 1, "marked": True, "rate": 75, "quizzes": 0, "answers": 0}
+    other = _grade(c, "ثاني متوسط")
+    assert next(x for x in c.get("/profile/question-bank").json()["grades"] if x["id"] == other)["glance"] is None

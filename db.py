@@ -1761,6 +1761,29 @@ def class_sizes(uid: int) -> dict[int, int]:
     return {r["grade_id"]: len(json.loads(r["data"])) for r in rows}
 
 
+def class_glance(uid: int, today: str, since: str) -> dict[int, dict]:
+    """Per grade, for its card on «صفوفي»: absent today, the attendance rate since `since`, its quizzes and the answers sent."""
+    out: dict[int, dict] = {}
+    with connect() as conn:
+        for r in conn.execute("SELECT grade_id, day, data FROM class_attendance WHERE user_id=? AND day BETWEEN ? AND ?",
+                              (uid, since, today)):
+            g = out.setdefault(r["grade_id"], {"absent": 0, "seen": 0, "here": 0, "quizzes": 0, "answers": 0, "marked": False})
+            marks = json.loads(r["data"])
+            g["seen"] += len(marks)
+            g["here"] += sum(1 for v in marks.values() if v in ("p", "l"))
+            if r["day"] == today:
+                g["absent"] = sum(1 for v in marks.values() if v in ("a", "e"))
+                g["marked"] = True
+        for r in conn.execute("""SELECT q.grade_id, COUNT(DISTINCT q.id) AS n,
+                                        (SELECT COUNT(*) FROM quiz_answers a JOIN quizzes z ON z.id=a.quiz_id
+                                         WHERE z.user_id=? AND z.grade_id=q.grade_id AND a.status='done') AS answers
+                                 FROM quizzes q WHERE q.user_id=? GROUP BY q.grade_id""", (uid, uid)):
+            g = out.setdefault(r["grade_id"], {"absent": 0, "seen": 0, "here": 0, "quizzes": 0, "answers": 0, "marked": False})
+            g["quizzes"], g["answers"] = r["n"], r["answers"]
+    return {k: {"absent": v["absent"], "marked": v["marked"], "rate": round(100 * v["here"] / v["seen"]) if v["seen"] else None,
+                "quizzes": v["quizzes"], "answers": v["answers"]} for k, v in out.items()}
+
+
 def attendance(uid: int, gid: int, start: str, end: str) -> dict[str, dict]:
     with connect() as conn:
         rows = conn.execute("SELECT day, data FROM class_attendance WHERE user_id=? AND grade_id=? AND day BETWEEN ? AND ? "
