@@ -188,7 +188,8 @@
     S.slides.forEach((s, i) => {
       const node = tplNode.content.firstElementChild.cloneNode(true);
       const n = i + 1 + (S.cover ? 1 : 0);
-      node.querySelector('.eb-part-title').textContent = `الشريحة ${n} — ${CFG.kinds[s.kind]}`;
+      node.querySelector('.eb-part-title').textContent = `الشريحة ${n}`;
+      node.id = `sl-s${i}`;
       node.classList.toggle('sl-section', s.kind === 'section');
       const f = name => node.querySelector(`[data-f="${name}"]`);
       f('kind').value = s.kind;
@@ -196,7 +197,7 @@
       for (const k of ['title', 'points', 'notes']) {
         const el = f(k);
         el.value = s[k] || '';
-        el.oninput = () => { s[k] = el.value; save(); };
+        el.oninput = () => { s[k] = el.value; save(); if (k !== 'notes') drawStrip(); };
         addMic(el);
       }
       if (s.kind === 'section') {
@@ -233,11 +234,28 @@
     });
     $('empty').classList.toggle('hidden', S.slides.length > 0);
     total();
+    drawStrip();
   }
+  // the small slides on the side: each one's title and a line per point; a click goes to it
+  function drawStrip() {
+    const strip = document.getElementById('sl-strip');
+    if (!strip) return;
+    const cover = S.cover ? `<button type="button" class="sl-mini cv" data-go="cover"><b>${esc(S.title || 'الغلاف')}</b><span class="sl-mini-n">1</span></button>` : '';
+    strip.innerHTML = cover + S.slides.map((s, i) => {
+      const lines = (s.points || '').split('\n').filter(x => x.trim()).slice(0, 3);
+      return `<button type="button" class="sl-mini${s.kind === 'section' ? ' sec' : ''}${s.image ? ' img' : ''}" data-go="${i}"><b>${esc(s.title || '—')}</b>${s.kind === 'section' ? '' : lines.map(l => `<i style="width:${Math.min(90, 30 + l.length * 2)}%"></i>`).join('')}<span class="sl-mini-n">${i + 1 + (S.cover ? 1 : 0)}</span></button>`;
+    }).join('') + '<button type="button" class="sl-mini add" data-go="add" aria-label="إضافة شريحة محتوى">+</button>';
+  }
+  document.getElementById('sl-strip')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-go]'); if (!b) return;
+    if (b.dataset.go === 'add') return add('content');
+    const node = b.dataset.go === 'cover' ? document.querySelector('#sl-editor .sl-cover') : box.children[+b.dataset.go];
+    if (node) { node.scrollIntoView({behavior: 'smooth', block: 'start'}); node.querySelector('input[type=text]')?.focus({preventScroll: true}); }
+  });
 
   // the deck's own fields
   $('title').value = S.title || ''; $('subtitle').value = S.subtitle || ''; $('has-cover').checked = S.cover !== false;
-  $('title').oninput = () => { S.title = $('title').value; save(); };
+  $('title').oninput = () => { S.title = $('title').value; save(); drawStrip(); };
   $('subtitle').oninput = () => { S.subtitle = $('subtitle').value; save(); };
   $('has-cover').onchange = () => { S.cover = $('has-cover').checked; save(); render(); };
   for (const id of ['title', 'subtitle']) {

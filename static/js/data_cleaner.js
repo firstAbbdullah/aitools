@@ -171,6 +171,7 @@
     $('dc-s-empty').textContent = num(s.empty_rows);
     $('dc-s-ecols').textContent = num(s.empty_cols);
     $('dc-s-after').textContent = num(v.after_stats.rows);
+    $('dc-s-after-cols').textContent = `${num(v.after_stats.cols)} عمود${v.after_stats.cols < s.cols ? ` · انحذف ${num(s.cols - v.after_stats.cols)}` : ''}`;
     document.querySelectorAll('.dc-stat.warn').forEach(el => el.classList.toggle('zero', el.querySelector('.v').textContent === '0'));
     $('dc-before-dim').textContent = `${num(s.rows)} صف × ${num(s.cols)} عمود`;
     $('dc-after-dim').textContent = `${num(v.after_stats.rows)} صف × ${num(v.after_stats.cols)} عمود`;
@@ -257,6 +258,8 @@
     if (r.phones_bad) items.push(`<span class="chip warn">${num(r.phones_bad)} رقم جوال لم يُتعرّف عليه فبقي كما هو</span>`);
     if (r.dates_bad) items.push(`<span class="chip warn">${num(r.dates_bad)} تاريخ لم يُتعرّف عليه فبقي كما هو</span>`);
     $('dc-report').innerHTML = items.length ? items.join('') : '<span class="muted">لم تُطبّق أي تغييرات بعد — اختر خيارًا أو اضغط «تنظيف سريع».</span>';
+    // the same changes, short, on the arrow between the two files
+    $('dc-flow-chips').innerHTML = items.length ? items.slice(0, 4).map(x => /حُذف|استُبعد|class="chip warn/.test(x) ? x : x.replace('class="chip"', 'class="chip ok"')).join('') + (items.length > 4 ? `<span class="chip">و${num(items.length - 4)} غيرها</span>` : '') : '<span class="chip">ما تغيّر شي بعد</span>';
   }
   document.querySelectorAll('[data-dc-view]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-dc-view]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });

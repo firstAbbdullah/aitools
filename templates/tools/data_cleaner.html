@@ -23,20 +23,29 @@
 </div>
 
 <div class="hidden" id="dc-work">
-  <section class="dc-stats no-print" aria-label="إحصائية مختصرة">
-    <div class="dc-stat"><span class="v" id="dc-s-rows">0</span><span class="l">صف بيانات</span></div>
-    <div class="dc-stat"><span class="v" id="dc-s-cols">0</span><span class="l">عمود</span></div>
-    <div class="dc-stat warn"><span class="v" id="dc-s-dups">0</span><span class="l">صف مكرر تمامًا</span></div>
-    <div class="dc-stat warn"><span class="v" id="dc-s-empty">0</span><span class="l">صف فارغ</span></div>
-    <div class="dc-stat warn"><span class="v" id="dc-s-ecols">0</span><span class="l">عمود فارغ</span></div>
-    <div class="dc-stat after"><span class="v" id="dc-s-after">0</span><span class="l">صف بعد التنظيف</span></div>
+  <section class="dc-flow no-print" aria-label="الملف قبل التنظيف وبعده">
+    <div class="dc-sheet">
+      <span class="dc-sheet-ic" aria-hidden="true">XLS</span>
+      <div class="dc-sheet-t"><b>قبل التنظيف</b>
+        <span class="muted"><span id="dc-s-cols">0</span> عمود · فيه <span id="dc-s-dups">0</span> صف مكرر، و<span id="dc-s-empty">0</span> صف فاضي، و<span id="dc-s-ecols">0</span> عمود فاضي</span></div>
+      <div class="dc-sheet-n"><span id="dc-s-rows">0</span><small>صف</small></div>
+    </div>
+    <div class="dc-arrow">
+      <div class="dc-flow-chips" id="dc-flow-chips"></div>
+      <svg width="90" height="18" viewBox="0 0 90 18" aria-hidden="true"><path d="M88 9H6m0 0l7-7M6 9l7 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
+    </div>
+    <div class="dc-sheet after">
+      <span class="dc-sheet-ic" aria-hidden="true">XLS</span>
+      <div class="dc-sheet-t"><b>بعد التنظيف</b><span class="muted" id="dc-s-after-cols"></span></div>
+      <div class="dc-sheet-n"><span id="dc-s-after">0</span><small>صف</small></div>
+    </div>
   </section>
 
   <div class="card no-print" id="dc-options">
     <div class="row between">
       <h3 style="margin:0">خيارات التنظيف والتنسيق</h3>
       <div class="row">
-        <button type="button" class="btn sm" id="dc-quick">تنظيف سريع</button>
+        <button type="button" class="btn sm" id="dc-quick">⚡ تنظيف سريع</button>
         <button type="button" class="btn secondary sm" id="dc-reset">إلغاء كل الخيارات</button>
       </div>
     </div>
@@ -44,13 +53,13 @@
 
     <div class="dc-groups">
       <fieldset class="dc-group">
-        <legend>الفراغات</legend>
+        <legend><i class="dc-gi g-empty" aria-hidden="true">⌫</i>الفراغات</legend>
         <label class="check"><input type="checkbox" data-dc="drop_empty_rows"> حذف الصفوف الفارغة تمامًا</label>
         <label class="check"><input type="checkbox" data-dc="drop_empty_cols"> حذف الأعمدة الفارغة تمامًا</label>
       </fieldset>
 
       <fieldset class="dc-group">
-        <legend>التكرارات</legend>
+        <legend><i class="dc-gi g-dup" aria-hidden="true">⧉</i>التكرارات</legend>
         <div class="seg dc-seg" role="radiogroup" aria-label="حذف التكرارات">
           <label><input type="radio" name="dc-dedupe" value="none" data-dc="dedupe" checked><span>إبقاء الكل</span></label>
           <label><input type="radio" name="dc-dedupe" value="row" data-dc="dedupe"><span>الصف كاملًا</span></label>
@@ -64,7 +73,7 @@
       </fieldset>
 
       <fieldset class="dc-group">
-        <legend>النصوص والأرقام</legend>
+        <legend><i class="dc-gi g-text" aria-hidden="true">Aa</i>النصوص والأرقام</legend>
         <label class="check"><input type="checkbox" data-dc="trim"> إزالة المسافات في بداية النص ونهايته</label>
         <label class="check"><input type="checkbox" data-dc="collapse"> توحيد المسافات المكررة داخل النص</label>
         <label class="field">صيغة الأرقام

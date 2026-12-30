@@ -55,10 +55,13 @@
       <label class="field">تحت العنوان (سطر لكل معلومة)<textarea id="sl-subtitle" rows="2" maxlength="400" placeholder="إعداد: أ. …&#10;الصف الثالث المتوسط"></textarea></label>
     </div>
   </div>
+  <div class="sl-desk">
+  <nav class="sl-strip" id="sl-strip" aria-label="الشرائح"></nav>
+  <div class="sl-desk-main">
   <div id="sl-slides"></div>
   <div class="eb-empty" id="sl-empty">ابدأ بإضافة شريحة، أو الصق محتوى جاهزًا.</div>
   <div class="eb-add" role="group" aria-label="إضافة شريحة">
-    {% for k, label in sl_kinds.items() %}<button type="button" class="btn secondary" data-sl-add="{{ k }}">+ {{ label }}</button>{% endfor %}
+    {% for k, label in sl_kinds.items() %}<button type="button" class="btn secondary sl-add-k" data-sl-add="{{ k }}"><span class="sl-add-ico" aria-hidden="true"></span>+ {{ label }}</button>{% endfor %}
     <button type="button" class="btn secondary" id="sl-paste-open" aria-expanded="false" aria-controls="sl-paste">لصق محتوى جاهز</button>
   </div>
   <div class="sl-paste hidden" id="sl-paste">
@@ -73,6 +76,8 @@
     <span class="muted" id="sl-saved" aria-live="polite"></span>
   </div>
   <div id="sl-error"></div>
+  </div>
+  </div>
 </div>
 
 <div class="card hidden" id="sl-result">
@@ -108,6 +113,7 @@
         <button type="button" class="btn secondary sm" data-act="remove">حذف</button>
       </div>
     </header>
+    <div class="sl-face">
     <label class="field">عنوان الشريحة<span class="eb-with-mic"><input type="text" maxlength="{{ sl_limits.title }}" data-f="title"></span></label>
     <div class="sl-body">
       <label class="field sl-points">النقاط (سطر لكل نقطة)<span class="eb-with-mic"><textarea rows="4" data-f="points" data-dict-lines="1"></textarea></span></label>
@@ -119,6 +125,7 @@
           <button type="button" class="btn secondary sm hidden" data-act="no-image">إزالة</button>
         </div>
       </div>
+    </div>
     </div>
     <details class="sl-notes-box"><summary>ملاحظات المتحدث (لا تظهر في العرض)</summary>
       <span class="eb-with-mic"><textarea rows="2" maxlength="{{ sl_limits.notes }}" data-f="notes" aria-label="ملاحظات المتحدث"></textarea></span>
