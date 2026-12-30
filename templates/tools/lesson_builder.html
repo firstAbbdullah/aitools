@@ -42,29 +42,28 @@
 </div>
 
 <div id="lb-result" class="hidden">
-  <div class="card no-print">
-    <div class="row between">
-      <div class="chips" id="lb-summary"></div>
-      <div class="row">
-        <button class="btn secondary dl" data-lb-export="pptx">PowerPoint</button>
-        <button class="btn dl" data-lb-export="pdf">PDF الأسئلة والإجابات</button>
-        <button class="btn secondary dl" data-lb-export="kahoot">Kahoot</button>
-        <button class="btn secondary dl" data-lb-export="quizizz">Quizizz</button>
-        <button class="btn secondary dl" data-lb-export="wordwall">Wordwall</button>
-      </div>
+  <div class="lb-top no-print">
+    <div class="lb-board" id="lb-summary"></div>
+    <div class="lb-out">
+      <span class="lb-out-l">نزّله:</span>
+      <button class="btn secondary dl lb-ex" data-lb-export="pptx"><i class="lb-fmt f-ppt">PPT</i>عرض PowerPoint</button>
+      <button class="btn secondary dl lb-ex" data-lb-export="pdf"><i class="lb-fmt f-pdf">PDF</i>الأسئلة والإجابات</button>
+      <button class="btn secondary dl lb-ex" data-lb-export="kahoot"><i class="lb-fmt f-xls">XLS</i>مسابقة Kahoot</button>
+      <button class="btn secondary dl lb-ex" data-lb-export="quizizz"><i class="lb-fmt f-xls">XLS</i>Quizizz</button>
+      <button class="btn secondary dl lb-ex" data-lb-export="wordwall"><i class="lb-fmt f-xls">XLS</i>Wordwall</button>
     </div>
     <div id="lb-warnings"></div>
-    <div id="lb-lessons" class="muted" style="margin-top:10px"></div>
-    <p class="muted" style="margin:10px 0 0">جميع الحقول قابلة للتعديل، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
+    <div id="lb-lessons" class="lb-lessons"></div>
+    <p class="muted lb-edit-note">كل شي هنا تقدر تعدّله، وتعديلاتك تطلع في الملفات لما تنزّلها.</p>
     <p class="smart-foot hidden" id="lb-smart-foot">أُعدّ هذا المحتوى بمساعدة الذكاء الاصطناعي من نص الكتاب؛ راجع الأسئلة وإجاباتها قبل التنزيل.</p>
   </div>
-  <div class="tabs no-print" role="tablist">
-    <button class="tab active" data-tab="questions">بنك الأسئلة والإجابات</button>
-    <button class="tab" data-tab="slides">شرائح العرض التقديمي</button>
-    <button class="tab" data-tab="quiz">المسابقات التفاعلية</button>
-    <button class="tab" data-tab="strategies">استراتيجيات التدريس</button>
+  <div class="tabs lb-tabs no-print" role="tablist">
+    <button class="tab active" data-tab="questions">بنك الأسئلة <em data-n="questions"></em></button>
+    <button class="tab" data-tab="slides">الشرائح <em data-n="slides"></em></button>
+    <button class="tab" data-tab="quiz">المسابقة <em data-n="quiz"></em></button>
+    <button class="tab" data-tab="strategies">الاستراتيجيات <em data-n="strategies"></em></button>
   </div>
-  <div class="card tab-body" id="lb-tab-body"></div>
+  <div class="card tab-body lb-body" id="lb-tab-body"></div>
 </div>
 <script>const LESSON_MAX_PAGES = {{ lesson_max_pages }};</script>
 <script src="{{ static_url('js/lesson_builder.js') }}" defer></script>

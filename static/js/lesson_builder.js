@@ -111,11 +111,18 @@
   function renderHeader() {
     const p = state.pack;
     const count = p.mcq.length + p.true_false.length + p.short_answer.length;
-    $('lb-summary').innerHTML = `<span class="chip">الأسئلة<b>${count}</b></span><span class="chip">الشرائح<b>${p.slides.length}</b></span>
-      <span class="chip">المسابقات<b>${p.quiz.length}</b></span><span class="chip">الاستراتيجيات<b>${p.strategies.length}</b></span>`;
+    const title = $('lb-title').value.trim() || p.lessons?.[0]?.title || 'درس جديد';
+    const s = $('lb-start').value, e = $('lb-end').value;
+    const lvl = $('lb-level').selectedOptions[0]?.textContent || '';
+    const meta = [s || e ? `من صفحة ${s || 1}${e ? ` إلى ${e}` : ''}` : '', p.meta?.ai || p.lessons.length ? `المستوى ${lvl}` : 'بدأته يدويًا'].filter(Boolean).join(' · ');
+    const n = (v, w) => `<div><b>${v}</b>${w}</div>`;
+    $('lb-summary').innerHTML = `<div class="lb-board-t"><h3>${esc(title)}</h3><p>${esc(meta)}</p></div>
+      <div class="lb-board-n">${n(count, 'سؤال')}${n(p.slides.length, 'شرائح')}${n(p.quiz.length, 'أسئلة مسابقة')}${n(p.strategies.length, 'استراتيجيات')}</div>`;
+    const tn = {questions: count, slides: p.slides.length, quiz: p.quiz.length, strategies: p.strategies.length};
+    document.querySelectorAll('#lb-result [data-n]').forEach(x => x.textContent = tn[x.dataset.n]);
     $('lb-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
     $('lb-smart-foot').classList.toggle('hidden', !p.meta?.ai);
-    $('lb-lessons').innerHTML = p.lessons.length ? '<b>الدروس المستخرجة:</b> ' + p.lessons.map(l => esc(l.title)).join(' • ') : '';
+    $('lb-lessons').innerHTML = p.lessons.length ? '<span class="muted">الدروس اللي لقيناها:</span>' + p.lessons.map(l => `<span>${esc(l.title)}</span>`).join('') : '';
   }
 
   // manual entry: an empty lesson the teacher fills by hand, exported exactly like a generated one
@@ -142,17 +149,17 @@
     const ctl = opts.area
       ? `<textarea rows="${opts.rows || 2}" ${attrs}>${esc(v)}</textarea>`
       : `<input type="text" value="${esc(v)}" ${attrs}>`;
-    return `<label class="field ${opts.full ? 'full-row' : ''}">${label}${ctl}</label>`;
+    return `<label class="field ${opts.full ? 'full-row' : ''} ${opts.cls || ''}">${label}${ctl}</label>`;
   };
   const select = (label, path, value, items, type) => `<label class="field">${label}<select data-path="${path}" data-type="${type}">${
     items.map(([v, t]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   const AGAIN = ['mcq', 'true_false', 'short_answer', 'quiz'];
-  const item = (title, path, body) => {
+  const item = (title, path, body, cls = '') => {
     const [list, idx] = path.split('.'), it = state.pack[list]?.[+idx] || {};
     const src = it.page ? ` <span class="q-src">من صفحة ${it.page}</span>` : '';
     const again = state.pack.meta?.ai && state.pack.meta?.ai_ref && AGAIN.includes(list)
       ? `<button type="button" class="btn secondary sm" data-again="${path}">↻ سؤال آخر</button>` : '';
-    return `<div class="edit-item"><div class="edit-head"><b>${title}${src}</b>
+    return `<div class="edit-item ${cls}"><div class="edit-head"><b>${title}${src}</b>
     <span class="q-acts">${again}<button type="button" class="btn secondary sm" data-del="${path}">حذف</button></span></div><div class="edit-grid">${body}</div></div>`;
   };
   const textOf = q => q.question || q.statement || '';
@@ -173,26 +180,27 @@
   const VIEWS = {
     questions: p => `<h3>أسئلة الاختيار من متعدد (${p.mcq.length})</h3>${p.mcq.map((q, i) => item(`سؤال ${i + 1}`, `mcq.${i}`,
         field('السؤال', `mcq.${i}.question`, q.question, {area: true, full: true}) +
-        q.options.map((o, k) => field(`الخيار (${LETTERS[k]})`, `mcq.${i}.options.${k}`, o)).join('') +
+        q.options.map((o, k) => field(`الخيار (${LETTERS[k]})`, `mcq.${i}.options.${k}`, o, {cls: `lb-op${k === +q.answer_index ? ' lb-ok' : ''}`})).join('') +
         select('الإجابة الصحيحة', `mcq.${i}.answer_index`, q.answer_index, q.options.map((o, k) => [k, `(${LETTERS[k]}) ${o}`]), 'int') +
-        field('شرح الإجابة', `mcq.${i}.explanation`, q.explanation, {area: true, full: true}))).join('')}${addBtn('mcq', 'سؤال اختيار من متعدد')}
+        field('شرح الإجابة', `mcq.${i}.explanation`, q.explanation, {area: true, full: true, cls: 'lb-why'}), 'lb-q')).join('')}${addBtn('mcq', 'سؤال اختيار من متعدد')}
       <h3 style="margin-top:24px">صواب أم خطأ (${p.true_false.length})</h3>${p.true_false.map((q, i) => item(`عبارة ${i + 1}`, `true_false.${i}`,
         field('العبارة', `true_false.${i}.statement`, q.statement, {area: true, full: true}) +
         select('الإجابة', `true_false.${i}.answer`, q.answer, [[true, 'صح'], [false, 'خطأ']], 'bool') +
-        field('شرح الإجابة', `true_false.${i}.explanation`, q.explanation))).join('')}${addBtn('true_false', 'عبارة صواب أم خطأ')}
+        field('شرح الإجابة', `true_false.${i}.explanation`, q.explanation, {cls: 'lb-why'}), 'lb-q')).join('')}${addBtn('true_false', 'عبارة صواب أم خطأ')}
       <h3 style="margin-top:24px">أسئلة قصيرة (${p.short_answer.length})</h3>${p.short_answer.map((q, i) => item(`سؤال ${i + 1}`, `short_answer.${i}`,
         field('السؤال', `short_answer.${i}.question`, q.question, {area: true, full: true}) +
-        field('الإجابة', `short_answer.${i}.answer`, q.answer, {area: true, full: true, rows: 3}))).join('')}${addBtn('short_answer', 'سؤال قصير')}`,
-    slides: p => p.slides.map((s, i) => item(`الشريحة ${i + 1}`, `slides.${i}`,
-        field('عنوان الشريحة', `slides.${i}.title`, s.title, {full: true}) +
-        field('النقاط (نقطة في كل سطر)', `slides.${i}.bullets`, s.bullets, {area: true, full: true, rows: 5, type: 'lines'}) +
-        field('ملاحظات الشرح للمعلم', `slides.${i}.notes`, s.notes, {area: true, full: true, rows: 3}))).join('') + addBtn('slides', 'شريحة'),
+        field('الإجابة', `short_answer.${i}.answer`, q.answer, {area: true, full: true, rows: 3, cls: 'lb-why'}), 'lb-q')).join('')}${addBtn('short_answer', 'سؤال قصير')}`,
+    slides: p => `<div class="lb-slides">${p.slides.map((s, i) => item(`الشريحة ${i + 1}`, `slides.${i}`,
+        `<div class="lb-slide full-row">${field('عنوان الشريحة', `slides.${i}.title`, s.title, {full: true, cls: 'lb-st'}) +
+        field('النقاط (نقطة في كل سطر)', `slides.${i}.bullets`, s.bullets, {area: true, full: true, rows: 4, type: 'lines', cls: 'lb-sb'})}<span class="lb-sno">${i + 1}</span></div>` +
+        field('ملاحظات الشرح للمعلم', `slides.${i}.notes`, s.notes, {area: true, full: true, rows: 2, cls: 'lb-note'}), 'lb-s')).join('')}
+        <button type="button" class="lb-slide-add" data-add="slides">+ شريحة</button></div>`,
     quiz: p => `<p class="muted">جاهزة للتصدير إلى Kahoot و Quizizz و Wordwall. السؤال حتى 120 حرفًا والخيار حتى 75 حرفًا.</p>` +
       p.quiz.map((q, i) => item(`سؤال ${i + 1}`, `quiz.${i}`,
         field('السؤال', `quiz.${i}.question`, q.question, {full: true, max: 120}) +
-        q.options.map((o, k) => field(`الخيار ${k + 1}`, `quiz.${i}.options.${k}`, o, {max: 75})).join('') +
+        `<div class="lb-g4 full-row">${q.options.map((o, k) => field(`${['▲', '◆', '●', '■'][k] || ''} الخيار ${k + 1}`, `quiz.${i}.options.${k}`, o, {max: 75, cls: `lb-g lb-g${k}${k + 1 === +q.correct ? ' lb-ok' : ''}`})).join('')}</div>` +
         select('الإجابة الصحيحة', `quiz.${i}.correct`, q.correct, q.options.map((o, k) => [k + 1, `${k + 1}: ${o}`]), 'int') +
-        select('الوقت (ثانية)', `quiz.${i}.time`, q.time, TIMES.map(t => [t, t]), 'int'))).join('') + addBtn('quiz', 'سؤال مسابقة'),
+        select('الوقت (ثانية)', `quiz.${i}.time`, q.time, TIMES.map(t => [t, t]), 'int'), 'lb-game')).join('') + addBtn('quiz', 'سؤال مسابقة'),
     strategies: p => p.strategies.length ? p.strategies.map((s, i) => item(`${esc(s.name)} — <span class="muted">${esc(s.lesson_title)}</span>`, `strategies.${i}`,
         `<div class="full-row muted">${esc(s.category || '')}</div>` +
         field('الدرس', `strategies.${i}.lesson_title`, s.lesson_title) +
@@ -200,7 +208,7 @@
         field('سبب اختيار الاستراتيجية لهذا الدرس', `strategies.${i}.reason`, s.reason, {area: true, full: true, rows: 3}) +
         field('الأدوات اللازمة (أداة في كل سطر)', `strategies.${i}.tools`, s.tools, {area: true, full: true, rows: 3, type: 'lines'}) +
         field('خطوات التنفيذ (خطوة في كل سطر)', `strategies.${i}.steps`, s.steps, {area: true, full: true, rows: 7, type: 'lines'}) +
-        field('المهمة الختامية للتحقق من الفهم', `strategies.${i}.closing_task`, s.closing_task, {area: true, full: true, rows: 2}))).join('')
+        field('المهمة الختامية للتحقق من الفهم', `strategies.${i}.closing_task`, s.closing_task, {area: true, full: true, rows: 2, cls: 'lb-end'}), 'lb-strat')).join('')
       : '<p class="muted">لا توجد استراتيجيات مقترحة.</p>',
   };
 
@@ -208,6 +216,7 @@
     $('lb-tab-body').innerHTML = VIEWS[state.tab](state.pack);
   }
 
+  $('lb-title').addEventListener('input', () => { if (state.pack) renderHeader(); });
   function setPath(path, raw, type) {
     const keys = path.split('.');
     let obj = state.pack;
@@ -220,7 +229,7 @@
     const p = e.target.dataset.path;
     if (!p) return;
     setPath(p, e.target.value, e.target.dataset.type);
-    if (/options\.\d+$/.test(p)) render();
+    if (/options\.\d+$|answer_index$|\.correct$/.test(p)) render();
   });
   const BLANK = {
     mcq: () => ({question: '', options: ['', '', '', ''], answer_index: 0, explanation: ''}),
