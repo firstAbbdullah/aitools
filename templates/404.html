@@ -1,14 +1,19 @@
 {% extends "base.html" %}
 {% block title %}الصفحة غير موجودة — منجزي{% endblock %}
 {% block content %}
-  <section class="notfound">
-    <p class="notfound-code" aria-hidden="true">٤٠٤</p>
-    <h1>لم نجد هذه الصفحة</h1>
-    <p class="muted">ربما تغيّر الرابط أو كُتب خطأ. ابدأ من الصفحة الرئيسية أو ابحث عن الأداة التي تريدها.</p>
-    <div class="row notfound-go">
+  <section class="nf">
+    <div class="nf-board">
+      <p class="nf-code" aria-hidden="true"><span>٤</span><span class="q">؟</span><span>٤</span></p>
+      <span class="nf-smudge" aria-hidden="true"></span>
+      <h1>لم نجد هذه الصفحة</h1>
+      <p>كأن أحدًا مسحها من السبورة. ربما تغيّر الرابط أو كُتب خطأ، ابدأ من الرئيسية أو ابحث عن الأداة.</p>
+    </div>
+    <div class="nf-ledge" aria-hidden="true"><span class="c"></span><span class="c y"></span><span class="e"></span></div>
+    <div class="nf-go">
       <a class="btn" href="/">{{ icon("grid", 16) }} الصفحة الرئيسية</a>
       <a class="btn secondary" href="/classes">صفوفي</a>
       <a class="btn secondary" href="/portfolio">ملف الإنجاز</a>
+      <button type="button" class="btn secondary" data-open-palette>{{ icon("search", 16) }} ابحث عن أداة</button>
     </div>
   </section>
 {% endblock %}
