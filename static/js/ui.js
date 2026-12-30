@@ -184,6 +184,8 @@
   }
   document.querySelectorAll('.tool-card[data-tool]').forEach(card => card.addEventListener('click', () => openTool(card.dataset.tool)));
   document.querySelectorAll('[data-tool-tab]').forEach(tab => tab.addEventListener('click', () => openTool(tab.dataset.toolTab, {scroll: false})));
+  // home: the things on the teacher's desk open their tools
+  document.querySelectorAll('[data-desk-tool]').forEach(b => b.addEventListener('click', () => openTool(b.dataset.deskTool)));
   $('ws-close')?.addEventListener('click', () => closeTool());
   document.querySelector('.ws-tabs')?.addEventListener('keydown', e => {
     if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;

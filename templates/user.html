@@ -33,41 +33,89 @@
 {#- wide, narrow, narrow, wide… and the last of an odd count across the row; ui.js redoes it for the cards shown -#}
 {%- macro grid_at(pos, total) %}{% if pos == total and total % 2 %}g-full{% elif pos % 4 in (0, 1) %}g-wide{% else %}g-narrow{% endif %}{% endmacro -%}
 {%- set ext_labels = {".xlsx": "Excel", ".xls": "Excel", ".pdf": "PDF", ".png": "صورة", ".jpg": "صورة", ".jpeg": "صورة", ".webp": "صورة", ".csv": "CSV", ".docx": "Word", ".doc": "Word", ".pptx": "PowerPoint", ".ppt": "PowerPoint"} -%}
-{% if not user %}
-<section class="landing no-print" aria-labelledby="landing-title">
-  <div class="ld-main">
-    <p class="kicker">للمعلم والمتدرب والمدرسة</p>
-    <h1 id="landing-title">ملف إنجازك جاهز، وصفوفك منظّمة، في مكان واحد.</h1>
-    <p class="lead">ارفع شواهدك على عناصر تقييم الأداء الأحد عشر طوال السنة، وشارك ملفك برابط ورمز QR، وأدر صفوفك وغيابها ودرجاتها وشهاداتها، ثم صدّر كل شيء PDF أو Word أو Excel بهوية مدرستك.</p>
-    <div class="row ld-acts">
-      <button type="button" class="btn" data-open-login="user">ابدأ مجانًا</button>
-      <a class="btn secondary" href="/portfolio/school">جرّب ملف الإنجاز</a>
-      <a class="btn ghost" href="#tools-title">تصفّح الأدوات</a>
+{#- The home page opens on a classroom: the board says what the site does, and each thing on the teacher's desk opens
+    its tool (a tool the site has switched off is left off the desk). -#}
+{%- set tool_ids = tools | map(attribute="id") | list -%}
+<section class="room no-print" aria-labelledby="{{ 'mast-title' if user else 'landing-title' }}">
+  <div class="board">
+    <p class="board-date" id="today-line"></p>
+    <div class="mast-main board-text">
+      {% if user %}
+      <h1 id="mast-title">أهلًا {{ first_name }}، ماذا ننجز اليوم؟</h1>
+      <p class="lead">كل ما على مكتبك له أداة هنا: اضغط على ما تحتاجه، ويصلك الملف بهوية مدرستك جاهزًا للطباعة.</p>
+      {% else %}
+      <h1 id="landing-title">ملف إنجازك جاهز، وصفوفك منظّمة، في مكان واحد.</h1>
+      <p class="lead">ارفع شواهدك، وأدر صفوفك وغيابها ودرجاتها، وجهّز اختباراتك، ثم صدّر كل شيء PDF أو Word أو Excel بهوية مدرستك.</p>
+      <div class="row board-acts">
+        <button type="button" class="btn chalk" data-open-login="user">ابدأ مجانًا</button>
+        <a class="btn chalk-line" href="/portfolio/school">جرّب ملف الإنجاز</a>
+      </div>
+      {% endif %}
+      <button type="button" class="quick-search" data-open-palette>
+        {{ icon("search", 20) }}<span>ابحث عن أداة أو صفحة وانتقل إليها مباشرة</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+      </button>
+      {% if not user %}<p class="board-note">بدون بطاقة. تقدر تستخدم الأدوات كزائر، والحساب يحفظ ملفاتك. <a href="/pricing">الباقات والأسعار</a></p>{% endif %}
     </div>
-    <p class="muted ld-note">بدون بطاقة. تقدر تستخدم الأدوات كزائر، والحساب يحفظ ملفاتك. <a href="/pricing">الباقات والأسعار</a></p>
+    <svg class="board-art" viewBox="0 0 360 262" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <g class="chalk-line-art">
+        <path d="M30 30l100-5 5 130-102 5z"/><path d="M48 52h56M48 76h66M48 100h48M48 124h60"/>
+        <path class="chalk-y" d="M116 98l5 5 10-12"/>
+        <path d="M150 90c24-12 46-12 66 2" stroke-dasharray="2 9"/><path d="M208 82l10 10-13 5"/>
+        <path d="M232 22h110v150H232z"/><path d="M242 34h90v26h-90zM272 34v26M302 34v26"/>
+        <path d="M246 78h80M246 96h70M246 114h76M246 132h56"/>
+        <circle cx="290" cy="222" r="20"/><path class="chalk-y chalk-thick" d="M290 202a20 20 0 0 1 19 26"/>
+      </g>
+      <g class="chalk-words"><text x="82" y="186">أسئلتك</text><text x="287" y="196">ورقة للطباعة</text><text x="290" y="258">نتائج الصف</text></g>
+    </svg>
   </div>
-  <ul class="ld-feats">
-    <li><span class="ld-ico">{{ icon("portfolio", 22) }}</span><b>ملف الإنجاز</b><span>مرتب على العناصر الأحد عشر، بغلاف وفهرس، ورابط وQR للمقيّم، وشواهد تضيفها من جوالك.</span></li>
-    <li><span class="ld-ico">{{ icon("grid", 22) }}</span><b>صفوفي</b><span>كشف الطلاب، والغياب، والدرجات، وشهادات الشكر، والاختيار العشوائي، وتوزيع المنهج.</span></li>
-    <li><span class="ld-ico">{{ icon("shield", 22) }}</span><b>للمدرسة والمعهد</b><span>المدير يجهّز الصفوف ويرسلها للمعلمين، وجداولهم، وتقويم واحد للجميع.</span></li>
-    <li><span class="ld-ico">{{ icon("file", 22) }}</span><b>أدوات الملفات</b><span>دمج PDF وضغطه، وتحويل Word وPowerPoint وExcel والصور، بشعارك وألوانه.</span></li>
+  <div class="ledge" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+  <ul class="desk" aria-label="أدوات المكتب">
+    <li><a class="desk-it" href="#tools-title">
+      <svg viewBox="0 0 60 110" aria-hidden="true"><path class="d-ink" d="M18 40l-7-34M30 40V0M41 40l9-32" stroke-width="5" stroke-linecap="round"/><path class="d-sun" d="M11 6l-2-6M30 0v-6M50 8l3-6" stroke-width="5" stroke-linecap="round"/><rect class="d-paper" x="6" y="38" width="48" height="70" rx="8"/></svg>
+      <span>كل الأدوات</span></a></li>
+    {% if "lesson_builder" in tool_ids %}<li><button type="button" class="desk-it" data-desk-tool="lesson_builder">
+      <svg viewBox="0 0 120 110" aria-hidden="true"><rect class="d-ink-f" x="56" y="70" width="8" height="38"/><rect class="d-paper" x="8" y="14" width="104" height="62" rx="6"/><rect class="d-sky-f" x="20" y="26" width="44" height="8" rx="4"/><rect class="d-line" x="20" y="44" width="58" height="6" rx="3"/><rect class="d-line" x="20" y="56" width="40" height="6" rx="3"/><circle class="d-sun-f" cx="92" cy="50" r="11"/></svg>
+      <span>مُعدّ الدروس</span></button></li>{% endif %}
+    <li><a class="desk-it" href="/classes">
+      <svg viewBox="0 0 60 110" aria-hidden="true"><rect class="d-ink-f" x="3" y="30" width="54" height="78" rx="9"/><rect fill="#fff" x="9" y="38" width="42" height="56" rx="4"/><g class="d-ink-f"><rect x="14" y="44" width="13" height="13"/><rect x="33" y="44" width="13" height="13"/><rect x="14" y="63" width="13" height="13"/><rect x="34" y="64" width="5" height="5"/><rect x="41" y="71" width="5" height="5"/><rect x="17" y="81" width="26" height="5"/></g></svg>
+      <span>الاختبار بالجوال</span></a></li>
+    <li><a class="desk-it" href="/classes">
+      <svg viewBox="0 0 96 112" aria-hidden="true"><rect class="d-sun-f d-edge" x="2" y="6" width="92" height="104" rx="8"/><rect class="d-ink-f" x="30" y="0" width="36" height="16" rx="5"/><rect fill="#fff" x="14" y="22" width="68" height="80" rx="4"/><g class="d-leaf" stroke-width="3" fill="none"><path d="M22 38l4 4 7-8"/><path d="M22 60l4 4 7-8"/><path d="M22 82l4 4 7-8"/></g><g class="d-line"><rect x="40" y="36" width="34" height="6" rx="3"/><rect x="40" y="58" width="30" height="6" rx="3"/><rect x="40" y="80" width="36" height="6" rx="3"/></g></svg>
+      <span>صفوفي</span></a></li>
+    <li><a class="desk-it" href="/portfolio" data-recent="portfolio">
+      <svg viewBox="0 0 100 118" aria-hidden="true"><rect class="d-leaf-f d-edge" x="2" y="2" width="96" height="114" rx="8"/><rect fill="#1C2B45" opacity=".25" x="14" y="2" width="10" height="114"/><rect fill="#fff" x="34" y="26" width="50" height="30" rx="4"/><path class="d-leaf" d="M46 48l8-10 8 6 10-12" stroke-width="3" fill="none"/></svg>
+      <span>ملف الإنجاز</span></a></li>
+    {% if "exam_builder" in tool_ids %}<li><button type="button" class="desk-it" data-desk-tool="exam_builder">
+      <svg viewBox="0 0 136 112" aria-hidden="true"><rect class="d-paper" x="4" y="6" width="120" height="102" rx="6" transform="rotate(-6 64 57)"/><rect class="d-paper" x="12" y="8" width="120" height="102" rx="6"/><rect class="d-ink-f" x="26" y="20" width="60" height="8" rx="4"/><g class="d-line"><rect x="26" y="44" width="74" height="7" rx="3"/><rect x="26" y="64" width="62" height="7" rx="3"/><rect x="26" y="84" width="70" height="7" rx="3"/></g><g class="d-ink" fill="none" stroke-width="3"><circle cx="114" cy="48" r="6"/><circle cx="114" cy="68" r="6"/><circle cx="114" cy="88" r="6"/></g><circle class="d-leaf-f" cx="114" cy="68" r="6"/></svg>
+      <span>معد الأسئلة</span></button></li>{% endif %}
+    {% if "pdf_merge" in tool_ids %}<li><button type="button" class="desk-it" data-desk-tool="pdf_merge">
+      <svg viewBox="0 0 84 100" aria-hidden="true"><rect class="d-paper" x="14" y="10" width="66" height="84" rx="5" transform="rotate(8 47 52)"/><rect class="d-paper" x="6" y="12" width="66" height="84" rx="5"/><rect class="d-sky-f" x="16" y="66" width="36" height="17" rx="3"/><text x="34" y="79" class="d-pdf">PDF</text></svg>
+      <span>ملفات PDF</span></button></li>{% endif %}
   </ul>
 </section>
-{% endif %}
-<section class="masthead no-print" aria-labelledby="mast-title">
-  <div class="mast-main">
-    <p class="kicker" id="today-line">مكتب العمل اليومي</p>
-    {% if user %}<h1 id="mast-title">أهلًا {{ first_name }}، ماذا ننجز اليوم؟</h1>{% else %}<h2 id="mast-title" class="mast-h">من الملف الخام إلى ورقة جاهزة للطباعة.</h2>{% endif %}
-    <p class="lead">اختر أداة، ارفع ملفك، راجع النتيجة، ثم حمّلها PDF أو Excel أو Word.</p>
-    <button type="button" class="quick-search" data-open-palette>
-      {{ icon("search", 20) }}<span>ابحث عن أداة أو صفحة وانتقل إليها مباشرة</span><span class="st-keys"><kbd>Ctrl</kbd><kbd>K</kbd></span>
-    </button>
-    {% if user and not (user.full_name and user.organization and profile.logo_url) %}
+
+<section class="day no-print" aria-label="يومك">
+  <div class="day-main">
+    {% if user %}
+    <div class="tt-today hidden" id="tt-today">
+      <header class="section-head"><h2>جدولك اليوم</h2><a class="section-link" href="/classes#schedule">جدول حصصي</a></header>
+      <ol class="tt-list" id="tt-list"></ol>
+    </div>
+    {% if not (user.full_name and user.organization and profile.logo_url) %}
     {%- set miss = [] %}{% if not user.full_name %}{% set _ = miss.append("الاسم") %}{% endif %}{% if not user.organization %}{% set _ = miss.append("الجهة") %}{% endif %}{% if not profile.logo_url %}{% set _ = miss.append("الشعار") %}{% endif %}
     <p class="id-slim">{{ icon("id", 16) }}<span>هويتك ناقصة: أضف {{ miss | join(" و") }} لتظهر في كل ملف تصدّره.</span><a href="/profile">إكمال</a></p>
     {% endif %}
+    {% endif %}
     {# the tools opened last, kept on this device (ui.js); empty on a first visit, so nothing shows #}
     <div class="recent hidden" id="recent"><b>آخر ما استخدمت</b><div class="recent-list" id="recent-list"></div></div>
+    {% if not user %}
+    <ul class="ld-feats">
+      <li><span class="ld-ico">{{ icon("portfolio", 22) }}</span><b>ملف الإنجاز</b><span>مرتب على العناصر الأحد عشر، بغلاف وفهرس، ورابط وQR للمقيّم، وشواهد تضيفها من جوالك.</span></li>
+      <li><span class="ld-ico">{{ icon("grid", 22) }}</span><b>صفوفي</b><span>كشف الطلاب، والغياب، والدرجات، وشهادات الشكر، والاختبارات القصيرة من الجوال.</span></li>
+      <li><span class="ld-ico">{{ icon("shield", 22) }}</span><b>للمدرسة والمعهد</b><span>المدير يجهّز الصفوف ويرسلها للمعلمين، وجداولهم، وتقويم واحد للجميع.</span></li>
+      <li><span class="ld-ico">{{ icon("file", 22) }}</span><b>أدوات الملفات</b><span>دمج PDF وضغطه، وتحويل Word وPowerPoint وExcel والصور، بشعارك وألوانه.</span></li>
+    </ul>
+    {% endif %}
   </div>
   <aside class="mast-side{{ ' mast-side-user' if user else '' }}" aria-label="حالة الحساب">
     {% if user %}

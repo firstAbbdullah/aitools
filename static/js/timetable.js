@@ -82,12 +82,31 @@
     }, Math.max(0, wait));
   }
 
+  // the home page: today's periods, the one now marked (none set: the box stays hidden and «آخر ما استخدمت» shows alone)
+  function today() {
+    const box = document.getElementById('tt-today'), list = document.getElementById('tt-list');
+    const tt = state && state.timetable;
+    if (!box || !list) return;
+    if (!tt || !Object.keys(tt.cells || {}).length) { box.classList.add('hidden'); return; }
+    const now = new Date(), day = now.getDay(), t = now.getHours() * 60 + now.getMinutes();
+    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const off = day > 4 || (state.holidays || []).some(([a, b]) => a <= iso && iso <= b);
+    const name = id => (state.grades.find(g => g.id === id) || {}).name || '';
+    const rows = off ? [] : tt.periods.map((p, i) => ({i, ...p, cell: tt.cells[`${day}-${i}`]})).filter(p => p.cell);
+    list.innerHTML = rows.length ? rows.map(p => {
+      const cls = mins(p.start) <= t && t < mins(p.end) ? 'tt-now' : mins(p.end) <= t ? 'tt-past' : '';
+      const sub = [`الحصة ${ORD[p.i] || p.i + 1}`, p.cell.subject, p.cell.room].filter(Boolean).map(esc).join('، ');
+      return `<li class="${cls}"><a href="/classes#g${+p.cell.grade}-attendance"><time>${clock(p.start)}</time><span><span class="tt-g">${esc(name(p.cell.grade))}</span><span class="tt-s">${sub}</span></span>${cls === 'tt-now' ? '<span class="tt-tag">الآن</span>' : ''}</a></li>`;
+    }).join('') : `<li><p class="tt-none">${off ? 'لا حصص اليوم.' : 'ما عندك حصص في هذا اليوم.'}</p></li>`;
+    box.classList.remove('hidden');
+  }
+
   async function start(force) {
     state = await load(force);
-    render(); plan();
+    render(); plan(); today();
   }
   start();
-  setInterval(render, 30000);
+  setInterval(() => { render(); today(); }, 30000);
   setInterval(() => start(), AGE);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); plan(); } });
 
