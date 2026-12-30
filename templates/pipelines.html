@@ -1,15 +1,24 @@
 {% extends "base.html" %}
 {% block title %}مسارات العمل — منجزي{% endblock %}
 {% block content %}
-  <header class="page-head">
-    <div>
-      <p class="kicker">سلاسل الأدوات</p>
-      <h1>مسارات العمل</h1>
-      <p class="muted pl-lead">اختر أدوات المنصة التي تريدها ورتّبها في مسار واحد واحفظه، ثم شغّله على أي ملف بضغطة: مثلًا ترفع درسًا PDF فتحصل على العرض التقديمي وبنك الأسئلة وأنشطة الصف معًا. تعمل الخطوات واحدة تلو الأخرى، وتُحفظ النواتج في «ملفاتي» بهويتك وشعارك المحفوظ.</p>
+  <section class="pg-board pl-board" aria-labelledby="pl-title">
+    <div class="pg-board-text">
+      <h1 id="pl-title">مسارات العمل</h1>
+      <p>رتّب أدوات تشتغل ورا بعض واحفظها مسارًا، ثم شغّله على أي ملف بضغطة: ترفع درسًا PDF وتطلع بعرض وبنك أسئلة وأنشطة معًا. تُحفظ النواتج في «ملفاتي» بهويتك.</p>
+      <div class="pg-board-acts"><button type="button" class="btn chalk sm" id="pl-new">+ مسار جديد</button>
+        <a class="btn chalk-line sm" href="/my-files">{{ icon("folder", 16) }} ملفاتي</a></div>
     </div>
-    <div class="row"><a class="btn secondary sm" href="/my-files">{{ icon("folder", 16) }} ملفاتي</a>
-      <button type="button" class="btn sm" id="pl-new">+ مسار جديد</button></div>
-  </header>
+    <svg class="pl-art" viewBox="0 0 470 170" width="440" aria-hidden="true" fill="none" stroke="#F3F1E7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="392" y="52" width="56" height="70" rx="5"/><path d="M402 72h36M402 84h28M402 96h32"/><text x="420" y="146" fill="#F3F1E7" stroke="none" font-family="Amiri Display, serif" font-size="15" text-anchor="middle">درس PDF</text>
+      <path d="M380 87h-50" stroke-dasharray="7 7"/><path d="M338 79l-10 8 10 8"/>
+      <circle cx="292" cy="87" r="30" stroke="#F2B33D"/><path d="M280 80h24M280 88h18M280 96h22" stroke="#F2B33D"/><text x="292" y="146" fill="#F3F1E7" stroke="none" font-family="Amiri Display, serif" font-size="15" text-anchor="middle">مُعدّ الدروس</text>
+      <path d="M255 87h-40M215 87C190 87 190 30 160 30M215 87h-55M215 87C190 87 190 144 160 144" stroke-dasharray="7 7"/>
+      <rect x="104" y="12" width="50" height="36" rx="4"/><rect x="112" y="20" width="22" height="6" rx="2" stroke="#F2B33D"/><text x="66" y="36" fill="#F3F1E7" stroke="none" font-family="Amiri Display, serif" font-size="15" text-anchor="middle">عرض</text>
+      <rect x="110" y="68" width="38" height="40" rx="4"/><path d="M118 80h22M118 90h16M118 100h20"/><text x="66" y="94" fill="#F3F1E7" stroke="none" font-family="Amiri Display, serif" font-size="15" text-anchor="middle">أسئلة</text>
+      <rect x="104" y="126" width="50" height="36" rx="4"/><circle cx="118" cy="144" r="5" stroke="#F2B33D"/><circle cx="138" cy="144" r="5"/><text x="66" y="150" fill="#F3F1E7" stroke="none" font-family="Amiri Display, serif" font-size="15" text-anchor="middle">أنشطة</text>
+    </svg>
+  </section>
+  <div class="pg-ledge" aria-hidden="true"></div>
 
   <section class="card" id="pl-saved" aria-labelledby="pl-saved-title">
     <div class="row between"><h2 id="pl-saved-title">مساراتي</h2><span class="badge" id="pl-count">0</span></div>
@@ -133,15 +142,32 @@
     return `<span class="pl-chip src">${esc(SRC[def.source])}</span>` + def.steps.map(s =>
       `<span class="pl-arrow" aria-hidden="true">←</span><span class="pl-chip ${cat.steps[s.type]?.save ? 'save' : ''}">${esc(cat.steps[s.type]?.label || s.type)}${saves(s) ? ` <b>${saves(s)}</b>` : ''}</span>`).join('');
   }
+  // a saved pipeline as a track: the file going in, a station per step, and what is kept in «ملفاتي» at the end
+  const ICO = {
+    pdf: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/>', table: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/>',
+    tool: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>', step: '<path d="M4 7h16M7 12h10M10 17h4"/>',
+    out: '<path d="M3 7h6l2 2h10v10H3z"/>'};
+  const svg = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
+  const TONE = ['#C9921F', '#2F8A68', '#B4533A', '#2F6E9E', '#1F3A32'];
+  function rail(def) {
+    let t = 0;
+    const kept = def.steps.filter(s => cat.steps[s.type]?.save).length;
+    return `<li class="pl-st in ${def.source === 'table' ? 'tbl' : ''}"><i>${svg(def.source === 'table' ? 'table' : 'pdf')}</i><span>${esc(SRC[def.source])}</span></li>`
+      + def.steps.map(s => {
+        const st = cat.steps[s.type] || {}, tool = isTool(st);
+        return `<li class="pl-st" style="--c:${tool ? TONE[t++ % TONE.length] : '#6E675D'}"><i>${svg(tool ? 'tool' : 'step')}</i><span>${esc(st.label || s.type)}${saves(s) ? ` <b>${saves(s)}</b>` : ''}</span></li>`;
+      }).join('')
+      + `<li class="pl-st fin"><i>${svg('out')}</i><span>${kept ? (kept === 1 ? 'ملف واحد' : kept === 2 ? 'ملفان' : `${kept} ملفات`) : 'بلا ملفات'}</span></li>`;
+  }
   function render() {
     $('pl-count').textContent = items.length;
     $('pl-list').innerHTML = items.map(p => `
       <li class="pl-item" data-id="${p.id}">
         <div class="pl-main"><h3 class="pl-name"><bdi>${esc(p.name)}</bdi></h3>
-          <p class="pl-chain" aria-label="الخطوات">${chain(p.definition)}</p>
-          <p class="muted pl-meta">${p.definition.steps.length} خطوات · ${p.last_run ? 'آخر تشغيل ' + esc(when(p.last_run)) : 'لم يُشغَّل بعد'}</p></div>
+          <p class="muted pl-meta">${p.definition.steps.length} خطوات · يبدأ من ${esc(SRC[p.definition.source])} · ${p.last_run ? 'آخر تشغيل ' + esc(when(p.last_run)) : 'لم يُشغَّل بعد'}</p></div>
+        <ol class="pl-rail" aria-label="الخطوات">${rail(p.definition)}</ol>
         <div class="pl-actions">
-          <button type="button" class="btn sm" data-act="run">تشغيل</button>
+          <button type="button" class="btn sm pl-run-btn" data-act="run">▶ شغّل</button>
           <button type="button" class="btn secondary sm" data-act="edit">تعديل</button>
           <button type="button" class="btn ghost sm" data-act="copy">نسخ</button>
           <button type="button" class="btn ghost sm danger-text" data-act="del">حذف</button>

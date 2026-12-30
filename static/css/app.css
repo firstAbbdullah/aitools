@@ -3871,3 +3871,20 @@ tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 }
 @media (max-width:760px){.me-badge{width:auto;transform:none}}
 .me-badge-plan>span{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+/* مسارات العمل: the board with the chalk drawing, each saved pipeline a track of stations */
+.pl-art{max-width:100%;height:auto;opacity:.92}
+@media (max-width:980px){.pl-art{display:none}}
+.pl-list .pl-item{display:grid;grid-template-columns:210px minmax(0,1fr) auto;gap:20px;align-items:center;background:var(--surface);border:1.5px solid var(--line-2);border-radius:14px;padding:16px 20px}
+.pl-list .pl-name{font-family:var(--display);font-size:1.35rem;margin:0 0 2px}
+.pl-rail{list-style:none;margin:0;padding:6px 0;display:flex;align-items:flex-start;position:relative;overflow-x:auto}
+.pl-rail::before{content:"";position:absolute;top:29px;right:30px;left:30px;border-top:3px dashed var(--line-2)}
+.pl-st{--c:#6E675D;position:relative;flex:1 0 92px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:.8rem;text-align:center;color:var(--ink-2);padding:0 4px}
+.pl-st i{width:46px;height:46px;border-radius:50%;background:var(--surface);border:2.5px solid var(--c);color:var(--c);display:grid;place-items:center;font-style:normal}
+.pl-st b{color:var(--second);font-size:.74rem}
+.pl-st.in i{border-radius:10px;background:#A33A2B;border-color:#A33A2B;color:#fff}.pl-st.in.tbl i{background:#1F6B45;border-color:#1F6B45}
+.pl-st.fin i{border-radius:10px;border-color:#2F6E9E;color:#2F6E9E;background:color-mix(in srgb,#2F6E9E 12%,var(--surface))}
+.pl-st.fin span{font-weight:700}
+.pl-list .pl-actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pl-run-btn{font-size:1rem;padding:9px 16px}
+@media (max-width:900px){.pl-list .pl-item{grid-template-columns:1fr}.pl-list .pl-actions{flex-direction:row;flex-wrap:wrap}}
