@@ -109,74 +109,129 @@ def to_excel(plan: dict, logo: bytes | None = None) -> bytes:
     return buf.getvalue()
 
 
+def _short(formatted: str) -> str:
+    """'2026/08/23م' or '1448/03/01هـ' -> '23/8' (day/month in the plan's own calendar)."""
+    try:
+        y, m, d = formatted.rstrip("مهـ").split("/")
+        return f"{int(d)}/{int(m)}"
+    except ValueError:
+        return formatted
+
+
 def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
+    """The whole term in one table: a row per week, holidays marked, about 12 weeks on a landscape page."""
+    from datetime import date, timedelta
+
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+    from curriculum_planner import _off_days, fmt_date
+
     _register_fonts()
     pal = branding.logo_palette(logo, PDF_PALETTE)
-    NAVY, SOFT = pal.primary, pal.soft  # week bars, title and day row follow the logo
+    NAVY, SOFT = pal.primary, pal.soft  # header row, week column and title follow the logo
+    OFF, OFF_INK, ALT = "FCEFD2", "8A5A00", "F7F9FC"
     page_w, _ = landscape(A4)
-    margin = 12 * mm
+    margin = 10 * mm
     width = page_w - 2 * margin
-    col_w = width / 5
+    wk_w = width * 0.15
+    day_w = (width - wk_w) / 5
     hex_ = lambda c: colors.HexColor("#" + c)
+    h, cal = plan["header"], plan["calendar"]
+    weeks, grid = cal["weeks"], plan["grid"]
+    calendar = cal.get("calendar", "gregorian")
     buf = io.BytesIO()
 
-    def footer(canvas, doc):
-        canvas.setFont("Amiri", 9)
-        canvas.setFillColor(hex_(MUTED))
-        canvas.drawCentredString(page_w / 2, 6 * mm, ar(f"صفحة {doc.page}"))
-
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=margin, rightMargin=margin,
-                            topMargin=10 * mm, bottomMargin=12 * mm, title=plan["header"].get("title") or DEFAULT_TITLE)
-    title_st = ParagraphStyle("t", fontName="Amiri-Bold", fontSize=19, leading=28, alignment=1, textColor=hex_(NAVY))
-    sig_st = ParagraphStyle("s", fontName="Amiri-Bold", fontSize=11.5, leading=18, alignment=2, textColor=hex_(pal.secondary))
-
-    def cell(text, font="Amiri", size=10.5, w=col_w - 16):
+    def P(text, font="Amiri", size=10.5, w=day_w - 10, color=INK, align=1):
         lines = _wrap(text or "", font, size, w).split("\n") if text else [""]
-        st = ParagraphStyle(f"c{font}{size}", fontName=font, fontSize=size, leading=size * 1.45, alignment=1)
+        st = ParagraphStyle(f"p{font}{size}{color}{align}", fontName=font, fontSize=size, leading=size * 1.35,
+                            alignment=align, textColor=hex_(color))
         return Paragraph("<br/>".join(escape(l) for l in lines), st)
 
-    story = []
+    foot = " — ".join(x for x in (h["subject"], h["stage"], h["term"]) if x)
+
+    def footer(canvas, doc):
+        canvas.setFont("Amiri", 8.5)
+        canvas.setFillColor(hex_(MUTED))
+        canvas.drawCentredString(page_w / 2, 5 * mm, ar(f"صفحة {doc.page}"))
+        if foot:
+            canvas.drawRightString(page_w - margin, 5 * mm, ar(foot))
+
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=margin, rightMargin=margin,
+                            topMargin=9 * mm, bottomMargin=11 * mm, title=h.get("title") or DEFAULT_TITLE)
+    # the head: the title on the right, the plan's details in two short rows beside it, the logo at the far left
+    logo_w = 0
+    logo_img = None
     if logo:
-        lb, w, h = _logo_image(logo, 200, 600)
-        sc = min(17 * mm / h, 55 * mm / w)
-        story.append(Image(lb, width=w * sc, height=h * sc))
-        story.append(Spacer(1, 2 * mm))
-    story.append(Paragraph(escape(ar(plan["header"].get("title") or DEFAULT_TITLE)), title_st))
-    story.append(Spacer(1, 3 * mm))
+        lb, lw, lh = _logo_image(logo, 200, 600)
+        sc = min(16 * mm / lh, 40 * mm / lw)
+        logo_img, logo_w = Image(lb, width=lw * sc, height=lh * sc), lw * sc + 6 * mm
+    title_w = width * 0.36
+    info_w = width - title_w - logo_w
+    pairs = [("المادة", h["subject"]), ("الصف", h["stage"]), ("المعلم", h["teacher"]), ("الجهة", h.get("organization", "")),
+             ("الفصل", h["term"]), ("الأسابيع", f"{len(weeks)} أسبوعًا" if weeks else ""),
+             ("من", weeks[0]["start"] if weeks else ""), ("إلى", weeks[-1]["end"] if weeks else "")]
+    pairs = [p for p in pairs if p[1]]
+    per = 4
+    cw = info_w / per
+    info_rows = []
+    for k in range(0, len(pairs), per):
+        chunk = pairs[k:k + per]
+        row = [[P(v, "Amiri-Bold", 9.5, cw - 8, INK, 2), P(l, "Amiri", 7.5, cw - 8, MUTED, 2)] for l, v in chunk]
+        info_rows.append([""] * (per - len(row)) + list(reversed(row)))
+    info = Table(info_rows or [[""]], colWidths=[cw] * per)
+    info.setStyle(TableStyle([("LINEBEFORE", (1, 0), (-1, -1), 0.5, hex_(BORDER)), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                              ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+    title = P(h.get("title") or DEFAULT_TITLE, "Amiri-Bold", 18, title_w - 10, NAVY, 2)
+    head_cells, head_w = [info, title], [info_w, title_w]
+    if logo_img:
+        head_cells, head_w = [logo_img] + head_cells, [logo_w] + head_w
+    head = Table([head_cells], colWidths=head_w)
+    head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, 0), 1.6, hex_(NAVY)),
+                              ("BOTTOMPADDING", (0, 0), (-1, -1), 6), ("ALIGN", (0, 0), (0, 0), "LEFT")]))
+    story = [head, Spacer(1, 3 * mm)]
 
-    pairs = _info_pairs(plan)
-    rows = []
-    for k in range(0, len(pairs), 2):
-        (l1, v1), (l2, v2) = pairs[k], pairs[k + 1]
-        rows.append([cell(v2, w=width * 0.3 - 16), cell(l2, "Amiri-Bold", w=width * 0.2 - 16),
-                     cell(v1, w=width * 0.3 - 16), cell(l1, "Amiri-Bold", w=width * 0.2 - 16)])
-    info = Table(rows, colWidths=[width * 0.3, width * 0.2, width * 0.3, width * 0.2])
-    info.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.6, hex_(BORDER)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                              ("BACKGROUND", (1, 0), (1, -1), hex_(SOFT)), ("BACKGROUND", (3, 0), (3, -1), hex_(SOFT))]))
-    story += [info, Spacer(1, 5 * mm)]
-
-    weeks, grid = plan["calendar"]["weeks"], plan["grid"]
+    rows = [[P(DAYS[d], "Amiri-Bold", 10.5, day_w - 10, "FFFFFF") for d in reversed(range(5))]
+            + [P("الأسبوع", "Amiri-Bold", 10.5, wk_w - 10, "FFFFFF")]]
+    style = [("BACKGROUND", (0, 0), (-1, 0), hex_(NAVY)), ("GRID", (0, 0), (-1, -1), 0.5, hex_(BORDER)),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+    off_style = []
+    off_names = _off_days()
+    prev = None
     for i, wk in enumerate(weeks):
-        head = [cell(f"{wk['label']}   |   من الأحد {wk['start']}   إلى الخميس {wk['end']}", "Amiri-Bold", 12, width - 16)] + [""] * 4
-        days = [cell(f"{DAYS[d]}\n{wk['days'][d]}", "Amiri-Bold", 10) for d in reversed(range(5))]
-        texts = [grid[i][d] if i < len(grid) else "" for d in reversed(range(5))]
-        lessons = [cell(txt, "Amiri", 10.5) for txt in texts]
-        n_lines = max(len(_wrap(txt, "Amiri", 10.5, col_w - 16).split("\n")) if txt else 1 for txt in texts)
-        t = Table([head, days, lessons], colWidths=[col_w] * 5, rowHeights=[None, None, max(42, n_lines * 15.2 + 16)])
-        style = [("SPAN", (0, 0), (-1, 0)), ("GRID", (0, 0), (-1, -1), 0.6, hex_(BORDER)),
-                 ("BACKGROUND", (0, 0), (-1, 0), hex_(NAVY)), ("BACKGROUND", (0, 1), (-1, 1), hex_(SOFT)),
-                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 2), (-1, 2), 8),
-                 ("BOTTOMPADDING", (0, 2), (-1, 2), 8)]
-        head[0].style = ParagraphStyle("wh", parent=head[0].style, textColor=colors.white)
-        t.setStyle(TableStyle(style))
-        story += [KeepTogether([t]), Spacer(1, 3.5 * mm)]
-    story.append(Spacer(1, 6 * mm))
+        start = date.fromisoformat(wk["start_iso"]) if wk.get("start_iso") else None
+        if prev and start and (start - prev).days > 7:  # whole holiday weeks were skipped: one band says so
+            first, last = prev + timedelta(days=7), start - timedelta(days=3)
+            name = off_names.get(first.isoformat()) or "إجازة"
+            r = len(rows)
+            rows.append([P(f"{name}  ({_short(fmt_date(first, calendar))} – {_short(fmt_date(last, calendar))})",
+                           "Amiri-Bold", 9.5, width - 10, OFF_INK)] + [""] * 5)
+            style.append(("SPAN", (0, r), (-1, r)))
+            off_style.append(("BACKGROUND", (0, r), (-1, r), hex_(OFF)))
+        prev = start
+        r = len(rows)
+        if i % 2:
+            style.append(("BACKGROUND", (0, r), (4, r), hex_(ALT)))
+        style.append(("BACKGROUND", (5, r), (5, r), hex_(SOFT)))
+        offs = wk.get("off") or [""] * 5
+        cells = []
+        for d in reversed(range(5)):
+            text = grid[i][d] if i < len(grid) else ""
+            if offs[d]:
+                off_style.append(("BACKGROUND", (len(cells), r), (len(cells), r), hex_(OFF)))
+                cells.append([P(offs[d], "Amiri", 9, day_w - 10, OFF_INK)] + ([P(text)] if text else []))
+            else:
+                cells.append(P(text))
+        cells.append([P(wk["label"], "Amiri-Bold", 11, wk_w - 10, NAVY),
+                      P(f"{_short(wk['start'])} – {_short(wk['end'])}", "Amiri", 9, wk_w - 10, MUTED)])
+        rows.append(cells)
+    table = Table(rows, colWidths=[day_w] * 5 + [wk_w], repeatRows=1)
+    table.setStyle(TableStyle(style + off_style))  # holidays drawn last, over the stripes
+    story += [table, Spacer(1, 7 * mm)]
+    sig_st = ParagraphStyle("s", fontName="Amiri-Bold", fontSize=11, leading=16, alignment=2, textColor=hex_(pal.secondary))
     sig = Table([[Paragraph(ar("اعتماد المشرف / مدير المدرسة: ........................"), sig_st),
                   Paragraph(ar("توقيع المدرب / المعلم: ........................"), sig_st)]], colWidths=[width / 2] * 2)
     story.append(KeepTogether([sig]))
