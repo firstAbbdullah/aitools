@@ -41,13 +41,15 @@
   <section class="card sc-box" id="sc-box" aria-label="التقويم الدراسي"></section>
 
   {# 2. a grade: what the teacher can do in it #}
-  <section class="card qb-tinted hidden" id="qb-hub-view" aria-labelledby="qb-hub-h">
-    <div class="row between qb-view-head">
-      <h2 id="qb-hub-h"></h2>
-      <div class="row">{% if qb.institute %}<button type="button" class="btn ghost sm" id="qb-grade-place" data-noterms>الدبلوم والمستوى</button>{% endif %}<button type="button" class="btn ghost sm" id="qb-grade-rename">إعادة التسمية</button><button type="button" class="btn red sm" id="qb-grade-delete">حذف الصف</button></div>
+  <section class="qb-room hidden" id="qb-hub-view" aria-labelledby="qb-hub-h">
+    <div class="qb-cover">
+      <div class="qb-cover-text"><h2 id="qb-hub-h"></h2><p class="muted" id="qb-hub-meta"></p></div>
+      <div class="qb-kpis" id="qb-kpis"></div>
     </div>
+    <div class="row qb-cover-acts">{% if qb.institute %}<button type="button" class="btn ghost sm" id="qb-grade-place" data-noterms>الدبلوم والمستوى</button>{% endif %}<button type="button" class="btn ghost sm" id="qb-grade-rename">إعادة التسمية</button><button type="button" class="btn red sm" id="qb-grade-delete">حذف الصف</button></div>
     <p class="muted" id="qb-hub-sub"></p>
-    <div class="qb-tiles qb-hub" id="qb-hub"></div>
+    <div class="qb-today" id="qb-today"></div>
+    <div class="qb-shelves" id="qb-hub"></div>
   </section>
 
   {# 3. the question bank of a grade: its subjects #}

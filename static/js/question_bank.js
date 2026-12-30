@@ -66,7 +66,8 @@
     if (which === 'tool' && toolKey.startsWith('games-')) parts.push(link('games', 'الألعاب التعليمية'));
     if (which === 'tool') parts.push(here(toolLabel));
     $('crumbs').innerHTML = parts.join('<span aria-hidden="true">›</span>');
-    document.querySelector('.qb-nav').classList.toggle('hidden', which === 'grades');  // the page title already says «صفوفي»
+    document.querySelector('.qb-nav').classList.toggle('hidden', which === 'grades');
+    document.querySelectorAll('.pg-board, .pg-ledge').forEach(el => el.classList.toggle('hidden', which !== 'grades'));  // inside a grade its cover takes the board's place  // the page title already says «صفوفي»
     $('crumbs').querySelectorAll('[data-go]').forEach(a => {
       a.onclick = e => { e.preventDefault(); goTo(a.dataset.go); };
     });
@@ -92,22 +93,39 @@
     {k: 'games', label: 'الألعاب التعليمية', icon: '<path d="M7 9.5h10a4 4 0 0 1 3.9 4.9l-.6 2.6a2.4 2.4 0 0 1-4 1.2L14.5 16h-5l-1.8 2.2a2.4 2.4 0 0 1-4-1.2l-.6-2.6A4 4 0 0 1 7 9.5z"/><path d="M8 12v3M6.5 13.5h3M15.5 12.8h.01M17.5 14.5h.01M12 9.5V6.5a2 2 0 0 1 2-2"/>', hint: () => 'لوحة الشرف، نقاط، مسابقة، صح وخطأ، ذاكرة، بنغو، عجلة الحظ، الفرق، وألعاب لمس'},
     {k: 'plan', label: 'توزيع المنهج', icon: '<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M9 4v16.5M15 4v16.5M3.5 9h17"/><path d="M5.6 12.5h1.6M11.2 15h1.6M16.8 17.5h1.6"/>', hint: () => 'وحدات البنك ودروسه على أسابيع الفصل'},
   ];
+  // the grade's tools on three shelves; random picks sit with the lesson's big buttons
+  const SHELVES = [['السجلات', ['students', 'attendance', 'marks', 'notes']], ['التقويم والأسئلة', ['bank', 'mquiz', 'plan', 'remedial']],
+    ['التقارير والمشاركة', ['parents', 'monthly', 'certificates', 'games']]];
   function showHub(g) {
     grade = g; cur = null;
     mark(`#g${g.id}`);
     $('hub-h').innerHTML = `${INST && g.diploma ? `<small class="qb-hub-path" data-noterms><bdi>${esc(g.diploma)}</bdi>${g.level ? ` · <bdi>${esc(g.level)}</bdi>` : ''}</small>` : ''}<bdi>${esc(g.name)}</bdi>`;
     $('hub-sub').innerHTML = g.archived
       ? `<span class="qb-archived">صف في أرشيف ${esc(g.archived)}: تفتح أدواته وتنزّل تقاريره، ولا يُعدَّل.</span> <button type="button" class="btn ghost sm" id="qb-restore">إرجاعه من الأرشيف</button>`
-      : 'اختر ما تريد العمل عليه في هذا الصف.';
+      : '';
     if (g.archived) $('hub-sub').querySelector('#qb-restore').onclick = async () => {
       if (!await ask(`إرجاع «${g.name}» إلى صفوف هذا العام لتعدّل فيه؟`, {title: 'إرجاع من الأرشيف؟', ok: 'إرجاع'})) return;
       try { const r = await call(`/profile/classes/${g.id}/restore`, {method: 'POST'}); g.archived = null; g.name = r.name; showHub(g); }
       catch (err) { msg('msg', err.message, true); }
     };
+    const a = g.glance || {}, n = g.students || 0;
+    $('hub-meta').innerHTML = [g.subjects.length ? g.subjects.map(x => `<bdi>${esc(x.name)}</bdi>`).join('، ') : 'لا مواد بعد', esc(HUB[1].hint(g))].join(' · ');
+    const kpi = (v, label, cls) => `<div class="qb-kpi${cls ? ' ' + cls : ''}"><b>${v}</b><small>${label}</small></div>`;
+    $('kpis').innerHTML = n ? kpi(a.marked ? (a.absent || 0) : '—', a.marked ? 'غائب اليوم' : 'لم يُحضَّر اليوم', a.absent ? 'r' : '')
+      + kpi(pct(a.rate), 'الحضور', a.rate != null ? 'g' : '') + kpi(a.quizzes || 0, 'اختبارات قصيرة') : '';
+    const big = (k, mark, label, sub, cls) => `<button type="button" class="qb-big ${cls}" data-tool="${k}"><i aria-hidden="true">${mark}</i><span><b>${label}</b><small>${sub}</small></span></button>`;
+    $('today').innerHTML = g.archived ? '' : n
+      ? big('attendance', '✓', 'حضّر الغياب', a.marked ? 'حُضِّر اليوم، افتحه للتعديل' : 'لم يُحضَّر اليوم', 'a')
+        + big('random', '?', 'اختيار عشوائي', 'من يجاوب؟ أو مجموعات', 'b') + big('mquiz', 'QR', 'اختبار قصير جديد', 'بالجوال أو إلكتروني', 'c')
+      : big('students', '+', 'أضف طلاب الصف', 'بالأسماء أو من ملف Excel', 'a');
     const first = gIndex(g);  // the grade's own colour first, then the other three in turn
-    $('hub').innerHTML = HUB.map((h, i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${tone(first + i)})" data-tool="${h.k}">
-        <span class="qb-hub-ico">${SVG(h.icon)}</span><b>${esc(h.label)}</b><small>${esc(h.hint(g))}</small></button>`).join('');
-    $('hub').querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => openTool(b.dataset.tool); });
+    let ti = 0;
+    $('hub').innerHTML = SHELVES.map(([title, keys]) => `<section class="qb-shelf"><h3>${title}</h3><div class="qb-shelf-row">${keys.map(k => {
+      const h = HUB.find(x => x.k === k);
+      return `<button type="button" class="qb-tool" style="--tc:var(--${tone(first + ti++)})" data-tool="${h.k}">
+        <span class="qb-hub-ico">${SVG(h.icon)}</span><span><b>${esc(h.label)}</b><small>${esc(h.hint(g))}</small></span></button>`;
+    }).join('')}</div></section>`).join('');
+    $('hub-view').querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => openTool(b.dataset.tool); });
     view('hub');
   }
   window.addEventListener('qb-goto', e => { if (grade) openTool(e.detail); });

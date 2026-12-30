@@ -5,6 +5,7 @@
   if (!document.getElementById('qb-config')) return;
   const CFG = JSON.parse(document.getElementById('qb-config').textContent), L = CFG.limits;
   const ST = CFG.statuses;  // p حاضر، l متأخر، e غائب بعذر، a غائب
+  const STL = {p: 'ح', a: 'غ', l: 'م', e: 'ع'};  // the register's letters
   const D = window.Dictation;
   let ctx = null, grade = null, roster = [], timer = null, saver = null, kind = null;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -143,9 +144,10 @@
       <div class="row ct-day-actions">
         <button type="button" class="btn secondary sm" id="ct-all">الكل حاضر</button>
         <button type="button" class="btn ghost sm" id="ct-clear">مسح تحضير اليوم</button>
-        <span class="muted" id="ct-tally" aria-live="polite"></span>
       </div>
+      <div class="ct-tally" id="ct-tally" aria-live="polite"></div>
       <ol class="ct-att" id="ct-att"></ol>
+      <p class="ct-legend muted">ح حاضر · غ غائب · م متأخر · ع غائب بعذر</p>
       <section class="ct-report" aria-labelledby="ct-rep-h">
         <h3 id="ct-rep-h">التقرير والكشف</h3>
         <p class="muted">اختر الفترة التي تريدها، في أي وقت.</p>
@@ -172,14 +174,14 @@
       const n = {p: 0, l: 0, e: 0, a: 0};
       roster.forEach(s => { if (marks[s.id]) n[marks[s.id]]++; });
       const left = roster.length - Object.values(n).reduce((a, b) => a + b, 0);
-      $('#ct-tally').textContent = Object.entries(n).filter(([, v]) => v).map(([k, v]) => `${ST[k]}: ${v}`).join(' · ') + (left ? `${Object.values(n).some(Boolean) ? ' · ' : ''}لم يُحضَّر: ${left}` : '');
+      $('#ct-tally').innerHTML = ['p', 'a', 'l', 'e'].filter(k => n[k]).map(k => `<span class="st-${k}">${ST[k]} ${n[k]}</span>`).join('') + (left ? `<span>لم يُحضَّر ${left}</span>` : '');
     };
     const saveDay = () => later(() => ctx.call(url(`/attendance/${day}`), {method: 'PUT', json: {marks}}), 400);
     const render = () => {
       $('#ct-att').innerHTML = roster.map((s, i) => `<li data-id="${esc(s.id)}" class="${marks[s.id] ? 'st-' + marks[s.id] : ''}">
           <span class="ct-n">${i + 1}</span><span class="ct-name"><bdi>${esc(s.name)}</bdi></span>
-          <span class="ct-st" role="radiogroup" aria-label="حالة ${esc(s.name)}">${Object.entries(ST).map(([k, v]) =>
-            `<button type="button" role="radio" class="st-${k}${marks[s.id] === k ? ' on' : ''}" aria-checked="${marks[s.id] === k}" data-st="${k}">${v}</button>`).join('')}</span></li>`).join('');
+          <span class="ct-st" role="radiogroup" aria-label="حالة ${esc(s.name)}">${['p', 'a', 'l', 'e'].map(k =>
+            `<button type="button" role="radio" class="st-${k}${marks[s.id] === k ? ' on' : ''}" aria-checked="${marks[s.id] === k}" aria-label="${ST[k]}" title="${ST[k]}" data-st="${k}">${STL[k]}</button>`).join('')}</span></li>`).join('');
       $$('#ct-att li').forEach(li => li.querySelectorAll('[data-st]').forEach(b => {
         b.onclick = () => {
           const id = li.dataset.id;
@@ -296,7 +298,9 @@
         const got = book.columns.map(c => v[c.id]).filter(x => x != null);
         const t = got.reduce((a, b) => a + b, 0);
         tr.querySelector('.ct-total').textContent = got.length ? fmt(t) : '';
-        tr.querySelector('.ct-pct').textContent = got.length && total ? `${Math.round(100 * t / total)}%` : '';
+        const r = got.length && total ? Math.round(100 * t / total) : null;
+        tr.querySelector('.ct-pct').innerHTML = r == null ? '' : `${r}%<i class="ct-bar${r < 50 ? ' lo' : r < 75 ? ' mid' : ''}"><i style="width:${Math.min(100, r)}%"></i></i>`;
+        tr.querySelectorAll('input[data-c]').forEach(inp => { const c = book.columns.find(x => x.id === inp.dataset.c), x = v[c.id]; inp.classList.toggle('lo', x != null && x < c.max / 2); });
       });
       $$('.ct-marks tbody input').forEach(inp => {
         inp.oninput = () => {
