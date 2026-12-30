@@ -721,8 +721,7 @@
     try { localStorage.setItem(teamsKey(), JSON.stringify(t)); } catch (_) { /* storage full */ }
   };
 
-  function games() {
-    const items = [
+  const gameItems = () => [
       ['honor', 'ترتيب الطلاب هذا الفصل بنقاطهم في الصف والألعاب، على منصة تتويج، مع شهادات للأوائل وطباعة اللوحة', '<path d="M7 4.5h10v4a5 5 0 0 1-10 0z"/><path d="M7 6.5H4.5a2.5 2.5 0 0 0 3 3M17 6.5h2.5a2.5 2.5 0 0 1-3 3M12 13.5v3M8.5 19.5h7M9.5 16.5h5v3h-5z"/>'],
       ['points', 'تعطي الطالب نقاطًا على المشاركة والانضباط والواجب، وترتيب الصف على الشاشة', '<path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.4l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'],
       ['quiz', 'أسئلة بنكك على الشاشة بمؤقت، وإظهار الإجابة، ونقاط للفرق', '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7M12 17h.01"/>'],
@@ -732,11 +731,29 @@
       ['wheel', 'عجلة تدور وتختار طالبًا أو سؤالًا أو أي قائمة تكتبها', '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18"/><circle cx="12" cy="12" r="2"/>'],
       ['teams', 'قسّم الصف فرقًا تتنافس على النقاط طوال الحصة', '<circle cx="8" cy="8" r="2.5"/><circle cx="16" cy="8" r="2.5"/><path d="M3.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5M11.5 18c.5-2.8 2.2-4.5 4.5-4.5s4 1.7 4.5 4.5"/>'],
       ...((window.ClassGames && window.ClassGames.list) || []),  // the touch games of class_games.js
-    ];
-    box().innerHTML = `<p class="muted">كل الألعاب تعمل من جهازك على شاشة العرض في الفصل.</p>
-      <div class="qb-tiles qb-hub">${items.map(([k, hint, ico], i) => `<button type="button" class="qb-tile qb-hub-tile" style="--tc:var(--${TONES[i % 4]})" data-goto="games-${k}">
-        <span class="qb-hub-ico"><svg class="ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg></span>
-        <b>${GAMES[k]}</b><small>${hint}</small></button>`).join('')}</div>`;
+  ];
+  // the games on three shelves; a game not named here goes on the last one
+  const GAME_SHELVES = [
+    ['نقاط الصف وتحفيزه', 'تُجمع نقاطها في لوحة الشرف.', ['honor', 'points', 'teams', 'wheel']],
+    ['أسئلة من بنكك على الشاشة', 'تحتاج أسئلة في بنك هذا الصف.', ['quiz', 'tf', 'millionaire', 'memory', 'word', 'bingo']],
+    ['سباقات الفرق باللمس', 'فريقان أو أكثر، وكل إجابة صحيحة تقدّم فريقها.', ['cars', 'tug', 'climb', 'fish', 'bubbles', 'moles', 'domino', 'puzzle']],
+  ];
+  const gameSvg = ico => `<svg class="ico" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ico}</svg>`;
+  const lastKey = () => `ct-last-game-${grade.id}`;
+  const getLast = () => { try { return localStorage.getItem(lastKey()) || ''; } catch (_) { return ''; } };
+  const setLast = k => { try { localStorage.setItem(lastKey(), k); } catch (_) { return; } };
+  function games() {
+    const items = gameItems(), byKey = Object.fromEntries(items.map(x => [x[0], x]));
+    const placed = new Set(GAME_SHELVES.flatMap(x => x[2]));
+    const shelves = GAME_SHELVES.map(([t, n, ks], i) => [t, n, ks.filter(k => byKey[k]).concat(i === GAME_SHELVES.length - 1 ? items.map(x => x[0]).filter(k => !placed.has(k)) : [])]);
+    const last = getLast();
+    let ti = 0;
+    box().innerHTML = shelves.map(([title, note, ks]) => `<section class="qb-shelf"><h3>${title}</h3><p class="muted qb-shelf-note">${note}</p><div class="qb-shelf-row">${ks.map(k => {
+      const [, hint, ico] = byKey[k];
+      return `<button type="button" class="qb-tool${k === last ? ' last' : ''}" style="--tc:var(--${TONES[ti++ % 4]})" data-goto="games-${k}">
+        <span class="qb-hub-ico">${gameSvg(ico)}</span><span><b>${GAMES[k] || k}</b><small>${hint}</small>${k === last ? '<em class="qb-last">آخر ما لعبته</em>' : ''}</span></button>`;
+    }).join('')}</div></section>`).join('');
+    $$('[data-goto^="games-"]').forEach(b => b.addEventListener('click', () => setLast(b.dataset.goto.slice(6))));
   }
 
   // ---------------------------------------------------------------- لوحة الشرف
@@ -2147,6 +2164,7 @@
   });
   window.ClassTools = {
     GAMES,
+    gameIcon: k => { const x = gameItems().find(i => i[0] === k); return x ? gameSvg(x[2]) : ''; },
     async open(k, g, c) {
       await flush(); stop();
       if (document.fullscreenElement) document.exitFullscreen?.();

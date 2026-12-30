@@ -4173,3 +4173,11 @@ tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 .ct-tag{font-size:.74rem;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--sunk);color:var(--muted)}
 .ct-tag.ok{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
 .ct-rep-note summary{font-size:.8rem}
+
+/* ===== الألعاب: shelves, the last game played, the play area in a wooden board frame ===== */
+.qb-shelf-note{margin:-4px 0 8px;font-size:.8rem}
+#ct-body>.qb-shelf:first-child{margin-top:4px}
+.qb-tool.last{border-color:var(--tc);box-shadow:0 0 0 3px color-mix(in srgb,var(--tc) 18%,transparent)}
+.qb-last{display:block;font-style:normal;font-size:.7rem;font-weight:700;color:var(--tc);margin-top:2px}
+#qb-tool-view .ct-stage:not(:fullscreen){border:12px solid #B07D4F;border-radius:12px;outline:2px solid #8E5F36;outline-offset:-2px;box-shadow:0 14px 0 -4px #8E5F36,0 16px 18px -10px rgba(0,0,0,.35);margin-bottom:22px}
+@media (max-width:640px){#qb-tool-view .ct-stage:not(:fullscreen){border-width:7px}}

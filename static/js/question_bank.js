@@ -139,7 +139,7 @@
     $('tool-h').textContent = h.label;
     $('tool-sub').innerHTML = `<bdi>${esc(grade.name)}</bdi>`;
     const hk = HUB.find(x => x.k === (game ? 'games' : k));
-    $('tool-ico').innerHTML = hk ? SVG(hk.icon) : '';
+    $('tool-ico').innerHTML = game ? window.ClassTools.gameIcon(k.slice(6)) : hk ? SVG(hk.icon) : '';
     view('tool', h.label);
     window.ClassTools.open(k, grade, {tree, call, ask, esc, onRoster: n => { grade.students = n; }});
   }
