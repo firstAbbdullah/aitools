@@ -155,14 +155,12 @@
       const byAud = cards.filter(c => !filtering || all || (c.dataset.aud || '').split(' ').includes(aud));
       const shown = byAud.filter(c => !cat || (c.dataset.cat || '').split(' ').includes(cat));
       cards.forEach(c => { c.hidden = !shown.includes(c); });
-      // number, colour and width follow the cards shown, so the rows stay even: wide+narrow, narrow+wide…
-      const hues = ['accent', 'second', 'third', 'fourth'];
+      // number and width follow the cards shown (the colour is the card's job), so the rows stay even: wide+narrow, narrow+wide…
       shown.forEach((c, i) => {
         const idx = c.querySelector('.idx'); if (idx) idx.textContent = String(i + 1).padStart(2, '0');
         const pos = i + 1, n = shown.length;
         c.classList.remove('g-wide', 'g-narrow', 'g-full');
         c.classList.add(pos === n && n % 2 ? 'g-full' : pos % 4 < 2 ? 'g-wide' : 'g-narrow');
-        c.style.setProperty('--tc', `var(--${hues[i % 4]})`);
       });
       const hidden = cards.length - byAud.length;
       $('tools-note').textContent = filtering ? `${toolsWord(shown.length)} لـ«${AUD[aud]}» · اختر واحدة لتبدأ` : `${toolsWord(shown.length)} · اختر واحدة لتبدأ`;
@@ -187,6 +185,20 @@
   // home: the things on the teacher's desk open their tools
   document.querySelectorAll('[data-desk-tool]').forEach(b => b.addEventListener('click', () => openTool(b.dataset.deskTool)));
   $('ws-close')?.addEventListener('click', () => closeTool());
+  document.querySelectorAll('[data-tool-close]').forEach(b => b.addEventListener('click', () => closeTool()));
+  // a tool page's steps: the first until the person works in the tool, the second while they do, the last once a result
+  // shows or they download (a step reached stays lit)
+  document.querySelectorAll('.tool-panel').forEach(panel => {
+    const steps = [...panel.querySelectorAll('.tp-step')], main = panel.querySelector('.tp-main');
+    if (!steps.length || !main) return;
+    let at = 1, t = 0;
+    const show = n => { at = Math.max(at, n); steps.forEach(s => { const k = +s.dataset.step; s.classList.toggle('on', k === at); s.classList.toggle('done', k < at); }); };
+    const results = () => [...main.querySelectorAll('[id$="-result"], [id$="result"]')].some(el => !el.closest('.hidden') && el.offsetParent !== null);
+    ['input', 'change', 'drop'].forEach(ev => main.addEventListener(ev, e => { if (e.isTrusted) show(2); }));
+    main.addEventListener('click', e => { if (e.target.closest('.dl, [id$="-download"], [id$="download"]')) show(3); });
+    new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { if (results()) show(3); }, 150); })
+      .observe(main, {subtree: true, attributes: true, attributeFilter: ['class', 'hidden']});
+  });
   document.querySelector('.ws-tabs')?.addEventListener('keydown', e => {
     if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const tabs = [...document.querySelectorAll('[data-tool-tab]')];

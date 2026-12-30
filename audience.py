@@ -42,18 +42,24 @@ def of(tool_id: str, kind: str = "") -> str:
     return " ".join(sorted(got))
 
 
-# the home page's category chips: what a tool works on (a tool may sit in two)
-CATEGORIES = (("teach", "التدريس والصفوف"), ("pdf", "ملفات PDF"), ("office", "Word و Excel والعروض"), ("study", "الدراسة والتنظيم"))
-_CATS: dict[str, set[str]] = {
-    "portfolio": {"teach"}, "lesson_builder": {"teach"}, "curriculum_planner": {"teach"}, "class_activities": {"teach"},
-    "exam_builder": {"teach", "office"}, "slides_template": {"teach", "office"}, "trainer_schedule": {"teach", "study"},
-    "grade_calculator": {"teach", "study"}, "study_timer": {"study"}, "study_planner": {"study"},
-    "data_cleaner": {"office"}, "doc_convert": {"office", "pdf"}, "office_pdf": {"office", "pdf"}, "pdf_tables": {"pdf", "office"},
-    "pdf_ocr": {"pdf"}, "pdf_splitter": {"pdf"}, "images_pdf": {"pdf"}, "pdf_merge": {"pdf"}, "pdf_compress": {"pdf"},
-    "pdf_stamp": {"pdf"}, "pdf_images": {"pdf"}, "pdf_sign": {"pdf"},
+# the home page's chips: the job a tool does for the teacher (a tool may sit in two; the first is the one its card names)
+CATEGORIES = (("prep", "أجهّز درسي"), ("assess", "أقيّم طلابي"), ("record", "أوثّق إنجازي"), ("files", "أرتّب ملفاتي"), ("time", "أنظّم وقتي"))
+_CATS: dict[str, tuple[str, ...]] = {
+    "portfolio": ("record",), "lesson_builder": ("prep",), "curriculum_planner": ("prep", "time"), "class_activities": ("prep",),
+    "slides_template": ("prep",), "exam_builder": ("assess", "prep"), "grade_calculator": ("assess",),
+    "trainer_schedule": ("time",), "study_timer": ("time",), "study_planner": ("time",),
+    "data_cleaner": ("files",), "doc_convert": ("files",), "office_pdf": ("files",), "pdf_tables": ("files",),
+    "pdf_ocr": ("files",), "pdf_splitter": ("files",), "images_pdf": ("files", "record"), "pdf_merge": ("files", "record"),
+    "pdf_compress": ("files",), "pdf_stamp": ("files",), "pdf_images": ("files",), "pdf_sign": ("files", "record"),
 }
 
 
+def job(tool_id: str) -> tuple[str, str]:
+    """The job a tool's card and page name: its key and its label (a new tool: arranging files)."""
+    key = _CATS.get(tool_id, ("files",))[0]
+    return key, dict(CATEGORIES)[key]
+
+
 def cats(tool_id: str) -> str:
-    """The categories of a tool, space separated, for the card's data-cat attribute (a new tool: PDF files)."""
-    return " ".join(sorted(_CATS.get(tool_id, {"pdf"})))
+    """The categories of a tool, space separated, for the card's data-cat attribute (a new tool: arranging files)."""
+    return " ".join(_CATS.get(tool_id, ("files",)))

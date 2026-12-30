@@ -929,7 +929,7 @@ async def user_page(request: Request):
     tools = enabled_tools()
     user = auth.current_user(request)
     ctx = {"tools": tools, "max_mb": MAX_FILE_MB, "max_image_mb": MAX_IMAGE_MB, "page": "home",
-           "aud_of": lambda t: audience.of(t, terms.current()), "pf_institute": terms.current() == "institute", "audiences": audience.AUDIENCES, "cat_of": audience.cats, "categories": audience.CATEGORIES,
+           "aud_of": lambda t: audience.of(t, terms.current()), "pf_institute": terms.current() == "institute", "audiences": audience.AUDIENCES, "cat_of": audience.cats, "job_of": audience.job, "categories": audience.CATEGORIES,
            "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request),
            "files_count": (await run_in_threadpool(db.count_files, user["id"]))[0] if user else 0,
            "ratings": await run_in_threadpool(feedback.summary), "my_ratings": await run_in_threadpool(feedback.mine_all, user["id"]) if user else {},

@@ -26,6 +26,31 @@
   "slides_template": {"shape": "slides", "kind": "عرض بقالب المدرسة", "out": ["PowerPoint", "PDF"]},
   "_default": {"shape": "file", "kind": "أداة", "out": []},
 } -%}
+{#- A tool's page: a small board with its name and three steps, the step reached lit (ui.js); the simpler file tools also
+    show what they give and what to do next beside the work. -#}
+{%- set tool_steps = {
+  "_file": ["ارفع الملف", "اضبط الخيارات", "حمّل الناتج"],
+  "pdf_merge": ["ارفع الملفات", "رتّبها", "حمّل الملف"], "images_pdf": ["ارفع الصور", "رتّبها", "حمّل الملف"],
+  "pdf_splitter": ["ارفع الملف", "اختر الصفحات", "حمّل الأجزاء"], "pdf_sign": ["ارفع الملف", "وقّع واختم", "حمّل الملف"],
+  "exam_builder": ["نموذج المدرسة", "اكتب الأسئلة", "حمّل الاختبار"], "lesson_builder": ["ارفع الكتاب", "راجع الدرس", "حمّل العرض"],
+  "slides_template": ["ارفع القالب", "اكتب الشرائح", "حمّل العرض"], "class_activities": ["ارفع الدرس", "اختر الأنشطة", "حمّل البطاقات"],
+  "curriculum_planner": ["أدخل الدروس", "وزّعها على الأسابيع", "حمّل الخطة"], "grade_calculator": ["أدخل الدرجات", "راجع المعدل", "حمّل الكشف"],
+  "study_timer": ["اضبط المدة", "ذاكر", "راجع جلساتك"], "study_planner": ["أضف الاختبارات", "رتّب المهام", "حمّل الجدول"],
+  "trainer_schedule": ["ارفع الجدول", "راجع التقسيم", "حمّل الجداول"], "data_cleaner": ["ارفع الملف", "اختر التنظيف", "حمّل الملف"],
+} -%}
+{%- set tool_side = ["pdf_merge", "pdf_compress", "pdf_stamp", "pdf_images", "pdf_splitter", "pdf_ocr", "pdf_tables", "images_pdf", "doc_convert", "office_pdf"] -%}
+{%- set tool_next = {
+  "pdf_merge": ["pdf_compress", "pdf_stamp", "pdf_sign"], "images_pdf": ["pdf_merge", "pdf_compress"], "doc_convert": ["pdf_merge", "pdf_sign"],
+  "office_pdf": ["pdf_merge", "pdf_compress"], "pdf_compress": ["pdf_merge", "pdf_sign"], "pdf_stamp": ["pdf_sign", "pdf_compress"],
+  "pdf_images": ["images_pdf"], "pdf_splitter": ["pdf_merge", "pdf_images"], "pdf_ocr": ["pdf_tables", "doc_convert"], "pdf_tables": ["data_cleaner"],
+} -%}
+{%- set tool_ids = tools | map(attribute="id") | list -%}
+{%- set tool_names = {} %}{% for t in tools %}{% set _ = tool_names.update({t.id: t.name}) %}{% endfor -%}
+{%- macro step_icon(n) -%}
+<svg viewBox="0 0 56 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{%- if n == 1 %}<path d="M14 4h20l8 8v28H14z"/><path d="M28 32V18M22 24l6-6 6 6"/>{% elif n == 2 %}<path d="M10 9h36M10 21h36M10 33h36"/><circle cx="20" cy="9" r="3" fill="currentColor"/><circle cx="36" cy="21" r="3" fill="currentColor"/><circle cx="24" cy="33" r="3" fill="currentColor"/>{% else %}<path d="M14 4h20l8 8v28H14z"/><path d="M28 16v14M22 24l6 6 6-6"/>{% endif -%}
+</svg>
+{%- endmacro -%}
 {#- Card colours follow the card's place, not the tool: cards take the three identity colours in turn (1, 2, 3,
     then 4 like 1), so a new tool falls into the pattern by itself. Card 1 is the portfolio. -#}
 {%- set card_hues = ["accent", "second", "third", "fourth"] -%}
@@ -159,14 +184,14 @@
   </div>
   <ol class="tool-grid" id="toolList">
     {# 01: the portfolio, a page of its own that chains the other tools #}
-    <li class="tc tc-portfolio {{ grid_at(1, tools | length + 1) }}" data-aud="{{ aud_of('portfolio') }}" data-cat="{{ cat_of('portfolio') }}" style="--tc:var(--{{ hue_at(1) }})">
-      <a class="tool-card" href="/portfolio" data-recent="portfolio">
+    <li class="tc tc-portfolio job-{{ job_of('portfolio')[0] }} {{ grid_at(1, tools | length + 1) }}" data-aud="{{ aud_of('portfolio') }}" data-cat="{{ cat_of('portfolio') }}">
+      <a class="tool-card" href="/portfolio" data-recent="portfolio"><span class="tc-pin" aria-hidden="true"></span>
         <span class="tc-head">
           <span class="tool-ico">{{ icon("portfolio", 28) }}</span>
           <span class="tc-kind">{% if pf_institute %}مسار من 8 خطوات{% else %}11 عنصرًا للتقييم{% endif %}</span>
         </span>
         <span class="tc-art">{{ art("portfolio") }}</span>
-        <span class="tool-text"><strong class="tool-name">ملف الإنجاز</strong><span class="tool-desc">{% if not pf_institute %}مرتب على عناصر تقييم الأداء الوظيفي الأحد عشر: ارفع شواهد كل عنصر طوال السنة، ولو من جوالك، واحصل على ملف واحد بغلاف وفهرس وفاصل لكل عنصر، وشاركه برابط ورمز QR أو أرسله لمدير مدرستك.{% else %}ارفع مؤهلك وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول ووزّع المنهج على أيام تدريسك وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك وأسئلة اختباراتك ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصفحة عنوان وفهرس وملاحق.{% endif %}</span></span>
+        <span class="tool-text"><span class="tc-job">{{ job_of('portfolio')[1] }}</span><strong class="tool-name">ملف الإنجاز</strong><span class="tool-desc">{% if not pf_institute %}مرتب على عناصر تقييم الأداء الوظيفي الأحد عشر: ارفع شواهد كل عنصر طوال السنة، ولو من جوالك، واحصل على ملف واحد بغلاف وفهرس وفاصل لكل عنصر، وشاركه برابط ورمز QR أو أرسله لمدير مدرستك.{% else %}ارفع مؤهلك وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول ووزّع المنهج على أيام تدريسك وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك وأسئلة اختباراتك ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصفحة عنوان وفهرس وملاحق.{% endif %}</span></span>
         <span class="tc-foot">
           <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta"><span class="tag">PDF</span><span class="tag">صورة</span>{% if pf_institute %}<span class="tag">Excel</span>{% endif %}</span></span>
           <span class="tc-io"><span class="io-l">يُخرج</span><span class="tc-out"><span class="out out-pdf">PDF</span>{% if not pf_institute %}<span class="out">Word</span>{% endif %}<span class="out">ZIP</span></span></span>
@@ -175,8 +200,8 @@
       </a>
     </li>
     {% for t in tools %}{% set kit = tool_kits.get(t.id, tool_kits._default) %}
-    <li class="tc tc-{{ kit.shape }} {{ grid_at(loop.index + 1, tools | length + 1) }}" data-aud="{{ aud_of(t.id) }}" data-cat="{{ cat_of(t.id) }}" style="--tc:var(--{{ hue_at(loop.index + 1) }})">
-      <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}">
+    <li class="tc tc-{{ kit.shape }} job-{{ job_of(t.id)[0] }} {{ grid_at(loop.index + 1, tools | length + 1) }}" data-aud="{{ aud_of(t.id) }}" data-cat="{{ cat_of(t.id) }}">
+      <button type="button" class="tool-card" data-tool="{{ t.id }}" aria-controls="panel-{{ t.id }}"><span class="tc-pin" aria-hidden="true"></span>
         <span class="tc-head">
           <span class="tool-ico">{{ icon(t.id, 28) }}</span>
           <span class="tc-kind">{{ kit.kind }}</span>
@@ -184,7 +209,7 @@
           {% if ratings.get(t.id) %}<span class="tc-rate" title="متوسط {{ ratings[t.id].avg }} من {{ ratings[t.id].n }} تقييم">★ {{ ratings[t.id].avg }}</span>{% endif %}
         </span>
         <span class="tc-art">{{ art(t.id) }}</span>
-        <span class="tool-text"><strong class="tool-name">{{ t.name }}</strong><span class="tool-desc">{{ t.description }}</span></span>
+        <span class="tool-text"><span class="tc-job">{{ job_of(t.id)[1] }}</span><strong class="tool-name">{{ t.name }}</strong><span class="tool-desc">{{ t.description }}</span></span>
         <span class="tc-foot">
           <span class="tc-io"><span class="io-l">يقبل</span><span class="tool-meta">{% set ns = namespace(seen=[]) %}{% for e in t.accept %}{% set lbl = ext_labels.get(e | lower) %}{% if lbl and lbl not in ns.seen %}{% set ns.seen = ns.seen + [lbl] %}<span class="tag">{{ lbl }}</span>{% endif %}{% endfor %}{% if not t.accept %}<span class="tag">إدخال مباشر</span>{% endif %}</span></span>
           {% if kit.out %}<span class="tc-io"><span class="io-l">يُخرج</span><span class="tc-out">{% for o in kit.out %}<span class="out out-{{ o | lower }}">{{ o }}</span>{% endfor %}</span></span>{% endif %}
@@ -210,12 +235,38 @@
 
 <section class="workspace hidden" id="workspace" aria-label="مساحة العمل">
   <div class="ws-tabs no-print" role="tablist" aria-label="التبديل بين الأدوات">
-    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-aud="{{ aud_of(t.id) }}" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}"><span class="ws-ico" style="--tc:var(--{{ hue_at(loop.index + 1) }})">{{ icon(t.id, 18) }}</span><span>{{ t.name }}</span></button>{% endfor %}
+    {% for t in tools %}<button type="button" role="tab" class="ws-tab" data-aud="{{ aud_of(t.id) }}" data-tool-tab="{{ t.id }}" aria-selected="false" aria-controls="panel-{{ t.id }}"><span class="ws-ico job-{{ job_of(t.id)[0] }}">{{ icon(t.id, 18) }}</span><span>{{ t.name }}</span></button>{% endfor %}
     <button type="button" class="ws-close" id="ws-close" title="العودة إلى قائمة الأدوات">{{ icon("close", 16) }}<span>إغلاق</span></button>
   </div>
   {% for t in tools %}
-  <section class="tool-panel hidden" id="panel-{{ t.id }}" data-tool="{{ t.id }}" role="tabpanel">
+  {%- set kit = tool_kits.get(t.id, tool_kits._default) %}{% set jb = job_of(t.id) %}
+  {%- set steps = tool_steps.get(t.id, tool_steps._file) %}{% set nxt = tool_next.get(t.id, []) | select("in", tool_ids) | list %}
+  <section class="tool-panel job-{{ jb[0] }} hidden" id="panel-{{ t.id }}" data-tool="{{ t.id }}" role="tabpanel" aria-labelledby="tp-title-{{ t.id }}">
+    <nav class="tp-crumb no-print" aria-label="مكانك"><button type="button" class="tp-back" data-tool-close>الأدوات</button> ‹ <span>{{ jb[1] }}</span> ‹ <b>{{ t.name }}</b></nav>
+    <header class="tp-strip no-print">
+      <div class="tp-text"><h2 id="tp-title-{{ t.id }}">{{ t.name }}</h2><p>{{ t.description }}</p></div>
+      <ol class="tp-steps" aria-label="الخطوات">
+        {%- for st in steps %}{% if not loop.first %}<li class="tp-dots" aria-hidden="true"></li>{% endif %}
+        <li class="tp-step{{ ' on' if loop.first else '' }}" data-step="{{ loop.index }}">{{ step_icon(loop.index) }}<span>{{ st }}</span></li>{% endfor %}
+      </ol>
+    </header>
+    <div class="tp-ledge no-print" aria-hidden="true"></div>
+    <div class="tp-body{{ ' tp-has-side' if t.id in tool_side else '' }}">
+    <div class="tp-main">
     {% include t.template %}
+    </div>
+    {% if t.id in tool_side %}
+    <aside class="tp-side no-print" aria-label="ستحصل على">
+      <h3>ستحصل على</h3>
+      <div class="tp-prev tc job-{{ jb[0] }}">{{ art(t.id) }}</div>
+      <ul class="tp-facts">
+        {% if kit.out %}<li><span>الملف الناتج</span><b>{% for o in kit.out %}<span class="out out-{{ o | lower }}">{{ o }}</span>{% endfor %}</b></li>{% endif %}
+        <li><span>يُحفظ في</span><b>{{ "ملفاتي" if user else "جهازك عند التنزيل" }}</b></li>
+      </ul>
+      {% if nxt %}<h3>بعدها تقدر</h3><div class="tp-next">{% for n in nxt %}<button type="button" class="tcat" data-desk-tool="{{ n }}">{{ tool_names[n] }}</button>{% endfor %}</div>{% endif %}
+    </aside>
+    {% endif %}
+    </div>
     <div class="rate-box no-print" data-rate="{{ t.id }}" data-mine="{{ my_ratings.get(t.id, 0) }}"{% if ratings.get(t.id) %} data-sum='{{ ratings[t.id] | tojson }}'{% endif %}></div>
   </section>
   {% endfor %}
