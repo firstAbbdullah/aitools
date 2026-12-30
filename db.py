@@ -1484,7 +1484,7 @@ def find_share(token: str) -> dict | None:
     Callers check expiry, revocation and the password."""
     with connect() as conn:
         row = conn.execute(
-            "SELECT s.id, s.user_id, s.file_id, s.pass_hash, s.expires_at, s.revoked_at, s.downloads, "
+            "SELECT s.id, s.user_id, s.file_id, s.pass_hash, s.created_at, s.expires_at, s.revoked_at, s.downloads, "
             "f.name AS file_name, f.fmt AS file_fmt, f.size AS file_size, f.stored_name, u.is_active, "
             "COALESCE(NULLIF(u.full_name, ''), u.username) AS owner_name "
             "FROM share_links s JOIN user_files f ON f.id=s.file_id AND f.user_id=s.user_id "

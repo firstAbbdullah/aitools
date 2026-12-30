@@ -4353,3 +4353,56 @@ tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 }
 .pfi-tabs{min-width:0}
 .pfi-tabs{position:relative}
+
+/* ===== رابط ملف مُشارك: a parcel with a label and a stamp ===== */
+.sh-pk{position:relative;max-width:600px;margin:40px auto;background:#E9D7B5;border-radius:12px;padding:30px 24px 24px;box-shadow:0 10px 0 -4px #C8AE82}
+.sh-pk::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:44px;transform:translateX(-50%);background:#D8BF92;border-inline:2px dashed #C2A574}
+.sh-pk .share-box{position:relative;margin:0;max-width:none;border-radius:8px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.sh-stamp{position:absolute;top:-14px;inset-inline-end:18px;background:var(--third);color:#fff;font-size:.76rem;font-weight:800;border-radius:4px;padding:4px 10px;transform:rotate(-4deg)}
+.sh-stamp.off{background:#8A8378}
+.sh-file{display:flex;gap:14px;align-items:center}
+.sh-fico{width:62px;height:74px;flex:none;border-radius:6px;border:2px solid var(--c,#1F6B4C);background:color-mix(in srgb,var(--c,#1F6B4C) 10%,var(--surface));color:var(--c,#1F6B4C);display:grid;place-items:end center;padding-bottom:8px;font-weight:800;font-size:.78rem;font-family:system-ui}
+.sh-fico[data-fmt=pdf]{--c:#A33A2B}.sh-fico[data-fmt=docx]{--c:#2A5A9B}.sh-fico[data-fmt=pptx]{--c:#C0642B}.sh-fico[data-fmt=zip]{--c:#6E675D}
+.sh-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.sh-chips div{border-radius:99px;padding:4px 12px;background:var(--sunk);border:0}
+.sh-chips dt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sh-chips dd{margin:0;font-weight:600;font-size:.84rem}
+.sh-pk .share-box #share-get{justify-self:stretch;justify-content:center;padding:12px;font-size:1rem}
+.sh-tm{display:flex;align-items:center;gap:10px;font-size:.8rem;color:var(--muted)}
+.sh-tm i{flex:1;height:6px;border-radius:99px;background:var(--sunk);overflow:hidden}
+.sh-tm b{display:block;height:100%;background:var(--second);border-radius:99px}
+[data-theme=dark] .sh-pk{background:#4a3f2d;box-shadow:0 10px 0 -4px #2f281c}[data-theme=dark] .sh-pk::before{background:#5a4c35;border-color:#6d5c41}
+@media (max-width:600px){.sh-pk{margin:20px auto;padding:24px 12px 14px}.sh-pk::before{display:none}}
+
+/* ===== نافذة الدخول: a small board beside the form ===== */
+#login-dialog{width:min(640px,94vw)}
+.lg-wrap{display:grid;grid-template-columns:minmax(0,1fr) 190px}
+.lg-side{grid-column:2;grid-row:1;background:#1F3A32;color:#F3F1E7;border-inline-start:8px solid #B07D4F;padding:18px 16px}
+.lg-side b{display:block;font-family:var(--display);font-size:1.35rem;color:#F2C14E;margin-bottom:6px}
+.lg-side ul{list-style:none;margin:0;padding:0}
+.lg-side li{font-size:.84rem;margin:9px 0;line-height:1.6}
+.lg-side li::before{content:"✓ ";color:#F2C14E;font-weight:800}
+.lg-wrap>.dialog-body{grid-column:1;grid-row:1;min-width:0}
+@media (max-width:620px){#login-dialog{width:min(440px,94vw)}.lg-wrap{grid-template-columns:minmax(0,1fr)}.lg-side{display:none}}
+
+/* ===== التقويم الدراسي (الإدارة): the year on one coloured bar ===== */
+.adm-cal{--k-term:#9FCDB7;--k-holiday:#C9921F;--k-exam:#B4533A;--k-other:#2F6E9E}
+.cal-year{position:relative;height:34px;border-radius:8px;background:var(--sunk);overflow:hidden;margin:16px 0 4px}
+.cal-year i{position:absolute;top:0;bottom:0;background:var(--k)}
+.cal-year i[data-k=term]{--k:var(--k-term)}
+.cal-year i[data-k=holiday]{--k:var(--k-holiday);top:6px;bottom:6px;border-radius:3px}
+.cal-year i[data-k=exam]{--k:var(--k-exam);top:6px;bottom:6px;border-radius:3px}
+.cal-year i[data-k=other]{--k:var(--k-other);top:10px;bottom:10px;border-radius:3px}
+.cal-months{position:relative;height:18px;font-size:.7rem;color:var(--muted)}
+.cal-months span{position:absolute;top:0;white-space:nowrap}
+.cal-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.8rem;margin:8px 0 6px}
+.cal-legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:6px;vertical-align:-1px;background:var(--k)}
+.adm-cal [data-k=term]{--k:var(--k-term)}.adm-cal [data-k=holiday]{--k:var(--k-holiday)}.adm-cal [data-k=exam]{--k:var(--k-exam)}.adm-cal [data-k=other]{--k:var(--k-other)}
+.adm-cal .cal-row{position:relative;padding:8px 0 8px 0;padding-inline-start:16px;border-bottom:1px solid var(--line);align-items:center}
+.adm-cal .cal-row::before{content:"";position:absolute;inset-inline-start:0;top:10px;bottom:10px;width:6px;border-radius:3px;background:var(--k,var(--line-2))}
+.adm-cal .cal-row .field{flex-direction:row;align-items:center;gap:6px;font-size:.78rem;color:var(--muted);margin:0}
+.adm-cal .cal-row input[type=date]{width:auto;min-width:0;padding:5px 8px;font-size:.84rem;background:var(--sunk);border-color:transparent}
+.adm-cal .cal-row select{width:auto;padding:5px 8px;font-size:.84rem}
+.adm-cal .cal-row>input[type=text]{border-color:transparent;background:none;font-weight:600;padding-inline:4px}
+.adm-cal .cal-row>input[type=text]:focus,.adm-cal .cal-row input[type=date]:focus{border-color:var(--accent)}
+.adm-cal .cal-row [data-tdel],.adm-cal .cal-row [data-edel]{color:var(--third)}

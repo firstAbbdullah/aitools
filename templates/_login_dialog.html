@@ -1,6 +1,11 @@
 {% from "_audience_picker.html" import audience_picker %}
 <dialog id="login-dialog" aria-labelledby="login-title">
   <div class="dialog-head"><h3 id="login-title">تسجيل الدخول</h3><button type="button" class="x" id="login-close" aria-label="إغلاق">✕</button></div>
+  <div class="lg-wrap">
+  <aside class="lg-side" aria-label="ما يحفظه الحساب">
+    <b>مع حساب</b>
+    <ul><li>ملفاتك تبقى في «ملفاتي»</li><li>صفوفك وحضورهم ودرجاتهم</li><li>ملف إنجازك من أي جهاز</li></ul>
+  </aside>
   <div class="dialog-body">
     <p class="muted" style="margin-top:0" id="login-note">جميع الأدوات متاحة دون تسجيل؛ الحساب اختياري.</p>
     <div class="pane" id="pane-user">
@@ -55,6 +60,7 @@
         <button type="button" class="btn" id="recovery-done" disabled>متابعة</button>
       </div>
     </div>
+  </div>
   </div>
 </dialog>
 {# the admin signs in at /admin (no link to it on the public pages) #}

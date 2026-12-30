@@ -3,16 +3,19 @@
 {% block title %}ملف مُشارك — منجزي{% endblock %}
 {% block content %}
 {% set labels = {"pdf": "PDF", "xlsx": "Excel", "csv": "CSV", "pptx": "PowerPoint", "zip": "ZIP", "docx": "Word"} %}
-<div class="card share-box" id="share-box" data-state="{{ state }}">
+<div class="sh-pk" data-state="{{ state }}"><div class="card share-box" id="share-box" data-state="{{ state }}">
+  <span class="sh-stamp{% if state != "ok" %} off{% endif %}">{% if state == "ok" %}ينتهي بعد {{ info.left }}{% elif state == "expired" %}انتهى الرابط{% elif state == "revoked" %}عُطّل الرابط{% else %}غير متاح{% endif %}</span>
   {% if state == "ok" %}
-    <p class="kicker">ملف مُشارك معك</p>
+    <p class="kicker">أرسله لك <bdi>{{ info.owner }}</bdi></p>
     <h1 class="share-title"><bdi>{{ info.name }}</bdi></h1>
-    <dl class="share-facts">
-      <div><dt>الصيغة</dt><dd>{{ labels.get(info.fmt, info.fmt|upper) }}</dd></div>
-      <div><dt>الحجم</dt><dd>{{ info.size }}</dd></div>
-      <div><dt>شاركه</dt><dd><bdi>{{ info.owner }}</bdi></dd></div>
-      <div><dt>ينتهي الرابط بعد</dt><dd id="share-left">{{ info.left }}</dd></div>
-    </dl>
+    <div class="sh-file">
+      <span class="sh-fico" data-fmt="{{ info.fmt }}" aria-hidden="true">{{ info.fmt|upper }}</span>
+      <dl class="share-facts sh-chips">
+        <div><dt>الصيغة</dt><dd>{{ labels.get(info.fmt, info.fmt|upper) }}</dd></div>
+        <div><dt>الحجم</dt><dd>{{ info.size }}</dd></div>
+        <div><dt>الحماية</dt><dd>{% if info.protected %}برمز مرور{% else %}بدون رمز مرور{% endif %}</dd></div>
+      </dl>
+    </div>
     {% if info.protected %}
       <form method="post" action="{{ action }}" class="grid share-form" autocomplete="off">
         <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
@@ -25,6 +28,7 @@
       {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
       <a class="btn" href="{{ action }}/file" id="share-get" download>{{ icon("download", 18) }} تنزيل الملف</a>
     {% endif %}
+    <div class="sh-tm"><span>صلاحية الرابط</span><i role="img" aria-label="باقٍ {{ info.left }}"><b style="width:{{ info.pct }}%"></b></i><span id="share-left">باقٍ {{ info.left }}</span></div>
     <p class="muted share-note">تأكد أنك تعرف مرسل الرابط قبل فتح الملف. لا يطلب منك هذا الرابط أي بيانات دخول.</p>
   {% elif state == "expired" %}
     <p class="kicker">رابط مشاركة</p>
@@ -40,5 +44,5 @@
     <p class="muted">قد يكون الرابط ناقصًا، أو حُذف الملف الذي يشير إليه. تأكد من نسخ الرابط كاملًا.</p>
   {% endif %}
   <a class="btn ghost sm share-home" href="/">الذهاب إلى المنصة</a>
-</div>
+</div></div>
 {% endblock %}

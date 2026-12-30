@@ -1948,13 +1948,24 @@ def _size_label(n: int) -> str:
     return f"{n / 1048576:.1f} م.ب" if n >= 1048576 else f"{max(1, round(n / 1024))} ك.ب"
 
 
+def _share_pct(link: dict) -> int:
+    """How much of the link's lifetime is left, 0 to 100, for the bar on its page."""
+    try:
+        start, end = _utc(link["created_at"]), _utc(link["expires_at"])
+        total = (end - start).total_seconds()
+        left = (end - datetime.now(timezone.utc)).total_seconds()
+        return max(0, min(100, round(100 * left / total))) if total > 0 else 0
+    except (KeyError, TypeError, ValueError):
+        return 0
+
+
 def _share_page(request: Request, token: str, link: dict | None, state: str, error: str = "", status: int | None = None):
     info = None
     if link and state == "ok":
         info = {"name": link["file_name"],
                 "fmt": link["file_fmt"], "size": _size_label(link["file_size"]), "expires_at": link["expires_at"],
                 "left": _time_left(link["expires_at"]),
-                "owner": link["owner_name"], "protected": bool(link["pass_hash"])}
+                "owner": link["owner_name"], "protected": bool(link["pass_hash"]), "pct": _share_pct(link)}
     return templates.TemplateResponse(request, "share.html", {
         "state": state, "info": info, "error": error, "action": f"{SHARE_PREFIX}{token}", "page": "share",
         "user": auth.current_user(request), "is_admin": auth.is_admin(request)},

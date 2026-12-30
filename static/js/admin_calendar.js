@@ -15,13 +15,28 @@ const msg = (el, text, err) => $(el).innerHTML = `<div class="alert ${err ? 'err
 let CAL = null, CAL_KINDS = {};
 function drawCal() {
   $('cal-year').value = CAL.year;
-  $('cal-terms').innerHTML = CAL.terms.map((t, i) => `<div class="row cal-row"><input type="text" maxlength="60" data-tn="${i}" value="${esc(t.name)}" aria-label="اسم الفصل">
+  drawBar();
+  $('cal-terms').innerHTML = CAL.terms.map((t, i) => `<div class="row cal-row" data-k="term"><input type="text" maxlength="60" data-tn="${i}" value="${esc(t.name)}" aria-label="اسم الفصل">
     <label class="field">من<input type="date" data-ta="${i}" value="${t.start}"></label><label class="field">إلى<input type="date" data-tb="${i}" value="${t.end}"></label>
     <button type="button" class="btn ghost sm" data-tdel="${i}" aria-label="حذف">✕</button></div>`).join('');
-  $('cal-events').innerHTML = CAL.events.map((e, i) => `<div class="row cal-row"><input type="text" maxlength="80" data-en="${i}" value="${esc(e.title)}" aria-label="الاسم">
+  $('cal-events').innerHTML = CAL.events.map((e, i) => `<div class="row cal-row" data-k="${esc(e.kind)}"><input type="text" maxlength="80" data-en="${i}" value="${esc(e.title)}" aria-label="الاسم">
     <select data-ek="${i}" aria-label="النوع">${Object.entries(CAL_KINDS).map(([k, v]) => `<option value="${k}" ${k === e.kind ? 'selected' : ''}>${v}</option>`).join('')}</select>
     <label class="field">من<input type="date" data-ea="${i}" value="${e.start}"></label><label class="field">إلى<input type="date" data-eb="${i}" value="${e.end}"></label>
     <button type="button" class="btn ghost sm" data-edel="${i}" aria-label="حذف">✕</button></div>`).join('');
+}
+// the year on one bar: terms first, then holidays, exams and events over them, from the first day to the last
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function drawBar() {
+  const day = v => { const t = Date.parse(v + 'T00:00:00Z'); return isNaN(t) ? null : t / 864e5; };
+  const spans = [...CAL.terms.map(t => ({a: day(t.start), b: day(t.end), k: 'term', n: t.name})),
+    ...CAL.events.map(e => ({a: day(e.start), b: day(e.end), k: e.kind, n: e.title}))].filter(x => x.a !== null && x.b !== null && x.b >= x.a);
+  if (!spans.length) { $('cal-bar').innerHTML = ''; $('cal-months').innerHTML = ''; return; }
+  const lo = Math.min(...spans.map(x => x.a)), hi = Math.max(...spans.map(x => x.b)) + 1, w = hi - lo;
+  $('cal-bar').innerHTML = spans.map(x => `<i data-k="${esc(x.k)}" title="${esc(x.n)}" style="inset-inline-start:${(x.a - lo) / w * 100}%;width:${Math.max(.4, (x.b + 1 - x.a) / w * 100)}%"></i>`).join('');
+  const ms = [], d = new Date(lo * 864e5); d.setUTCDate(1);
+  while (d.getTime() / 864e5 < hi) { const at = (d.getTime() / 864e5 - lo) / w * 100; if (at >= 0) ms.push(`<span style="inset-inline-start:${at}%">${MONTHS[d.getUTCMonth()]}</span>`); d.setUTCMonth(d.getUTCMonth() + 1); }
+  $('cal-months').innerHTML = ms.join('');
+  $('cal-bar').setAttribute('aria-label', `العام الدراسي من ${new Date(lo * 864e5).toISOString().slice(0, 10)} إلى ${new Date((hi - 1) * 864e5).toISOString().slice(0, 10)}`);
 }
 async function loadCal() { const r = await api('/admin/api/school-calendar'); CAL = r.calendar; CAL_KINDS = r.kinds; drawCal(); }
 $('sec-cal').addEventListener('input', e => {
@@ -30,8 +45,9 @@ $('sec-cal').addEventListener('input', e => {
   else if ('tn' in ds) CAL.terms[+ds.tn].name = t.value; else if ('ta' in ds) CAL.terms[+ds.ta].start = t.value; else if ('tb' in ds) CAL.terms[+ds.tb].end = t.value;
   else if ('en' in ds) CAL.events[+ds.en].title = t.value; else if ('ek' in ds) CAL.events[+ds.ek].kind = t.value;
   else if ('ea' in ds) CAL.events[+ds.ea].start = t.value; else if ('eb' in ds) CAL.events[+ds.eb].end = t.value;
+  drawBar();
 });
-$('sec-cal').addEventListener('change', e => { if ('ek' in e.target.dataset) CAL.events[+e.target.dataset.ek].kind = e.target.value; });
+$('sec-cal').addEventListener('change', e => { if ('ek' in e.target.dataset) { CAL.events[+e.target.dataset.ek].kind = e.target.value; e.target.closest('.cal-row').dataset.k = e.target.value; drawBar(); } });
 $('sec-cal').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if ('tdel' in b.dataset) { CAL.terms.splice(+b.dataset.tdel, 1); drawCal(); }

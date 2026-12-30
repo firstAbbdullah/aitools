@@ -13,6 +13,9 @@
     <div class="row between"><h2>التقويم الرسمي</h2><button type="button" class="btn ghost sm" id="cal-reset">إرجاع التقويم الأصلي</button></div>
     <p class="muted">التقويم الرسمي لكل المعلمين: الفصول والإجازات والاختبارات. عدّله إذا غيّرت الوزارة موعدًا، وكل معلم يضيف أيامه الخاصة فوقه. الإجازات لا تُحسب في تقرير الغياب، ولا يظهر فيها شريط الحصة، وتتخطاها «توزيع المنهج».</p>
     <label class="field" style="max-width:320px">العام الدراسي<input type="text" id="cal-year" maxlength="60"></label>
+    <div class="cal-year" id="cal-bar" role="img" aria-label="العام الدراسي على شريط"></div>
+    <div class="cal-months" id="cal-months" aria-hidden="true"></div>
+    <div class="cal-legend" aria-hidden="true"><span data-k="term">فصل دراسي</span><span data-k="holiday">إجازة</span><span data-k="exam">اختبارات</span><span data-k="other">مناسبة</span></div>
     <h3>الفصول الدراسية</h3><div id="cal-terms" class="cal-rows"></div>
     <button type="button" class="btn ghost sm" id="cal-term-add">+ فصل</button>
     <h3>الإجازات والاختبارات والمناسبات</h3><div id="cal-events" class="cal-rows"></div>
