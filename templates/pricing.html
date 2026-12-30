@@ -3,64 +3,91 @@
 {% block meta %}<meta name="description" content="باقات منجزي: أدوات الملفات مجانية للجميع، وباقة المعلم، وملف الإنجاز، وباقات المدارس والمعاهد.">{% endblock %}
 {% block content %}
 {% set P = b.plans %}
-  <header class="page-head">
-    <div>
-      <p class="kicker">الباقات والاشتراك</p>
-      <h1>اختر ما يناسبك</h1>
-      <p class="muted">أدوات الملفات مجانية للجميع دائمًا. وأدوات الصف وملف الإنجاز في باقة المعلم أو باقة المدرسة.</p>
+  <section class="pg-board pr-board" aria-labelledby="pr-title">
+    <div class="pg-board-text">
+      <h1 id="pr-title">اختر ما يناسبك</h1>
+      <p>أدوات الملفات مجانية للجميع دائمًا. وأدوات الصف وملف الإنجاز في باقة المعلم أو باقة المدرسة.</p>
     </div>
-  </header>
-  {% if not b.paywall %}<div class="alert ok" role="status">كل الأدوات مفتوحة مجانًا حاليًا، والاشتراكات لم تبدأ بعد.</div>{% endif %}
+    {% if not b.paywall %}<p class="pr-note" role="status"><b>كل الأدوات مفتوحة مجانًا حاليًا</b> والاشتراكات لم تبدأ بعد.</p>{% endif %}
+  </section>
+  <div class="pg-ledge" aria-hidden="true"></div>
 
-  <div class="plans">
-    <section class="card plan">
+  <div class="plans pr-plans">
+    <section class="pr-plan" style="--c:#9C9282">
       <h2>مجاني</h2>
       <p class="plan-price"><b>0</b> ريال</p>
-      <p class="muted">للجميع، بدون تسجيل.</p>
-      <ul class="plan-list">{% for f in b.free_features %}<li>{{ f }}</li>{% endfor %}</ul>
+      <p class="pr-sub">للجميع، بدون تسجيل.</p>
+      <ul class="pr-list">{% for f in b.free_features %}<li>{{ f }}</li>{% endfor %}</ul>
       <a class="btn secondary" href="/">ابدأ الآن</a>
     </section>
-    <section class="card plan plan-main">
-      <span class="plan-tag">الأنسب للمعلم</span>
+    <section class="pr-plan main" style="--c:#2F8A68">
+      <span class="pr-tag">الأنسب للمعلم</span>
       <h2>{{ P.teacher.name }}</h2>
       <p class="plan-price"><b>{{ P.teacher.first_price }}</b> ريال لأول سنة</p>
-      <p class="muted">ثم {{ P.teacher.price }} ريال للسنة عند التجديد. وأول {{ b.trial_days }} يومًا مجانًا.</p>
-      <ul class="plan-list">{% for f in b.teacher_features %}<li>{{ f }}</li>{% endfor %}<li>ومعها كل الأدوات المجانية</li></ul>
-      <a class="btn" href="#how">طريقة الاشتراك</a>
+      <p class="pr-sub">ثم {{ P.teacher.price }} ريال للسنة عند التجديد. وأول {{ b.trial_days }} يومًا مجانًا.</p>
+      <ul class="pr-list">{% for f in b.teacher_features %}<li>{{ f }}</li>{% endfor %}<li>ومعها كل الأدوات المجانية</li></ul>
+      <a class="btn pr-main-btn" href="#how">طريقة الاشتراك</a>
     </section>
-    <section class="card plan">
+    <section class="pr-plan" style="--c:#1F3A32">
       <h2>{{ P.portfolio.name }}</h2>
       <p class="plan-price"><b>{{ P.portfolio.price }}</b> ريال للسنة</p>
-      <p class="muted">لمن يريد ملف الإنجاز وحده. تجرّب كل الخطوات وتشاهد المعاينة مجانًا، والتنزيل النهائي PDF و Word بالاشتراك.</p>
-      <ul class="plan-list"><li>ملف الإنجاز كاملًا</li><li>تنزيل PDF و Word</li></ul>
+      <p class="pr-sub">لمن يريد ملف الإنجاز وحده. تجرّب كل الخطوات وتشاهد المعاينة مجانًا، والتنزيل النهائي PDF و Word بالاشتراك.</p>
+      <ul class="pr-list"><li>ملف الإنجاز كاملًا</li><li>تنزيل PDF و Word</li></ul>
       <a class="btn secondary" href="#how">طريقة الاشتراك</a>
     </section>
   </div>
 
-  <section class="card" id="schools">
-    <h2>باقات المدارس</h2>
+  <div class="pr-head" id="orgs" data-noterms>
+    <h2 class="pr-h">للمدارس والمعاهد</h2>
+    <div class="pr-seg" role="tablist" aria-label="نوع الجهة">
+      <button type="button" role="tab" id="pr-t-schools" aria-controls="schools" aria-selected="true">المدارس</button>
+      <button type="button" role="tab" id="pr-t-institutes" aria-controls="institutes" aria-selected="false">المعاهد ومراكز التدريب</button>
+    </div>
+  </div>
+  <section class="pr-orgs" id="schools" role="tabpanel" aria-labelledby="pr-t-schools">
     <p class="muted">باقة المعلم لكل معلمي المدرسة، ومعها صفحة لمدير المدرسة يضيف منها المعلمين برابط دعوة. المدير والوكلاء والمرشدون خارج عدد المعلمين.</p>
-    <div class="table-wrap"><table class="list"><thead><tr><th>الباقة</th><th>عدد المعلمين</th><th>السعر في السنة</th><th>المعلم الواحد تقريبًا</th></tr></thead><tbody>
-      {% for k in ("school_s", "school_m", "school_l") %}<tr><td><b>{{ P[k].name }}</b></td><td>حتى {{ P[k].seats }}</td><td>{{ "{:,}".format(P[k].price) }} ريال</td><td>{{ (P[k].price / P[k].seats) | round | int }} ريال</td></tr>{% endfor %}
-    </tbody></table></div>
+    <div class="pr-org-grid">
+      <article class="pr-org">
+        <svg viewBox="0 0 70 60" width="64" aria-hidden="true"><path d="M8 56V28l27-18 27 18v28z" class="w"/><rect x="29" y="38" width="12" height="18" class="d"/><path d="M35 10V2h10v6H35" class="f"/></svg>
+        <div><h3>{{ P["school_s"].name }}</h3><p class="pr-org-price"><b>{{ "{:,}".format(P["school_s"].price) }}</b> ريال للسنة</p>
+          <small>حتى {{ P["school_s"].seats }} معلمًا · {{ (P["school_s"].price / P["school_s"].seats) | round | int }} ريال للمعلم</small></div>
+      </article>
+      <article class="pr-org">
+        <svg viewBox="0 0 90 60" width="78" aria-hidden="true"><path d="M4 56V26l22-14 22 14 22-14 16 10v34z" class="w"/><rect x="20" y="38" width="12" height="18" class="d"/><rect x="60" y="34" width="10" height="9" class="g"/><path d="M26 12V4h10v6H26" class="f"/></svg>
+        <div><h3>{{ P["school_m"].name }}</h3><p class="pr-org-price"><b>{{ "{:,}".format(P["school_m"].price) }}</b> ريال للسنة</p>
+          <small>حتى {{ P["school_m"].seats }} معلمًا · {{ (P["school_m"].price / P["school_m"].seats) | round | int }} ريال للمعلم</small></div>
+      </article>
+      <article class="pr-org">
+        <svg viewBox="0 0 110 60" width="94" aria-hidden="true"><path d="M4 56V22h30V10h42v12h30v34z" class="w"/><rect x="49" y="36" width="12" height="20" class="d"/><rect x="14" y="30" width="10" height="9" class="g"/><rect x="86" y="30" width="10" height="9" class="g"/><rect x="44" y="18" width="22" height="8" class="g"/><path d="M55 10V2h10v6H55" class="f"/></svg>
+        <div><h3>{{ P["school_l"].name }}</h3><p class="pr-org-price"><b>{{ "{:,}".format(P["school_l"].price) }}</b> ريال للسنة</p>
+          <small>حتى {{ P["school_l"].seats }} معلمًا · {{ (P["school_l"].price / P["school_l"].seats) | round | int }} ريال للمعلم</small></div>
+      </article>
+    </div>
   </section>
-
-  <section class="card" id="institutes" data-noterms>
-    <h2>باقات المعاهد ومراكز التدريب</h2>
+  <section class="pr-orgs" id="institutes" role="tabpanel" aria-labelledby="pr-t-institutes" data-noterms>
     <p class="muted">الحساب بكلمات المعهد (المدرب، المتدرب، البرنامج التدريبي)، ومدير المعهد يدعو المدربين برابط، ويضع تقويم المعهد (نظام فصلي أو ربعي) ويعمل به كل المدربين. المدير والمشرفون والمنسقون خارج عدد المدربين.</p>
-    <div class="table-wrap"><table class="list"><thead><tr><th>الباقة</th><th>عدد المدربين</th><th>السعر في السنة</th><th>المدرب الواحد تقريبًا</th></tr></thead><tbody>
-      {% for k in ("inst_s", "inst_m", "inst_l") %}<tr><td><b>{{ P[k].name }}</b></td><td>حتى {{ P[k].seats }}</td><td>{{ "{:,}".format(P[k].price) }} ريال</td><td>{{ (P[k].price / P[k].seats) | round | int }} ريال</td></tr>{% endfor %}
-    </tbody></table></div>
+    <div class="pr-org-grid">
+      <article class="pr-org">
+        <svg viewBox="0 0 70 60" width="64" aria-hidden="true"><path d="M8 56V28l27-18 27 18v28z" class="w"/><rect x="29" y="38" width="12" height="18" class="d"/><path d="M35 10V2h10v6H35" class="f"/></svg>
+        <div><h3>{{ P["inst_s"].name }}</h3><p class="pr-org-price"><b>{{ "{:,}".format(P["inst_s"].price) }}</b> ريال للسنة</p>
+          <small>حتى {{ P["inst_s"].seats }} مدربين · {{ (P["inst_s"].price / P["inst_s"].seats) | round | int }} ريال للمدرب</small></div>
+      </article>
+      <article class="pr-org">
+        <svg viewBox="0 0 90 60" width="78" aria-hidden="true"><path d="M4 56V26l22-14 22 14 22-14 16 10v34z" class="w"/><rect x="20" y="38" width="12" height="18" class="d"/><rect x="60" y="34" width="10" height="9" class="g"/><path d="M26 12V4h10v6H26" class="f"/></svg>
+        <div><h3>{{ P["inst_m"].name }}</h3><p class="pr-org-price"><b>{{ "{:,}".format(P["inst_m"].price) }}</b> ريال للسنة</p>
+          <small>حتى {{ P["inst_m"].seats }} مدربين · {{ (P["inst_m"].price / P["inst_m"].seats) | round | int }} ريال للمدرب</small></div>
+      </article>
+      <article class="pr-org">
+        <svg viewBox="0 0 110 60" width="94" aria-hidden="true"><path d="M4 56V22h30V10h42v12h30v34z" class="w"/><rect x="49" y="36" width="12" height="20" class="d"/><rect x="14" y="30" width="10" height="9" class="g"/><rect x="86" y="30" width="10" height="9" class="g"/><rect x="44" y="18" width="22" height="8" class="g"/><path d="M55 10V2h10v6H55" class="f"/></svg>
+        <div><h3>{{ P["inst_l"].name }}</h3><p class="pr-org-price"><b>{{ "{:,}".format(P["inst_l"].price) }}</b> ريال للسنة</p>
+          <small>حتى {{ P["inst_l"].seats }} مدربين · {{ (P["inst_l"].price / P["inst_l"].seats) | round | int }} ريال للمدرب</small></div>
+      </article>
+    </div>
   </section>
 
-  <section class="card" id="invite-offer">
-    <h2>ادعُ زملاءك ووفّر</h2>
-    <p class="muted">لكل مشترك رابط دعوة في «الملف ← الاشتراك ← ادعُ زملاءك». إذا اشترك زميل من رابطك تحصل على خصم 50% على تجديد اشتراكك، وخصم لكل زميل.</p>
-  </section>
-
-  <section class="card" id="how">
-    <h2>طريقة الاشتراك</h2>
-    <ol class="how-steps">
+  <section id="how" class="pr-how">
+    <h2 class="pr-h">طريقة الاشتراك</h2>
+    <ol class="pr-steps">
       <li><b>حوّل المبلغ</b> بالطريقة المكتوبة أدناه، واكتب اسم المستخدم في ملاحظة التحويل.</li>
       <li><b>يصلك رمز تفعيل</b> من إدارة المنصة بعد التأكد من التحويل.</li>
       <li><b>اكتب الرمز</b> في «الملف ← اشتراكي» فيتفعّل اشتراكك سنة كاملة.</li>
@@ -69,4 +96,25 @@
     {% if b.pay_info %}<div class="pay-info">{{ b.pay_info }}</div>{% else %}<p class="muted">تُعلن طريقة التحويل هنا عند بدء الاشتراكات.</p>{% endif %}
     <div class="row">{% if user %}<a class="btn" href="/profile#plan">إدخال رمز التفعيل</a>{% else %}<a class="btn" href="/profile#plan" data-login-next="/profile#plan">سجّل الدخول لإدخال الرمز</a>{% endif %}</div>
   </section>
+
+  <section class="pr-invite" id="invite-offer">
+    <h2>ادعُ زملاءك ووفّر</h2>
+    <p>لكل مشترك رابط دعوة في «الملف ← الاشتراك ← ادعُ زملاءك». إذا اشترك زميل من رابطك تحصل على خصم 50% على تجديد اشتراكك، وخصم لكل زميل.</p>
+  </section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  // schools or institutes: one shows at a time; a link to #institutes, or an institute account, opens that one
+  const tabs = [...document.querySelectorAll('.pr-seg [role=tab]')];
+  const show = id => tabs.forEach(t => { const on = t.getAttribute('aria-controls') === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; document.getElementById(t.getAttribute('aria-controls')).hidden = !on; });
+  tabs.forEach((t, i) => {
+    t.onclick = () => show(t.getAttribute('aria-controls'));
+    t.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const n = tabs[(i + 1) % tabs.length]; n.focus(); n.click(); } };
+  });
+  const inst = location.hash === '#institutes' || (window.MJTerms && MJTerms.kind === 'institute');
+  show(inst ? 'institutes' : 'schools');
+  if (location.hash === '#institutes' || location.hash === '#schools') document.getElementById('orgs').scrollIntoView();
+})();
+</script>
 {% endblock %}
