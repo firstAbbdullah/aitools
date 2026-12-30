@@ -86,6 +86,7 @@
     $('st-cycle').innerHTML = Array.from({length: settings.every}, (_, i) =>
       `<span class="${i < done ? 'on' : ''}${state.phase === 'focus' && i === done ? ' cur' : ''}" title="جلسة تركيز ${i + 1}"></span>`).join('') +
       `<em>${state.phase === 'focus' ? `جلسة التركيز ${done + 1} من ${settings.every}` : `أنجزت ${done} من ${settings.every}`}</em>`;
+    $('st-on-topic').textContent = state.status === 'idle' ? topic : '';
     if (!titleFlash) document.title = state.status === 'idle' ? baseTitle : `${C.clock(rem)} · ${PHASE_TEXT[state.phase]}${state.status === 'paused' ? ' (متوقف)' : ''}`;
   }
 
@@ -218,6 +219,22 @@
     renderLog();
     pushAccount();
   }
+  // today's sessions laid on one line by their real times
+  function drawLine(list) {
+    const wrap = $('st-tl-wrap');
+    const items = scope === 'today' ? list.filter(e => e.start && e.end > e.start) : [];
+    wrap.classList.toggle('hidden', !items.length);
+    if (!items.length) return;
+    const a = Math.min(...items.map(e => e.start)), b = Math.max(...items.map(e => e.end));
+    const from = Math.floor(a / 3600000) * 3600000, to = Math.max(Math.ceil(b / 3600000) * 3600000, from + 3600000), span = to - from;
+    const pc = v => ((v - from) / span * 100).toFixed(3);
+    $('st-tl').innerHTML = items.map(e => `<i class="k-${e.kind === 'focus' ? 'focus' : 'break'}${e.status === 'partial' ? ' part' : ''}" style="inset-inline-start:${pc(e.start)}%;width:${((e.end - e.start) / span * 100).toFixed(3)}%" title="${esc(e.start_time)}–${esc(e.end_time)} ${esc(e.topic || C.KIND[e.kind])}">${e.kind === 'focus' && (e.end - e.start) / span > .08 ? esc(e.topic || '') : ''}</i>`).join('');
+    const hours = [];
+    for (let h = from; h <= to; h += 3600000) hours.push(h);
+    const step = Math.ceil(hours.length / 7);
+    $('st-tl-axis').innerHTML = hours.filter((_, i) => i % step === 0).map(h => { const d = new Date(h), hh = d.getHours();
+      return `<span style="inset-inline-start:${pc(h)}%">${hh % 12 || 12}:00 ${hh < 12 ? 'ص' : 'م'}</span>`; }).join('');
+  }
   function renderLog() {
     const list = visible(), s = C.summarize(list);
     $('st-total-min').textContent = String(C.minutes(s.focus_seconds)).replace(/\.0$/, '');
@@ -230,6 +247,7 @@
     $('st-top-topic').textContent = s.topics[0] ? `الأكثر: ${s.topics[0].topic}` : '';
     $('st-topic-bars').innerHTML = s.topics.slice(0, 6).map(t => `<div class="st-bar"><span class="st-bar-name">${esc(t.topic)}</span>
       <span class="st-bar-track"><i style="width:${t.share}%"></i></span><span class="st-bar-val">${C.durationText(t.seconds)} · ${t.share}%</span></div>`).join('');
+    drawLine(list);
     const showDate = scope === 'all';
     $('st-rows').innerHTML = list.slice().reverse().map(e => `<tr class="${e.kind !== 'focus' ? 'brk' : ''}${e.status === 'partial' ? ' part' : ''}">
       <td class="st-when">${showDate ? `<small>${esc(e.date)}</small> ` : ''}${esc(e.start_time)}–${esc(e.end_time)}</td>

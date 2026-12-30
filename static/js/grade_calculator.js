@@ -62,6 +62,8 @@
   }
   document.querySelectorAll('[data-gc-mode]').forEach(b => b.onclick = () => { setMode(b.dataset.gcMode); persist(); });
 
+  // the half dial on the result board: f is 0..1
+  const arc = (id, f) => { const el = $(id); if (el) el.style.strokeDashoffset = String(100 - Math.max(0, Math.min(1, f || 0)) * 100); };
   // ===================== grades =====================
   const subjectsEl = $('gc-subjects');
   function renderSubjects() {
@@ -85,7 +87,7 @@
           ${split ? '<output class="gc-out gc-sum" data-o="sum"></output><output class="gc-out gc-sum" data-o="summax"></output>'
             : `<input type="text" inputmode="decimal" data-p="0" data-f="earned" value="${esc(one.earned)}" placeholder="المكتسبة" aria-label="الدرجة المكتسبة">
                <input type="text" inputmode="decimal" data-p="0" data-f="max" value="${esc(one.max)}" placeholder="العظمى" aria-label="الدرجة العظمى">`}
-          <output class="gc-out gc-pct" data-o="pct">—</output>
+          <span class="gc-pctw"><output class="gc-out gc-pct" data-o="pct">—</output><i class="gc-pbar" aria-hidden="true"><b data-o="pbar"></b></i></span>
           <span class="gc-badge" data-o="grade"></span>
           <span class="gc-acts">
             <button type="button" class="btn secondary sm" data-act="split" aria-pressed="${split}" title="${split ? 'دمج في درجة واحدة' : 'توزيع الدرجة على أعمال السنة والاختبارات'}">${split ? 'درجة واحدة' : 'توزيع'}</button>
@@ -105,6 +107,8 @@
       if (!li) return;
       const o = n => li.querySelector(`[data-o="${n}"]`);
       o('pct').textContent = r.complete ? `${fmt(r.percent)}%` : '—';
+      o('pbar').style.width = r.complete ? `${Math.max(0, Math.min(100, r.percent))}%` : '0';
+      o('pbar').className = r.complete ? (r.passed ? 'g-' + r.letter.replace('+', 'p') : 'fail') : '';
       const badge = o('grade');
       badge.textContent = r.complete ? r.grade : '';
       badge.className = 'gc-badge' + (r.complete ? (r.passed ? ' pass g-' + r.letter.replace('+', 'p') : ' fail') : '');
@@ -122,6 +126,10 @@
     $('gc-g-grade').className = 'gc-standing' + (s.percent === null ? '' : s.percent >= s.pass_mark ? ' pass' : ' fail');
     $('gc-g-bar').style.width = `${Math.max(0, Math.min(100, s.percent || 0))}%`;
     $('gc-g-passline').style.insetInlineStart = `${s.pass_mark}%`;
+    arc('gc-g-arc', s.percent === null ? 0 : s.percent / 100);
+    const pa = Math.PI * (1 - Math.max(0, Math.min(100, s.pass_mark)) / 100), tk = $('gc-g-tick');
+    tk.setAttribute('x1', 100 + 66 * Math.cos(pa)); tk.setAttribute('y1', 108 - 66 * Math.sin(pa));
+    tk.setAttribute('x2', 100 + 94 * Math.cos(pa)); tk.setAttribute('y2', 108 - 94 * Math.sin(pa));
     $('gc-g-total').textContent = s.max ? `${fmt(s.earned)} من ${fmt(s.max)}` : '—';
     $('gc-g-count').textContent = `${s.count} من ${s.rows}`;
     $('gc-g-pf').textContent = s.count ? `${s.passed} / ${s.failed}` : '—';
@@ -218,6 +226,7 @@
     $('gc-a-cum-standing').textContent = s.cumulative_gpa === null ? 'أدخل المقررات' : s.cumulative_standing;
     $('gc-a-cum-standing').className = 'gc-standing' + (s.cumulative_gpa === null ? '' : s.cumulative_standing === 'دون الحد الأدنى' ? ' fail' : ' pass');
     $('gc-a-bar').style.width = `${s.cumulative_gpa === null ? 0 : s.cumulative_gpa / s.scale * 100}%`;
+    arc('gc-a-arc', s.cumulative_gpa === null ? 0 : s.cumulative_gpa / s.scale);
     $('gc-a-sem').textContent = s.semester_gpa === null ? '—' : `${gpa(s.semester_gpa)} (${s.semester_standing})`;
     $('gc-a-hours').textContent = fmt(s.hours);
     $('gc-a-earned').textContent = fmt(s.earned_hours);

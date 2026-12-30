@@ -4680,3 +4680,131 @@ a.pr-bd:focus-visible{outline:3px solid #F2C14E;outline-offset:3px}
   .lb-tabs .tab{padding:8px 10px;font-size:.8rem;white-space:nowrap}
   .lb-g4{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ===== أدوات الطالب: grades on a report card with the result on a board, exams on a calendar, the timer on a board ===== */
+/* report card */
+.gc-sheet{background:#fff;color:#2A2A2A;border:0;border-radius:4px;box-shadow:0 0 0 1.5px #DCD5C8,0 8px 0 -3px #EFE9DD,0 8px 0 -1.5px #DCD5C8}
+.gc-sheet h3{font-family:var(--display);font-size:1.4rem}
+.gc-sheet>.row:first-child{border-bottom:3px double #1F3A32;padding-bottom:8px}
+.gc-sheet .gc-cols{border-bottom-color:#DCD5C8}
+.gc-sheet .gc-row{border-bottom:1px dotted #D7CFC0}
+.gc-sheet .gc-line input,.gc-sheet .gc-line select,.gc-sheet .gc-part input{background:transparent;border:0;border-bottom:1.5px dotted #B9AF9E;border-radius:0;box-shadow:none;color:#2A2A2A}
+.gc-sheet .gc-line input:focus,.gc-sheet .gc-part input:focus{outline:0;border-bottom:2px solid #1F3A32;background:#FBFAF6}
+.gc-sheet .gc-line select:disabled{background:transparent}
+.gc-sheet .gc-row.split{background:#FBF8F1}
+.gc-sheet .gc-parts{background:transparent}
+.gc-sheet .gc-add .btn.secondary:not(.red){border:1.5px dashed #C9BFAE;background:transparent;color:#8E5F36;font-weight:700}
+.gc-pctw{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.gc-pbar{display:block;width:100%;max-width:80px;height:6px;border-radius:99px;background:#EFE9DD;overflow:hidden}
+.gc-pbar b{display:block;height:100%;width:0;border-radius:99px;background:#2A5A9B;transition:width .25s}
+.gc-pbar b.g-Ap,.gc-pbar b.g-A{background:#1F6B4C}.gc-pbar b.g-C,.gc-pbar b.g-Cp,.gc-pbar b.g-D,.gc-pbar b.g-Dp{background:#C9921F}.gc-pbar b.fail{background:#A33A2B}
+[data-theme=dark] .gc-sheet{background:#2b2924;color:var(--ink);box-shadow:0 0 0 1.5px var(--line-2),0 8px 0 -3px #23211d,0 8px 0 -1.5px var(--line-2)}
+[data-theme=dark] .gc-sheet .gc-line input,[data-theme=dark] .gc-sheet .gc-part input,[data-theme=dark] .gc-sheet .gc-line select{color:var(--ink)}
+[data-theme=dark] .gc-sheet .gc-row.split,[data-theme=dark] .gc-sheet .gc-line input:focus{background:var(--sunk)}
+/* the result on a board */
+.gc-board{background:#1F3A32;color:#F3F1E7;border:10px solid #B07D4F;border-top:10px solid #B07D4F;border-radius:12px;box-shadow:0 10px 0 -2px #8E5F36;text-align:center}
+.gc-board .kicker{color:rgba(243,241,231,.75)}
+.gc-gauge{display:block;width:190px;margin:4px auto -54px}
+.gc-arc-bg,.gc-arc{fill:none;stroke-width:15;stroke-linecap:round}
+.gc-arc-bg{stroke:rgba(255,255,255,.14)}
+.gc-arc{stroke:#F2C14E;transition:stroke-dashoffset .4s}
+.gc-tick{stroke:#fff;stroke-width:3}
+.gc-board .gc-big{color:#fff;text-align:center;font-size:2.8rem}
+.gc-board .gc-big small{color:rgba(243,241,231,.7)}
+.gc-board .gc-standing{display:inline-block;margin:14px 0 6px;color:rgba(243,241,231,.7);font-family:var(--display);font-size:1.3rem}
+.gc-board .gc-standing.pass,.gc-board .gc-standing.fail{border:2.5px solid #F2C14E;color:#F2C14E;border-radius:8px;padding:0 16px;transform:rotate(-4deg)}
+.gc-board .gc-standing.fail{border-color:#F28B6E;color:#F28B6E}
+.gc-board .gc-meter{display:none}
+.gc-board .gc-facts{border-top-color:rgba(255,255,255,.15);text-align:start}
+.gc-board .gc-facts div{border-color:rgba(255,255,255,.15)}
+.gc-board .gc-facts dt{color:rgba(243,241,231,.75)}
+.gc-board .gc-facts dd{color:#F2C14E}
+.gc-board .gc-problems p{color:#F7C9B9}
+/* planner: the nearest exam as a calendar page */
+.sp-counters{grid-template-columns:220px repeat(5,minmax(0,1fr));align-items:start}
+.sp-next{grid-row:span 2;background:#fff;color:#2A2A2A;border:1.5px solid #DCD5C8;border-radius:10px;padding:0 0 14px;text-align:center;align-items:center;overflow:hidden;box-shadow:0 6px 0 -2px #EFE9DD,0 6px 0 -.5px #DCD5C8}
+.sp-next .kicker{display:block;width:100%;background:#A33A2B;color:#fff;padding:8px;font-weight:700;font-size:.86rem}
+.sp-tear-d{font-family:var(--display);font-size:4rem;line-height:1;margin-top:12px}
+.sp-tear-m{font-size:.84rem;color:#8A8378}
+.sp-next b{font-size:1.02rem;margin-top:8px;max-width:92%;white-space:normal}
+.sp-next #sp-next-when{font-size:.78rem;padding:0 10px}
+.sp-tear-cd{display:inline-block;background:#FFF6D8;color:#8A5A00;border-radius:99px;padding:3px 14px;font-weight:800;font-size:.84rem;margin-top:8px}.sp-tear-cd:empty{display:none}
+.sp-next.st-soon{background:#fff;border-color:#DCD5C8}
+.sp-next.st-soon .sp-tear-cd{background:#FBE7E2;color:#A33A2B}
+[data-theme=dark] .sp-next,[data-theme=dark] .sp-next.st-soon{background:#2b2924;color:var(--ink);border-color:var(--line-2)}
+.sp-agenda-wrap{grid-column:2/-1;margin:0;padding:0;border:0}
+.sp-counters>.sp-agenda-wrap{margin-top:0}
+.sp-count{border-width:1.5px;border-radius:10px}
+/* the 14 days as a strip */
+.sp-agenda{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;overflow:visible}
+.sp-ag-day{min-height:92px;padding:5px 4px;border-width:1.5px;border-radius:8px;min-width:0}
+.sp-ag-day.wkend{background:var(--sunk)}
+.sp-ag-day.today{border-color:#1F3A32;box-shadow:inset 0 3px 0 #1F3A32}
+.sp-ag-date{flex-direction:column;align-items:flex-start;gap:0;margin-bottom:3px}
+.sp-ag-date b{font-size:.86rem}.sp-ag-date small{direction:rtl;font-size:.66rem}
+.sp-ag-day ul{font-size:.66rem;gap:3px}
+.sp-ag-day li{display:block;border-radius:4px;padding:2px 4px;font-weight:700;line-height:1.35;white-space:normal;overflow:hidden;max-height:2.8em}
+.sp-ag-day li .sp-dot,.sp-ag-day li small{display:none}
+.sp-ag-day li.ex{background:#A33A2B;color:#fff}
+.sp-ag-day li.tk{background:#FFF6D8;color:#3b3220}
+.sp-agenda-empty{margin-top:6px}
+/* exams: a date block on each card */
+.sp-item.exam{background:var(--surface);border:1.5px solid var(--line-2);border-radius:10px;padding:8px 12px;margin-bottom:8px}
+.sp-item.exam .sp-when{border:0;border-inline-end:1.5px dashed var(--line-2);border-radius:0;background:transparent;width:64px;padding:0 0 0 8px}
+.sp-item.exam .sp-when b{font-family:var(--display);font-size:1.7rem;line-height:1;color:var(--ink)}
+.sp-when em{font-style:normal;font-size:.66rem;font-weight:700}
+.sp-item.exam .sp-when.soon em{color:#A33A2B}
+.sp-item.exam .sp-when.soon,.sp-item.exam .sp-when.near{background:transparent}
+/* tasks as sticky notes */
+.sp-item.task{background:#FFF6D8;color:#3b3220;border:0;border-radius:3px;padding:9px 12px;margin-bottom:8px;box-shadow:0 2px 0 rgba(0,0,0,.06)}
+.sp-item.task:nth-child(2n){transform:rotate(-.4deg)}.sp-item.task:nth-child(3n){transform:rotate(.35deg)}
+.sp-item.task.late{background:#FBE7E2}
+.sp-item.task.done{opacity:.65}
+.sp-item.task .sp-meta{color:#7a6a45}
+.sp-item.task .sp-check input{accent-color:#1F6B4C}
+[data-theme=dark] .sp-item.task{background:#3a3424;color:var(--ink)}[data-theme=dark] .sp-item.task .sp-meta{color:var(--muted)}
+[data-theme=dark] .sp-item.task.late{background:#41281f}
+@media (max-width:900px){
+  .sp-counters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sp-next{grid-row:auto;grid-column:1/-1}
+  .sp-agenda-wrap{grid-column:1/-1}
+  .sp-agenda{grid-template-columns:minmax(0,1fr)}
+  .sp-ag-day{min-height:0;display:flex;gap:10px;align-items:center}
+  .sp-ag-day.empty{display:none}
+  .sp-ag-date{flex:none;width:64px}
+  .sp-ag-day ul{flex-direction:row;flex-wrap:wrap;font-size:.76rem}
+}
+/* timer on a board */
+.st-timer{background:#1F3A32;color:#F3F1E7;border:12px solid #B07D4F;border-radius:14px;box-shadow:0 12px 0 -2px #8E5F36;--ph:#F2C14E}
+.st-timer:has([data-phase=short]),.st-timer:has([data-phase=long]){--ph:#9BD3B4}
+.st-timer .st-phases{background:rgba(255,255,255,.08);border-color:transparent;border-radius:99px}
+.st-timer .st-phases .seg-btn{color:#F3F1E7;border-radius:99px}
+.st-timer .st-phases .seg-btn.active{background:#F2C14E;color:#1C2B45}
+.st-on-topic{margin:12px 0 0;border-bottom:1.5px dotted rgba(243,241,231,.5);padding:2px 10px;font-size:.92rem}.st-on-topic:empty{display:none}
+.st-timer .st-track{stroke:rgba(255,255,255,.12)}
+.st-timer .st-time{color:#fff}
+.st-timer .st-sub,.st-timer .st-cycle em,.st-timer .st-hint{color:rgba(243,241,231,.75)}
+.st-timer .st-hint .linkish{color:#F2C14E}
+.st-timer .st-cycle span{width:30px;height:10px;border-radius:99px;border:0;background:rgba(255,255,255,.15)}
+.st-timer .st-cycle span.on{background:#F2C14E}
+.st-timer .st-cycle span.cur{background:linear-gradient(90deg,rgba(255,255,255,.15) 45%,#F2C14E 45%)}
+.st-timer .st-cycle em{width:100%;margin:4px 0 0;text-align:center}
+.st-timer .st-main{background:#F2C14E;border-color:#F2C14E;color:#1C2B45;font-weight:800}
+.st-timer .st-controls .btn.secondary{background:transparent;color:#F3F1E7;border-color:rgba(243,241,231,.4)}
+.st-timer .st-alert{background:#F3F1E7;color:#1C2B45}
+/* today's sessions on one line */
+.st-tl-wrap{margin:14px 0 6px}
+.st-tl{position:relative;height:38px;border-radius:8px;background:var(--sunk)}
+.st-tl i{position:absolute;top:0;bottom:0;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;font-style:normal;font-size:.68rem;font-weight:700;color:#fff;min-width:3px;box-shadow:0 0 0 1px var(--surface)}
+.st-tl i.k-focus{background:#1F3A32}.st-tl i.k-break{background:#CFE3D6}
+.st-tl i.part{background:repeating-linear-gradient(45deg,#1F3A32 0 4px,#3d5a50 4px 8px)}.st-tl i.k-break.part{background:repeating-linear-gradient(45deg,#CFE3D6 0 4px,#b5d2c0 4px 8px)}
+.st-tl-axis{position:relative;height:18px;font-size:.68rem;color:var(--muted)}
+.st-tl-axis span{position:absolute;top:2px;transform:translateX(50%);white-space:nowrap}
+.st-tl-leg{display:flex;gap:14px;font-size:.74rem;color:var(--muted)}
+.st-tl-leg span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+.st-tl-leg .k-focus::before{background:#1F3A32}.st-tl-leg .k-break::before{background:#CFE3D6}.st-tl-leg .k-part::before{background:repeating-linear-gradient(45deg,#1F3A32 0 3px,#3d5a50 3px 6px)}
+[data-theme=dark] .st-tl i.k-focus{background:#F2C14E;color:#1C2B45}[data-theme=dark] .st-tl-leg .k-focus::before{background:#F2C14E}
+/* the home column stays inside the screen when the recent-tools row is long */
+.day-main{grid-template-columns:minmax(0,1fr)}
+@media (max-width:980px){.day{grid-template-columns:minmax(0,1fr)}}
+.st-tl-axis span:first-child{transform:none}.st-tl-axis span:last-child:not(:first-child){transform:translateX(100%)}

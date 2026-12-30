@@ -28,7 +28,7 @@
 <!-- ===================== grades & percentages ===================== -->
 <section class="gc-pane" id="gc-pane-grades" data-pane="grades">
   <div class="gc-layout">
-    <div class="card gc-main">
+    <div class="card gc-main gc-sheet">
       <div class="row between">
         <h3 style="margin:0">المواد والدرجات</h3>
         <label class="field gc-pass">درجة النجاح (%)<input type="number" id="gc-pass" min="0" max="100" step="any" value="50" inputmode="decimal"></label>
@@ -41,8 +41,9 @@
         <button type="button" class="btn secondary sm red" id="gc-clear-grades">مسح الكل</button>
       </div>
     </div>
-    <aside class="card gc-summary" aria-live="polite">
+    <aside class="card gc-summary gc-board" aria-live="polite">
       <p class="kicker">النتيجة العامة</p>
+      <svg class="gc-gauge" viewBox="0 0 200 118" aria-hidden="true"><path class="gc-arc-bg" d="M20 108a80 80 0 0 1 160 0" pathLength="100"/><path class="gc-arc" id="gc-g-arc" d="M20 108a80 80 0 0 1 160 0" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/><line class="gc-tick" id="gc-g-tick" x1="100" y1="22" x2="100" y2="40"/></svg>
       <div class="gc-big"><span id="gc-g-percent">—</span><small>%</small></div>
       <div class="gc-standing" id="gc-g-grade">أدخل الدرجات</div>
       <div class="gc-meter" aria-hidden="true"><span id="gc-g-bar"></span><i id="gc-g-passline"></i></div>
@@ -60,7 +61,7 @@
 <!-- ===================== GPA ===================== -->
 <section class="gc-pane hidden" id="gc-pane-gpa" data-pane="gpa">
   <div class="gc-layout">
-    <div class="card gc-main">
+    <div class="card gc-main gc-sheet">
       <div class="row between gc-gpa-top">
         <h3 style="margin:0">المقررات والساعات</h3>
         <div class="seg gc-scale" role="radiogroup" aria-label="نظام المعدل">
@@ -91,8 +92,9 @@
         <p class="muted">المعدل = مجموع (نقاط التقدير × ساعات المقرر) ÷ مجموع الساعات. الساعات المكتسبة لا تشمل المقررات بتقدير F. سلّم جامعتك قد يختلف قليلًا.</p>
       </details>
     </div>
-    <aside class="card gc-summary" aria-live="polite">
+    <aside class="card gc-summary gc-board" aria-live="polite">
       <p class="kicker">المعدل التراكمي</p>
+      <svg class="gc-gauge" viewBox="0 0 200 118" aria-hidden="true"><path class="gc-arc-bg" d="M20 108a80 80 0 0 1 160 0" pathLength="100"/><path class="gc-arc" id="gc-a-arc" d="M20 108a80 80 0 0 1 160 0" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
       <div class="gc-big"><span id="gc-a-cum">—</span><small id="gc-a-scale">/ 5</small></div>
       <div class="gc-standing" id="gc-a-cum-standing">أدخل المقررات</div>
       <div class="gc-meter" aria-hidden="true"><span id="gc-a-bar"></span></div>

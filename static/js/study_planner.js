@@ -66,6 +66,7 @@
   const prioBadge = p => `<span class="sp-prio ${PRIO_CLASS[p]}">${P.PRIORITY[p]}</span>`;
   const relClass = (days, done, kind) => (done ? 'done' : days === null ? 'none' : days < 0 ? (kind === 'exam' ? 'past' : 'late') : days <= P.SOON ? 'soon' : days <= P.NEAR ? 'near' : 'later');
 
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   function render() {
     const t = today();
     const exams = P.orderExams(data.exams, t), tasks = P.orderTasks(data.tasks, t, view.order), s = P.summarize(exams, tasks);
@@ -79,11 +80,20 @@
     const n = s.next_exam;
     $('sp-next').className = `sp-next ${n ? 'st-' + n.state : ''}`;
     $('sp-next-title').textContent = n ? `${n.subject || n.title}${n.subject && n.title ? ' — ' + n.title : ''}` : 'لا اختبارات قادمة';
-    $('sp-next-when').textContent = n ? `${n.rel} · ${n.day} ${ltr(n.date)}${n.time ? ' · ' + ltr(n.time) : ''}` : 'أضف اختبارًا ليظهر هنا';
+    $('sp-next-when').textContent = n ? `${n.day} ${ltr(n.date)}${n.time ? ' · ' + ltr(n.time) : ''}${n.place ? ' · ' + n.place : ''}` : 'أضف اختبارًا ليظهر هنا';
+    $('sp-next-d').textContent = n ? String(+n.date.slice(8)) : '—';
+    $('sp-next-m').textContent = n ? `${n.day} · ${MONTHS[+n.date.slice(5, 7) - 1]}` : '';
+    $('sp-next-cd').textContent = n ? n.rel : '';
     // agenda
-    const ag = P.agenda(exams, tasks, t);
-    $('sp-agenda').innerHTML = ag.map(d => `<li class="sp-ag-day ${d.days === 0 ? 'today' : d.days <= P.SOON ? 'soon' : ''}">
-      <div class="sp-ag-date"><b>${d.days === 0 ? 'اليوم' : d.days === 1 ? 'غدًا' : esc(d.day)}</b><small>${esc(d.date.slice(5).replace('-', '/'))}</small></div>
+    const ag = P.agenda(exams, tasks, t), byDate = new Map(ag.map(d => [d.date, d]));
+    // every one of the 14 days, the empty ones too, so the strip reads like a calendar
+    const t0 = Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10));
+    const all = Array.from({length: 14}, (_, i) => {
+      const date = new Date(t0 + i * 86400000).toISOString().slice(0, 10);
+      return byDate.get(date) || {date, day: P.weekday(date), days: i, items: []};
+    });
+    $('sp-agenda').innerHTML = all.map(d => `<li class="sp-ag-day ${d.days === 0 ? 'today' : d.days <= P.SOON ? 'soon' : ''}${d.items.length ? '' : ' empty'}${/الجمعة|السبت/.test(d.day) ? ' wkend' : ''}">
+      <div class="sp-ag-date"><b>${+d.date.slice(8)}</b><small>${d.days === 0 ? 'اليوم' : d.days === 1 ? 'غدًا' : esc(d.day)}</small></div>
       <ul>${d.items.map(i => i.type === 'exam'
         ? `<li class="ex"><span class="sp-dot"></span>اختبار ${esc(i.subject || i.title)}${i.time ? ` <small>${esc(i.time)}</small>` : ''}</li>`
         : `<li class="tk"><span class="sp-dot"></span>${esc(i.title)}</li>`).join('')}</ul></li>`).join('');
@@ -94,7 +104,7 @@
     $('sp-show-past').checked = view.showPast;
     $('sp-show-past').parentElement.querySelector('input').nextSibling.textContent = ` إظهار المنتهية${pastCount ? ` (${pastCount})` : ''}`;
     $('sp-exam-list').innerHTML = shown.map(e => `<li class="sp-item exam st-${e.state}${editing.exam === e.id ? ' editing' : ''}" data-id="${esc(e.id)}">
-      <div class="sp-when ${relClass(e.days, false, 'exam')}"><b>${esc(e.rel)}</b><small>${esc(e.day)}</small></div>
+      <div class="sp-when ${relClass(e.days, false, 'exam')}"><b>${+String(e.date).slice(8) || '—'}</b><small>${esc(e.day)}</small><em>${esc(e.rel)}</em></div>
       <div class="sp-body">
         <div class="sp-line1"><b class="sp-subj">${esc(e.subject || e.title)}</b>${e.subject && e.title ? `<span class="sp-title">${esc(e.title)}</span>` : ''}</div>
         <div class="sp-meta"><bdi dir="ltr">${esc(e.date)}</bdi><span class="sp-hijri">${esc(P.hijri(e.date))}</span>${e.time ? `<span>الساعة <bdi dir="ltr">${esc(e.time)}</bdi></span>` : ''}
