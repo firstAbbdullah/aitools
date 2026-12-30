@@ -92,7 +92,7 @@ def test_small_notes_of_the_review():
     db.create_user("snfree", PASSWORD, "أ. حر")
     assert "نسخة المعاهد" in browser("snfree").get("/portfolio/school").text
     prof = t1.get("/profile").text
-    nav = prof[prof.index('class="page-nav"'):prof.index("</nav>", prof.index('class="page-nav"'))]
+    nav = prof[prof.index('class="page-nav'):prof.index("</nav>", prof.index('class="page-nav'))]
     assert nav.count("<a ") == 5 and 'id="question-bank"' not in prof and 'id="storage"' in prof
     sup = browser("snvice")
     sup.put(f"/school/api/timetables/{ids['t1']}", json={"cells": {"0-0": {"course": "أول أ", "subject": "", "room": ""}}})

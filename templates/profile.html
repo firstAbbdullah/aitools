@@ -29,16 +29,24 @@
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
   </header>
-{% else %}  <header class="page-head">
-    <div>
-      <p class="kicker">@{{ user.username }}</p>
-      <h1>الملف</h1>
-      <nav class="page-nav" aria-label="أقسام الملف">
+{% else %}
+  <section class="pg-board pf-board" aria-labelledby="pf-title">
+    <div class="pg-board-text">
+      <h1 id="pf-title">ملفي</h1>
+      <p>اسمك وشعارك يظهران على كل ملف تصدّره، واشتراكك وأمان حسابك في مكان واحد.</p>
+      <div class="pg-board-acts"><a class="btn chalk-line sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a></div>
+    </div>
+    <div class="me-badge">
+      <div class="me-badge-top"><span class="me-badge-av">{{ ((user.full_name or user.username) | replace('أ. ', '') | replace('د. ', '') | trim)[:1] }}</span>
+        <span><b id="pb-name">{{ user.full_name or user.username }}</b><small id="pb-org">{{ user.organization }}</small><small dir="ltr">@{{ user.username }}</small></span></div>
+      <div class="me-badge-plan" id="pb-plan" aria-live="polite"></div>
+    </div>
+  </section>
+  <div class="pg-ledge" aria-hidden="true"></div>
+  <nav class="page-nav pf-tabs" aria-label="أقسام الملف">
         <a href="#identity">الهوية والنماذج</a><a href="/my-files">ملفاتي</a><a href="#plan">الاشتراك</a><a href="#security">الحساب والأمان</a><a href="#activity">السجل والمشاركة</a>
       </nav>
-    </div>
-    <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
-  </header>{% endif %}
+{% endif %}
   <section class="card" id="identity">
     <h2>الهوية والبيانات الأساسية</h2>
     <p class="muted">تُملأ هذه البيانات تلقائيًا في جميع الأدوات (الجداول، الدروس، توزيع المنهج، الأنشطة) ويمكنك تعديلها داخل أي أداة متى شئت.</p>
@@ -1316,6 +1324,13 @@
         return `<li><b>${label}</b><span class="badge ${a.active ? 'ok' : 'no'}">${a.active ? `${VIA[a.via]} حتى ${day(a.until)}` : 'غير مشترك'}</span></li>`;
       }).join('');
       const orgs = st.orgs || [];
+      const pb = document.getElementById('pb-plan');
+      if (pb) {
+        const on = Object.entries(NAMES).find(([k]) => st.access[k] && st.access[k].active);
+        pb.innerHTML = !st.paywall ? '<span>كل الأدوات مفتوحة <span class="pf-chip">مجانًا</span></span>'
+          : on ? `<span>${esc(on[1])} <span class="pf-chip">فعّالة</span></span><small>حتى ${esc(day(st.access[on[0]].until))}</small>`
+          : '<span>غير مشترك</span><a href="/pricing">الباقات</a>';
+      }
       planBox.innerHTML = (st.paywall ? '' : '<div class="alert ok" role="status">كل الأدوات مفتوحة مجانًا حاليًا؛ الاشتراكات لم تبدأ بعد.</div>')
         + `<ul class="plan-rows">${rows}</ul>`
         + (orgs.length ? `<div class="plan-orgs" data-noterms><h3>جهات العمل</h3>
