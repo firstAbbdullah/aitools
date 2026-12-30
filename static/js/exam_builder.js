@@ -58,7 +58,31 @@
     const n = S.parts.reduce((a, p) => a + p.items.filter(i => (i.text || '').trim()).length, 0);
     const m = S.parts.reduce((a, p) => a + (parseFloat(p.marks) > 0 ? parseFloat(p.marks) : 0), 0);
     $('total').textContent = n ? `${itemsWord(n)}${m ? ` — المجموع ${marksWord(m)}` : ''}` : '';
+    drawMap(m);
   }
+  // the side list: each main question, its marks, and what is still empty
+  function drawMap(m) {
+    const list = document.getElementById('eb-map-list');
+    if (!list) return;
+    list.innerHTML = S.parts.map((p, pi) => {
+      const mk = parseFloat(p.marks) > 0 ? parseFloat(p.marks) : 0;
+      return `<li><button type="button" data-eb-go="${pi}" class="eb-map-k-${p.type}"><i>${S.digits === 'latin' ? pi + 1 : (pi + 1).toLocaleString('ar-EG')}</i><span>${CFG.kinds[p.type]}</span><b>${mk || '—'}</b></button></li>`;
+    }).join('') || '<li class="muted">ما فيه أسئلة بعد.</li>';
+    document.getElementById('eb-map-marks').textContent = m ? marksWord(m) : '—';
+    const written = S.parts.reduce((a, p) => a + p.items.filter(i => (i.text || '').trim()).length, 0);
+    const empty = S.parts.map((p, pi) => [pi, p.items.filter(i => !(i.text || '').trim()).length]).filter(x => x[1]);
+    const noMarks = S.parts.filter(p => !(parseFloat(p.marks) > 0)).length;
+    const bits = [];
+    if (written) bits.push(`مكتوب: ${itemsWord(written)}`);
+    if (empty.length) bits.push(`فاضية: ${empty.map(([pi, n]) => `${n === 1 ? 'فقرة' : itemsWord(n)} في السؤال ${ORD[pi] || pi + 1}`).join('، ')}`);
+    if (noMarks && S.parts.length) bits.push(noMarks === 1 ? 'سؤال بدون درجة' : `${noMarks} أسئلة بدون درجة`);
+    document.getElementById('eb-map-left').textContent = bits.join(' · ');
+  }
+  document.getElementById('eb-map-list')?.addEventListener('click', e => {
+    const b = e.target.closest("[data-eb-go]"); if (!b) return;
+    const node = partsBox.children[+b.dataset.ebGo];
+    if (node) { node.scrollIntoView({behavior: 'smooth', block: 'start'}); node.querySelector('[data-f="title"]')?.focus({preventScroll: true}); }
+  });
 
   // ---------- step 1: the form ----------
   const drop = $('drop'), input = $('file'), maxMb = Number(drop.dataset.maxMb) || 20;
@@ -247,11 +271,16 @@
     partsBox.innerHTML = '';
     S.parts.forEach((part, pi) => {
       const node = tpl.content.firstElementChild.cloneNode(true);
-      node.querySelector('.eb-part-title').textContent = `السؤال ${ORD[pi] || pi + 1} — ${CFG.kinds[part.type]}`;
+      node.querySelector('[data-qn]').textContent = `السؤال ${ORD[pi] || pi + 1}`;
+      node.querySelector('[data-kind]').textContent = CFG.kinds[part.type];
+      node.classList.add(`eb-part-${part.type}`);
+      const stamp = node.querySelector('[data-stamp]');
+      const stampOf = () => { const v = parseFloat(part.marks); stamp.textContent = v > 0 ? String(v) : '؟'; };
       const title = node.querySelector('[data-f="title"]'), marks = node.querySelector('[data-f="marks"]');
       title.value = part.title || ''; marks.value = part.marks ?? '';
       title.oninput = () => { part.title = title.value; save(); };
-      marks.oninput = () => { part.marks = marks.value; save(); };
+      stampOf();
+      marks.oninput = () => { part.marks = marks.value; stampOf(); save(); total(); };
       const b = micFor(title);
       if (b) title.parentElement.appendChild(b);
       const list = node.querySelector('.eb-items');

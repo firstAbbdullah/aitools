@@ -4545,3 +4545,55 @@ a.pr-bd:focus-visible{outline:3px solid #F2C14E;outline-offset:3px}
 .ot-p>span:nth-child(2){display:flex;flex-direction:column;line-height:1.35;min-width:0}
 @media (max-width:520px){.pr-shelf{grid-template-columns:repeat(2,minmax(0,1fr))}.pr-shelf>li{padding:14px 6px 0}.pr-bd{height:200px;padding:14px 10px 10px}.pr-bd-name b{font-size:1.1rem}}
 .card.pr-shelf-box>p.pr-shelf-note{margin:38px 0 0}
+
+/* ===== محرّر الأسئلة: each main question an exam sheet with its marks stamped on the corner, the questions listed on the side ===== */
+.eb-desk{display:grid;grid-template-columns:240px minmax(0,1fr);gap:22px;align-items:start;margin-top:8px}
+.eb-desk-main{min-width:0}
+.eb-map{position:sticky;top:84px;background:var(--surface);border:1.5px solid var(--line-2);border-radius:14px;padding:14px}
+.eb-map h4{margin:0 0 8px;font-family:var(--display);font-size:1.2rem}
+.eb-map-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.eb-map-list button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:8px;padding:7px 9px;font:inherit;font-size:.82rem;background:var(--sunk);color:var(--ink);cursor:pointer;text-align:start}
+.eb-map-list button:hover{background:#1F3A32;color:#fff}
+.eb-map-list i{font-style:normal;flex:none;width:22px;height:22px;border-radius:50%;background:var(--surface);color:#1F3A32;border:1.5px solid #1F3A32;display:grid;place-items:center;font-weight:800;font-size:.72rem}
+.eb-map-list b{margin-inline-start:auto;font-size:.78rem}
+.eb-map-sum{display:flex;justify-content:space-between;margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--line-2);font-weight:700}
+.eb-map-left{margin:8px 0 0;font-size:.8rem;line-height:1.7}.eb-map-left:empty{display:none}
+@media (max-width:900px){.eb-desk{grid-template-columns:minmax(0,1fr)}.eb-map{position:static}}
+.tool-panel .eb-part{position:relative;background:#fff;color:#2A2A2A;border:0;border-radius:4px;box-shadow:0 0 0 1.5px #DCD5C8,0 8px 0 -3px #EFE9DD,0 8px 0 -1.5px #DCD5C8;padding:20px 26px 18px 30px;margin:0 0 26px}
+.tool-panel .eb-part::before{content:"";position:absolute;top:0;bottom:0;inset-inline-start:14px;width:2px;background:#F2C3BC}
+.eb-part-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.eb-qn{background:#1F3A32;color:#fff;font-family:var(--display);font-size:1.1rem;border-radius:8px;padding:2px 12px;line-height:1.6}
+.eb-kind{font-family:var(--font,inherit);font-size:.74rem;font-weight:700;border-radius:99px;padding:2px 10px;background:#E9F0FA;color:#2A5A9B}
+.eb-part-tf .eb-kind{background:#FCF0E6;color:#B4541A}.eb-part-essay .eb-kind{background:#F3ECF8;color:#6B4C9A}
+.eb-stamp{position:absolute;top:-18px;inset-inline-end:-14px;width:56px;height:56px;border-radius:50%;border:2px solid #C9921F;background:#FFF9E8;color:#8A5A00;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-8deg);font-weight:800;font-size:.68rem;line-height:1.1;pointer-events:none}
+.eb-stamp b{font-size:1.15rem}
+.tool-panel .eb-part-head{padding-inline-end:40px}
+.tool-panel .eb-part input[type=text],.tool-panel .eb-part textarea{background:transparent;border:0;border-bottom:1.5px dotted #B9AF9E;border-radius:0;box-shadow:none;color:#2A2A2A}
+.tool-panel .eb-part input[type=text]:focus,.tool-panel .eb-part textarea:focus{outline:0;border-bottom:2px solid #1F3A32;background:#FBFAF6}
+.tool-panel .eb-choice input[type=text]{border:1.5px solid #DCD5C8;border-radius:99px;padding-inline:12px;background:#fff}
+.tool-panel .eb-choice input[type=text]:focus{border-color:#1F3A32;border-bottom-width:1.5px}
+.tool-panel .eb-num{background:transparent;color:#1F3A32;font-weight:800}
+.tool-panel .eb-mic{border-radius:50%;width:34px;min-height:34px;height:34px;background:#F7F5F0}
+.tool-panel .eb-add-item{border:1.5px dashed #C9BFAE;background:transparent;color:#8E5F36}
+.tool-panel .eb-part .eb-part-tools .btn{background:#fff}
+[data-theme=dark] .tool-panel .eb-part{background:#2b2924;color:var(--ink);box-shadow:0 0 0 1.5px var(--line-2),0 8px 0 -3px #23211d,0 8px 0 -1.5px var(--line-2)}
+[data-theme=dark] .tool-panel .eb-part input[type=text],[data-theme=dark] .tool-panel .eb-part textarea{color:var(--ink)}
+[data-theme=dark] .tool-panel .eb-choice input[type=text]{background:var(--surface)}
+[data-theme=dark] .tool-panel .eb-part input:focus,[data-theme=dark] .tool-panel .eb-part textarea:focus{background:var(--sunk)}
+/* adding a question: each kind with its little drawing */
+.eb-add{align-items:center}
+.eb-add .eb-add-k{display:inline-flex;align-items:center;gap:10px;background:var(--surface);border:1.5px solid var(--line-2);border-radius:12px;padding:10px 14px;font-weight:700;color:var(--ink)}
+.eb-add .eb-add-k:hover{border-color:#1F3A32}
+.eb-add-ico{width:24px;height:24px;background:no-repeat center/contain}
+[data-eb-add=mcq] .eb-add-ico{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Ccircle cx='7' cy='8' r='4' fill='none' stroke='%232A5A9B' stroke-width='2.4'/%3E%3Ccircle cx='7' cy='18' r='4' fill='%232A5A9B'/%3E%3Cpath d='M14 8h9M14 18h9' stroke='%232A5A9B' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E")}
+[data-eb-add=tf] .eb-add-ico{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M3 13l4 4 7-9' stroke='%231F6B4C' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3Cpath d='M17 9l6 6m0-6l-6 6' stroke='%23B4541A' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E")}
+[data-eb-add=essay] .eb-add-ico{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M4 7h18M4 12h18M4 17h11' stroke='%236B4C9A' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M18 21l5-5' stroke='%236B4C9A' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E")}
+.eb-add .eb-bank-open{border-radius:12px;padding:10px 16px;background:#1F3A32;border-color:#1F3A32;color:#fff}
+/* the bar at the foot */
+.tool-panel .eb-go{background:#1F3A32;color:#F3F1E7;border-radius:12px;padding:12px 16px;flex-wrap:wrap}
+.tool-panel .eb-go #eb-build{background:#F2C14E;border-color:#F2C14E;color:#1C2B45;font-weight:800}
+.tool-panel .eb-go #eb-clear{background:transparent;color:#F3F1E7;border-color:rgba(243,241,231,.4)}
+.tool-panel .eb-go .muted{color:rgba(243,241,231,.75)}
+.eb-headbox{min-width:0}
+.eb-heads{grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr))}
+.eb-headpick{min-width:0}.eb-thumb{max-width:100%}

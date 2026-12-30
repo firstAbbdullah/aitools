@@ -58,10 +58,18 @@
     <div class="eb-headlive" id="eb-headlive"></div>
   </fieldset>
   <div class="mt-pad-box" id="eb-math"></div>
+  <div class="eb-desk">
+  <aside class="eb-map" id="eb-map" aria-label="أسئلة الاختبار">
+    <h4>أسئلة الاختبار</h4>
+    <ol class="eb-map-list" id="eb-map-list"></ol>
+    <p class="eb-map-sum"><span>المجموع</span><b id="eb-map-marks">—</b></p>
+    <p class="muted eb-map-left" id="eb-map-left"></p>
+  </aside>
+  <div class="eb-desk-main">
   <div id="eb-parts"></div>
   <div class="eb-empty" id="eb-empty">ابدأ بإضافة سؤال رئيسي من الأزرار التالية.</div>
   <div class="eb-add" role="group" aria-label="إضافة سؤال رئيسي">
-    {% for k, label in eb_kinds.items() %}<button type="button" class="btn secondary" data-eb-add="{{ k }}">+ {{ label }}</button>{% endfor %}
+    {% for k, label in eb_kinds.items() %}<button type="button" class="btn secondary eb-add-k" data-eb-add="{{ k }}"><span class="eb-add-ico" aria-hidden="true"></span>{{ label }}</button>{% endfor %}
     <button type="button" class="btn eb-bank-open" id="eb-bank-open" aria-expanded="false" aria-controls="eb-bank">{{ icon("exam_builder", 16) }} من بنك الأسئلة</button>
   </div>
   <div class="eb-bank hidden" id="eb-bank" aria-label="الأسئلة من بنك الأسئلة">
@@ -73,6 +81,8 @@
     <button class="btn" id="eb-build" type="button">جهّز الاختبار</button>
     <button class="btn secondary sm" id="eb-clear" type="button">مسح الأسئلة</button>
     <span class="muted" id="eb-saved" aria-live="polite"></span>
+  </div>
+  </div>
   </div>
   <div id="eb-error"></div>
 </div>
@@ -101,7 +111,8 @@
 <template id="eb-part-tpl">
   <section class="eb-part">
     <header class="eb-part-head">
-      <h4 class="eb-part-title"></h4>
+      <h4 class="eb-part-title"><span class="eb-qn" data-qn></span><span class="eb-kind" data-kind></span></h4>
+      <span class="eb-stamp" aria-hidden="true"><b data-stamp>؟</b><small>درجة</small></span>
       <div class="row eb-part-tools">
         <button type="button" class="btn secondary sm" data-act="up" aria-label="نقل السؤال للأعلى">↑</button>
         <button type="button" class="btn secondary sm" data-act="down" aria-label="نقل السؤال للأسفل">↓</button>
