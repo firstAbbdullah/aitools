@@ -3743,3 +3743,43 @@ tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 .qb-act.main{background:#1F3A32;color:#F3F1E7;border-color:#1F3A32}
 [data-theme=dark] .qb-act.main{background:#2F6B58;border-color:#2F6B58}
 .qb-now-tag{position:absolute;top:-11px;inset-inline-end:16px;background:#F2B33D;color:#1C2B45;border-radius:99px;padding:2px 10px;font-size:.78rem;font-weight:700}
+
+/* ملف الإنجاز (المدارس): the board with the progress ring, the elements as a binder's index tabs */
+.ps-board .ps-board-save{font-size:.86rem;opacity:.75}.ps-board .ps-board-save a{color:var(--chalk-y)}
+.ps-ring{display:flex;align-items:center;gap:14px}.ps-ring b{display:block;font-family:var(--display);font-size:1.4rem;color:var(--chalk-y)}.ps-ring small{opacity:.8}
+.ps-board~.ps-layout{grid-template-columns:minmax(0,1fr) 270px;gap:0}
+.ps-board~.ps-layout .ps-nav{order:2;position:sticky;top:84px;background:none;border:0;box-shadow:none;padding:22px 0 0}
+.ps-board~.ps-layout .ps-main{position:relative;background:var(--surface);border:1.5px solid var(--line);border-radius:14px 0 0 14px;padding:22px 26px;min-height:520px}
+.ps-board~.ps-layout .ps-main .ps-panel{border:0;box-shadow:none;padding:0;background:none}
+.ps-board~.ps-layout .ps-main .ps-panel h2{font-family:var(--display);font-size:1.8rem;margin:0 0 4px}
+.ps-rings{position:absolute;top:44px;bottom:44px;inset-inline-end:-12px;display:flex;flex-direction:column;justify-content:space-around;pointer-events:none;z-index:1}
+.ps-rings i{width:22px;height:22px;border-radius:50%;background:#C9CFD8;border:3px solid #8A93A3}
+.ps-board~.ps-layout .ps-steps{gap:5px}
+.ps-board~.ps-layout .ps-steps li{--c:#3E9C7A}
+.ps-board~.ps-layout .ps-steps li:nth-child(5n+2){--c:#C9921F}.ps-board~.ps-layout .ps-steps li:nth-child(5n+3){--c:#B4533A}
+.ps-board~.ps-layout .ps-steps li:nth-child(5n+4){--c:#2F6E9E}.ps-board~.ps-layout .ps-steps li:nth-child(5n){--c:#1F3A32}
+.ps-board~.ps-layout .ps-steps li:first-child,.ps-board~.ps-layout .ps-steps li:last-child{--c:#6E675D}
+.ps-board~.ps-layout .ps-step{width:92%;background:color-mix(in srgb,var(--c) 12%,var(--surface));border:1.5px solid color-mix(in srgb,var(--c) 35%,var(--surface));
+  border-inline-start:0;border-radius:0 10px 10px 0;padding:8px 12px;font-size:.88rem;font-weight:600}
+.ps-board~.ps-layout .ps-step .pf-num{background:var(--c);color:#fff;width:24px;height:24px;font-size:.76rem}
+.ps-board~.ps-layout .ps-step:not(.done) .pf-num{opacity:.6}
+.ps-board~.ps-layout .ps-step.done .ps-n:empty::after{content:"✓";color:#3E9C7A}
+.ps-board~.ps-layout .ps-step.done .ps-n{color:#2F8A68}
+.ps-board~.ps-layout .ps-step:hover{background:color-mix(in srgb,var(--c) 20%,var(--surface))}
+.ps-board~.ps-layout .ps-step.on{width:100%;background:var(--surface);border-color:var(--line);margin-inline-start:-2px;position:relative;z-index:2}
+.ps-board~.ps-layout .ps-nav .pf-progress,.ps-board~.ps-layout .ps-nav .pf-progress-label{display:none}
+/* the evidence: paper clipped to the page */
+.ps-main .pf-docs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;margin-top:16px}
+.ps-main .pf-docs>li.muted{grid-column:1/-1}
+.ps-main .pf-doc{position:relative;grid-template-columns:1fr;align-items:start;border:1.5px solid var(--line);border-radius:8px;padding:10px 10px 12px;background:var(--surface)}
+.ps-main .pf-doc:nth-child(odd){transform:rotate(-.8deg)}.ps-main .pf-doc:nth-child(even){transform:rotate(.7deg)}
+.ps-main .pf-doc:focus-within{transform:none}
+.ps-main .pf-doc::before{content:"";position:absolute;top:-10px;left:50%;transform:translateX(-50%);width:30px;height:16px;border:3px solid #8A93A3;border-bottom:0;border-radius:8px 8px 0 0}
+.pf-doc-th{display:none}
+.ps-main .pf-doc-th{display:grid;place-items:center;height:74px;border-radius:5px;background:#FBF1EF}
+.ps-main .pf-doc-th.pic{background:#E7F1EC}
+[data-theme=dark] .ps-main .pf-doc-th{background:#3A2A27}[data-theme=dark] .ps-main .pf-doc-th.pic{background:#22332C}
+.ps-main .pf-doc-tools{justify-content:flex-end}
+@media (max-width:880px){.ps-board~.ps-layout{grid-template-columns:minmax(0,1fr)}.ps-board~.ps-layout .ps-nav{order:0;position:static;padding:0 0 12px;min-width:0}
+  .ps-board~.ps-layout .ps-steps{display:flex;overflow-x:auto;gap:6px;padding-bottom:4px}.ps-board~.ps-layout .ps-step{width:auto;white-space:nowrap;border-inline-start:1.5px solid;border-radius:10px}
+  .ps-board~.ps-layout .ps-step.on{margin:0}.ps-board~.ps-layout .ps-main{border-radius:14px;padding:16px}.ps-rings{display:none}.ps-ring svg{width:76px;height:76px}}

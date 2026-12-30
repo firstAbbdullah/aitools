@@ -79,6 +79,12 @@
     $('ps-progress-bar').style.width = (100 * n / STD.length) + '%';
     $('ps-progress').setAttribute('aria-valuenow', n);
     $('ps-progress-label').textContent = `عناصر فيها شواهد: ${n} من ${STD.length}`;
+    if ($('ps-ring-arc')) {
+      $('ps-ring-arc').setAttribute('stroke-dasharray', `${(264 * n / STD.length).toFixed(1)} 264`);
+      $('ps-ring-arc').style.opacity = n ? '1' : '0';
+      $('ps-ring-n').textContent = `${n}/${STD.length}`;
+      $('ps-ring-t').textContent = `${n} من ${STD.length} ${STD.length > 10 ? 'عنصرًا' : 'عناصر'}`;
+    }
     document.querySelectorAll('[data-n]').forEach(el => {
       const k = el.dataset.n, c = listOf(k).length;
       el.textContent = c ? `${c}` : '';
@@ -89,6 +95,8 @@
     S.at = ORDER.includes(key) ? key : 'personal'; save();
     document.querySelectorAll('.ps-panel').forEach(p => { p.hidden = p.dataset.panel !== S.at; });
     document.querySelectorAll('.ps-step').forEach(b => b.classList.toggle('on', b.dataset.go === S.at));
+    const tab = document.querySelector('.ps-step.on'), strip = tab && tab.closest('.ps-steps');
+    if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft += tab.getBoundingClientRect().left - strip.getBoundingClientRect().left - 12;  // the phone's strip of tabs
     const i = ORDER.indexOf(S.at);
     $('ps-prev').disabled = i === 0;
     $('ps-next').hidden = i === ORDER.length - 1;
@@ -98,6 +106,13 @@
     if (focus) { const h = document.querySelector(`[data-panel="${S.at}"] h2`); h.setAttribute('tabindex', '-1'); h.focus(); window.scrollTo({top: 0, behavior: 'smooth'}); }
   }
   document.querySelectorAll('.ps-step').forEach(b => { b.onclick = () => go(b.dataset.go, true); });
+  // the board's buttons: export, the principal's review, the share link
+  document.querySelectorAll('[data-board-go]').forEach(b => { b.onclick = () => {
+    const to = b.dataset.boardGo;
+    if (to === 'mgr') { const m = $('ps-mgr'); if (m && !m.hidden) { m.scrollIntoView({behavior: 'smooth', block: 'center'}); m.querySelector('button')?.focus({preventScroll: true}); } return; }
+    go('export', to === 'export');
+    if (to === 'share') setTimeout(() => $('ps-share')?.scrollIntoView({behavior: 'smooth', block: 'start'}), 60);
+  }; });
   $('ps-prev').onclick = () => go(ORDER[ORDER.indexOf(S.at) - 1], true);
   $('ps-next').onclick = () => go(ORDER[ORDER.indexOf(S.at) + 1], true);
 
@@ -108,7 +123,10 @@
     docs.forEach((d, i) => {
       const li = document.createElement('li');
       li.className = 'pf-doc' + (d.missing ? ' missing' : '');
-      li.innerHTML = `<span class="pf-doc-file"><span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span> <span class="muted">${kb(d.size || 0)}</span>${d.missing ? '<span class="pf-doc-gone" role="alert">لم يعد هذا الملف على الخادم؛ احذفه وارفعه مرة أخرى.</span>' : ''}</span>
+      const pic = /^(png|jpe?g|webp)$/i.test(d.ext || '');
+      li.innerHTML = `<span class="pf-doc-th${pic ? ' pic' : ''}" aria-hidden="true"><svg viewBox="0 0 60 44" width="60" height="44">${pic
+          ? '<rect x="4" y="4" width="52" height="36" rx="4" fill="#fff" stroke="#1C2B45" stroke-width="2"/><circle cx="18" cy="16" r="5" fill="#F2B33D"/><path d="M8 36l14-11 10 7 10-9 12 10" stroke="#3E9C7A" stroke-width="3" fill="none"/>'
+          : '<rect x="16" y="2" width="28" height="40" rx="3" fill="#fff" stroke="#A33A2B" stroke-width="2"/><path d="M21 12h18M21 19h14M21 26h16" stroke="#E8C8C0" stroke-width="3" stroke-linecap="round"/><text x="30" y="38" font-size="8" font-weight="700" fill="#A33A2B" text-anchor="middle">PDF</text>'}</svg></span><span class="pf-doc-file"><span class="pf-chip-name">«${esc(stem(d.name))}»</span> <span class="badge">${esc((d.ext || '').toUpperCase())}</span> <span class="muted">${kb(d.size || 0)}</span>${d.missing ? '<span class="pf-doc-gone" role="alert">لم يعد هذا الملف على الخادم؛ احذفه وارفعه مرة أخرى.</span>' : ''}</span>
         ${key === 'personal' ? `<label class="field">النوع<select data-k="category">${Object.entries(CATS).map(([k, l]) => `<option value="${k}"${d.category === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
         <label class="field pf-doc-title">العنوان في ملف الإنجاز<input type="text" maxlength="160" data-k="title" value="${esc(d.title || '')}"></label>
         <span class="row pf-doc-tools"><button type="button" class="btn ghost sm" data-up aria-label="للأعلى"${i ? '' : ' disabled'}>▲</button><button type="button" class="btn ghost sm" data-down aria-label="للأسفل"${i < docs.length - 1 ? '' : ' disabled'}>▼</button><button type="button" class="btn ghost sm" data-del>حذف</button></span>`;
