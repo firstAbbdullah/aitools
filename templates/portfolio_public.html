@@ -6,7 +6,8 @@
 {% if not found %}
   <div class="card pp-empty"><h1>الرابط غير متاح</h1><p class="muted">أوقف صاحب الملف هذا الرابط، أو الرابط غير صحيح.</p></div>
 {% elif locked %}
-  <div class="card pp-lock">
+  <div class="pp-lock pp-binder">
+    <svg class="pp-pad" viewBox="0 0 56 64" aria-hidden="true"><path d="M14 28V18a14 14 0 0 1 28 0v10" fill="none" stroke="#C9921F" stroke-width="6"/><rect x="4" y="26" width="48" height="36" rx="6" fill="#F2B33D"/><circle cx="28" cy="42" r="5" fill="#1C2B45"/><rect x="26" y="44" width="4" height="10" fill="#1C2B45"/></svg>
     <p class="kicker">ملف الإنجاز</p>
     <h1>ملف إنجاز {{ owner }}</h1>
     <p class="muted">هذا الملف محمي برمز مرور. اطلبه من صاحب الملف.</p>
@@ -18,7 +19,7 @@
     </form>
   </div>
 {% else %}
-  <header class="pp-cover card">
+  <header class="pp-cover pp-binder">
     <p class="kicker">ملف الإنجاز</p>
     <h1>{{ owner }}</h1>
     <dl class="pp-facts">
@@ -28,8 +29,12 @@
       {% if v.cover.office %}<div><dt>إدارة التعليم</dt><dd>{{ v.cover.office }}</dd></div>{% endif %}
       {% if v.cover.year %}<div><dt>العام الدراسي</dt><dd>{{ v.cover.year }}</dd></div>{% endif %}
     </dl>
-    <p class="muted pp-sum">عناصر فيها شواهد: {{ v.filled }} من {{ v.parts|length }}</p>
-    {% if pdf %}<a class="btn" href="/p/{{ token }}/pdf" target="_blank" rel="noopener">{{ icon("file", 18) }} ملف الإنجاز PDF{% if pdf_pages %} · {{ pdf_pages }} صفحة{% endif %}</a>{% endif %}
+    <div class="pp-cover-row">
+      {% if pdf %}<a class="btn pp-pdf" href="/p/{{ token }}/pdf" target="_blank" rel="noopener">{{ icon("file", 18) }} ملف الإنجاز PDF{% if pdf_pages %} · {{ pdf_pages }} صفحة{% endif %}</a>{% endif %}
+      {% set total = v.parts|length or 1 %}
+      <div class="pp-ring"><svg viewBox="0 0 100 100" width="60" height="60" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="none" stroke="rgba(243,241,231,.15)" stroke-width="11"/>{% if v.filled %}<circle cx="50" cy="50" r="40" fill="none" stroke="#F2B33D" stroke-width="11" stroke-linecap="round" stroke-dasharray="{{ (251.3 * v.filled / total)|round(1) }} 252" transform="rotate(-90 50 50)"/>{% endif %}<text x="50" y="58" text-anchor="middle" fill="#F7E7BE" font-family="Amiri Display, serif" font-size="26" font-weight="700">{{ v.filled }}</text></svg>
+        <p class="pp-sum">عناصر فيها شواهد<b>{{ v.filled }} من {{ v.parts|length }}</b></p></div>
+    </div>
   </header>
 
   {% set file_base = "/p/" ~ token ~ "/f" %}{% include "_pf_view.html" %}

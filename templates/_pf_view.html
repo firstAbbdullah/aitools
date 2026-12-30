@@ -1,8 +1,12 @@
 {# the eleven elements of a saved school portfolio: the link's page (/p/…) and the principal's review #}
 {% from "_icons.html" import icon %}
-  <nav class="pp-toc card" aria-label="العناصر">
-    <ol>{% for p in v.parts %}<li class="{{ 'ok' if p.files or p.note else 'empty' }}"><a href="#{{ p.key }}">{{ p.title }}</a> <span class="muted">{{ p.files|length or '—' }}</span></li>{% endfor %}</ol>
+{% set pp_tones = ["#1C2B45", "#B4533A", "#2F8A68", "#C9921F", "#2F6E9E", "#8A5A9E", "#1F3A32", "#A33A2B", "#3E7C8C", "#9A6B2F", "#5B6B3A"] %}
+<div class="pp-lay">
+  <nav class="pp-toc" aria-label="العناصر">
+    <h2>العناصر</h2>
+    <ol>{% for p in v.parts %}<li class="{{ 'ok' if p.files or p.note else 'empty' }}" style="--c:{{ pp_tones[loop.index0 % 11] }}"><a href="#{{ p.key }}">{{ p.n }}. {{ p.title }}</a> <span>{{ p.files|length or '—' }}</span></li>{% endfor %}</ol>
   </nav>
+  <div class="pp-main">
 
   {% macro files(list) -%}
     <ul class="pp-files">{% for f in list %}
@@ -14,7 +18,7 @@
 
   {% if v.personal %}<section class="card pp-part"><h2>الملفات الشخصية</h2>{{ files(v.personal) }}</section>{% endif %}
   {% for p in v.parts %}
-  <section class="card pp-part{{ ' empty' if not (p.files or p.note) }}" id="{{ p.key }}">
+  <section style="--c:{{ pp_tones[loop.index0 % 11] }}" class="card pp-part{{ ' empty' if not (p.files or p.note) }}" id="{{ p.key }}">
     <h2><span class="pp-n">{{ p.n }}</span> {{ p.title }}</h2>
     <p class="muted pp-about">{{ p.about }}</p>
     {% if p.note %}<p class="pp-note">{{ p.note }}</p>{% endif %}
@@ -23,3 +27,5 @@
     {% elif review_notes and review_notes.get(p.key) %}<p class="pr-said"><b>ملاحظة المراجع:</b> {{ review_notes[p.key] }}</p>{% endif %}
   </section>
   {% endfor %}
+  </div>
+</div>
