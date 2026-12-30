@@ -9,20 +9,23 @@
   </section>
 {% else %}
   <section class="mq" id="mq">
-    <header class="mq-head">
-      <p class="kicker">{{ "اختبار إلكتروني" if quiz.mode == "online" else "اختبار قصير" }}</p>
-      <h1>{{ quiz.title }}</h1>
-      <p class="muted">{{ quiz.count }} {{ "سؤال" if quiz.count in (1, 2) or quiz.count > 10 else "أسئلة" }}</p>
-    </header>
-    {% if quiz.mode == "online" %}
-    <div class="mq-facts" id="qo-facts" data-closes="{{ quiz.closes_at or '' }}" data-opens="{{ quiz.opens_at or '' }}">
-      {% if quiz.minutes %}<span class="badge">⏱ {{ quiz.minutes }} دقيقة تبدأ عند دخولك</span>{% endif %}
+    <header class="pg-board mq-head">
+      <div class="pg-board-text">
+        <p class="mq-kind">{{ "اختبار إلكتروني" if quiz.mode == "online" else "اختبار قصير" }}</p>
+        <h1><bdi>{{ quiz.title }}</bdi></h1>
+        <div class="mq-facts" id="qo-facts" data-closes="{{ quiz.closes_at or '' }}" data-opens="{{ quiz.opens_at or '' }}">
+          <span class="badge">{{ quiz.count }} {{ "سؤال" if quiz.count in (1, 2) or quiz.count > 10 else "أسئلة" }}</span>
+          {% if quiz.mode == "online" %}{% if quiz.minutes %}<span class="badge">⏱ {{ quiz.minutes }} دقيقة تبدأ عند دخولك</span>{% endif %}
       <span class="badge">الدرجة من {{ quiz.max | round(1) | replace(".0", "") }}</span>
       {% if quiz.attempts > 1 %}<span class="badge">{{ "محاولتان" if quiz.attempts == 2 else quiz.attempts ~ " محاولات" }}</span>{% endif %}
-      <span class="badge" id="qo-window" hidden></span>
-    </div>
+      <span class="badge" id="qo-window" hidden></span>{% endif %}
+        </div>
+      </div>
+    </header>
+    <div class="pg-ledge" aria-hidden="true"></div>
+    {% if quiz.mode == "online" %}
     <div id="qo-msg"></div>
-    <form class="card mq-start" id="qo-start" novalidate hidden>
+    <form class="mq-start mq-sheet" id="qo-start" novalidate hidden>
       <label class="field">اسمك الكامل<input type="text" name="name" required maxlength="60" autocomplete="name" placeholder="مثال: محمد أحمد العتيبي"></label>
       {% if quiz.code %}<label class="field">رمز الدخول<input type="text" name="code" required maxlength="20" autocomplete="off" placeholder="الرمز الذي أعطاك إياه معلمك"></label>{% endif %}
       <button class="btn" type="submit">ابدأ الاختبار</button>
@@ -34,7 +37,7 @@
       <div class="alert" role="status">أُغلق هذا الاختبار؛ لم يعد يستقبل إجابات.</div>
     {% else %}
     <form id="mq-form" novalidate>
-      <label class="field mq-name">اسمك الكامل<input type="text" name="name" required maxlength="60" autocomplete="name" placeholder="مثال: محمد أحمد العتيبي"></label>
+      <div class="mq-sheet"><label class="field mq-name">اسمك الكامل<input type="text" name="name" required maxlength="60" autocomplete="name" placeholder="مثال: محمد أحمد العتيبي"></label></div>
       {% for q in quiz.questions %}
       <fieldset class="mq-q card" data-q="{{ q.id }}" data-kind="{{ q.kind }}">
         <legend><span class="mq-n">{{ loop.index }}</span> <bdi>{{ q.text | math }}</bdi></legend>
