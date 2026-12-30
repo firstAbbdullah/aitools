@@ -1,23 +1,25 @@
 {% extends "base.html" %}
 {% block title %}ملف الإنجاز — منجزي{% endblock %}
 {% block content %}
-  <header class="page-head pf-head">
-    <div>
-      <p class="kicker">الأداة 01 · مسار متكامل للمعلم والمدرب</p>
+  <header class="pfi-board">
+    <div class="pfi-text">
       <h1>ملف الإنجاز</h1>
-      <p class="muted pf-lead">ثماني خطوات متتالية: ارفع مؤهلك العلمي وسيرتك الذاتية وشهاداتك، ثم قسّم الجدول، ووزّع المنهج على أيام تدريسك، وأعدّ الدرس وأنشطة الصف، وأضف عروض دروسك وأسئلة اختباراتك، ووثّق حالات الضعف وعلاجها، واحصل على ملف إنجاز واحد بصيغة PDF أو Word بهوية شعارك.</p>
+      <p class="pfi-lead">ثماني خطوات: ملفاتك الشخصية، ثم جدولك ومنهجك ودروسك وأنشطتك وعروضك واختباراتك وحالات الضعف وعلاجها، وفي الأخير ملف واحد PDF أو Word بهوية شعارك.</p>
+      <div class="pfi-acts">
+        <button type="button" class="btn pfi-main" id="pf-resume">أكمل من الخطوة 1</button>
+        <button type="button" class="btn pfi-o" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
+        <button type="button" class="btn pfi-o" id="pf-reset">البدء من جديد</button>
+        {% if not user or not user.school_id %}<a class="btn pfi-o" href="/portfolio/school" data-noterms>نسخة المدارس</a>{% endif %}
+      </div>
     </div>
-    <div class="row pf-head-actions">
-      <button type="button" class="btn secondary sm" id="pf-demo">{{ icon("flow", 16) }} تجربة ببيانات تجريبية</button>
-      {% if not user or not user.school_id %}<a class="btn ghost sm" href="/portfolio/school" data-noterms>نسخة المدارس</a>{% endif %}
+    <div class="pfi-prog">
+      <svg aria-hidden="true" viewBox="0 0 110 110" width="104" height="104"><circle cx="55" cy="55" r="42" fill="none" stroke="rgba(243,241,231,.2)" stroke-width="12"/><circle id="pfi-arc" style="opacity:0" cx="55" cy="55" r="42" fill="none" stroke="#F2B33D" stroke-width="12" stroke-dasharray="0 264" transform="rotate(-90 55 55)" stroke-linecap="round"/><text id="pfi-ring-n" x="55" y="63" text-anchor="middle" fill="#F3F1E7" font-family="Amiri, serif" font-size="26" font-weight="700">0/{{ steps|length }}</text></svg>
+      <div><b id="pfi-count">0 من {{ steps|length }} خطوات</b><small id="pf-save-state">{% if user %}يُحفظ تقدّمك في هذه الجلسة تلقائيًا بعد كل خطوة، وتُحفظ الملفات التي تصدّرها في «ملفاتي».{% else %}أنت تستخدم المسار زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط. <a href="/login?next=/portfolio" data-login-next="/portfolio">سجّل الدخول</a> لتُحفظ الملفات التي تصدّرها في «ملفاتي».{% endif %}</small></div>
     </div>
   </header>
 
-  <div class="pf-status row between" aria-live="polite">
-    <span class="muted" id="pf-save-state">{% if user %}يُحفظ تقدّمك في هذه الجلسة تلقائيًا بعد كل خطوة، وتُحفظ الملفات التي تصدّرها في «ملفاتي».{% else %}أنت تستخدم المسار زائرًا: تبقى بياناتك وملفاتك في هذه الجلسة فقط. <a href="/login?next=/portfolio" data-login-next="/portfolio">سجّل الدخول</a> لتُحفظ الملفات التي تصدّرها في «ملفاتي».{% endif %}</span>
-  </div>
-
-  <nav class="pf-stepper card" aria-label="خطوات المسار">
+  <div class="pfi-binder">
+  <nav class="pf-stepper pfi-tabs" aria-label="خطوات المسار">
     <div class="pf-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ steps|length }}" aria-valuenow="0" aria-labelledby="pf-progress-label" id="pf-progress"><span id="pf-progress-bar"></span></div>
     <p class="muted pf-progress-label" id="pf-progress-label">اكتمل 0 من {{ steps|length }} خطوات</p>
     <ol class="pf-steps" id="pf-steps">
@@ -27,6 +29,7 @@
     </ol>
   </nav>
 
+  <div class="pfi-page">
   <div id="pf-msg" aria-live="assertive"></div>
 
   {# ---------------- 1. personal documents ---------------- #}
@@ -228,7 +231,8 @@
     <span class="muted" id="pf-where"></span>
     <button type="button" class="btn" id="pf-next">التالي ←</button>
   </div>
-  <div class="pf-reset-row"><button type="button" class="btn ghost sm red-text" id="pf-reset">البدء من جديد</button></div>
+  </div>
+  </div>
   <div class="rate-box no-print" data-rate="portfolio" data-fetch></div>
 
   <dialog id="pf-preview" class="pf-preview" aria-labelledby="pf-preview-title">

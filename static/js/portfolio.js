@@ -85,6 +85,13 @@
     $('pf-progress-bar').style.width = (100 * n / STEPS) + '%';
     $('pf-progress').setAttribute('aria-valuenow', n);
     $('pf-progress-label').textContent = `اكتمل ${n} من ${STEPS} خطوات`;
+    $('pfi-arc').setAttribute('stroke-dasharray', `${264 * n / STEPS} 264`);
+    $('pfi-arc').style.opacity = n ? 1 : 0;
+    $('pfi-ring-n').textContent = `${n}/${STEPS}`;
+    $('pfi-count').textContent = `${n} من ${STEPS} خطوات`;
+    let next = 1; while (next < STEPS && done[next]()) next++;
+    const rb = $('pf-resume'); rb.dataset.resume = next;
+    rb.textContent = n === STEPS ? 'افتح المراجعة والتصدير' : `أكمل من الخطوة ${next}`;
   }
   function go(step, focus) {
     S.step = Math.max(1, Math.min(STEPS, step));
@@ -92,6 +99,9 @@
     $('pf-prev').disabled = S.step === 1;
     $('pf-next').hidden = S.step === STEPS;
     $('pf-where').textContent = `الخطوة ${S.step} من ${STEPS}`;
+    const nameOf = i => { const l = document.querySelector(`#pf-step-${i} .pf-step-label`); return l ? l.textContent.trim() : ''; };
+    if (S.step > 1) $('pf-prev').textContent = `السابق: ${nameOf(S.step - 1)}`;
+    if (S.step < STEPS) $('pf-next').textContent = `التالي: ${nameOf(S.step + 1)}`;
     renderStep(S.step);
     renderProgress();
     msg('');
@@ -752,6 +762,7 @@
   // navigation
   $('pf-prev').onclick = () => go(S.step - 1, true);
   $('pf-next').onclick = () => go(S.step + 1, true);
+  $('pf-resume').onclick = e => go(+e.currentTarget.dataset.resume || 1, true);
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(+b.dataset.go, true));
 
   // start: this session's state (a reload keeps every step)
