@@ -19,15 +19,14 @@
   function drawList() {
     const list = S.sections;
     $('oc-count').textContent = String(list.length);
-    if (!list.length) {
-      $('oc-list').innerHTML = '<p class="muted">لا صفوف مجهّزة بعد. أضف أول صف بطلابه ومواده، ثم أرسله للمعلمين.</p>';
-      return;
-    }
     const who = id => (S.people.find(p => p.id === id) || {}).name || '';
-    $('oc-list').innerHTML = `<div class="oc-rows">${list.map(s => `<button type="button" class="oc-row" data-id="${esc(s.id)}">
-        <span class="oc-row-name">${s.diploma ? `<small data-noterms><bdi>${esc(s.diploma)}</bdi>${s.level ? ` · <bdi>${esc(s.level)}</bdi>` : ''}</small>` : ''}<b><bdi>${esc(s.name)}</bdi></b></span>
-        <span class="muted">${esc(nStudents(s.students.length))} · ${s.subjects.map(x => `${esc(x.name)}${x.member ? ` (${esc(who(x.member))})` : ''}`).join('، ') || 'بلا مواد'}</span>
-        <span class="badge ${s.sent_at ? 'ok' : 'no'}">${s.sent_at ? `أُرسل ${esc(stamp(s.sent_at))}` : 'لم يُرسل'}</span></button>`).join('')}</div>`;
+    const kids = n => n ? '<i></i>'.repeat(Math.min(3, n)) : '';
+    $('oc-list').innerHTML = `${list.length ? '' : '<p class="muted">لا صفوف مجهّزة بعد. أضف أول صف بطلابه ومواده، ثم أرسله للمعلمين.</p>'}<div class="oc-doors">${list.map(s => `<button type="button" class="oc-door" data-id="${esc(s.id)}" aria-label="تعديل ${esc(s.name)}">
+        <span class="oc-plate">${s.diploma ? `<small data-noterms><bdi>${esc(s.diploma)}</bdi>${s.level ? ` · <bdi>${esc(s.level)}</bdi>` : ''}</small>` : ''}<b><bdi>${esc(s.name)}</bdi></b></span>
+        <span class="oc-subs">${s.subjects.map(x => `<span><bdi>${esc(x.name)}</bdi>${x.member ? `<b><bdi>${esc(who(x.member))}</bdi></b>` : '<b class="oc-nobody">بدون معلم</b>'}</span>`).join('') || '<span class="muted">بلا مواد بعد</span>'}</span>
+        <span class="oc-kids">${kids(s.students.length)}${esc(nStudents(s.students.length))}</span>
+        <span class="oc-sent ${s.sent_at ? 'ok' : 'no'}">${s.sent_at ? `✓ أُرسل ${esc(stamp(s.sent_at))}` : 'لم يُرسل بعد'}</span><span class="oc-knob" aria-hidden="true"></span></button>`).join('')}</div>`;
+    $('oc-list').querySelector('.oc-doors').appendChild($('oc-new'));
     $('oc-list').querySelectorAll('[data-id]').forEach(b => { b.onclick = () => edit(S.sections.find(s => s.id === b.dataset.id)); });
     if (INST) {
       const uniq = xs => [...new Set(xs.filter(Boolean))].map(x => `<option value="${esc(x)}">`).join('');

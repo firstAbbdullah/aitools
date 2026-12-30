@@ -21,27 +21,38 @@
     </dl>
     <p class="muted pp-sum">عناصر فيها شواهد: {{ v.filled }} من {{ v.parts|length }}. اكتب ملاحظتك تحت أي عنصر، ثم اختر الحالة في آخر الصفحة.</p>
   </section>
-  <form id="pr-form" data-teacher="{{ one.teacher.id }}">
-    {% include "_pf_view.html" %}
-    <section class="card pr-decide">
+  <form id="pr-form" class="pr-lay" data-teacher="{{ one.teacher.id }}">
+    <aside class="pr-pad pr-decide" aria-labelledby="pr-pad-h">
+      <h2 id="pr-pad-h">ملاحظاتك على ملف {{ one.teacher.name }}</h2>
+      <ol class="pr-sum" id="pr-sum"></ol>
+      <p class="muted pr-sum-none" id="pr-sum-none">اكتب ملاحظتك تحت أي عنصر في الملف، وتنجمع هنا.</p>
       <label class="field">ملاحظة عامة (اختياري)<textarea name="general" rows="3" maxlength="600" data-note>{{ review_notes.get('general', '') }}</textarea></label>
-      <div class="row"><button type="button" class="btn" data-status="approved">{{ icon("check", 17) }} معتمد</button>
-        <button type="button" class="btn secondary" data-status="needs">يحتاج استكمال</button></div>
+      <div class="row"><button type="button" class="btn" data-status="approved">{{ icon("check", 17) }} اعتماد الملف</button>
+        <button type="button" class="btn secondary pr-needs" data-status="needs">اطلب استكمال</button></div>
       <p class="muted">يرى المعلم الحالة والملاحظات في صفحة ملف إنجازه.</p>
       <div id="pr-msg" aria-live="polite"></div>
-    </section>
+    </aside>
+    <div class="pr-file">{% include "_pf_view.html" %}</div>
   </form>
 {% else %}
   {% set tab = "portfolios" %}{% include "_org_tabs.html" %}
   <p class="muted">الملفات التي أرسلها المعلمون للمراجعة. تفتح ملف المعلم كما حفظه، وتكتب ملاحظاتك، وتعتمده أو تطلب استكماله.</p>
   {% if rows %}
-  <div class="card table-wrap"><table class="pr-table">
-    <thead><tr><th>المعلم</th><th>العناصر المعبّأة</th><th>الشواهد</th><th>أُرسل</th><th>الحالة</th><th></th></tr></thead>
-    <tbody>{% for r in rows %}<tr>
-      <td>{{ r.name }}</td><td>{{ r.filled }} / {{ r.total }}</td><td>{{ r.files }}</td><td>{{ r.sent_at[:10] }}</td>
-      <td><span class="pr-st pr-{{ r.status }}">{{ r.status_name }}</span></td>
-      <td><a class="btn sm{{ '' if r.status == 'sent' else ' secondary' }}" href="/school/portfolios/{{ r.id }}">{{ 'مراجعة' if r.status == 'sent' else 'فتح' }}</a></td></tr>{% endfor %}</tbody>
-  </table></div>
+  {% set bd_tones = ["#2A5A9B", "#6B4C9A", "#1F6B4C", "#3E7C8C", "#9A6B2F", "#1C2B45"] %}
+  <div class="card pr-shelf-box">
+    <ul class="pr-shelf">{% for r in rows %}
+      <li><a class="pr-bd pr-bd-{{ r.status }}" href="/school/portfolios/{{ r.id }}" style="--c:{{ '#B4541A' if r.status == 'needs' else ('#1F6B4C' if r.status == 'approved' else bd_tones[loop.index0 % 6]) }}"
+          aria-label="ملف إنجاز {{ r.name }}: {{ r.status_name }}">
+        <span class="pr-stamp">{% if r.status == 'approved' %}✓ {% endif %}{{ r.status_name }}</span>
+        <span class="pr-bd-name"><b>{{ r.name }}</b><small>أُرسل {{ r.sent_at[:10] }}</small></span>
+        <span class="pr-bd-lbl">{{ r.filled }} من {{ r.total }} عنصر · {{ r.files }} شاهد
+          <i class="pr-bd-bar"><i style="width:{{ (100 * r.filled / (r.total or 1))|round|int }}%"></i></i></span>
+        <span class="pr-bd-go">{{ 'راجعه' if r.status == 'sent' else 'افتحه' }}</span></a></li>{% endfor %}
+      <li><div class="pr-bd pr-bd-none"><span class="pr-bd-name"><b>اللي ما أرسلوا</b></span>
+        <span class="pr-bd-lbl">يرسل المعلم ملفه من صفحة «ملف الإنجاز» بزر «أرسل للمدير».</span></div></li>
+    </ul>
+    <p class="muted pr-shelf-note">اللي بانتظار المراجعة أولًا، والأحدث قبل.</p>
+  </div>
   {% else %}
   <div class="card qb-start"><p class="muted">لم يرسل أي معلم ملف إنجازه بعد. يرسله المعلم من صفحة «ملف الإنجاز» بزر «أرسل للمدير».</p></div>
   {% endif %}

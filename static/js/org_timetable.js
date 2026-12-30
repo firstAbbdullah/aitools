@@ -72,12 +72,18 @@
   const who = uid => (S.people.find(p => String(p.id) === uid) || {}).name || '';
   const nameOf = uid => (S.people.find(p => String(p.id) === uid) || {}).name || '';
   const taught = () => Object.keys(cells).filter(k => +k.split('-')[1] < S.periods.length).length;
+  // one colour for each subject (or class when there is no subject), the same wherever it shows
+  const TONES = 6;
+  const toneOf = c => { const s = (c.subject || c.course || '').trim(); let h = 0; for (const ch of s) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h % TONES; };
+  const slots = () => S.days.length * S.periods.length || 1;
+  const filled = uid => Object.keys(uid === member ? cells : (drafts[uid] || sentOf(uid))).filter(k => +k.split('-')[1] < S.periods.length).length;
   function drawPeople() {
     $('ot-people-n').textContent = `(${S.people.length})`;
     $('ot-plist').innerHTML = S.people.map(p => {
       const [cls, label] = CHIP[status(String(p.id))];
       return `<button type="button" role="listitem" class="ot-p${String(p.id) === member ? ' on' : ''}" data-p="${p.id}"${String(p.id) === member ? ' aria-current="true"' : ''}>
-        <span><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span><span class="ot-chip ${cls}">${label}</span></button>`;
+        <span class="ot-av" aria-hidden="true">${esc((p.name.replace(/^أ\.\s*/, '').trim()[0]) || '؟')}</span>
+        <span><b>${esc(p.name)}</b><small>${esc(p.role)}</small><i class="ot-meter" title="${filled(String(p.id))} حصة من ${slots()}"><i style="width:${Math.round(100 * Math.min(1, filled(String(p.id)) / slots()))}%"></i></i></span><span class="ot-chip ${cls}">${label}</span></button>`;
     }).join('') || '<p class="muted">لا يوجد أعضاء بعد؛ ادعُهم من تبويب «الأعضاء والدعوة».</p>';
   }
   function drawGrid() {
@@ -85,12 +91,14 @@
     const rows = S.periods.map((p, i) => `<div class="ot-gp"><b>${ORD[i] || i + 1}</b><small>${clock(p.start)}</small></div>` + S.days.map((_, d) => {
       const k = `${d}-${i}`, c = cells[k], clash = c && busy(k, c.room);
       if (!c) return `<button type="button" class="ot-gc empty" data-cell="${k}" aria-label="${S.days[d]}، الحصة ${ORD[i] || i + 1}: فارغة">+</button>`;
-      return `<button type="button" class="ot-gc${clash ? ' warn' : ''}" data-cell="${k}" aria-label="${S.days[d]}، الحصة ${ORD[i] || i + 1}">
+      return `<button type="button" class="ot-gc t${toneOf(c)}${clash ? ' warn' : ''}" data-cell="${k}" aria-label="${S.days[d]}، الحصة ${ORD[i] || i + 1}">
         <b><bdi>${esc(c.course)}</bdi></b><span>${esc([c.subject, c.room].filter(Boolean).join(' · '))}</span>
         ${clash ? `<em>القاعة محجوزة لـ<bdi>${esc(who(clash[0]))}</bdi></em>` : ''}</button>`;
     }).join('')).join('');
     $('ot-grid').style.setProperty('--days', S.days.length);
     $('ot-grid').innerHTML = head + rows;
+    const clashes = Object.entries(cells).filter(([k, c]) => +k.split('-')[1] < S.periods.length && busy(k, c.room)).length;
+    $('ot-tally').innerHTML = `${taught()} حصة من ${slots()}${clashes ? ` · <b class="ot-tally-x">${clashes === 1 ? 'تعارض واحد' : clashes === 2 ? 'تعارضان' : `${clashes} تعارضات`} في القاعات</b>` : ''}`;
   }
   function drawWeek() {
     drawPeople();
