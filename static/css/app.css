@@ -4445,3 +4445,26 @@ tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 .tool-panel .ps-viewer{background:var(--surface);border:0;border-radius:10px;box-shadow:0 4px 0 rgba(0,0,0,.06)}
 .tool-panel .ps-frame{border:0}
 .tool-panel .card:has(>.ps-head) .warn,.tool-panel .card:has(>.ps-head) .alert:not(.error){background:#FFF6D8;border:0;border-inline-start:4px solid #C9921F;border-radius:6px;color:#3b3220}
+/* «من ملفاتي» beside the upload tray's own button, and the list it opens */
+.tool-panel .dropzone.has-acts::after{content:none}
+.tool-panel .dz-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.tool-panel .dz-dev,.tool-panel .dz-mine{border-radius:9px;padding:8px 16px;font:inherit;font-weight:700;font-size:.88rem;line-height:1.3}
+.tool-panel .dz-dev{background:var(--accent);color:var(--on-accent,#fff)}
+.tool-panel .dz-mine{background:var(--surface);color:var(--accent);border:1.5px solid var(--accent);cursor:pointer}
+.tool-panel .dz-mine:hover{background:var(--accent-soft)}
+.tool-panel .dz-mine:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (max-width:600px){.tool-panel .dz-acts{justify-content:center}}
+.mine-dlg{width:min(560px,94vw)}
+.mine-form{display:flex;flex-direction:column;max-height:min(640px,88vh)}
+.mine-head{padding:18px 20px 6px}.mine-head h2{margin:0;font-family:var(--display);font-size:1.45rem}.mine-head p{margin:4px 0 0;font-size:.85rem}
+.mine-search{padding:8px 20px}.mine-search input{width:100%}
+.mine-list{flex:1;overflow:auto;padding:4px 20px 10px;display:flex;flex-direction:column;gap:6px;min-height:120px}
+.mine-row{display:grid;grid-template-columns:auto 44px minmax(0,1fr) auto;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;background:var(--surface)}
+.mine-row:hover{background:var(--sunk)}
+.mine-row:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.mine-ico{display:grid;place-items:center;height:34px;border-radius:6px;font-size:.62rem;font-weight:800;background:#FBF1EF;color:#A33A2B}
+.mine-ico[data-fmt=xlsx],.mine-ico[data-fmt=csv]{background:#EAF5EE;color:#1F6B4C}.mine-ico[data-fmt=pptx]{background:#FCF0E6;color:#B4541A}
+.mine-txt{display:flex;flex-direction:column;min-width:0}.mine-txt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine-txt small{color:var(--muted);font-size:.78rem}
+.mine-size{color:var(--muted);font-size:.8rem;white-space:nowrap}
+.mine-empty{color:var(--muted);text-align:center;margin:28px 8px;line-height:1.8}
+.mine-foot{display:flex;gap:8px;align-items:center;padding:12px 20px;border-top:1px solid var(--line)}
