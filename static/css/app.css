@@ -4406,3 +4406,42 @@ tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 .adm-cal .cal-row>input[type=text]{border-color:transparent;background:none;font-weight:600;padding-inline:4px}
 .adm-cal .cal-row>input[type=text]:focus,.adm-cal .cal-row input[type=date]:focus{border-color:var(--accent)}
 .adm-cal .cal-row [data-tdel],.adm-cal .cal-row [data-edel]{color:var(--third)}
+
+/* ===== داخل الأدوات: one set of pieces for every tool — the upload tray, the options sheet, the output tray ===== */
+.tool-panel{counter-reset:po 1}
+.tool-panel .dropzone{display:grid;align-content:center;justify-items:start;gap:4px;text-align:start;min-height:150px;padding:22px 24px;padding-inline-start:170px;border:2px dashed #C9BFAE;border-radius:12px;background:#FBFAF6 no-repeat right 26px center/118px auto;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 90'%3E%3Cpath d='M10 62h100l-12 22H22z' fill='%231C2B45'/%3E%3Crect x='28' y='14' width='40' height='52' rx='4' fill='%23fff' stroke='%231C2B45' stroke-width='3' transform='rotate(-8 48 40)'/%3E%3Crect x='50' y='8' width='40' height='52' rx='4' fill='%23fff' stroke='%231C2B45' stroke-width='3' transform='rotate(6 70 34)'/%3E%3Crect x='58' y='40' width='20' height='7' rx='2' fill='%239CC9E8' transform='rotate(6 70 34)'/%3E%3Cpath d='M104 12v22m-7-7 7 7 7-7' stroke='%23F2B33D' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.tool-panel .dropzone .big{display:none}
+.tool-panel .dropzone>div:not(.big):first-of-type,.tool-panel .dropzone>div:nth-child(2){font-size:1rem}
+.tool-panel .dropzone::after{content:"اختر من جهازك";margin-top:8px;background:var(--accent);color:var(--on-accent,#fff);border-radius:9px;padding:8px 16px;font-weight:700;font-size:.88rem}
+.tool-panel .dropzone:hover{border-color:var(--accent-line);background-color:#F7F4EC}
+.tool-panel .dropzone.over{border-color:var(--accent);background-color:var(--accent-soft)}
+.tool-panel .dropzone:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+[data-theme=dark] .tool-panel .dropzone{background-color:var(--paper-2);border-color:var(--line-2)}
+@media (max-width:600px){.tool-panel .dropzone{padding:110px 16px 18px;justify-items:center;text-align:center;background-position:center 16px;background-size:96px auto}}
+.tool-panel .file-list{counter-reset:fl}
+.tool-panel .file-list li{counter-increment:fl;padding:5px 12px 5px 8px;border-radius:9px}
+.tool-panel .file-list li::before{content:counter(fl);width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:.72rem;font-weight:800;flex:none}
+/* the options: a sheet, its parts numbered after the upload */
+.tool-panel .po-group{counter-increment:po;background:#F7F5F0;border:0;border-radius:12px;padding:14px 16px 16px}
+.tool-panel .po-group legend{display:flex;align-items:center;gap:8px;float:none;padding:0;margin-bottom:6px}
+.tool-panel .po-group legend::before{content:counter(po);width:22px;height:22px;border-radius:50%;background:#1F3A32;color:#fff;display:grid;place-items:center;font-size:.75rem;font-weight:800}
+[data-theme=dark] .tool-panel .po-group{background:var(--sunk)}
+.tool-panel .seg{background:var(--surface);border:1.5px solid var(--line-2);border-radius:10px;padding:3px;gap:3px}
+.tool-panel .seg-btn{border-radius:7px;color:var(--ink-2)}
+.tool-panel .seg-btn:hover{background:var(--sunk)}
+.tool-panel .seg-btn.active,.tool-panel .seg-btn[aria-selected=true],.tool-panel .seg-btn[aria-pressed=true]{background:#1F3A32;color:#fff;font-weight:700;box-shadow:none}
+[data-theme=dark] .tool-panel .seg-btn.active{background:var(--accent);color:var(--on-accent)}
+/* the output tray */
+.tool-panel .card:has(>.ps-head){background:#EFE6D4;border:0;box-shadow:inset 0 -8px 0 #DCCDB0,var(--shadow);border-radius:14px}
+[data-theme=dark] .tool-panel .card:has(>.ps-head){background:#3a3427;box-shadow:inset 0 -8px 0 #2c271d}
+.tool-panel .ps-file-name{font-family:var(--display);font-size:clamp(1.35rem,3vw,1.6rem);margin:0;line-height:1.35}
+.tool-panel .ps-outputs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;max-height:none;overflow:visible;margin:12px 0}
+.tool-panel .ps-outputs:empty{display:none}
+.tool-panel .ps-out{flex-direction:column;align-items:stretch;background:var(--surface);border:0;border-radius:8px;padding:10px;box-shadow:0 3px 0 rgba(0,0,0,.07)}
+.tool-panel .ps-out:nth-child(3n+2){transform:rotate(-.8deg)}.tool-panel .ps-out:nth-child(3n){transform:rotate(.7deg)}
+.tool-panel .ps-out.active{outline:2px solid #F2B33D;background:var(--surface)}
+.tool-panel .ps-out-main{align-items:flex-start}
+.tool-panel .ps-viewer{background:var(--surface);border:0;border-radius:10px;box-shadow:0 4px 0 rgba(0,0,0,.06)}
+.tool-panel .ps-frame{border:0}
+.tool-panel .card:has(>.ps-head) .warn,.tool-panel .card:has(>.ps-head) .alert:not(.error){background:#FFF6D8;border:0;border-inline-start:4px solid #C9921F;border-radius:6px;color:#3b3220}
