@@ -1,8 +1,25 @@
 {% extends "base.html" %}
 {% from "_audience_picker.html" import audience_picker %}
-{% block title %}الملف — منجزي{% endblock %}
+{% block title %}{% if files_page %}ملفاتي{% else %}الملف{% endif %} — منجزي{% endblock %}
 {% block content %}
-  <header class="page-head">
+{% set fp = files_page|default(false) %}
+{% if fp %}
+  <section class="pg-board mf-board" aria-labelledby="mf-title">
+    <div class="pg-board-text">
+      <h1 id="mf-title">ملفاتي</h1>
+      <p>كل ملف تصنعه في الأدوات يُحفظ هنا: رتّبه في مجلدات، ونزّل أو ادمج ما تحدده.</p>
+      <label class="mf-search"><span class="sr-only">بحث في ملفاتي</span>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <input type="search" id="mf-search" placeholder="ابحث باسم الملف أو الأداة…" autocomplete="off" aria-keyshortcuts="/" enterkeyhint="search">
+        <kbd aria-hidden="true">/</kbd></label>
+    </div>
+    <div class="mf-quota" id="mf-quota" hidden>
+      <div class="mq-text"><span><strong id="mq-used"></strong> <span class="muted" id="mq-detail"></span></span><a href="/profile#storage" class="mq-link">إدارة المساحة والتنظيف</a></div>
+      <div class="mq-bar" id="mq-bar" role="meter" aria-label="المساحة المستخدمة من «ملفاتي»" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+    </div>
+  </section>
+  <div class="pg-ledge" aria-hidden="true"></div>
+    <header class="page-head" hidden>
     <div>
       <p class="kicker">@{{ user.username }}</p>
       <h1>الملف</h1>
@@ -12,6 +29,16 @@
     </div>
     <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
   </header>
+{% else %}  <header class="page-head">
+    <div>
+      <p class="kicker">@{{ user.username }}</p>
+      <h1>الملف</h1>
+      <nav class="page-nav" aria-label="أقسام الملف">
+        <a href="#identity">الهوية والنماذج</a><a href="/my-files">ملفاتي</a><a href="#plan">الاشتراك</a><a href="#security">الحساب والأمان</a><a href="#activity">السجل والمشاركة</a>
+      </nav>
+    </div>
+    <a class="btn secondary sm" href="/">{{ icon("grid", 16) }} الذهاب إلى الأدوات</a>
+  </header>{% endif %}
   <section class="card" id="identity">
     <h2>الهوية والبيانات الأساسية</h2>
     <p class="muted">تُملأ هذه البيانات تلقائيًا في جميع الأدوات (الجداول، الدروس، توزيع المنهج، الأنشطة) ويمكنك تعديلها داخل أي أداة متى شئت.</p>
@@ -136,13 +163,13 @@
     </div>
   </section>
 
-  <section class="card" id="my-files">
+  <section class="card{% if fp %} mf-page{% endif %}" id="my-files">
     <div class="row between"><h2>ملفاتي وتنزيلاتي</h2><span class="badge" id="mf-count">0</span></div>
     <p class="muted">كل ملف تُنشئه من أدوات المنصة (PDF، Excel، PowerPoint) يُحفظ هنا تلقائيًا. رتّبها بالسحب والإفلات أو بالأسهم، ثم حدّد ما تريد لتحميله مضغوطًا أو دمجه في ملف واحد بالترتيب نفسه.</p>
-    <div class="mf-quota" id="mf-quota" hidden>
+{% if not fp %}    <div class="mf-quota" id="mf-quota" hidden>
       <div class="mq-text"><span><strong id="mq-used"></strong> <span class="muted" id="mq-detail"></span></span><a href="#storage" class="mq-link">إدارة المساحة والتنظيف</a></div>
       <div class="mq-bar" id="mq-bar" role="meter" aria-label="المساحة المستخدمة من «ملفاتي»" aria-valuemin="0" aria-valuemax="100"><span></span></div>
-    </div>
+    </div>{% endif %}
     <div class="mf-folders" id="mf-folders" hidden>
       <div class="mfo-list" id="mfo-list" role="group" aria-label="المجلدات"></div>
       <button type="button" class="btn ghost sm mfo-new" id="mfo-new">+ مجلد جديد</button>
@@ -155,10 +182,10 @@
     </div>
     <div class="mf-tags" id="mf-tags" role="group" aria-label="التصفية حسب الوسم" hidden></div>
     <div class="mf-filter" id="mf-filter" role="search" hidden>
-      <label class="mf-search"><span class="sr-only">بحث في ملفاتي</span>
+{% if not fp %}      <label class="mf-search"><span class="sr-only">بحث في ملفاتي</span>
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
         <input type="search" id="mf-search" placeholder="ابحث باسم الملف أو الأداة…" autocomplete="off" aria-keyshortcuts="/" enterkeyhint="search">
-        <kbd aria-hidden="true">/</kbd></label>
+        <kbd aria-hidden="true">/</kbd></label>{% endif %}
       <div class="mf-kinds" id="mf-kinds" role="group" aria-label="نوع الملف"></div>
       <label class="mf-tool-filter"><span class="sr-only">الأداة</span><select id="mf-tool"><option value="">كل الأدوات</option></select></label>
       <span class="muted mf-shown" id="mf-shown" aria-live="polite"></span>
@@ -1403,6 +1430,7 @@
   // five tabs; the other sections are shown inside one of them (an old address such as #storage still opens its tab)
   const TAB = {invites: 'plan', forms: 'identity', storage: 'security', devices: 'security', 'delete-account': 'security', appearance: 'security', audience: 'security', shares: 'activity'};
   const sections = [...document.querySelectorAll('main > section.card[id]')];
+  if ({{ 'true' if files_page else 'false' }}) { sections.forEach(sec => { sec.hidden = sec.id !== 'my-files'; }); return; }  // «ملفاتي» on its own page
   nav.setAttribute('role', 'tablist');
   links.forEach(a => { a.setAttribute('role', 'tab'); a.id = 'tab-' + a.hash.slice(1); });
   function show(id, scroll) {

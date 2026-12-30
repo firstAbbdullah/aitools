@@ -1348,9 +1348,13 @@ async def profile_page(request: Request):
 @app.get("/my-files")
 async def my_files_page(request: Request):
     """"ملفاتي": the files section of the profile page, behind sign-in like the profile itself."""
-    if not auth.current_user(request):
+    user = auth.current_user(request)
+    if not user:
         return login_redirect("/my-files")
-    return RedirectResponse("/profile#my-files", status_code=303)
+    colors = await run_in_threadpool(_brand_colors, await run_in_threadpool(_profile_logo, user))
+    return templates.TemplateResponse(request, "profile.html", {
+        "user": user, "profile": _profile_json(user), "is_admin": auth.is_admin(request), "page": "files", "files_page": True,
+        "brand_colors": colors, "name_changes_left": await run_in_threadpool(db.name_changes_left, user["id"])})
 
 
 @app.get("/login")
