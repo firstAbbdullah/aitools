@@ -4129,3 +4129,47 @@ tr.mq-live td{background:color-mix(in srgb,#F0A202 8%,transparent)}
 .ct-day{align-items:center}.ct-day .ct-date{flex:0 0 auto;display:flex;align-items:center;gap:8px}.ct-day .ct-date input{width:180px}
 .ct-day #ct-prev,.ct-day #ct-next{width:36px;height:36px;padding:0;border-radius:50%;border:1.5px solid var(--line-2)}
 .ct-dayname{padding-bottom:0}
+
+/* ===== باقي الصف: one head for every tool, students with a lettered circle ===== */
+#qb-tool-view{padding-top:0;overflow:hidden}
+.qb-tool-head{margin:0 calc(-1 * var(--pad)) 14px;padding:12px var(--pad);background:var(--sunk);border-bottom:1.5px solid var(--line-2);align-items:center;flex-wrap:nowrap}
+.qb-tool-head .qb-hub-ico{margin:0;flex:none}
+.qb-tool-title{flex:1;min-width:0}.qb-tool-title h2{font-family:var(--display);font-size:1.5rem;line-height:1.25}.qb-tool-title p{margin:0;font-size:.82rem}
+.ct-av{width:32px;height:32px;flex:none;border-radius:50%;display:inline-grid;place-items:center;background:var(--c);color:#fff;font-weight:800;font-size:.88rem;line-height:1}
+[data-theme=dark] .ct-av{color:#111}
+/* roster: desk name tents */
+.ct-roster{gap:14px 12px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.ct-roster li{position:relative;border:1.5px solid var(--line-2);border-radius:10px;padding:7px 8px;background:var(--surface)}
+.ct-roster li::after{content:"";position:absolute;inset-inline:12px;bottom:-6px;height:5px;background:#C9A46A;border-radius:0 0 4px 4px}
+.ct-roster li .ct-n{font-size:.72rem;color:var(--muted);min-width:14px}
+.ct-roster li input{flex:1;min-width:0;border-color:transparent;background:transparent;font-weight:600;min-height:0;padding:4px 6px}
+.ct-roster li input:focus{border-color:var(--tc);background:var(--surface)}
+.ct-add{border:2px dashed var(--line-2);border-radius:12px;padding:12px 14px;margin-top:8px}
+/* notes: students as chips, presets as sticky notes, a timeline */
+.nt-students{display:flex;flex-wrap:wrap;gap:8px}
+.nt-st{flex-direction:row;align-items:center;gap:6px;min-height:0;padding:4px 12px 4px 4px;border-radius:999px;border-width:1.5px}
+.nt-st .ct-av{width:28px;height:28px;font-size:.78rem}
+.nt-st small:empty{display:none}
+.nt-presets .btn.nt-good,.nt-presets .btn.nt-bad{border:0;border-radius:8px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.nt-presets .btn.nt-good{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--accent)}
+.nt-presets .btn.nt-bad{background:color-mix(in srgb,var(--third) 14%,var(--surface));color:var(--third)}
+.nt-presets .btn:nth-child(3n+1){transform:rotate(-1deg)}.nt-presets .btn:nth-child(3n+2){transform:rotate(1deg)}
+.nt-items{gap:0;border-inline-start:2px solid var(--line-2);padding-inline-start:16px;margin-inline-start:6px}
+.nt-items li{border:0;border-radius:0;padding:8px 0;position:relative}
+.nt-items li .nt-dot{position:absolute;inset-inline-start:-24px;top:12px;width:14px;height:14px;font-size:0;border-radius:50%;box-shadow:0 0 0 3px var(--surface)}
+/* certificates: students as chips */
+.ct-checks{display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px}
+.ct-checks .check-row{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line-2);border-radius:999px;padding:3px 12px 3px 4px;cursor:pointer;margin:0;background:var(--surface)}
+.ct-checks .check-row input{position:absolute;opacity:0;pointer-events:none}
+.ct-checks .check-row .ct-av{width:26px;height:26px;font-size:.75rem}
+.ct-checks .check-row:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.ct-checks .check-row:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+/* parents: one line per student */
+.ct-reps{gap:0;border-top:1px solid var(--line)}
+.ct-rep{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 2px;gap:4px;background:none}
+.ct-rep-top{justify-content:flex-start;flex-wrap:wrap}
+.ct-rep-top>b{flex:1;min-width:120px}
+.ct-rep-top .ct-rep-acts{margin-inline-start:auto}
+.ct-tag{font-size:.74rem;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--sunk);color:var(--muted)}
+.ct-tag.ok{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+.ct-rep-note summary{font-size:.8rem}

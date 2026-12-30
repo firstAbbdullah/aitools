@@ -6,6 +6,9 @@
   const CFG = JSON.parse(document.getElementById('qb-config').textContent), L = CFG.limits;
   const ST = CFG.statuses;  // p حاضر، l متأخر، e غائب بعذر، a غائب
   const STL = {p: 'ح', a: 'غ', l: 'م', e: 'ع'};  // the register's letters
+  // a student's first letter in a circle, coloured by their place in the roster
+  const AVT = ['accent', 'fourth', 'third', 'second'];
+  const av = s => { const i = Math.max(0, roster.indexOf(s)); return `<span class="ct-av" style="--c:var(--${AVT[i % 4]})" aria-hidden="true">${esc((s.name || '؟').trim().charAt(0) || '؟')}</span>`; };
   const D = window.Dictation;
   let ctx = null, grade = null, roster = [], timer = null, saver = null, kind = null;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -85,7 +88,7 @@
     if (D && D.supported) D.withMic(ta);
     const render = () => {
       $('#ct-count').textContent = roster.length ? `${sWord(roster.length)} (الحد ${L.students})` : 'لا يوجد طلاب بعد';
-      $('#ct-roster').innerHTML = roster.map((s, i) => `<li data-id="${esc(s.id)}"><span class="ct-n">${i + 1}</span>
+      $('#ct-roster').innerHTML = roster.map((s, i) => `<li data-id="${esc(s.id)}"><span class="ct-n">${i + 1}</span>${av(s)}
           <input type="text" value="${esc(s.name)}" maxlength="${L.name}" aria-label="اسم الطالب ${i + 1}">
           <button type="button" class="icon-btn" data-del aria-label="حذف ${esc(s.name)}" title="حذف">×</button></li>`).join('');
       $$('#ct-roster li').forEach(li => {
@@ -393,7 +396,7 @@
         </div>
         <div class="ct-cert-pick">
           <div class="row between"><b id="ct-picked"></b><span class="row"><button type="button" class="btn ghost sm" id="ct-all-on">تحديد الكل</button><button type="button" class="btn ghost sm" id="ct-all-off">إلغاء التحديد</button></span></div>
-          <div class="ct-checks">${roster.map(s => `<label class="check-row"><input type="checkbox" value="${esc(s.id)}"> <bdi>${esc(s.name)}</bdi></label>`).join('')}</div>
+          <div class="ct-checks">${roster.map(s => `<label class="check-row"><input type="checkbox" value="${esc(s.id)}">${av(s)}<bdi>${esc(s.name)}</bdi></label>`).join('')}</div>
         </div>
       </div>
       <div class="row"><button type="button" class="btn" id="ct-make">معاينة الشهادات</button><button type="button" class="btn ghost" id="ct-save-tpl">حفظ كقالب…</button><span class="muted">تظهر على الشاشة أولًا، ثم تنزّلها PDF أو تطبعها. صفحة لكل طالب.</span></div>
@@ -1877,7 +1880,7 @@
     const renderStudents = () => {
       $('#nt-students').innerHTML = roster.map(s => {
         const c = data.counts[s.id] || {good: 0, bad: 0};
-        return `<button type="button" class="nt-st${picked.has(s.id) ? ' on' : ''}" data-st="${esc(s.id)}" aria-pressed="${picked.has(s.id)}"><bdi>${esc(s.name)}</bdi>
+        return `<button type="button" class="nt-st${picked.has(s.id) ? ' on' : ''}" data-st="${esc(s.id)}" aria-pressed="${picked.has(s.id)}">${av(s)}<bdi>${esc(s.name)}</bdi>
           <small>${c.good ? `<span class="nt-g" dir="ltr">+${c.good}</span>` : ''}${c.bad ? `<span class="nt-b" dir="ltr">−${c.bad}</span>` : ''}</small></button>`;
       }).join('');
       const n = picked.size;
@@ -2089,15 +2092,15 @@
     const views = l => l.views ? `فُتح ${l.views === 1 ? 'مرة' : l.views === 2 ? 'مرتين' : l.views + ' مرات'}` : 'لم يُفتح بعد';
     const row = s => {
       const l = links[s.id];
-      return `<li class="ct-rep" data-sid="${esc(s.id)}"><div class="ct-rep-top"><b>${esc(s.name)}</b>
-        ${l ? `<span class="muted">${views(l)}</span>` : '<span class="muted">لا رابط</span>'}</div>
+      return `<li class="ct-rep" data-sid="${esc(s.id)}"><div class="ct-rep-top">${av(s)}<b><bdi>${esc(s.name)}</bdi></b>
+        ${l ? `<span class="ct-tag ok">الرابط جاهز · ${views(l)}</span>` : '<span class="ct-tag">بلا رابط</span>'}
         <div class="row ct-rep-acts">${l
           ? `<a class="btn sm" href="${wa(s, l)}" target="_blank" rel="noopener">واتساب</a>
              <button type="button" class="btn secondary sm" data-copy>نسخ الرابط</button>
              <a class="btn ghost sm" href="${esc(l.url)}" target="_blank" rel="noopener">فتح</a>`
           : `<button type="button" class="btn sm" data-make>إنشاء الرابط</button>`}
           <a class="btn ghost sm" href="${url('/reports/' + encodeURIComponent(s.id) + '/pdf')}">PDF</a>
-          ${l ? '<button type="button" class="btn ghost sm red-text" data-stop>إيقاف</button>' : ''}</div>
+          ${l ? '<button type="button" class="btn ghost sm red-text" data-stop>إيقاف</button>' : ''}</div></div>
         <details class="ct-rep-note"${l && l.note ? ' open' : ''}><summary>ملاحظة المعلم في التقرير</summary>
           <textarea rows="2" maxlength="600" placeholder="مثال: متميز في المشاركة، ونحتاج متابعة الواجبات في البيت.">${esc(l ? l.note : '')}</textarea>
           <button type="button" class="btn ghost sm" data-note>حفظ الملاحظة</button></details></li>`;
