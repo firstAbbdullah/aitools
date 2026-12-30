@@ -1,11 +1,24 @@
 {# One place for the school's or the institute's management: its sections are tabs, each a page of its own. #}
 {% set head = user.school_role == 'principal' %}
-<header class="page-head org-head">
-  <div>
-    <p class="kicker">{{ school.name }}</p>
-    <h1>إدارة {{ school.words.org }}</h1>
+{% set used = school.used|default(0) %}{% set seats = school.seats|default(0) or 1 %}
+<section class="pg-board org-board" aria-labelledby="org-title">
+  <div class="pg-board-text">
+    <p class="org-board-name"><bdi>{{ school.name }}</bdi></p>
+    <h1 id="org-title">إدارة {{ school.words.org }}</h1>
+    <p>{{ school.name_plan }}{% if school.ends %} · ينتهي الاشتراك <time class="org-ends" datetime="{{ school.ends }}">{{ school.ends[:10] }}</time>{% endif %}</p>
   </div>
-</header>
+  <div class="org-seats" data-noterms>
+    <div><b>{{ used }} من {{ school.seats }}</b>{{ school.words.members_n }} في الباقة
+      {% if school.max_staff %}<small>{{ school.words.staff }} {{ school.staff|default(0) }} من {{ school.max_staff }}</small>{% endif %}</div>
+    <svg viewBox="0 0 100 100" width="104" height="104" role="img" aria-label="{{ used }} من {{ school.seats }}">
+      <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(243,241,231,.18)" stroke-width="10"/>
+      {% if used %}<circle cx="50" cy="50" r="40" fill="none" stroke="var(--chalk-y)" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{ (251.3 * ([used, seats]|min) / seats)|round(1) }} 252" transform="rotate(-90 50 50)"/>{% endif %}
+      <text x="50" y="58" text-anchor="middle" fill="currentColor" font-family="Amiri Display, serif" font-size="26" font-weight="700">{{ used }}</text>
+    </svg>
+  </div>
+</section>
+<div class="pg-ledge" aria-hidden="true"></div>
+<script>document.querySelectorAll('time.org-ends').forEach(t => { try { t.textContent = new Date(t.dateTime).toLocaleDateString('ar-SA-u-ca-gregory', {year: 'numeric', month: 'long', day: 'numeric'}); } catch (_) {} });</script>
 <nav class="org-tabs" aria-label="أقسام إدارة {{ school.words.org }}" data-noterms>
   {% if head %}<a href="/school" {% if tab == 'members' %}aria-current="page"{% endif %}>الأعضاء والدعوة <em>{{ school.used }} من {{ school.seats }}</em></a>{% endif %}
   <a href="/school/sections" {% if tab == 'sections' %}aria-current="page"{% endif %}>تجهيز {{ "البرامج" if school.kind == 'institute' else "الصفوف" }}</a>

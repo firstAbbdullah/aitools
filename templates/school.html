@@ -10,22 +10,24 @@
   </section>
 {% else %}
   {% include "_org_tabs.html" %}
-  <p class="muted org-lead" id="sc-line"></p>
   <div id="sc-warn"></div>
   {% if tab == 'members' %}
-  <section class="card" id="sc-invite">
+  <div class="sc-grid">
+  <section class="sc-env" id="sc-invite">
+    <span class="sc-stamp" aria-hidden="true">دعوة</span>
     <h2>دعوة {{ school.words.members }}</h2>
-    <p class="muted">أنشئ رابط الدعوة وأرسله في مجموعة {{ school.words.members }}. من يفتحه ويسجّل دخوله ينضم لـ{{ school.words.org }} وتُفتح له الباقة. إنشاء رابط جديد يوقف الرابط السابق.</p>
+    <p>أنشئ رابط الدعوة وأرسله في مجموعة {{ school.words.members }}. من يفتحه ويسجّل دخوله ينضم لـ{{ school.words.org }} وتُفتح له الباقة. إنشاء رابط جديد يوقف الرابط السابق.</p>
+    <div class="row invite-row" id="sc-link-row" hidden><input type="text" id="sc-link" readonly dir="ltr" aria-label="رابط الدعوة"><button class="btn sm" type="button" id="sc-copy">نسخ</button></div>
     <div class="row"><button class="btn" type="button" id="sc-make">إنشاء رابط دعوة</button></div>
-    <div class="row invite-row" id="sc-link-row" hidden><input type="text" id="sc-link" readonly dir="ltr" aria-label="رابط الدعوة"><button class="btn secondary sm" type="button" id="sc-copy">نسخ الرابط</button></div>
     <div id="sc-msg"></div>
   </section>
-  <section class="card">
-    <div class="row between"><h2>أعضاء {{ school.words.org }}</h2><span class="badge" id="sc-count"></span></div>
-    <p class="muted">المدير و{{ school.words.staff }} خارج عدد {{ school.words.members }} في الباقة (حتى {{ school.max_staff }} من {{ school.words.staff }}).</p>
-    <div class="table-wrap"><table class="list"><thead><tr><th>الاسم</th><th>الدور</th><th>الجدول</th><th>آخر دخول</th><th>إجراءات</th></tr></thead><tbody id="sc-body"></tbody></table></div>
+  <section class="sc-room" aria-labelledby="sc-room-h">
+    <div class="sc-room-h"><h2 id="sc-room-h">غرفة {{ school.words.members }}</h2><span class="badge" id="sc-count"></span></div>
+    <p class="sc-room-note">المدير و{{ school.words.staff }} خارج عدد {{ school.words.members }} في الباقة (حتى {{ school.max_staff }} من {{ school.words.staff }}).</p>
+    <div class="sc-cards" id="sc-body"></div>
     <div id="sc-mmsg"></div>
   </section>
+  </div>
   {% endif %}
   {% if tab == 'calendar' and school.kind == 'institute' %}
   <section class="card" id="ic-box" data-noterms>
@@ -70,17 +72,20 @@
   const say = (id, text, err) => $(id).innerHTML = text ? `<div class="alert ${err ? 'error' : 'ok'}" role="status">${esc(text)}</div>` : '';
   const day = v => v ? new Date(v).toLocaleDateString('ar-SA-u-ca-gregory', {year: 'numeric', month: 'long', day: 'numeric'}) : '—';
   function render(s) {
-    $('sc-line').textContent = `${s.name_plan} · ينتهي الاشتراك ${day(s.ends)}`;
     const W = s.words;
     $('sc-warn').innerHTML = s.active ? (s.used >= s.seats ? `<div class="alert" role="status">اكتمل عدد ${W.members} في الباقة؛ لترقيتها تواصل مع إدارة المنصة.</div>` : '')
       : `<div class="alert error" role="alert">انتهى اشتراك ${W.org}؛ تواصل مع إدارة المنصة للتجديد.</div>`;
     if (!$('sc-body')) { S = s; return; }
     $('sc-count').textContent = `${W.members_n} ${s.used} من ${s.seats}`;
-    $('sc-body').innerHTML = s.members.map(m => `<tr><td><b>${esc(m.full_name) || '—'}</b><small class="muted sc-user" dir="ltr">@${esc(m.username)}</small>${m.delete_asked ? '<span class="ot-chip no">طلب حذف حسابه</span>' : ''}</td>
-      <td>${m.role === 'principal' ? esc(m.role_name) : `<select data-role="${m.id}" aria-label="دور ${esc(m.username)}">${['teacher', 'vice', 'counselor'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>`}</td>
-      <td>${m.tt_sent ? `<span class="ot-chip ok">أُرسل ${esc(day(m.tt_sent))}</span>` : `<span class="ot-chip no">لم يُرسل</span>`}</td>
-      <td>${m.last_login ? esc(new Date(m.last_login).toLocaleDateString('ar')) : '—'}</td>
-      <td>${m.role === 'principal' ? '' : `<button class="btn ghost sm" data-drop="${m.id}">إخراج من ${W.org}</button>`}</td></tr>`).join('');
+    const TONE = {principal: '#1F3A32', vice: '#C9921F', counselor: '#2F6E9E', teacher: '#2F8A68'};
+    $('sc-body').innerHTML = s.members.map(m => `<article class="sc-card" style="--c:${TONE[m.role] || '#2F8A68'}">
+      <b><bdi>${esc(m.full_name) || '—'}</bdi></b><small class="sc-user" dir="ltr">@${esc(m.username)}</small>
+      ${m.delete_asked ? '<span class="ot-chip no">طلب حذف حسابه</span>' : ''}
+      <div class="sc-role">${m.role === 'principal' ? `<span>${esc(m.role_name)}</span>` : `<select data-role="${m.id}" aria-label="دور ${esc(m.username)}">${['teacher', 'vice', 'counselor'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>`}</div>
+      <div class="sc-meta">${m.role === 'principal' ? '' : m.tt_sent ? `<span class="sc-tt ok" title="${esc(day(m.tt_sent))}">✓ الجدول</span>` : '<span class="sc-tt no">لم يُرسل الجدول</span>'}
+        <span>${m.last_login ? 'آخر دخول ' + esc(new Date(m.last_login).toLocaleDateString('ar')) : 'لم يدخل بعد'}</span></div>
+      ${m.role === 'principal' ? '' : `<button class="sc-drop" type="button" data-drop="${m.id}">إخراج من ${W.org}</button>`}
+    </article>`).join('');
     S = s;
   }
   let S = null;
