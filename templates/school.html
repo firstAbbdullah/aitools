@@ -82,7 +82,7 @@
       <b><bdi>${esc(m.full_name) || '—'}</bdi></b><small class="sc-user" dir="ltr">@${esc(m.username)}</small>
       ${m.delete_asked ? '<span class="ot-chip no">طلب حذف حسابه</span>' : ''}
       <div class="sc-role">${m.role === 'principal' ? `<span>${esc(m.role_name)}</span>` : `<select data-role="${m.id}" aria-label="دور ${esc(m.username)}">${['teacher', 'vice', 'counselor'].map(r => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>`}</div>
-      <div class="sc-meta">${m.role === 'principal' ? '' : m.tt_sent ? `<span class="sc-tt ok" title="${esc(day(m.tt_sent))}">✓ الجدول</span>` : '<span class="sc-tt no">لم يُرسل الجدول</span>'}
+      <div class="sc-meta">${m.role !== 'teacher' ? '' : m.tt_sent ? `<span class="sc-tt ok" title="${esc(day(m.tt_sent))}">✓ الجدول</span>` : '<span class="sc-tt no">لم يُرسل الجدول</span>'}
         <span>${m.last_login ? 'آخر دخول ' + esc(new Date(m.last_login).toLocaleDateString('ar')) : 'لم يدخل بعد'}</span></div>
       ${m.role === 'principal' ? '' : `<button class="sc-drop" type="button" data-drop="${m.id}">إخراج من ${W.org}</button>`}
     </article>`).join('');
