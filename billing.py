@@ -192,6 +192,28 @@ def status(uid: int) -> dict:
     }
 
 
+def plan_labels() -> dict:
+    """For the admin's users table: what opens each account's tools now, as {id: {"name", "via"}}.
+    A personal plan first, then a school or institute, then the trial; an account with none has no entry."""
+    now = _now()
+    out = {}
+    with db.connect() as conn:
+        for r in conn.execute("SELECT id, trial_ends FROM users"):
+            t = _parse(r["trial_ends"])
+            if t and t > now:
+                out[r["id"]] = {"name": "فترة تجربة", "via": "trial"}
+        for r in conn.execute("""SELECT m.user_id, s.name, s.kind, s.ends FROM memberships m
+                                 JOIN schools s ON s.id=m.school_id ORDER BY s.ends"""):
+            e = _parse(r["ends"])
+            if e and e > now:
+                out[r["user_id"]] = {"name": r["name"], "via": kind_of(r)}
+        for r in conn.execute("SELECT user_id, plan, ends FROM subscriptions ORDER BY ends"):
+            e = _parse(r["ends"])
+            if e and e > now:
+                out[r["user_id"]] = {"name": PLANS.get(r["plan"], {}).get("name", r["plan"]), "via": "plan"}
+    return out
+
+
 def can_use(uid: int | None, feature: str) -> bool:
     """With the paywall off everything is open; with it on, a plan, the school or the trial must cover the feature."""
     if not paywall_on():

@@ -4233,7 +4233,8 @@ async def admin_overview():
         "stats": storage.stats(),
         "errors": storage.errors(100),
         "default_password": auth.using_default(),
-        "users": {"count": db.count_users(), "recent": db.list_users()},
+        "users": {"count": db.count_users(), "recent": db.list_users(),
+                  "plans": await run_in_threadpool(billing.plan_labels)},
         "storage": await run_in_threadpool(storage_health.report),
     }
 

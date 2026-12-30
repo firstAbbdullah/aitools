@@ -18,19 +18,47 @@
     </form>
   </div>
 {% else %}
-  <header class="page-head">
+  <header class="ad-board">
     <div>
-      <p class="kicker">منطقة الإدارة</p>
+      <p class="kicker">منطقة الإدارة · <span id="in-updated2">جارٍ التحميل</span></p>
       <h1>لوحة تحكم الأدمن</h1>
-      <nav class="page-nav" aria-label="أقسام لوحة التحكم">
-        <a href="#sec-insights">نظرة عامة</a><a href="#sec-users">المستخدمون</a><a href="#sec-billing">الاشتراكات</a><a href="#sec-devices">الأجهزة</a><a href="#sec-feedback">التقييمات</a><a href="#sec-tools">الأدوات</a><a href="#sec-stats">الإحصائيات</a><a href="#sec-storage">التخزين</a><a href="#sec-errors">سجل الأخطاء</a><a href="#sec-bank">بنك منجزي</a><a href="#sec-backup">النسخ الاحتياطي</a><a href="#sec-key">الإعدادات</a>
-      </nav>
+      <div class="ad-links"><a href="/admin/calendar">التقويم الدراسي</a><a href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button type="submit">خروج الأدمن</button></form></div>
     </div>
-    <div class="row"><a class="btn secondary sm" href="/admin/calendar">التقويم الدراسي</a><a class="btn secondary sm" href="/" target="_blank">صفحة المستخدم</a><form method="post" action="/admin/logout" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><button class="btn secondary sm" type="submit">خروج الأدمن</button></form></div>
+    <dl class="ad-figs" id="ad-figs"></dl>
   </header>
+  <div class="ad-notes" id="ad-notes" aria-label="ما ينتظرك">
+    <a class="ad-note" href="#sec-pwreq" data-note="pwreq" style="--c:var(--third)"><b>0</b>طلبات استعادة كلمة المرور</a>
+    <a class="ad-note" href="#sec-delreq" data-note="delreq" style="--c:var(--third)"><b>0</b>طلبات حذف الحساب</a>
+    <a class="ad-note" href="#sec-devices" data-note="dv" style="--c:var(--second)"><b>0</b>حسابات يُشتبه في مشاركتها</a>
+    <a class="ad-note" href="#sec-insights" data-note="exp" style="--c:var(--fourth)"><b>0</b>اشتراكات تنتهي خلال 30 يومًا</a>
+    <a class="ad-note" href="#sec-errors" data-note="err" style="--c:var(--third)"><b>0</b>أخطاء اليوم</a>
+  </div>
   <div id="pw-warn"></div>
   <div id="storage-warn"></div>
 
+  <div class="ad-lay">
+  <nav class="ad-side" aria-label="أقسام لوحة التحكم">
+    <h4>الناس</h4>
+    <a href="#sec-users">المستخدمون <em data-n="users-count"></em></a>
+    <a href="#sec-pwreq" data-sec="sec-pwreq">استعادة كلمة المرور <em class="r" data-n="pwreq-count"></em></a>
+    <a href="#sec-delreq" data-sec="sec-delreq">طلبات الحذف <em class="r" data-n="delreq-count"></em></a>
+    <a href="#sec-devices">الأجهزة والمشاركة <em class="r" data-n="dv-count"></em></a>
+    <h4>الاشتراكات</h4>
+    <a href="#sec-insights">نظرة عامة</a>
+    <a href="#sec-billing">الباقات والمدارس</a>
+    <h4>المحتوى</h4>
+    <a href="#sec-tools">الأدوات المتاحة</a>
+    <a href="#sec-bank">بنك منجزي</a>
+    <a href="#sec-feedback">التقييمات والاقتراحات</a>
+    <h4>النظام</h4>
+    <a href="#sec-stats">الإحصائيات</a>
+    <a href="#sec-storage">التخزين</a>
+    <a href="#sec-errors">سجل الأخطاء</a>
+    <a href="#sec-backup">النسخ الاحتياطي</a>
+    <a href="#sec-key">إعداد Gemini</a>
+    <a href="#sec-pass">رمز الأدمن</a>
+  </nav>
+  <div class="ad-main">
   <section class="card" id="sec-insights">
     <div class="row between"><h2>نظرة عامة</h2><span class="muted" id="in-updated"></span></div>
     <div class="in-tiles" id="in-tiles"></div>
@@ -50,7 +78,7 @@
     <div class="row between"><h2>حسابات المستخدمين</h2><span class="badge" id="users-count">0</span></div>
     <p class="muted">الحسابات اختيارية؛ جميع الأدوات متاحة للزوار دون تسجيل. الحساب المعطّل لا يستطيع تسجيل الدخول وتنتهي جلساته فورًا.</p>
     <input type="search" id="users-filter" class="users-filter" placeholder="بحث باسم المستخدم أو الاسم أو الجهة...">
-    <div class="table-wrap"><table class="list users-table"><thead><tr><th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>الجهة</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="users-body"></tbody></table></div>
+    <div class="table-wrap"><table class="list users-table"><thead><tr><th>المستخدم</th><th>الباقة</th><th>الجهة</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="users-body"></tbody></table></div>
   </section>
 
   <section class="card" id="sec-pwreq" hidden>
@@ -266,6 +294,8 @@
     <div id="pass-msg"></div>
   </section>
 
+  </div>
+  </div>
 {% endif %}
 {% endblock %}
 {% block scripts %}{% if logged_in %}
@@ -321,6 +351,7 @@ async function load() {
   const when = v => v ? new Date(v).toLocaleString('ar') : '—';
   $('users-count').textContent = d.users.count;
   USERS = d.users.recent;
+  PLANS = d.users.plans || {};
   renderUsers();
 
   renderStorage(d.storage);
@@ -334,6 +365,8 @@ async function load() {
   $('daily-body').innerHTML = days.map(([day, v]) => `<tr><td>${day}</td>${['visits', 'process', 'files', 'export_xlsx', 'export_pdf', 'ai_calls', 'errors'].map(k => `<td>${v[k] || 0}</td>`).join('')}</tr>`).join('')
     || '<tr><td colspan="8" class="muted">لا توجد بيانات بعد</td></tr>';
 
+  const today = new Date().toDateString();
+  noteSet('err', d.errors.filter(e => new Date(e.time).toDateString() === today).length);
   $('errors-body').innerHTML = d.errors.map((e, i) => `<tr><td>${esc(new Date(e.time).toLocaleString('ar'))}</td><td><code>${esc(e.source)}</code></td>
     <td>${esc(e.message)} ${Object.keys(e.context || {}).length ? `<div class="muted">${esc(JSON.stringify(e.context))}</div>` : ''}
     ${e.trace ? `<details><summary class="muted">التفاصيل</summary><pre class="trace">${esc(e.trace)}</pre></details>` : ''}</td></tr>`).join('')
@@ -377,6 +410,10 @@ async function loadInsights() {
     [n(d.users), 'كل الحسابات'], [n(d.active.day), 'نشطون اليوم'], [n(d.active.week), 'نشطون هذا الأسبوع'], [n(d.active.month), 'نشطون هذا الشهر'],
     [n(S.people), 'اشتراكات أفراد فعّالة'], [n(S.orgs), 'مدارس مشتركة'], [n(S.institutes), 'معاهد مشتركة'], [n(S.revenue) + ' ريال', 'قيمة الاشتراكات الفعّالة في السنة (بأسعار اليوم)'],
   ].map(([v, l]) => `<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  $('ad-figs').innerHTML = [[n(d.users), 'كل الحسابات'], [n(d.active.day), 'نشطون اليوم'], [n(S.orgs + S.institutes), 'مدارس ومعاهد'], [n(S.revenue), 'ريال في السنة']]
+    .map(([v, l]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('');
+  noteSet('exp', S.expiring.length);
+  $('in-updated2').textContent = 'محدّث الآن';
   inBars($('in-visits'), d.days, 'visits', 'زيارة');
   inBars($('in-signups'), d.days, 'signups', 'حساب جديد');
   const top = Math.max(1, ...d.tools.map(t => t.uses));
@@ -390,6 +427,23 @@ async function loadInsights() {
   $('in-updated').textContent = 'محدّث الآن';
 }
 loadInsights();
+function noteSet(k, v) {
+  const a = document.querySelector(`[data-note="${k}"]`); if (!a) return;
+  a.querySelector('b').textContent = Number(v || 0).toLocaleString('ar-SA'); a.classList.toggle('ok', !+v);
+}
+(function follow() {
+  const sync = () => {
+    document.querySelectorAll('.ad-side em[data-n]').forEach(em => { const v = +($(em.dataset.n)?.textContent || 0); em.textContent = v || ''; });
+    document.querySelectorAll('.ad-side a[data-sec]').forEach(a => { a.hidden = $(a.dataset.sec).hidden; });
+    noteSet('pwreq', $('sec-pwreq').hidden ? 0 : $('pwreq-count').textContent);
+    noteSet('delreq', $('sec-delreq').hidden ? 0 : $('delreq-count').textContent);
+    noteSet('dv', $('dv-count').textContent);
+  };
+  const mo = new MutationObserver(sync);
+  ['users-count', 'pwreq-count', 'delreq-count', 'dv-count'].forEach(id => mo.observe($(id), {childList: true, characterData: true, subtree: true}));
+  ['sec-pwreq', 'sec-delreq'].forEach(id => mo.observe($(id), {attributes: true, attributeFilter: ['hidden']}));
+  sync();
+})();
 
 // ---------- deletion requests ----------
 let DELREQ = [];
@@ -538,19 +592,22 @@ $('sec-billing').addEventListener('change', async e => {
 loadBilling();
 
 
-let USERS = [], editing = null;
+let USERS = [], PLANS = {}, editing = null;
+const AVC = ['#2F8A68', '#2F6E9E', '#C9921F', '#B4533A', '#6B5CA5', '#3A7D8C'];
 const whenU = v => v ? new Date(v).toLocaleString('ar') : '—';
 function renderUsers() {
   const q = $('users-filter').value.trim().toLowerCase();
   const list = USERS.filter(u => !q || [u.username, u.full_name, u.organization].some(v => (v || '').toLowerCase().includes(q)));
-  $('users-body').innerHTML = list.map(u => `<tr class="${u.is_active ? '' : 'inactive'}"><td>${u.id}</td><td><b>${esc(u.username)}</b></td>
-    <td>${esc(u.full_name) || '—'}</td><td>${esc(u.organization) || '—'}</td>
+  $('users-body').innerHTML = list.map(u => { const p = PLANS[u.id]; const nm = u.full_name || u.username;
+    return `<tr class="${u.is_active ? '' : 'inactive'}"><td><span class="ad-u"><span class="ad-av" style="--c:${AVC[u.id % AVC.length]}">${esc([...nm.replace(/^(أ|د|م)\.\s*/, '')][0] || '؟')}</span>
+      <span><b>${esc(nm)}</b><small dir="ltr">${esc(u.username)} · #${u.id}</small></span></span></td>
+    <td><span class="ad-plan ${p ? p.via : 'none'}">${p ? esc(p.name) : 'بلا باقة'}</span></td><td>${esc(u.organization) || '—'}</td>
     <td>${esc(whenU(u.created_at))}</td><td>${esc(whenU(u.last_login))}</td>
     <td><span class="badge ${u.is_active ? 'ok' : 'no'}">${u.is_active ? 'مفعّل' : 'معطّل'}</span></td>
     <td class="actions"><button class="btn secondary sm" data-edit-user="${u.id}">تعديل</button>
       <button class="btn secondary sm" data-toggle-user="${u.id}">${u.is_active ? 'تعطيل' : 'تفعيل'}</button>
-      <button class="btn red sm" data-del-user="${u.id}">حذف</button></td></tr>`).join('')
-    || `<tr><td colspan="8" class="muted">${USERS.length ? 'لا توجد نتائج مطابقة' : 'لا توجد حسابات بعد'}</td></tr>`;
+      <button class="btn red sm" data-del-user="${u.id}">حذف</button></td></tr>`; }).join('')
+    || `<tr><td colspan="7" class="muted">${USERS.length ? 'لا توجد نتائج مطابقة' : 'لا توجد حسابات بعد'}</td></tr>`;
 }
 const userById = id => USERS.find(u => u.id === +id);
 $('users-filter').oninput = renderUsers;
