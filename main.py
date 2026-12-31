@@ -72,11 +72,11 @@ from reportlab.platypus.doctemplate import LayoutError
 from tools import REGISTRY, enabled_tools, get_enabled
 
 BASE = Path(__file__).parent
-MAX_FILE_MB = 20
+MAX_FILE_MB = 50  # one uploaded file; tools that hold a whole sheet in memory keep a lower limit of their own
 MAX_BOOK_MB = 100  # a whole textbook, uploaded by the admin for «بنك منجزي»
 MAX_FILES = 10
 MAX_LOGO_MB = 5
-MAX_IMAGE_MB = 10
+MAX_IMAGE_MB = 20
 MAX_JSON_MB = 16  # exports carry the page data plus an optional 2 MB logo as base64
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 

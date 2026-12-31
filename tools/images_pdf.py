@@ -13,7 +13,7 @@ class ImagesPdfTool(Tool):
             accept=list(images_pdf.EXTS),
             template="tools/images_pdf.html",
             max_files=images_pdf.MAX_IMAGES,
-            max_mb=10,  # each picture; the body limit is 50 x 10 MB
+            max_mb=20,  # each picture
         )
 
     def context(self):

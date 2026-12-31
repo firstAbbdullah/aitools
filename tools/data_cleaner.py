@@ -20,6 +20,7 @@ class DataCleanerTool(Tool):
             accept=[".xlsx", ".xls", ".csv"],
             template="tools/data_cleaner.html",
             max_files=1,
+            max_mb=20,  # a sheet is read whole into memory, where it takes many times its size
         )
 
     def context(self):

@@ -1,5 +1,6 @@
 (() => {
   const TOOL = 'data_cleaner';
+  const DC_MAX_MB = Number(document.getElementById('dc-drop')?.dataset.maxMb) || MAX_MB;
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const num = n => Number(n || 0).toLocaleString('en-US');
@@ -22,7 +23,7 @@
   async function upload(file) {
     showError('');
     if (!/\.(xlsx|xls|csv)$/i.test(file.name)) return showError('صيغة الملف غير مدعومة؛ ارفع ملف Excel (xlsx أو xls) أو CSV.');
-    if (file.size > MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${MAX_MB} ميجابايت.`);
+    if (file.size > DC_MAX_MB * 1048576) return showError(`حجم الملف يتجاوز ${DC_MAX_MB} ميجابايت.`);
     const fd = new FormData();
     fd.append('files', file);
     drop.classList.add('loading');
@@ -381,7 +382,7 @@
   // ----- several files with the same options -----
   $('dc-batch-btn').onclick = () => $('dc-batch-files').click();
   $('dc-batch-files').addEventListener('change', async () => {
-    const files = [...$('dc-batch-files').files].filter(f => /\.(xlsx|xls|csv)$/i.test(f.name) && f.size <= MAX_MB * 1048576).slice(0, 30);
+    const files = [...$('dc-batch-files').files].filter(f => /\.(xlsx|xls|csv)$/i.test(f.name) && f.size <= DC_MAX_MB * 1048576).slice(0, 30);
     $('dc-batch-files').value = '';
     if (!files.length) return showError('اختر ملفات Excel أو CSV (حتى 30 ملفًا، كل ملف بحد أقصى ' + MAX_MB + ' ميجابايت).');
     if (!window.PlatformWork?.runBatch) return;

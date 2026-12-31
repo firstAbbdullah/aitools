@@ -40,8 +40,8 @@ ROLES = {  # what each kind of file may be
     "evidence": ("pdf", "png", "jpg", "jpeg"),                              # step 7: evidence of the remedial work
     "logo": ("png", "jpg", "jpeg", "webp"),                                  # step 8: the logo of this portfolio
 }
-MAX_BYTES = {"image": 8 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "sheet": 10 * 1024 * 1024,
-             "deck": 50 * 1024 * 1024}  # a whole presentation saved as PDF; only its first page is kept
+MAX_BYTES = {"image": 15 * 1024 * 1024, "pdf": 50 * 1024 * 1024, "sheet": 20 * 1024 * 1024,
+             "deck": 100 * 1024 * 1024}  # a whole presentation saved as PDF; only its first page is kept
 MAX_DECK_PAGES = 1000
 MAX_OWNER_BYTES = 100 * 1024 * 1024       # all portfolio files of one account (the free quota)
 MAX_GUEST_BYTES = 50 * 1024 * 1024        # all portfolio files of one visitor

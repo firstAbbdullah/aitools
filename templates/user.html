@@ -253,7 +253,7 @@
     <div class="tp-ledge no-print" aria-hidden="true"></div>
     <div class="tp-body{{ ' tp-has-side' if t.id in tool_side else '' }}">
     <div class="tp-main">
-    {% include t.template %}
+    {% with max_mb = t.max_mb or max_mb %}{% include t.template %}{% endwith %}
     </div>
     {% if t.id in tool_side %}
     <aside class="tp-side no-print" aria-label="ستحصل على">

@@ -22,7 +22,7 @@ from analyzer import AnalysisError
 log = logging.getLogger("platform.pdf_splitter")
 
 MAX_PAGES = 1000                     # pages in an uploaded file
-MAX_MB = 200                         # size of an uploaded file: read from disk, never held whole in memory
+MAX_MB = 300                         # size of an uploaded file: read from disk, never held whole in memory
 MAX_OUTPUT_PAGES = 2000              # pages over all prepared files (a page may be picked in several files)
 MAX_OUTPUTS = 200                    # separate files in one split
 THUMB_BATCH = 24                     # thumbnails per request

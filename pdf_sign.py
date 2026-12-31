@@ -24,7 +24,7 @@ from analyzer import AnalysisError
 
 log = logging.getLogger("platform.pdf_sign")
 
-MAX_MB = 50
+MAX_MB = 100
 MAX_PAGES = 300
 MAX_MARKS = 30                 # signatures and stamps in one file
 MAX_IMAGES = 6                 # different pictures among them (one signature on many pages is one picture)

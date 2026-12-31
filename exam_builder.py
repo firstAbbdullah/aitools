@@ -23,7 +23,7 @@ from analyzer import AnalysisError
 
 log = logging.getLogger("platform.exam_builder")
 
-MAX_MB = 20
+MAX_MB = 50
 MAX_PARTS = 12             # «السؤال الأول» … «السؤال الثاني عشر»
 MAX_ITEMS = 60             # items in one part
 MAX_TOTAL_ITEMS = 200

@@ -32,12 +32,12 @@ from analyzer import AnalysisError
 
 log = logging.getLogger("platform.pdf_tools")
 
-MAX_MB = 100                    # one uploaded PDF (spooled to disk, never held whole in memory)
+MAX_MB = 200                    # one uploaded PDF (spooled to disk, never held whole in memory)
 MAX_PAGES = 500                 # pages of one PDF
 MERGE_MAX_FILES = 20
 MERGE_MAX_PAGES = 1500          # pages of the merged file
 OFFICE_MAX_FILES = 10
-OFFICE_MAX_MB = 50
+OFFICE_MAX_MB = 100
 IMAGES_MAX_PAGES = 200          # pages turned into pictures in one request
 IMAGE_MAX_SIDE = 6000           # pixels: a very large page is drawn smaller, never bigger than this
 TABLES_MAX_PAGES = 100          # pages searched for tables in one request

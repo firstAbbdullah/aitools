@@ -32,7 +32,7 @@ from analyzer import AnalysisError
 
 log = logging.getLogger("platform.doc_convert")
 
-MAX_MB = 50                 # one uploaded file
+MAX_MB = 100                # one uploaded file
 MAX_FILES = 10
 MAX_PDF_PAGES = 300         # pages of one PDF turned into Word
 MAX_TOTAL_PAGES = 600       # over all the PDFs of one request

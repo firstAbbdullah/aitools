@@ -20,6 +20,7 @@ class TrainerScheduleTool(Tool):
             icon="🗓️",
             accept=[".xlsx", ".xls", ".pdf", ".png", ".jpg", ".jpeg", ".webp"],
             template="tools/trainer_schedule.html",
+            max_mb=20,  # up to 10 files, each read whole into memory
         )
 
     def process(self, files, options):

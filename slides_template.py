@@ -34,7 +34,7 @@ from analyzer import AnalysisError
 
 log = logging.getLogger("platform.slides_template")
 
-MAX_MB = 40
+MAX_MB = 100
 MAX_TEMPLATE_SLIDES = 80       # slides in the uploaded template
 MAX_PREVIEWS = 24              # of them shown as pictures to choose from
 MAX_SLIDES = 60                # slides the teacher writes
