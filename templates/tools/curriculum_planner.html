@@ -25,12 +25,21 @@
       </div>
     </div>
   </div>
+  <div class="cp-daypick">
+    <b id="cp-days-label">أيام حصة المادة</b>
+    <div class="cp-chips" role="group" aria-labelledby="cp-days-label" id="cp-days">
+      {% for d in ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'] %}<label class="cp-chip"><input type="checkbox" value="{{ loop.index0 }}" checked><span>{{ d }}</span></label>{% endfor %}
+    </div>
+    <div class="cp-sum" id="cp-sum" aria-live="polite"></div>
+    <div class="cp-quick"><button type="button" class="cp-q" data-cp-days="all">كل الأيام</button><button type="button" class="cp-q" data-cp-days="one">يوم واحد</button></div>
+  </div>
+  <p class="muted cp-days-tip">الجدول وملفا PDF وExcel يطلع فيها الأيام المختارة بس، والدروس من الكتاب تتوزّع عليها.</p>
   <div id="cp-notes"></div>
 </div>
 
 <div class="card no-print" id="cp-import">
   <h3>استخراج الدروس من الكتاب (اختياري)</h3>
-  <p class="muted">ارفع ملف PDF للكتاب أو لصفحات الفهرس فقط، وحدد الصفحات إن أردت، وستُوزَّع الدروس بالترتيب على أيام الأسابيع.</p>
+  <p class="muted">ارفع ملف PDF للكتاب أو لصفحات الفهرس فقط، وحدد الصفحات إن أردت، وستُوزَّع الدروس بالترتيب على أيام حصة المادة.</p>
   <div class="dropzone" id="cp-drop">
     <div class="big"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M12.5 17.5v-6M10 14l2.5-2.5L15 14"/></svg></div>
     <div><b>اسحب ملف PDF هنا</b> أو اضغط للاختيار</div>
@@ -41,8 +50,8 @@
   <div class="row" style="margin-top:14px">
     <label class="field">من صفحة (اختياري)<input type="number" id="cp-from" min="1" placeholder="1"></label>
     <label class="field">إلى صفحة (اختياري)<input type="number" id="cp-to" min="1" placeholder="آخر صفحة"></label>
-    <label class="field">أيام لكل درس
-      <select id="cp-dpl"><option value="1">يوم واحد</option><option value="2">يومان</option><option value="3">3 أيام</option><option value="5">أسبوع كامل</option></select>
+    <label class="field">حصص لكل درس
+      <select id="cp-dpl"><option value="1">حصة واحدة</option><option value="2">حصتان</option><option value="3">3 حصص</option><option value="5">أسبوع كامل</option></select>
     </label>
     <button class="btn" id="cp-run" disabled>سحب الدروس من الملف</button>
     <span class="muted" id="cp-status"></span>

@@ -4908,3 +4908,21 @@ a.pr-bd:focus-visible{outline:3px solid #F2C14E;outline-offset:3px}
 .sl-slide .eb-part-tools select{width:auto;flex:none;max-width:150px}
 .dc-flow-chips .chip.ok{background:#E6F0EA;color:#1F6B4C}
 @media (max-width:560px){.sl-slide .eb-part-head{flex-wrap:wrap}.sl-slide .eb-part-tools{flex-wrap:wrap}}
+
+/* خطة توزيع المنهج: the subject's teaching days */
+.cp-days{grid-template-columns:repeat(var(--cp-n,5),minmax(0,1fr))}
+.cp-daypick{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1.5px dashed var(--line-2)}
+.cp-chips{display:flex;gap:8px;flex-wrap:wrap}
+.cp-chip{position:relative}
+.cp-chip input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.cp-chip span{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line-2);border-radius:12px;padding:7px 15px;font-weight:700;background:var(--surface);color:var(--muted)}
+.cp-chip input:checked+span{background:#1F3A32;border-color:#1F3A32;color:#fff}
+.cp-chip input:checked+span::before{content:"✓";color:#F2C14E;font-weight:900}
+.cp-chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.cp-sum{background:#FFF6D8;color:#5a4a1c;border-radius:10px;padding:7px 14px;font-size:.88rem}
+.cp-sum strong{font-family:var(--display);font-size:1.2rem;color:#1F3A32}
+[data-theme=dark] .cp-sum{background:#3a3424;color:var(--ink)}[data-theme=dark] .cp-sum strong{color:#F2C14E}
+.cp-quick{display:flex;gap:6px}
+.cp-q{border:1.5px dashed var(--line-2);border-radius:99px;padding:3px 12px;background:transparent;color:var(--ink-2,var(--ink));font:inherit;font-size:.8rem;cursor:pointer}
+.cp-days-tip{margin:8px 0 0;font-size:.82rem}
+@media (max-width:760px){.cp-days{grid-template-columns:minmax(0,1fr)}}

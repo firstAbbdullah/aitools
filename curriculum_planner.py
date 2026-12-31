@@ -175,8 +175,24 @@ def parse_toc(text: str) -> dict:
     return {"units": units, "lessons": lessons, "mode": mode}
 
 
-def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 1) -> tuple[list[list[str]], int]:
-    slots = n_weeks * 5
+def parse_days(value) -> list[int]:
+    """The subject's teaching days (0 = الأحد … 4 = الخميس) from a list or "0,2"; none or bad → all five."""
+    if isinstance(value, str):
+        value = value.split(",")
+    try:
+        days = sorted({int(d) for d in value or [] if str(d).strip() != ""} & set(range(5)))
+    except (TypeError, ValueError):
+        days = []
+    return days or list(range(5))
+
+
+def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 1, days=None) -> tuple[list[list[str]], int]:
+    """Lessons in order on the teaching days only; the grid stays five days wide, the other days left empty."""
+    days = parse_days(days)
+    nd = len(days)
+    if days_per_lesson >= 5:  # «أسبوع كامل»: every teaching day of a week
+        days_per_lesson = nd
+    slots = n_weeks * nd
     per_lesson = max(1, min(days_per_lesson, slots // max(1, len(lessons))))
     seq = [title for title in lessons for _ in range(per_lesson)]
     grid_flat = [""] * slots
@@ -193,7 +209,13 @@ def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 1) -> tu
             grid_flat[i] = "\n".join(items)
             pos += take
         overflow = len(seq) - slots
-    return [grid_flat[w * 5:(w + 1) * 5] for w in range(n_weeks)], overflow
+    grid = []
+    for w in range(n_weeks):
+        row = [""] * 5
+        for k, d in enumerate(days):
+            row[d] = grid_flat[w * nd + k]
+        grid.append(row)
+    return grid, overflow
 
 
 SOURCE_CHARS = 20000  # the text read from the file, shown beside the lessons found in it
@@ -224,9 +246,10 @@ def build(files, options: dict) -> dict:
     except ValueError:
         n_weeks, dpl = DEFAULT_WEEKS, 1
     titles = [l["title"] for l in toc["lessons"]]
-    grid, overflow = distribute(titles, n_weeks, dpl)
+    days = parse_days(options.get("days"))
+    grid, overflow = distribute(titles, n_weeks, dpl, days)
     warnings = list(toc["warnings"])
-    if dpl > 1 and len(titles) * dpl > n_weeks * 5:
+    if 1 < dpl < 5 and len(titles) * dpl > n_weeks * len(days):
         warnings.append("عدد الأيام غير كافٍ لتخصيص الأيام المطلوبة لكل درس، فتم تقليلها تلقائيًا لتتسع الدروس في الأسابيع المحددة.")
     if overflow:
         warnings.append("عدد الدروس أكبر من الأيام المتاحة، فتم وضع أكثر من درس في بعض الأيام. يمكنك زيادة عدد الأسابيع أو تعديل التوزيع.")
@@ -246,4 +269,4 @@ def sanitize_plan(payload: dict) -> dict:
     for w in range(len(cal["weeks"])):
         row = raw[w] if w < len(raw) and isinstance(raw[w], list) else []
         grid.append([str(row[d] if d < len(row) and row[d] is not None else "").strip()[:MAX_CELL] for d in range(5)])
-    return {"header": header, "calendar": cal, "grid": grid}
+    return {"header": header, "calendar": cal, "grid": grid, "days": parse_days(h.get("days"))}

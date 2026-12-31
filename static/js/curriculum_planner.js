@@ -6,7 +6,10 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const FIELDS = ['subject', 'stage', 'teacher', 'organization', 'term', 'title', 'start', 'weeks', 'calendar'];
   const maxWeeks = () => +$('cp-weeks').max || 30;
-  const state = {file: null, logo: null, grid: [], cal: null, lessons: [], dragFrom: null};
+  const state = {file: null, logo: null, grid: [], cal: null, lessons: [], dragFrom: null, days: [0, 1, 2, 3, 4]};
+  // the subject's teaching days: the grid keeps five days per week, only these are shown, moved and exported
+  const cleanDays = v => { const d = [...new Set((Array.isArray(v) ? v : []).map(Number))].filter(x => x >= 0 && x < 5).sort(); return d.length ? d : [0, 1, 2, 3, 4]; };
+  const ND = () => state.days.length;
 
   function nextSunday() {
     const d = new Date();
@@ -18,7 +21,7 @@
   function save() {
     try {
       const fields = Object.fromEntries(FIELDS.map(f => [f, $('cp-' + f).value]));
-      localStorage.setItem(KEY, JSON.stringify({fields, grid: state.grid, lessons: state.lessons}));
+      localStorage.setItem(KEY, JSON.stringify({fields, grid: state.grid, lessons: state.lessons, days: state.days}));
     } catch (_) { /* storage unavailable */ }
   }
   function restore() {
@@ -28,6 +31,7 @@
       FIELDS.forEach(f => { if (d.fields?.[f] != null && d.fields[f] !== '') $('cp-' + f).value = d.fields[f]; });
       state.grid = Array.isArray(d.grid) ? d.grid.map(w => DAYS.map((_, i) => String(w?.[i] ?? ''))) : [];
       state.lessons = Array.isArray(d.lessons) ? d.lessons : [];
+      state.days = cleanDays(d.days);
       return true;
     } catch (_) { return false; }
   }
@@ -71,32 +75,48 @@
     $('cp-grid').innerHTML = state.grid.map((row, w) => {
       const wk = weeks[w];
       const dates = wk ? `<small>من الأحد ${esc(wk.start)} — إلى الخميس ${esc(wk.end)}</small>` : '';
-      const days = row.map((txt, d) => `
+      const days = state.days.map((d, k) => [row[d], d, k]).map(([txt, d, k]) => `
         <div class="cp-day">
           <div class="cp-day-head">${DAYS[d]}${wk ? `<small>${esc(wk.days[d])}</small>` : ''}${wk?.off?.[d] ? `<small class="cp-off-tag">${esc(wk.off[d])}</small>` : ''}</div>
-          <div class="cp-cell${wk?.off?.[d] ? ' cp-off' : ''}" data-i="${w * 5 + d}">
+          <div class="cp-cell${wk?.off?.[d] ? ' cp-off' : ''}" data-i="${w * ND() + k}">
             <textarea rows="3" placeholder="—" aria-label="${esc(`${wk?.label || 'الأسبوع ' + (w + 1)} - ${DAYS[d]}`)}">${esc(txt)}</textarea>
             <button type="button" class="cp-handle" draggable="true" title="اسحب لتبديل الخانة">⠿</button>
             <button type="button" class="cp-insert" title="إدراج يوم فارغ هنا وإزاحة ما بعده">⤵</button>
           </div>
         </div>`).join('');
       return `<div class="cp-week"><div class="cp-week-head"><span>${esc(wk?.label || 'الأسبوع ' + (w + 1))}</span>${dates}</div>
-        <div class="cp-days">${days}</div></div>`;
+        <div class="cp-days" style="--cp-n:${ND()}">${days}</div></div>`;
     }).join('');
+    renderSum();
+  }
+  function renderSum() {
+    const weeks = state.cal?.weeks || [];
+    const n = state.grid.length * ND();
+    const off = weeks.slice(0, state.grid.length).reduce((a, w) => a + state.days.filter(d => w.off?.[d]).length, 0);
+    const per = ND() === 1 ? 'يوم واحد' : ND() === 2 ? 'يومين' : `${ND()} أيام`;
+    $('cp-sum').innerHTML = `<strong>${n}</strong> حصة في الفصل (${per} × ${state.grid.length} أسبوع${off ? `، بعد خصم الإجازات: <b>${n - off}</b>` : ''})`;
+    document.querySelectorAll('#cp-days input').forEach(x => { x.checked = state.days.includes(+x.value); });
   }
 
-  const flat = () => state.grid.flat();
+  // the teaching-day cells in order, week by week; the other days keep what they had
+  const flat = () => state.grid.flatMap(row => state.days.map(d => row[d]));
   function setFlat(cells) {
+    const nd = ND(), old = state.grid;
     state.grid = [];
-    for (let i = 0; i < cells.length; i += 5) state.grid.push(cells.slice(i, i + 5));
+    for (let i = 0; i < cells.length; i += nd) {
+      const row = old[i / nd] ? [...old[i / nd]] : ['', '', '', '', ''];
+      state.days.forEach((d, k) => { row[d] = cells[i + k] ?? ''; });
+      state.grid.push(row);
+    }
   }
+  const cellAt = i => [Math.floor(i / ND()), state.days[i % ND()]];
 
   const grid = $('cp-grid');
   grid.addEventListener('input', e => {
     const cell = e.target.closest('.cp-cell');
     if (!cell || e.target.tagName !== 'TEXTAREA') return;
-    const i = +cell.dataset.i;
-    state.grid[Math.floor(i / 5)][i % 5] = e.target.value.slice(0, 300);
+    const [w, d] = cellAt(+cell.dataset.i);
+    state.grid[w][d] = e.target.value.slice(0, 300);
     save();
   });
   grid.addEventListener('click', e => {
@@ -107,9 +127,9 @@
     let j = cells.indexOf('', i);
     if (j === -1) {
       if (state.grid.length >= maxWeeks()) return alert('لا توجد خانة فارغة بعد هذا اليوم لإزاحة الدروس إليها.');
-      cells.push('', '', '', '', '');
+      cells.push(...Array(ND()).fill(''));
       j = cells.indexOf('', i);
-      $('cp-weeks').value = cells.length / 5;
+      $('cp-weeks').value = cells.length / ND();
     }
     cells.splice(j, 1);
     cells.splice(i, 0, '');
@@ -174,15 +194,15 @@
   // lessons written on a holiday move to the next school day, the rest shifting with them
   function avoidOff() {
     const weeks = state.cal?.weeks || [];
-    const off = i => !!weeks[Math.floor(i / 5)]?.off?.[i % 5];
+    const off = i => { const [w, d] = cellAt(i); return !!weeks[w]?.off?.[d]; };
     const cells = flat();
     let moved = 0;
     for (let i = 0; i < cells.length; i++) {
       if (off(i) && cells[i]) { cells.splice(i, 0, ''); moved++; }
     }
-    while (cells.length > state.grid.length * 5 && !cells[cells.length - 1]) cells.pop();
-    if (cells.length > maxWeeks() * 5) { alert('لا تتسع الأسابيع لإزاحة الدروس؛ زد عدد الأسابيع أو احذف بعض الدروس.'); return; }
-    while (cells.length % 5) cells.push('');
+    while (cells.length > state.grid.length * ND() && !cells[cells.length - 1]) cells.pop();
+    if (cells.length > maxWeeks() * ND()) { alert('لا تتسع الأسابيع لإزاحة الدروس؛ زد عدد الأسابيع أو احذف بعض الدروس.'); return; }
+    while (cells.length % ND()) cells.push('');
     setFlat(cells);
     $('cp-weeks').value = state.grid.length;
     save(); refreshDates();
@@ -236,6 +256,7 @@
     fd.append('end_page', $('cp-to').value);
     fd.append('weeks', weekCount());
     fd.append('days_per_lesson', $('cp-dpl').value);
+    fd.append('days', state.days.join(','));
     busy($('cp-run'), true, 'جارٍ قراءة الملف...');
     $('cp-status').textContent = 'قد تستغرق القراءة دقيقة إذا كانت الصفحات مصوّرة.';
     try {
@@ -311,8 +332,9 @@
     distributeNow();
   };
   function distributeNow() {
-    const slots = weekCount() * 5;
-    const per = Math.max(1, Math.min(+$('cp-dpl').value || 1, Math.floor(slots / state.lessons.length)));
+    const slots = weekCount() * ND();
+    const want = +$('cp-dpl').value || 1;
+    const per = Math.max(1, Math.min(want >= 5 ? ND() : want, Math.floor(slots / state.lessons.length)));
     const seqList = state.lessons.flatMap(l => Array(per).fill(l.title));
     $('cp-warnings').innerHTML = '';
     const cells = Array(slots).fill('');
@@ -325,8 +347,9 @@
         cells[i] = [...new Set(seqList.slice(pos, pos + take))].join('\n');
         pos += take;
       }
-      $('cp-warnings').innerHTML = '<div class="alert">عدد الدروس أكبر من الأيام المتاحة، فتم وضع أكثر من درس في بعض الأيام.</div>';
+      $('cp-warnings').innerHTML = '<div class="alert">عدد الدروس أكبر من الحصص المتاحة، فتم وضع أكثر من درس في بعض الحصص.</div>';
     }
+    state.grid = state.grid.map(() => ['', '', '', '', '']);
     setFlat(cells);
     save();
     renderGrid();
@@ -353,7 +376,7 @@
     const header = {subject: $('cp-subject').value, stage: $('cp-stage').value, teacher: $('cp-teacher').value,
       organization: $('cp-organization').value,
       term: $('cp-term').value, title: $('cp-title').value, start_date: $('cp-start').value,
-      weeks: weekCount(), calendar: $('cp-calendar').value};
+      weeks: weekCount(), calendar: $('cp-calendar').value, days: state.days};
     busy(btn, true, 'جارٍ التجهيز...');
     try {
       const res = await fetch(`/tools/${TOOL}/export/${fmt}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -368,6 +391,18 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (err) { alert(err.message); }
     finally { busy(btn, false); }
+  });
+
+  // choosing the teaching days: lessons already written stay on their days; days taken off keep theirs, hidden
+  $('cp-days').addEventListener('change', e => {
+    const picked = [...document.querySelectorAll('#cp-days input:checked')].map(x => +x.value);
+    if (!picked.length) { e.target.checked = true; return window.platformToast?.('اختر يومًا واحدًا على الأقل.', 'warn'); }
+    state.days = cleanDays(picked);
+    save(); renderGrid();
+  });
+  document.querySelectorAll('[data-cp-days]').forEach(b => b.onclick = () => {
+    state.days = b.dataset.cpDays === 'all' ? [0, 1, 2, 3, 4] : [state.days[0]];
+    save(); renderGrid();
   });
 
   if (!restore()) $('cp-weeks').value = $('cp-weeks').value || 10;
@@ -400,7 +435,7 @@
   // drafts, reopening from "ملفاتي" and quick preview (workflow.js)
   const header = () => ({subject: $('cp-subject').value, stage: $('cp-stage').value, teacher: $('cp-teacher').value,
     organization: $('cp-organization').value, term: $('cp-term').value, title: $('cp-title').value,
-    start_date: $('cp-start').value, weeks: weekCount(), calendar: $('cp-calendar').value});
+    start_date: $('cp-start').value, weeks: weekCount(), calendar: $('cp-calendar').value, days: state.days});
   (window.WORK_TOOLS = window.WORK_TOOLS || []).push({
     id: TOOL, formats: ['pdf', 'xlsx'],
     title: () => $('cp-title').value.trim() || $('cp-subject').value.trim(),
@@ -413,6 +448,7 @@
       Object.entries(map).forEach(([k, id]) => { if (h[k] != null && h[k] !== '') $('cp-' + id).value = h[k]; });
       state.grid = (Array.isArray(d.grid) ? d.grid : []).map(w => DAYS.map((_, i) => String(w?.[i] ?? '')));
       state.lessons = Array.isArray(d.lessons) ? d.lessons : [];
+      state.days = cleanDays(h.days);
       $('cp-weeks').value = Math.max(1, Math.min(maxWeeks(), state.grid.length || +h.weeks || 10));
       resizeGrid();
       save();

@@ -20,11 +20,17 @@ def _info_pairs(plan: dict) -> list[tuple[str, str]]:
 
 
 def to_excel(plan: dict, logo: bytes | None = None) -> bytes:
+    """Like the PDF: one table for the term, a row per week on the subject's teaching days, holidays marked."""
+    from datetime import date, timedelta
+
     from openpyxl import Workbook
     from openpyxl.drawing.image import Image as XLImage
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-    from openpyxl.worksheet.pagebreak import Break
+    from openpyxl.utils import get_column_letter
 
+    from curriculum_planner import _off_days, fmt_date
+
+    OFF, OFF_INK, ALT = "FCEFD2", "8A5A00", "F7F9FC"
     thin = Side(style="thin", color=BORDER)
     box = Border(left=thin, right=thin, top=thin, bottom=thin)
     center = Alignment(horizontal="center", vertical="center", wrap_text=True, readingOrder=2)
@@ -32,11 +38,13 @@ def to_excel(plan: dict, logo: bytes | None = None) -> bytes:
     fill = lambda c: PatternFill("solid", fgColor=c)
     F = lambda size=11, bold=False, color=INK: Font(name="Arial", size=size, bold=bold, color=color)
 
+    sel = plan.get("days") or list(range(5))
+    nd = len(sel)
+    last = nd + 1  # column A: the week, then one column per teaching day (the sheet reads right to left)
     wb = Workbook()
     ws = wb.active
     ws.title = "الخطة الفصلية"
     ws.sheet_view.rightToLeft = True
-    ws.views.sheetView[0].rightToLeft = True
     ws.sheet_view.showGridLines = False
     ps = ws.page_setup
     ps.orientation, ps.paperSize, ps.fitToWidth, ps.fitToHeight = "landscape", ws.PAPERSIZE_A4, 1, 0
@@ -45,65 +53,93 @@ def to_excel(plan: dict, logo: bytes | None = None) -> bytes:
     ws.page_margins.left = ws.page_margins.right = 0.4
     ws.page_margins.top = ws.page_margins.bottom = 0.5
     ws.oddFooter.center.text = "صفحة &P من &N"
-    for col in "ABCDE":
-        ws.column_dimensions[col].width = 31
+    ws.column_dimensions["A"].width = 22
+    day_width = max(24, min(60, 150 // nd))
+    for k in range(nd):
+        ws.column_dimensions[get_column_letter(k + 2)].width = day_width
 
     r = 1
     if logo:
         buf, _, h = _logo_image(logo, 56, 220)
-        ws.add_image(XLImage(buf), "A1")
+        ws.add_image(XLImage(buf), f"{get_column_letter(last)}1")
         ws.row_dimensions[1].height = h * 0.78 + 6
         r = 2
-    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=last)
     c = ws.cell(r, 1, plan["header"].get("title") or DEFAULT_TITLE)
     c.font, c.alignment = F(18, True, NAVY), center
     ws.row_dimensions[r].height = 32
     r += 1
-    pairs = _info_pairs(plan)
-    for k in range(0, len(pairs), 2):
-        (l1, v1), (l2, v2) = pairs[k], pairs[k + 1]
-        for col, val, is_label in ((1, l1, True), (2, v1, False), (3, l2, True), (4, v2, False)):
-            cell = ws.cell(r, col, val)
-            cell.font = F(11, is_label, NAVY if is_label else INK)
-            cell.alignment, cell.border = right, box
-            if is_label:
-                cell.fill = fill(SOFT)
-        ws.merge_cells(start_row=r, start_column=4, end_row=r, end_column=5)
-        ws.cell(r, 5).border = box
-        ws.row_dimensions[r].height = 22
+    for label, value in _info_pairs(plan):
+        if not label or not value:
+            continue
+        a = ws.cell(r, 1, label)
+        a.font, a.fill, a.alignment, a.border = F(11, True, NAVY), fill(SOFT), right, box
+        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=last)
+        v = ws.cell(r, 2, value)
+        v.font, v.alignment = F(11), right
+        for col in range(2, last + 1):
+            ws.cell(r, col).border = box
+        ws.row_dimensions[r].height = 20
         r += 1
     r += 1
 
-    weeks, grid = plan["calendar"]["weeks"], plan["grid"]
+    head_row = r
+    for col, text in [(1, "الأسبوع")] + [(k + 2, DAYS[d]) for k, d in enumerate(sel)]:
+        c = ws.cell(r, col, text)
+        c.font, c.fill, c.alignment, c.border = F(11, True, "FFFFFF"), fill(NAVY), center, box
+    ws.row_dimensions[r].height = 24
+    ws.print_title_rows = f"{head_row}:{head_row}"
+    ws.freeze_panes = ws.cell(head_row + 1, 2)
+    r += 1
+
+    cal = plan["calendar"]
+    weeks, grid = cal["weeks"], plan["grid"]
+    calendar = cal.get("calendar", "gregorian")
+    off_names = _off_days()
+    prev = None
     for i, wk in enumerate(weeks):
-        if i >= 3 and (i - 3) % 4 == 0:
-            ws.row_breaks.append(Break(id=r - 1))
-        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
-        c = ws.cell(r, 1, f"{wk['label']}     |     من الأحد {wk['start']}     إلى الخميس {wk['end']}")
-        c.font, c.fill, c.alignment = F(12, True, "FFFFFF"), fill(NAVY), center
-        for col in range(1, 6):
-            ws.cell(r, col).border = box
-        ws.row_dimensions[r].height = 22
-        for d in range(5):
-            c = ws.cell(r + 1, d + 1, f"{DAYS[d]}\n{wk['days'][d]}")
-            c.font, c.fill, c.alignment, c.border = F(10, True, NAVY), fill(SOFT), center, box
-        ws.row_dimensions[r + 1].height = 30
-        lines = 1
-        for d in range(5):
-            txt = grid[i][d] if i < len(grid) else ""
-            c = ws.cell(r + 2, d + 1, txt or None)
-            c.font, c.fill, c.alignment, c.border = F(11), fill(DAYFILL if not txt else "FFFFFF"), center, box
-            lines = max(lines, sum(max(1, -(-len(part) // 34)) for part in txt.split("\n")) if txt else 1)
-        ws.row_dimensions[r + 2].height = max(46, lines * 15 + 12)
-        r += 4
+        start = date.fromisoformat(wk["start_iso"]) if wk.get("start_iso") else None
+        if prev and start and (start - prev).days > 7:  # whole holiday weeks skipped: one band
+            first, end = prev + timedelta(days=7), start - timedelta(days=3)
+            name = off_names.get(first.isoformat()) or "إجازة"
+            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=last)
+            c = ws.cell(r, 1, f"{name}  ({_short(fmt_date(first, calendar))} – {_short(fmt_date(end, calendar))})")
+            c.font, c.fill, c.alignment = F(10, True, OFF_INK), fill(OFF), center
+            for col in range(1, last + 1):
+                ws.cell(r, col).border = box
+            ws.row_dimensions[r].height = 20
+            r += 1
+        prev = start
+        c = ws.cell(r, 1, f"{wk['label']}\n{_short(wk['start'])} – {_short(wk['end'])}")
+        c.font, c.fill, c.alignment, c.border = F(11, True, NAVY), fill(SOFT), center, box
+        offs = wk.get("off") or [""] * 5
+        lines = 2
+        for k, d in enumerate(sel):
+            text = grid[i][d] if i < len(grid) else ""
+            if offs[d]:
+                c = ws.cell(r, k + 2, offs[d] + (f"\n{text}" if text else ""))
+                c.font, c.fill = F(10, False, OFF_INK), fill(OFF)
+            else:
+                c = ws.cell(r, k + 2, text or None)
+                c.font = F(11)
+                if i % 2:
+                    c.fill = fill(ALT)
+            c.alignment, c.border = center, box
+            body = c.value or ""
+            lines = max(lines, sum(max(1, -(-len(part) // max(10, day_width - 4))) for part in str(body).split("\n")))
+        ws.row_dimensions[r].height = max(34, lines * 15 + 8)
+        r += 1
 
     r += 1
-    for col, label in ((1, "توقيع المدرب / المعلم: ........................"), (4, "اعتماد المشرف / مدير المدرسة: ........................")):
-        ws.merge_cells(start_row=r, start_column=col, end_row=r, end_column=col + 1)
+    half = max(1, last // 2)
+    for col, end, label in ((1, half, "توقيع المدرب / المعلم: ........................"),
+                            (half + 1, last, "اعتماد المشرف / مدير المدرسة: ........................")):
+        if end > col:
+            ws.merge_cells(start_row=r, start_column=col, end_row=r, end_column=end)
         c = ws.cell(r, col, label)
         c.font, c.alignment = F(11, True, NAVY), right
     ws.row_dimensions[r].height = 30
-    ws.print_area = f"A1:E{r}"
+    ws.print_area = f"A1:{get_column_letter(last)}{r}"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -138,7 +174,9 @@ def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
     margin = 10 * mm
     width = page_w - 2 * margin
     wk_w = width * 0.15
-    day_w = (width - wk_w) / 5
+    sel = plan.get("days") or list(range(5))  # the subject's teaching days only
+    nd = len(sel)
+    day_w = (width - wk_w) / nd
     hex_ = lambda c: colors.HexColor("#" + c)
     h, cal = plan["header"], plan["calendar"]
     weeks, grid = cal["weeks"], plan["grid"]
@@ -194,7 +232,7 @@ def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
                               ("BOTTOMPADDING", (0, 0), (-1, -1), 6), ("ALIGN", (0, 0), (0, 0), "LEFT")]))
     story = [head, Spacer(1, 3 * mm)]
 
-    rows = [[P(DAYS[d], "Amiri-Bold", 10.5, day_w - 10, "FFFFFF") for d in reversed(range(5))]
+    rows = [[P(DAYS[d], "Amiri-Bold", 10.5, day_w - 10, "FFFFFF") for d in reversed(sel)]
             + [P("الأسبوع", "Amiri-Bold", 10.5, wk_w - 10, "FFFFFF")]]
     style = [("BACKGROUND", (0, 0), (-1, 0), hex_(NAVY)), ("GRID", (0, 0), (-1, -1), 0.5, hex_(BORDER)),
              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
@@ -208,17 +246,17 @@ def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
             name = off_names.get(first.isoformat()) or "إجازة"
             r = len(rows)
             rows.append([P(f"{name}  ({_short(fmt_date(first, calendar))} – {_short(fmt_date(last, calendar))})",
-                           "Amiri-Bold", 9.5, width - 10, OFF_INK)] + [""] * 5)
+                           "Amiri-Bold", 9.5, width - 10, OFF_INK)] + [""] * nd)
             style.append(("SPAN", (0, r), (-1, r)))
             off_style.append(("BACKGROUND", (0, r), (-1, r), hex_(OFF)))
         prev = start
         r = len(rows)
         if i % 2:
-            style.append(("BACKGROUND", (0, r), (4, r), hex_(ALT)))
-        style.append(("BACKGROUND", (5, r), (5, r), hex_(SOFT)))
+            style.append(("BACKGROUND", (0, r), (nd - 1, r), hex_(ALT)))
+        style.append(("BACKGROUND", (nd, r), (nd, r), hex_(SOFT)))
         offs = wk.get("off") or [""] * 5
         cells = []
-        for d in reversed(range(5)):
+        for d in reversed(sel):
             text = grid[i][d] if i < len(grid) else ""
             if offs[d]:
                 off_style.append(("BACKGROUND", (len(cells), r), (len(cells), r), hex_(OFF)))
@@ -228,7 +266,7 @@ def to_pdf(plan: dict, logo: bytes | None = None) -> bytes:
         cells.append([P(wk["label"], "Amiri-Bold", 11, wk_w - 10, NAVY),
                       P(f"{_short(wk['start'])} – {_short(wk['end'])}", "Amiri", 9, wk_w - 10, MUTED)])
         rows.append(cells)
-    table = Table(rows, colWidths=[day_w] * 5 + [wk_w], repeatRows=1)
+    table = Table(rows, colWidths=[day_w] * nd + [wk_w], repeatRows=1)
     table.setStyle(TableStyle(style + off_style))  # holidays drawn last, over the stripes
     story += [table, Spacer(1, 7 * mm)]
     sig_st = ParagraphStyle("s", fontName="Amiri-Bold", fontSize=11, leading=16, alignment=2, textColor=hex_(pal.secondary))
