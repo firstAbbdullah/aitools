@@ -5008,3 +5008,60 @@ a.pr-bd:focus-visible{outline:3px solid #F2C14E;outline-offset:3px}
 [data-theme=dark] .ca-act-h{border-color:var(--line-2)}
 @media (max-width:900px){.ca-top{flex-direction:column}.ca-out{flex-direction:row;flex-wrap:wrap}.ca-out .btn{flex:1 1 auto}.ca-two{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){.ca-m-row{grid-template-columns:minmax(0,1fr)}.ca-tf{grid-template-columns:minmax(0,1fr) auto}.ca-bar span{font-size:.68rem;padding:0 3px}}
+
+/* ===== جدول المدرب: a board, the trainers as buttons, a coloured card per session ===== */
+.ts-top{display:flex;gap:14px;align-items:stretch;margin-bottom:var(--gap)}
+.ts-board{flex:1;min-width:0;background:#1F3A32;color:#F3F1E7;border:10px solid #B07D4F;border-radius:12px;box-shadow:0 10px 0 -2px #8E5F36;padding:16px 22px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.ts-board h2{font-family:var(--display);font-size:1.9rem;margin:0;color:#F3F1E7}
+.ts-m{font-size:.85rem;opacity:.8}
+.ts-cn{display:flex;gap:26px;margin-inline-start:auto}
+.ts-cn div{text-align:center}.ts-cn b{display:block;font-family:var(--display);font-size:2.1rem;color:#F2C14E;line-height:1}.ts-cn span{font-size:.78rem;opacity:.8}
+.ts-cn .bad b{color:#FF8F7A}
+.ts-out{display:flex;flex-direction:column;gap:10px;justify-content:center}
+.ts-out .ts-pdf{background:#F2C14E;border-color:#F2C14E;color:#1C2B45;font-weight:800}
+.ts-only{gap:6px;font-size:.8rem}
+.ts-people{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.ts-pp{display:flex;align-items:center;gap:9px;background:var(--surface);border:1.5px solid #DCD5C8;border-radius:99px;padding:4px 14px 4px 5px;font:inherit;font-weight:700;font-size:.9rem;color:var(--ink);cursor:pointer}
+.ts-pp small{color:#8A8378;font-weight:600}
+.ts-pp.on{background:#1F3A32;border-color:#1F3A32;color:#fff}.ts-pp.on small{color:#F2C14E}
+.ts-pp.bad{border-color:#E7A99D}.ts-pp.bad small{color:#A33A2B}.ts-pp.on.bad small{color:#FF8F7A}
+.ts-pp:focus-visible{outline:2px solid #F2C14E;outline-offset:2px}
+.ts-av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;flex:none;font-family:var(--display);font-size:1rem}
+.ts-av.all{background:#1F3A32;box-shadow:inset 0 0 0 2px #F2C14E;color:#F2C14E}
+.ts-av.big{width:46px;height:46px;font-size:1.3rem}
+#ts-tables .sched{border:1.5px solid #DCD5C8;border-radius:14px;box-shadow:0 6px 0 -2px #EFE9DD,0 6px 0 -.5px #DCD5C8;margin-bottom:24px}
+#ts-tables .sched-head{justify-content:flex-start;background:var(--surface);border-bottom:1.5px solid #E2DACB;padding:12px 16px}
+#ts-tables .ts-who{flex:1;min-width:0}
+#ts-tables .sched-head .t{font-family:var(--display);font-size:1.35rem}
+#ts-tables .sched-head .muted{font-size:.82rem}
+.ts-cfb{background:#A33A2B;color:#fff;border-radius:99px;padding:2px 12px;font-weight:800;font-size:.8rem;white-space:nowrap}
+#ts-tables table.tt{border-collapse:separate;border-spacing:6px;table-layout:fixed;padding:2px 4px 8px}
+#ts-tables table.tt th,#ts-tables table.tt td{border:0;padding:0}
+#ts-tables table.tt thead th{background:transparent;color:#1F3A32;padding:4px;font-size:.84rem}
+#ts-tables table.tt thead th small{display:block;color:#8A8378;font-weight:500;font-size:.74rem}
+#ts-tables table.tt thead th.day{background:transparent;width:84px}
+#ts-tables table.tt th.day{background:#F7F5F0;border-radius:8px;font-size:.9rem;color:#3d3a33}
+#ts-tables table.tt td{height:64px;border-radius:9px;vertical-align:top;position:relative;background:transparent}
+#ts-tables table.tt td.empty{box-shadow:inset 0 0 0 1.5px #E2DACB;background-image:none}
+#ts-tables table.tt td.empty:hover,#ts-tables table.tt td.empty:focus-visible{background:#F7F5F0;box-shadow:inset 0 0 0 1.5px #B9AF9E}
+#ts-tables table.tt td.empty:hover::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;color:#8E5F36;font-weight:800;font-size:1.2rem}
+#ts-tables table.tt td:focus-visible{outline:2px solid #F2C14E;outline-offset:1px}
+#ts-tables .ses{background:color-mix(in srgb,var(--c) 13%,var(--surface));border-inline-start:5px solid var(--c);border-radius:9px;padding:7px 10px;text-align:start;line-height:1.45;height:100%;box-sizing:border-box}
+#ts-tables .ses+.ses{border-top:0;margin-top:4px;padding-top:7px}
+#ts-tables .ses .s{color:var(--c);font-weight:800;font-size:.9rem}
+#ts-tables .ses .m{color:#6b665c;font-size:.76rem}
+#ts-tables table.tt td.conflict{background:repeating-linear-gradient(135deg,#FBE7E2 0 8px,transparent 8px 16px);box-shadow:inset 0 0 0 2px #A33A2B;padding:6px}
+#ts-tables td.conflict .ses{height:auto;padding:3px 8px}
+.ts-cf{font-style:normal;position:absolute;top:-9px;inset-inline-end:8px;background:#A33A2B;color:#fff;border-radius:99px;padding:0 8px;font-size:.7rem;font-weight:800}
+[data-theme=dark] #ts-tables .sched{border-color:var(--line-2);box-shadow:none}
+[data-theme=dark] #ts-tables table.tt th.day{background:var(--sunk);color:var(--ink)}
+[data-theme=dark] #ts-tables table.tt thead th{color:var(--ink)}
+[data-theme=dark] #ts-tables .ses .m{color:var(--muted)}
+@media (max-width:900px){.ts-top{flex-direction:column}.ts-out{flex-direction:row;flex-wrap:wrap}.ts-out .btn{flex:1 1 auto}.ts-cn{margin-inline-start:0}}
+@media print{#ts-tables .sched{box-shadow:none}}
+/* the home page's .day block must not reach the day cells of timetables */
+table th.day,table td.day{display:table-cell;margin:0;gap:0;grid-template-columns:none;border-bottom-color:var(--line-2)}
+#ts-tables table.tt th.day{padding:0 6px;vertical-align:middle;border:0}
+@media (max-width:760px){#ts-tables table.tt{min-width:640px}}
+#ts-tables table.tt td.empty{box-shadow:none;outline:1.5px dashed #D7CFC0;outline-offset:-1.5px}
+#ts-tables table.tt td.empty:hover,#ts-tables table.tt td.empty:focus-visible{outline-color:#B9AF9E;box-shadow:none}

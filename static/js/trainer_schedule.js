@@ -94,6 +94,7 @@
     fillSelect($('f-specialty'), d.specialties, 'كل التخصصات');
     fillSelect($('f-day'), d.days, 'كل الأيام');
   }
+  ['ts-title', 'ts-org', 'ts-author'].forEach(id => $(id).addEventListener('input', () => { if (state.data) render(); }));
   ['f-trainer', 'f-specialty', 'f-day', 'f-conflicts'].forEach(id => $(id).addEventListener('change', render));
   $('f-search').addEventListener('input', render);
 
@@ -107,17 +108,37 @@
       (!onlyBad || bad.has([e.trainer, e.day, e.time_slot].join('|'))));
   }
 
+  const T_COLORS = ['#2F6E9E', '#B8860B', '#8E4B6B', '#1F6B4C', '#5B4A7A', '#A33A2B', '#0F4C5C', '#7A5C2E', '#3D6B8E', '#6B3D5C'];
+  const S_COLORS = ['#2F6E9E', '#1F6B4C', '#8E4B6B', '#B8860B', '#5B4A7A', '#0F4C5C', '#A0522D', '#3D6B8E', '#6B3D5C', '#4A6B2F'];
+  const initial = name => (String(name).replace(/^(أ|د|م|ا)\.?\s*/, '').trim()[0] || '؟');
+  const colorOf = (list, palette, v) => palette[Math.max(0, list.indexOf(v)) % palette.length];
+  // the trainers as buttons: a click shows that trainer's timetable only (the hidden select still holds the choice)
+  function renderPeople(bad) {
+    const d = state.data, cur = $('f-trainer').value;
+    const count = t => d.entries.filter(e => e.trainer === t).length;
+    const badOf = t => [...bad].filter(k => k.startsWith(t + '|')).length;
+    $('ts-people').innerHTML = `<button type="button" class="ts-pp${cur ? '' : ' on'}" data-tr=""><span class="ts-av all">ك</span>كل المدربين <small>${d.entries.length}</small></button>` +
+      d.trainers.map(t => { const b = badOf(t); return `<button type="button" class="ts-pp${t === cur ? ' on' : ''}${b ? ' bad' : ''}" data-tr="${esc(t)}" aria-pressed="${t === cur}">
+        <span class="ts-av" style="background:${colorOf(d.trainers, T_COLORS, t)}">${esc(initial(t))}</span>${esc(t)} <small>${count(t)}${b ? ` · ${b === 1 ? 'تعارض' : b + ' تعارضات'}` : ''}</small></button>`; }).join('');
+  }
+  $('ts-people').addEventListener('click', e => {
+    const b = e.target.closest('[data-tr]'); if (!b) return;
+    $('f-trainer').value = b.dataset.tr;
+    render();
+  });
+
   function render() {
     const d = state.data, rows = filtered(), bad = conflicts(d.entries);
     const byT = new Map();
     rows.forEach(r => { if (!byT.has(r.e.trainer)) byT.set(r.e.trainer, []); byT.get(r.e.trainer).push(r); });
     const days = $('f-day').value ? [$('f-day').value] : d.days;
     const trainers = [...byT.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
-    $('ts-summary').innerHTML = `
-      <span class="chip">المدربون<b>${new Set(d.entries.map(e => e.trainer)).size}</b></span>
-      <span class="chip">الحصص<b>${d.entries.length}</b></span>
-      <span class="chip">التخصصات<b>${d.specialties.length}</b></span>
-      <span class="chip ${bad.size ? 'warn' : ''}">تعارضات<b>${bad.size}</b></span>`;
+    const sub = [$('ts-org').value.trim(), $('ts-author').value.trim() && `إعداد: ${$('ts-author').value.trim()}`].filter(Boolean).join(' · ');
+    $('ts-summary').innerHTML = `<div><h2>${esc($('ts-title').value.trim() || 'الجدول التدريبي')}</h2>${sub ? `<div class="ts-m">${esc(sub)}</div>` : ''}</div>
+      <div class="ts-cn"><div><b>${new Set(d.entries.map(e => e.trainer)).size}</b><span>مدرب</span></div><div><b>${d.entries.length}</b><span>حصة</span></div>
+        ${d.specialties.length ? `<div><b>${d.specialties.length}</b><span>تخصص</span></div>` : ''}<div class="${bad.size ? 'bad' : ''}"><b>${bad.size}</b><span>تعارض</span></div></div>`;
+    renderPeople(bad);
+    const subjects = [...new Set(d.entries.map(e => e.subject).filter(Boolean))];
     const warn = [...(d.warnings || [])];
     if (bad.size) warn.unshift(`يوجد ${bad.size} حالة لنفس المدرب بأكثر من شعبة في نفس التوقيت (مظللة باللون الأحمر).`);
     $('ts-warnings').innerHTML = warn.map(w => `<div class="alert">${esc(w)}</div>`).join('');
@@ -127,19 +148,27 @@
       const cells = new Map();
       byT.get(tr).forEach(r => { const k = r.e.day + '|' + r.e.time_slot; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(r); });
       const specs = [...new Set(byT.get(tr).map(r => r.e.specialty).filter(Boolean))].join('، ');
-      const head = d.slots.map(s => `<th>${esc(s.replace(' - ', '\n'))}</th>`).join('');
+      const head = d.slots.map((s, i) => `<th><b>الفترة ${i + 1}</b><small>${esc(s.replace(' - ', ' – '))}</small></th>`).join('');
+      const nBad = [...bad].filter(k => k.startsWith(tr + '|')).length;
+      const mine = byT.get(tr), subs = [...new Set(mine.map(r => r.e.subject).filter(Boolean))];
       const body = days.map(day => `<tr><th class="day">${esc(day)}</th>${d.slots.map(s => {
         const list = cells.get(day + '|' + s) || [];
-        const cls = bad.has([tr, day, s].join('|')) ? 'conflict' : '';
-        const html = list.map(({e}) => `<div class="ses"><div class="s">${esc(e.subject)}</div><div class="m">${esc([e.level, e.room].filter(Boolean).join(' | '))}</div></div>`).join('');
-        return `<td class="${cls}" data-t="${esc(tr)}" data-d="${esc(day)}" data-s="${esc(s)}">${html}</td>`;
+        const isBad = bad.has([tr, day, s].join('|'));
+        const cls = isBad ? 'conflict' : list.length ? '' : 'empty';
+        const html = list.map(({e}) => `<div class="ses" style="--c:${colorOf(subjects, S_COLORS, e.subject)}"><div class="s">${esc(e.subject)}</div><div class="m">${esc([e.level && `شعبة ${e.level}`, e.room].filter(Boolean).join(' · '))}</div></div>`).join('');
+        return `<td class="${cls}" data-t="${esc(tr)}" data-d="${esc(day)}" data-s="${esc(s)}" tabindex="0" aria-label="${esc(`${day}، ${s}${list.length ? '' : '، فاضية'}`)}">${isBad ? '<em class="ts-cf">تعارض</em>' : ''}${html}</td>`;
       }).join('')}</tr>`).join('');
       return `<div class="sched">
-        <div class="sched-head"><div><div class="t">جدول المدرب: ${esc(tr)} <button class="btn secondary sm no-print" data-rename="${esc(tr)}">✎</button></div>
-        <div class="muted">${esc([title, specs && 'التخصص: ' + specs].filter(Boolean).join(' — '))}</div></div>${logo}</div>
+        <div class="sched-head"><span class="ts-av big" style="background:${colorOf(d.trainers, T_COLORS, tr)}">${esc(initial(tr))}</span>
+        <div class="ts-who"><div class="t">${esc(tr)} <button class="btn secondary sm no-print" data-rename="${esc(tr)}" aria-label="تعديل اسم المدرب">✎</button></div>
+        <div class="muted">${esc([`${mine.length} ${mine.length > 2 && mine.length < 11 ? 'حصص' : 'حصة'}`, subs.join('، '), specs && 'التخصص: ' + specs, title].filter(Boolean).join(' · '))}</div></div>
+        ${nBad ? `<span class="ts-cfb">${nBad === 1 ? 'تعارض واحد' : nBad + ' تعارضات'}</span>` : ''}${logo}</div>
         <div class="table-wrap"><table class="tt"><thead><tr><th class="day">اليوم / الفترة</th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>`;
     }).join('') : '<div class="card"><p class="muted">لا توجد نتائج مطابقة للفلاتر الحالية.</p></div>';
-    $('ts-tables').querySelectorAll('td[data-t]').forEach(td => td.onclick = () => openCell(td.dataset.t, td.dataset.d, td.dataset.s));
+    $('ts-tables').querySelectorAll('td[data-t]').forEach(td => {
+      td.onclick = () => openCell(td.dataset.t, td.dataset.d, td.dataset.s);
+      td.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); td.click(); } };
+    });
     $('ts-tables').querySelectorAll('[data-rename]').forEach(b => b.onclick = () => rename(b.dataset.rename, b));
   }
 

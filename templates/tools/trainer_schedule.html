@@ -31,18 +31,19 @@
 </div>
 
 <div id="ts-result" class="hidden">
-  <div class="card no-print">
-    <div class="row between">
-      <div class="chips" id="ts-summary"></div>
-      <div class="row">
-        <label class="row muted" style="gap:6px"><input type="checkbox" id="ts-export-filtered"> تحميل النتائج المعروضة فقط</label>
-        <button class="btn secondary dl" data-export="xlsx">تحميل Excel</button>
-        <button class="btn dl" data-export="pdf">تحميل PDF</button>
-      </div>
+  <div class="ts-top no-print">
+    <section class="ts-board" id="ts-summary" aria-label="ملخص الجدول"></section>
+    <div class="ts-out">
+      <button class="btn dl ts-pdf" data-export="pdf">تحميل PDF</button>
+      <button class="btn secondary dl" data-export="xlsx">تحميل Excel</button>
+      <label class="row muted ts-only"><input type="checkbox" id="ts-export-filtered"> المعروض فقط</label>
     </div>
+  </div>
+  <div class="card no-print">
     <div id="ts-warnings"></div>
-    <div class="row" style="margin-top:14px">
-      <label class="field">المدرب<select id="f-trainer"></select></label>
+    <div class="ts-people" id="ts-people" role="group" aria-label="المدربون"></div>
+    <div class="row" style="margin-top:12px">
+      <label class="field hidden">المدرب<select id="f-trainer"></select></label>
       <label class="field">التخصص<select id="f-specialty"></select></label>
       <label class="field">اليوم<select id="f-day"></select></label>
       <label class="field">بحث سريع<input type="search" id="f-search" placeholder="مادة، قاعة، شعبة..."></label>
