@@ -60,23 +60,23 @@
 </div>
 
 <div id="ca-result" class="hidden">
-  <div class="card no-print">
-    <div class="row between">
-      <div class="chips" id="ca-summary"></div>
-      <div class="row">
-        <button class="btn dl" data-ca-export="pdf">PDF للطباعة</button>
-        <button class="btn secondary dl" data-ca-export="xlsx">Excel</button>
-      </div>
+  <div class="ca-top no-print">
+    <section class="ca-board" id="ca-summary" aria-label="ملخص الأنشطة"></section>
+    <div class="ca-out">
+      <button class="btn dl ca-pdf" data-ca-export="pdf">PDF للطباعة</button>
+      <button class="btn secondary dl" data-ca-export="xlsx">Excel</button>
     </div>
+  </div>
+  <div class="card no-print ca-notes">
     <div id="ca-warnings"></div>
     <p class="muted" style="margin:10px 0 0">جميع النصوص قابلة للتعديل، ويمكنك إضافة البطاقات والأسئلة أو حذفها، وتنعكس تعديلاتك على الملفات عند التحميل.</p>
     <p class="smart-foot hidden" id="ca-smart-foot">أُعدّت هذه الأنشطة بمساعدة الذكاء الاصطناعي من نص الدرس؛ راجع الأسئلة وإجاباتها قبل الطباعة.</p>
   </div>
   <div class="tabs no-print" role="tablist" id="ca-tabs">
-    <button class="tab active" data-tab="guide">دليل المعلم</button>
-    <button class="tab" data-tab="cards">بطاقات المراجعة</button>
-    <button class="tab" data-tab="challenge">تحدي المجموعات</button>
-    <button class="tab" data-tab="quick">صح أم خطأ والربط</button>
+    <button class="tab active" data-tab="guide">دليل المعلم <em data-n="guide"></em></button>
+    <button class="tab" data-tab="cards">بطاقات المراجعة <em data-n="cards"></em></button>
+    <button class="tab" data-tab="challenge">تحدي المجموعات <em data-n="challenge"></em></button>
+    <button class="tab" data-tab="quick">صح أم خطأ والربط <em data-n="quick"></em></button>
   </div>
   <div class="card tab-body" id="ca-tab-body"></div>
 </div>

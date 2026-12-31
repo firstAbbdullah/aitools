@@ -131,12 +131,24 @@
     render();
   }));
 
+  const ACT_COLORS = ['#9CC5E8', '#F2C14E', '#B8DDC8', '#E8B4C8', '#D7CFC0'];
+  const ACT_DOTS = ['#2F6E9E', '#B8860B', '#1F6B4C', '#8E4B6B', '#6b665c'];
+  const TEAM_COLORS = ['#2F6E9E', '#B8860B', '#1F6B4C', '#8E4B6B', '#5B4A7A', '#A33A2B', '#0F4C5C', '#7A5C2E', '#3D6B8E', '#6B3D5C'];
+  const mins = a => parseInt(String(a.duration || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)), 10) || 0;
+  // the board: the lesson, the counts, and the lesson time split between the activities
   function renderHeader() {
-    const p = state.pack;
+    const p = state.pack, h = p.header;
     const qs = p.rounds.reduce((a, r) => a + r.items.length, 0);
-    $('ca-summary').innerHTML = `<span class="chip">البطاقات<b>${p.cards.length}</b></span><span class="chip">أسئلة التحدي<b>${qs}</b></span>
-      <span class="chip">صح أم خطأ<b>${p.true_false.length}</b></span><span class="chip">الربط<b>${p.matching.length}</b></span>
-      <span class="chip">الفرق<b>${p.header.teams.length}</b></span>`;
+    const n = {guide: p.activities.length, cards: p.cards.length, challenge: qs, quick: p.true_false.length + p.matching.length};
+    document.querySelectorAll('#ca-tabs [data-n]').forEach(e => { e.textContent = n[e.dataset.n]; });
+    const acts = p.activities.map((a, i) => [a, mins(a), i]).filter(x => x[1] > 0);
+    const meta = [h.stage, `${h.mode_label || MODES[h.mode] || ''}${h.teams?.length ? ` · ${h.teams.length} ${h.mode === 'groups' ? 'مجموعات' : 'فرق'}` : ''}`, h.duration ? `${h.duration} دقيقة` : '']
+      .filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('');
+    $('ca-summary').innerHTML = `<h2>${esc(h.title || 'أنشطة الدرس')}</h2><div class="ca-meta">${meta}</div>
+      <div class="ca-counts"><div><b>${p.cards.length}</b><span>بطاقة</span></div><div><b>${qs}</b><span>سؤال تحدي</span></div>
+        <div><b>${p.true_false.length}</b><span>صح أم خطأ</span></div><div><b>${p.matching.length}</b><span>ربط</span></div></div>
+      ${acts.length ? `<div class="ca-time"><small>وقت الحصة</small><div class="ca-bar">${acts.map(([a, m, i]) =>
+        `<div style="flex:${m};background:${ACT_COLORS[i % ACT_COLORS.length]}" title="${esc(a.name)}"><span>${esc(a.name)} · ${m} د</span></div>`).join('')}</div></div>` : ''}`;
     $('ca-smart-foot').classList.toggle('hidden', !p.meta?.ai);
     $('ca-warnings').innerHTML = (p.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
   }
@@ -163,48 +175,67 @@
   const item = (title, path, body) => `<div class="edit-item"><div class="edit-head"><b>${title}</b>${del(path)}</div><div class="edit-grid">${body}</div></div>`;
 
   const VIEWS = {
-    guide: p => `${p.concepts?.length ? `<p><b>المفاهيم المستخرجة:</b> ${p.concepts.map(c => esc(c.term)).join(' • ')}</p>` : ''}` +
-      p.activities.map((a, i) => `<div class="edit-item"><div class="edit-head"><b>${i + 1}. ${esc(a.name)}</b></div><div class="edit-grid">` +
-        field('اسم النشاط', `activities.${i}.name`, a.name) + field('المدة المقترحة', `activities.${i}.duration`, a.duration) +
-        field('الهدف', `activities.${i}.objective`, a.objective, {area: true, full: true}) +
-        field('الأدوات المطلوبة (أداة في كل سطر)', `activities.${i}.materials`, a.materials, {area: true, full: true, rows: 3, type: 'lines'}) +
-        field('خطوات التنفيذ للمعلم (خطوة في كل سطر)', `activities.${i}.steps`, a.steps, {area: true, full: true, rows: 6, type: 'lines'}) +
-        '</div></div>').join(''),
-    cards: p => `<div class="ca-cards">${p.cards.map((c, i) => `<div class="ca-card">
+    guide: p => `${p.concepts?.length ? `<p class="ca-concepts"><b>المفاهيم المستخرجة:</b> ${p.concepts.map(c => esc(c.term)).join(' • ')}</p>` : ''}<div class="ca-acts">` +
+      p.activities.map((a, i) => `<article class="ca-act">
+        <header class="ca-act-h"><span class="ca-n" style="background:${ACT_DOTS[i % ACT_DOTS.length]}">${i + 1}</span>
+          <input type="text" class="ca-act-name" value="${esc(a.name)}" data-path="activities.${i}.name" aria-label="اسم النشاط">
+          <input type="text" class="ca-act-t" value="${esc(a.duration)}" data-path="activities.${i}.duration" aria-label="المدة المقترحة"></header>
+        <div class="ca-act-b">
+          <label class="ca-lbl">الهدف<textarea rows="3" data-path="activities.${i}.objective">${esc(a.objective)}</textarea></label>
+          <div class="ca-lbl">الأدوات</div>
+          <ul class="ca-mats">${(a.materials || []).map((m, k) => `<li><input type="checkbox" aria-label="جهّزت هذي الأداة"><input type="text" value="${esc(m)}" data-path="activities.${i}.materials.${k}" aria-label="أداة"></li>`).join('')}</ul>
+          <button type="button" class="ca-more" data-add="activities.${i}.materials">＋ أداة</button>
+          <div class="ca-lbl">خطوات التنفيذ</div>
+          <ol class="ca-steps">${(a.steps || []).map((s, k) => `<li><textarea rows="2" data-path="activities.${i}.steps.${k}" aria-label="الخطوة ${k + 1}">${esc(s)}</textarea></li>`).join('')}</ol>
+          <button type="button" class="ca-more" data-add="activities.${i}.steps">＋ خطوة</button>
+        </div></article>`).join('') + '</div><p class="muted ca-tip">كل نص هنا تقدر تعدّله، والتعديل يطلع في الملفات. اللي تمسح نصه ما يطلع.</p>',
+    cards: p => `<div class="ca-cards">${p.cards.map((c, i) => `<div class="ca-card"><span class="ca-cut" aria-hidden="true">✂</span>
         <div class="ca-card-head" style="background:${KINDS[c.kind] || '#45413B'}"><span>بطاقة ${i + 1}</span>
           ${sel(`cards.${i}.kind`, c.kind, Object.keys(KINDS).map(k => [k, k]), 'str')}${del(`cards.${i}`)}</div>
         <textarea rows="3" data-path="cards.${i}.front" aria-label="الوجه الأمامي" placeholder="السؤال أو المفهوم">${esc(c.front)}</textarea>
-        <div class="fold">— اطوِ هنا —</div>
+        <div class="fold">اطوِ هنا</div>
         <textarea rows="3" class="back" data-path="cards.${i}.back" aria-label="الوجه الخلفي" placeholder="الإجابة أو الشرح أو المثال">${esc(c.back)}</textarea>
       </div>`).join('')}</div><div style="margin-top:14px">${add('cards', 'بطاقة')}</div>`,
     challenge: p => {
       const teams = p.header.teams;
       const opts = teams.map((t, k) => [k, t]);
       const totals = teams.map((_, k) => p.rounds.reduce((a, _r, j) => a + (+state.scores[`${k}.${j}`] || 0), 0) + (+state.scores[`${k}.x`] || 0));
-      return `<h3>الفرق</h3><div class="edit-grid">${teams.map((t, k) => field(`اسم الفريق ${k + 1}`, `header.teams.${k}`, t)).join('')}</div>
-        <h3 style="margin-top:18px">قواعد اللعب</h3>${field('', 'rules', p.rules, {area: true, rows: 6, type: 'lines', full: true})}
-        <h3 style="margin-top:18px">جدول النقاط المباشر <span class="muted">(للاستخدام أثناء الحصة)</span></h3>
-        <div class="table-wrap"><table class="ca-score"><thead><tr><th>الفريق</th>${p.rounds.map((r, j) => `<th>الجولة ${j + 1} (${r.points} ن)</th>`).join('')}<th>إضافية</th><th>المجموع</th></tr></thead>
-        <tbody>${teams.map((t, k) => `<tr><th>${esc(t)}</th>${p.rounds.map((_, j) => `<td><input type="number" data-score="${k}.${j}" value="${esc(state.scores[`${k}.${j}`] ?? '')}"></td>`).join('')}
-          <td><input type="number" data-score="${k}.x" value="${esc(state.scores[`${k}.x`] ?? '')}"></td><td><b data-total="${k}">${totals[k]}</b></td></tr>`).join('')}</tbody></table></div>
-        ${p.rounds.map((r, j) => `<div class="edit-item"><div class="edit-head"><b>${esc(r.title)}</b>${del(`rounds.${j}`)}</div>
-          <div class="edit-grid">${field('عنوان الجولة', `rounds.${j}.title`, r.title)}${sel(`rounds.${j}.points`, r.points, [1, 2, 3, 4, 5].map(x => [x, `${x} نقطة`]), 'int', 'نقاط الإجابة الصحيحة')}</div>
-          <div style="margin-top:10px">${r.items.map((it, i) => `<div class="ca-item-row">${sel(`rounds.${j}.items.${i}.team`, it.team, opts, 'int')}
+      return `<h3>لوحة النقاط <span class="muted">(اكتب نقاط كل جولة أثناء الحصة، والمجموع يتحدّث)</span></h3>
+        <div class="ca-teams">${teams.map((t, k) => `<div class="ca-team" style="--tc:${TEAM_COLORS[k % TEAM_COLORS.length]}" data-team="${k}">
+          <input type="text" class="ca-team-name" value="${esc(t)}" data-path="header.teams.${k}" aria-label="اسم الفريق ${k + 1}">
+          <b class="ca-tot" data-total="${k}">${totals[k]}</b>
+          <div class="ca-rs">${p.rounds.map((r, j) => `<label>ج${j + 1}<input type="number" data-score="${k}.${j}" value="${esc(state.scores[`${k}.${j}`] ?? '')}" aria-label="${esc(t)}: الجولة ${j + 1}"></label>`).join('')}
+            <label>إضافية<input type="number" data-score="${k}.x" value="${esc(state.scores[`${k}.x`] ?? '')}" aria-label="${esc(t)}: نقاط إضافية"></label></div></div>`).join('')}</div>
+        <details class="ca-rules"><summary>قواعد اللعب (${p.rules.length})</summary>${field('', 'rules', p.rules, {area: true, rows: 6, type: 'lines', full: true})}</details>
+        ${p.rounds.map((r, j) => `<div class="ca-round"><div class="ca-round-h"><input type="text" value="${esc(r.title)}" data-path="rounds.${j}.title" aria-label="عنوان الجولة">
+          ${sel(`rounds.${j}.points`, r.points, [1, 2, 3, 4, 5].map(x => [x, `${x} نقطة`]), 'int')}${del(`rounds.${j}`)}</div>
+          <div class="ca-qs">${r.items.map((it, i) => `<div class="ca-item-row" style="--tc:${TEAM_COLORS[(it.team || 0) % TEAM_COLORS.length]}">${sel(`rounds.${j}.items.${i}.team`, it.team, opts, 'int')}
             <textarea rows="2" data-path="rounds.${j}.items.${i}.question" placeholder="السؤال">${esc(it.question)}</textarea>
             <textarea rows="2" data-path="rounds.${j}.items.${i}.options" data-type="lines" placeholder="الخيارات (اختياري، خيار في كل سطر)">${esc((it.options || []).join('\n'))}</textarea>
             <textarea rows="2" data-path="rounds.${j}.items.${i}.answer" placeholder="الإجابة">${esc(it.answer)}</textarea>${del(`rounds.${j}.items.${i}`)}</div>`).join('')}
-          ${add(`rounds.${j}.items`, 'سؤال')}</div></div>`).join('')}${add('rounds', 'جولة')}`;
+          <div class="ca-round-add">${add(`rounds.${j}.items`, 'سؤال')}</div></div></div>`).join('')}${add('rounds', 'جولة')}`;
     },
-    quick: p => `<h3>صح أم خطأ السريع (${p.true_false.length})</h3>${p.true_false.map((q, i) => item(`عبارة ${i + 1}`, `true_false.${i}`,
-        field('العبارة', `true_false.${i}.statement`, q.statement, {area: true, full: true}) +
-        sel(`true_false.${i}.answer`, q.answer, [[true, 'صح'], [false, 'خطأ']], 'bool', 'الإجابة') +
-        field('التصحيح / التوضيح', `true_false.${i}.explanation`, q.explanation))).join('')}${add('true_false', 'عبارة')}
-      <h3 style="margin-top:24px">ربط المفاهيم (${p.matching.length})</h3><p class="muted">تُرتَّب التعريفات عشوائيًا في الملفات المطبوعة مع مفتاح للإجابات.</p>
-      ${p.matching.map((m, i) => item(`${i + 1}`, `matching.${i}`, field('المفهوم', `matching.${i}.term`, m.term) +
-        field('التعريف المناسب', `matching.${i}.definition`, m.definition, {area: true}))).join('')}${p.matching.length < LETTERS.length ? add('matching', 'مفهوم') : ''}`,
+    quick: p => `<div class="ca-two"><section><h3>صح أم خطأ السريع (${p.true_false.length})</h3>${p.true_false.map((q, i) => `<div class="ca-tf">
+        <textarea rows="2" data-path="true_false.${i}.statement" aria-label="العبارة ${i + 1}">${esc(q.statement)}</textarea>
+        <div class="ca-st" role="group" aria-label="الإجابة"><button type="button" data-tf="${i}" data-v="true" class="${q.answer ? 'on y' : ''}" aria-pressed="${!!q.answer}">صح</button><button type="button" data-tf="${i}" data-v="false" class="${q.answer ? '' : 'on n'}" aria-pressed="${!q.answer}">خطأ</button></div>
+        ${del(`true_false.${i}`)}
+        <input type="text" class="ca-why" value="${esc(q.explanation)}" data-path="true_false.${i}.explanation" placeholder="التصحيح أو التوضيح" aria-label="التصحيح">
+      </div>`).join('')}${add('true_false', 'عبارة')}</section>
+      <section><h3>ربط المفاهيم (${p.matching.length})</h3><p class="muted">في الملف المطبوع تنخلط التعريفات، ومعها مفتاح الحل.</p>
+      <div class="ca-match">${p.matching.map((m, i) => `<div class="ca-m-row"><div class="ca-m t"><b>${i + 1}</b><input type="text" value="${esc(m.term)}" data-path="matching.${i}.term" aria-label="المفهوم ${i + 1}"></div>
+        <div class="ca-m d"><b>${LETTERS[i]}</b><textarea rows="2" data-path="matching.${i}.definition" aria-label="تعريف ${i + 1}">${esc(m.definition)}</textarea></div>${del(`matching.${i}`)}</div>`).join('')}</div>
+      ${p.matching.length < LETTERS.length ? add('matching', 'مفهوم') : ''}</section></div>`,
   };
 
-  function render() { $('ca-tab-body').innerHTML = VIEWS[state.tab](state.pack); }
+  function render() { $('ca-tab-body').innerHTML = VIEWS[state.tab](state.pack); markLeader(); }
+  // the team ahead gets a mark, once someone has points and nobody shares the top
+  function markLeader() {
+    const els = [...document.querySelectorAll('#ca-tab-body [data-team]')];
+    if (!els.length) return;
+    const tot = els.map(e => +e.querySelector('[data-total]').textContent || 0);
+    const max = Math.max(...tot);
+    els.forEach((e, k) => e.classList.toggle('lead', max > 0 && tot[k] === max && tot.filter(x => x === max).length === 1));
+  }
 
   function resolve(path) {
     const keys = path.split('.');
@@ -224,6 +255,7 @@
       const k = t.dataset.score.split('.')[0];
       const total = state.pack.rounds.reduce((a, _r, j) => a + (+state.scores[`${k}.${j}`] || 0), 0) + (+state.scores[`${k}.x`] || 0);
       body.querySelector(`[data-total="${k}"]`).textContent = total;
+      markLeader();
       return;
     }
     if (t.dataset.path && t.tagName !== 'SELECT' && t.dataset.type !== 'lines') setPath(t.dataset.path, t.value, t.dataset.type);
@@ -232,7 +264,7 @@
     const p = e.target.dataset.path;
     if (!p) return;
     setPath(p, e.target.value, e.target.dataset.type);
-    if (/kind$|points$|^header\.teams/.test(p)) render();
+    if (/kind$|points$|team$|^header\.teams/.test(p)) render();
   });
   const BLANK = {
     cards: () => ({kind: 'سؤال', front: '', back: ''}),
@@ -266,6 +298,8 @@
   body.addEventListener('click', e => {
     const ag = e.target.closest('[data-again]');
     if (ag) return another(ag);
+    const tf = e.target.closest('[data-tf]');
+    if (tf) { state.pack.true_false[+tf.dataset.tf].answer = tf.dataset.v === 'true'; return render(); }
     const d = e.target.closest('[data-del]'), a = e.target.closest('[data-add]');
     if (d) {
       if (!confirm('حذف هذا العنصر؟')) return;
@@ -275,7 +309,7 @@
     } else if (a) {
       const path = a.dataset.add;
       const list = path.split('.').reduce((o, k) => o[k], state.pack);
-      list.push(path.endsWith('items') ? BLANK.items(list) : BLANK[path]());
+      list.push(path.endsWith('items') ? BLANK.items(list) : /\.(steps|materials)$/.test(path) ? '' : BLANK[path]());
     } else return;
     renderHeader();
     render();
