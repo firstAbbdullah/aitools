@@ -5065,3 +5065,95 @@ table th.day,table td.day{display:table-cell;margin:0;gap:0;grid-template-column
 @media (max-width:760px){#ts-tables table.tt{min-width:640px}}
 #ts-tables table.tt td.empty{box-shadow:none;outline:1.5px dashed #D7CFC0;outline-offset:-1.5px}
 #ts-tables table.tt td.empty:hover,#ts-tables table.tt td.empty:focus-visible{outline-color:#B9AF9E;box-shadow:none}
+
+/* ===== شاشات اللعب: the classroom board is the play screen (quiz, true/false, bingo, the picture puzzle, the results);
+   the scene games keep their scenes and take the same team tray ===== */
+.ct-stage.ct-board{--ink:#F3F1E7;--ink-2:#E9E5D6;--muted:#CFC9B5;--faint:#A8A391;--line:rgba(255,255,255,.22);--line-2:rgba(255,255,255,.22);
+  color:#F3F1E7;background:radial-gradient(ellipse at 30% 15%,rgba(255,255,255,.07),transparent 60%),radial-gradient(ellipse at 80% 95%,rgba(255,255,255,.05),transparent 50%),#1F3A32;
+  box-shadow:inset 0 0 90px rgba(0,0,0,.28)}
+.ct-board .ct-stage-head>b{font-family:var(--display);font-size:1.45rem;font-weight:700;color:#fff}
+.ct-board .ct-stage-head>b small{font-family:inherit;font-size:.8rem;opacity:.7;margin-inline-start:4px}
+.ct-dots{display:flex;gap:5px;margin-inline-end:auto;margin-inline-start:12px;align-items:center}
+.ct-dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.18)}.ct-dots i.d{background:#F2C14E}.ct-dots i.cur{background:#fff;box-shadow:0 0 0 3px rgba(242,193,78,.45)}
+.ct-board .btn{background:#F2C14E;color:#1C2B45;border:0;box-shadow:0 4px 0 #B8902F}
+.ct-board .btn.secondary,.ct-board .btn.ghost{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.42);box-shadow:none}
+.ct-board .btn.secondary:hover,.ct-board .btn.ghost:hover{background:rgba(255,255,255,.08)}
+.ct-board .ct-stage-head .btn.ghost{min-height:36px;font-weight:700;font-size:.85rem;color:#E9E5D6;border-color:rgba(255,255,255,.28);border-radius:9px}
+.ct-board .btn:disabled{opacity:.45}
+/* the time: a yellow clock that empties */
+.ct-board .ct-timer{--p:100%;min-width:60px;height:60px;border-radius:50%;display:inline-grid;place-items:center;padding:0;position:relative;font-weight:800;color:#F2C14E;
+  background:conic-gradient(#F2C14E var(--p),rgba(255,255,255,.12) 0);box-shadow:none;font-size:1rem;isolation:isolate}
+.ct-board .ct-timer::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#1F3A32;z-index:-1}
+.ct-board .ct-timer:empty{display:none}
+.ct-board .ct-timer.low{background:conic-gradient(#FF8F7A var(--p),rgba(255,255,255,.12) 0);color:#FF8F7A;animation:gx-pop .9s infinite}
+.ct-board .ct-timebar{display:none}
+.ct-board .ct-q-kind{display:inline-block;color:#E9E5D6;border:1px dashed rgba(255,255,255,.35);border-radius:99px;padding:1px 10px;font-size:.78rem;opacity:.9}
+.ct-board .ct-q-text{background:transparent;box-shadow:none;color:#fff;font-family:var(--display);font-weight:700;font-size:clamp(1.7rem,3.6vw,2.6rem);line-height:1.4;text-shadow:0 2px 0 rgba(0,0,0,.25);padding:8px 10px}
+.ct-board .ct-q-text .math,.ct-board .ct-q-text bdi{font-family:inherit}
+/* the choices: notes on the board */
+.ct-board .ct-choice{background:#FFF6D8;color:#1C2B45;border:0;border-radius:6px;box-shadow:0 5px 0 rgba(0,0,0,.28)}
+.ct-board .ct-choices li:nth-child(4n+1) .ct-choice{transform:rotate(-.6deg)}.ct-board .ct-choices li:nth-child(4n+2) .ct-choice{transform:rotate(.5deg)}
+.ct-board .ct-choices li:nth-child(4n+3) .ct-choice{transform:rotate(.4deg)}.ct-board .ct-choices li:nth-child(4n) .ct-choice{transform:rotate(-.5deg)}
+.ct-board .ct-choice:hover:not(:disabled){transform:translateY(-2px)}
+.ct-board .ct-choice:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.28)}
+.ct-board .ct-choice>span{border-radius:50%;font-family:var(--display)}
+.ct-board .ct-choices li.right .ct-choice{background:#DDF3E4;color:#1F3A32;border:0;box-shadow:0 5px 0 rgba(0,0,0,.28),0 0 0 4px #2FA36B}
+.ct-board .ct-choices li.wrong .ct-choice{background:#FBE2DC;color:#5A1E16;border:0;box-shadow:0 5px 0 rgba(0,0,0,.28),0 0 0 4px #D9534F}
+.ct-board .ct-choices li.right .ct-choice>span{background:#2FA36B;color:#fff}.ct-board .ct-choices li.wrong .ct-choice>span{background:#D9534F;color:#fff}
+.ct-board .ct-choices li.right .ct-choice::after{color:#1F6B4C}.ct-board .ct-choices li.wrong .ct-choice::after{color:#A33A2B}
+.ct-board .ct-choices li.dim .ct-choice{opacity:.45}
+.ct-board .ct-verdict,.ct-board .ct-tf-answer{font-family:var(--display)}
+.ct-board .ct-verdict.yes,.ct-board .ct-tf-answer.yes{color:#7BE0A6}.ct-board .ct-verdict.no,.ct-board .ct-tf-answer.no{color:#FF8F7A}
+.ct-board .ct-tf-btn{border-radius:14px;font-family:var(--display);box-shadow:0 7px 0 rgba(0,0,0,.3)}
+.ct-board .ct-tf-btn.yes{background:#2FA36B}.ct-board .ct-tf-btn.no{background:#D9534F}
+.ct-board .ct-tf-btn.dim{opacity:.4}
+.ct-board .ct-tf-btn.right{box-shadow:0 7px 0 rgba(0,0,0,.3),0 0 0 6px #F2C14E}
+.ct-board .ct-tf-btn.wrong{box-shadow:0 7px 0 rgba(0,0,0,.3),0 0 0 6px #fff}
+.ct-board .muted{color:#CFC9B5}
+.ct-board .ct-essay-answer{background:#FFF6D8;color:#1C2B45;border-radius:8px;padding:12px 14px}
+/* the teams: magnets on the board's wooden tray (every game) */
+.ct-stage .ct-quiz-teams{border-top:0;margin-top:12px;padding:10px 12px 8px;border-radius:10px;background:linear-gradient(#9A6A3F,#8E5F36);box-shadow:inset 0 3px 0 #6f4826,0 2px 6px rgba(0,0,0,.2)}
+.ct-stage .ct-quiz-teams small,.ct-stage .ct-quiz-teams small.muted{color:#F3EBDD;opacity:.95}
+.ct-stage .ct-qteam{background:#F3EBDD;color:#2b2a26;border:0;border-inline-start:6px solid var(--tc);border-radius:10px;box-shadow:0 3px 0 rgba(0,0,0,.28);justify-content:space-between;padding-inline:12px}
+.ct-stage .ct-qteam b{background:transparent;color:var(--tc);font-family:var(--display);font-size:1.5em;padding:0;line-height:1}
+.ct-stage .ct-qteam.turn{background:#FFF6D8;border-color:var(--tc);box-shadow:0 3px 0 rgba(0,0,0,.28),0 0 0 3px #F2C14E;transform:none}
+.ct-stage .ct-qteam.turn::before{color:var(--tc)}
+/* the results: a podium */
+.ct-won{font-family:var(--display);text-align:center;font-size:clamp(1.6rem,3.6vw,2.3rem);color:#F2C14E;margin:0}
+.ct-won-sub{text-align:center;margin:2px 0 14px;opacity:.85}
+.ct-pod{display:flex;justify-content:center;align-items:flex-end;gap:12px;height:190px;margin:4px 0 8px}
+.ct-pod-pl{width:min(30%,170px);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;animation:gx-in .5s both}
+.ct-pod-pl.p1{animation-delay:.25s}.ct-pod-pl.p3{animation-delay:.1s}
+.ct-pod-nm{font-weight:800;margin-bottom:4px;text-align:center;overflow-wrap:anywhere}
+.ct-pod-st{width:100%;height:var(--h);min-height:40px;background:var(--tc);border-radius:8px 8px 0 0;color:#fff;font-family:var(--display);font-size:2rem;display:grid;place-items:center;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
+.ct-pod-pl small{opacity:.8;font-size:.75rem;margin-top:3px}
+.ct-pod-rest{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:8px 0}
+.ct-pod-rest span{background:rgba(255,255,255,.1);border-inline-start:4px solid var(--tc);border-radius:99px;padding:3px 12px;font-size:.88rem}
+.ct-board.ct-results .ct-end-row{margin-top:14px}
+/* bingo: the word drawn is a note pinned to the board */
+.ct-bingo .ct-b-call,.ct-stage.ct-bingo .ct-b-call{background:#FFF6D8;color:#1C2B45;border-radius:8px;width:min(100%,560px);margin:18px auto 10px;padding:16px 24px;box-shadow:0 7px 0 rgba(0,0,0,.28);transform:rotate(-.8deg);position:relative;font-family:var(--display);font-weight:700;text-shadow:none}
+.ct-stage.ct-bingo .ct-b-call.ask{color:#1C2B45}
+.ct-bingo .ct-b-call::before{content:"";position:absolute;top:-10px;left:50%;width:18px;height:18px;border-radius:50%;background:#D9534F;box-shadow:0 3px 0 #8E2E2B;transform:translateX(-50%)}
+.ct-bingo .ct-b-sub{color:#CFC9B5}
+.ct-bingo .ct-chip{background:transparent;color:#E9E5D6;border:1.5px solid rgba(255,255,255,.35)}
+.ct-stage.ct-bingo .ct-chip.on{background:#F2C14E;border-color:#F2C14E;color:#1C2B45;font-weight:800}
+.ct-bingo .ct-b-check{border-top-color:rgba(255,255,255,.25)}
+.ct-bingo .ct-b-check .field{color:#E9E5D6}
+.ct-bingo .ct-b-check input{background:#F3EBDD;color:#222;border-color:transparent;font-weight:800;text-align:center}
+.ct-bingo .ct-b-grid{background:#F3EBDD;padding:8px;border-radius:8px}
+.ct-bingo .ct-b-grid span{background:#fff;color:#222;border:0}
+.ct-bingo .ct-b-grid .hit{background:#FCE7A8;color:#222;position:relative}
+.ct-bingo .ct-b-grid .hit::after{content:"";position:absolute;inset:8px 22%;border:3px solid #D9534F;border-radius:50%;opacity:.7;pointer-events:none}
+.ct-bingo .ct-b-grid .line{background:#2FA36B;color:#fff}
+.ct-bingo .ct-b-verdict.yes{color:#7BE0A6;font-family:var(--display);font-size:1.5rem}.ct-bingo .ct-b-verdict.no{color:#E9E5D6}
+.ct-bingo .alert{color:var(--ink)}
+/* the picture puzzle: the picture in a wooden frame on the board */
+.ct-board .cg-frame{padding:8px;border-radius:8px;background:#8E5F36;box-shadow:0 6px 0 rgba(0,0,0,.28)}
+.ct-board .cg-pic{border-radius:4px}
+.ct-board .ct-picked{color:#F2C14E;font-family:var(--display);font-size:1.6rem}.ct-board .ct-picked small{color:#E9E5D6;font-family:var(--font, inherit);font-size:.95rem}
+.ct-stage .ct-won{font-family:var(--display);font-size:clamp(1.7rem,3.8vw,2.4rem);font-weight:700;color:#F2C14E;margin:0;line-height:1.3}
+.ct-stage .ct-won-sub{color:#E9E5D6}
+.ct-pod{height:auto;min-height:150px}
+.ct-pod-pl{height:auto}
+.ct-pod-st{height:var(--h)}
+.ct-board .ct-q-kind{width:fit-content;display:block}

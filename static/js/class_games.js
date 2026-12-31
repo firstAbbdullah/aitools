@@ -123,7 +123,7 @@
     return {hide(k) { const li = el.querySelector(`.ct-choices li[data-k="${k}"]`); if (li) li.classList.add('gone'); }};
   }
   // the stage: a scene for each game, with the full-screen and sound buttons
-  const stage = (theme, body) => `<div class="ct-stage cg-stage cg-th-${theme}" id="ct-stage"><div class="row between ct-stage-head"><b id="cg-head" aria-live="polite"></b><div class="row">${K.fullBtn()}</div></div>${body}</div>`;
+  const stage = (theme, body) => `<div class="ct-stage cg-stage cg-th-${theme}${theme === 'puzzle' ? ' ct-board' : ''}" id="ct-stage"><div class="row between ct-stage-head"><b id="cg-head" aria-live="polite"></b><div class="row">${K.fullBtn()}</div></div>${body}</div>`;
   const open = (theme, body) => { clearAll(); K.setStop(clearAll); K.box().innerHTML = stage(theme, body); K.bindFull($('#ct-stage')); };
   const head = text => { const h = $('#cg-head'); if (h) h.textContent = text; };
   const finish = (title, sub, again, label) => later(() => K.results(title, sub, again, label), 1300);

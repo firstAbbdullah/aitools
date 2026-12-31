@@ -683,6 +683,8 @@
   let stopper = null;  // stops a running timer or wheel when the teacher leaves the game
   const stop = () => { if (stopper) { try { stopper(); } catch (_) { /* gone */ } stopper = null; } };
   const FX = window.GameFX || {play() {}, muteBtn: () => '', bindMute() {}, burst() {}, confetti() {}, celebrate() {}, shake() {}, trophy: () => '', PALETTE: []};
+  // the questions done, as dots in the board's head (none past 20)
+  const dots = (i, n) => n > 1 && n <= 20 ? `<span class="ct-dots" aria-hidden="true">${Array.from({length: n}, (_, k) => `<i class="${k < i ? 'd' : k === i ? 'cur' : ''}"></i>`).join('')}</span>` : '';
   const fullBtn = () => `<span class="row gx-btns">${FX.muteBtn()}<button type="button" class="btn ghost sm ct-full" data-full>⛶ ملء الشاشة</button></span>`;
   function bindFull(stage) {
     FX.bindMute(stage);
@@ -1119,8 +1121,8 @@
         const q = qs[i];
         const choices = q.kind === 'mcq' ? q.choices.map((c, k) => [c, k]).filter(([c]) => c) : q.kind === 'tf' ? [['صح', true], ['خطأ', false]] : [];
         box().innerHTML = `
-          <div class="ct-stage ct-quiz" id="ct-stage">
-            <div class="row between ct-stage-head"><b>سؤال ${i + 1} من ${qs.length}</b><div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
+          <div class="ct-stage ct-quiz ct-board" id="ct-stage">
+            <div class="row between ct-stage-head"><b>سؤال ${i + 1} <small>من ${qs.length}</small></b>${dots(i, qs.length)}<div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
             ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
             <div class="ct-q-kind">${esc(CFG.kinds[q.kind])}</div>
             <div class="ct-q-text"><bdi>${show(q.text)}</bdi></div>
@@ -1139,7 +1141,7 @@
         });
         if (secs) {
           left = secs;
-          const show = () => { $('#ct-timer').textContent = `${left} ث`; const bar = $('#ct-timebar'); if (bar) bar.style.width = `${100 * left / secs}%`; $('#ct-timer').classList.toggle('low', left <= 5); };
+          const show = () => { $('#ct-timer').textContent = `${left} ث`; $('#ct-timer').style.setProperty('--p', `${100 * left / secs}%`); const bar = $('#ct-timebar'); if (bar) bar.style.width = `${100 * left / secs}%`; $('#ct-timer').classList.toggle('low', left <= 5); };
           show();
           timer = setInterval(() => { left -= 1; show(); if (left <= 0) { clearInterval(timer); $('#ct-timer').textContent = 'انتهى الوقت'; } }, 1000);
           stopper = () => clearInterval(timer);
@@ -1239,8 +1241,8 @@
         clearInterval(timer); shown = false;
         const q = qs[i];
         box().innerHTML = `
-          <div class="ct-stage ct-quiz ct-tf" id="ct-stage">
-            <div class="row between ct-stage-head"><b>عبارة ${i + 1} من ${qs.length}</b><div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
+          <div class="ct-stage ct-quiz ct-tf ct-board" id="ct-stage">
+            <div class="row between ct-stage-head"><b>عبارة ${i + 1} <small>من ${qs.length}</small></b>${dots(i, qs.length)}<div class="row"><span class="ct-timer" id="ct-timer"></span>${fullBtn()}</div></div>
             ${secs ? '<div class="ct-timebar"><i id="ct-timebar"></i></div>' : ''}
             <div class="ct-q-text ct-tf-text"><bdi>${show(q.text)}</bdi></div>
             <div class="ct-tf-pick"><button type="button" class="ct-tf-btn yes" data-tf="true">صح</button><button type="button" class="ct-tf-btn no" data-tf="false">خطأ</button></div>
@@ -1267,7 +1269,7 @@
         $('#ct-next').onclick = () => { clearInterval(timer); i += 1; if (i < qs.length) one(); else end(); };
         if (secs) {
           let left = secs;
-          const show = () => { $('#ct-timer').textContent = `${left} ث`; $('#ct-timebar').style.width = `${100 * left / secs}%`; $('#ct-timer').classList.toggle('low', left <= 3); };
+          const show = () => { $('#ct-timer').textContent = `${left} ث`; $('#ct-timer').style.setProperty('--p', `${100 * left / secs}%`); $('#ct-timebar').style.width = `${100 * left / secs}%`; $('#ct-timer').classList.toggle('low', left <= 3); };
           show();
           timer = setInterval(() => { left -= 1; show(); if (left > 0 && left <= 3) FX.play('tick'); if (left <= 0) { FX.play('wrong'); reveal(); $('#ct-timer').textContent = 'انتهى الوقت'; } }, 1000);
           stopper = () => clearInterval(timer);
@@ -1281,9 +1283,16 @@
   function results(title, plain, again, label = 'جولة جديدة') {
     const tm = loadTeams();
     const best = tm ? Math.max(...tm.teams.map(x => x.score)) : 0;
-    box().innerHTML = `<div class="ct-stage" id="ct-stage"><div class="row between ct-stage-head"><b>${esc(title)}</b>${fullBtn()}</div>
+    const ranked = tm ? tm.teams.map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score) : [];
+    const leaders = ranked.filter(x => x.score === best && best > 0);
+    const won = !tm ? '' : leaders.length === 1 ? `<bdi>${esc(leaders[0].name)}</bdi> فاز!` : leaders.length > 1 ? 'تعادل في الصدارة!' : 'لا نقاط في هذه الجولة';
+    const PLACE = ['الأول', 'الثاني', 'الثالث'];
+    const step = (x, r) => x ? `<div class="ct-pod-pl p${r + 1}" style="--tc:var(--${TONES[x.k % 4]});--h:${Math.round(best ? 46 + 94 * Math.max(0, x.score) / best : 46)}px"><b class="ct-pod-nm"><bdi>${esc(x.name)}</bdi>${x.score === best && best > 0 ? ' 👑' : ''}</b><span class="ct-pod-st">${x.score}</span><small>${PLACE[r]}</small></div>` : '';
+    box().innerHTML = `<div class="ct-stage ct-board" id="ct-stage"><div class="row between ct-stage-head"><b>${esc(title)}</b>${fullBtn()}</div>
       ${FX.trophy()}
-      ${tm ? `<div class="ct-teams ct-teams-end" style="--n:${Math.min(tm.teams.length, 4)}">${tm.teams.map((x, k) => ({...x, k})).sort((a, b) => b.score - a.score).map(x => `<div class="ct-team${x.score === best && best > 0 ? ' lead' : ''}" style="--tc:var(--${TONES[x.k % 4]})"><b class="ct-team-title"><bdi>${esc(x.name)}</bdi></b><b class="ct-team-score">${x.score}</b></div>`).join('')}</div>`
+      ${tm ? `<h3 class="ct-won">${won}</h3><p class="ct-won-sub">${esc(plain)}</p>
+        <div class="ct-pod">${step(ranked[1], 1)}${step(ranked[0], 0)}${step(ranked[2], 2)}</div>
+        ${ranked.length > 3 ? `<div class="ct-pod-rest">${ranked.slice(3).map(x => `<span style="--tc:var(--${TONES[x.k % 4]})"><bdi>${esc(x.name)}</bdi> · ${x.score}</span>`).join('')}</div>` : ''}`
         : `<p class="ct-picked">${esc(plain)}</p>`}
       <div class="ct-end-row"><button type="button" class="btn" id="ct-again">${esc(label)}</button></div></div>`;
     bindFull($('#ct-stage'));
@@ -1447,7 +1456,7 @@
         <span class="muted">${g.cards.length === 1 ? 'بطاقة واحدة' : `${g.cards.length} ${g.cards.length <= 10 ? 'بطاقات' : 'بطاقة'}`} ${g.size}×${g.size}، بطاقتان في كل صفحة.</span>
         <button type="button" class="btn red sm" id="ct-new">لعبة جديدة</button>
       </div>
-      <div class="ct-stage" id="ct-stage">
+      <div class="ct-stage ct-board ct-bingo" id="ct-stage">
         <div class="row between ct-stage-head"><b id="ct-b-count"></b><div class="row">${fullBtn()}</div></div>
         <div class="ct-b-call" id="ct-b-call" aria-live="polite">—</div>
         <div class="ct-b-sub" id="ct-b-sub"></div>
@@ -1459,7 +1468,7 @@
     bindFull($('#ct-stage'));
     const render = () => {
       const n = g.drawn.length;
-      $('#ct-b-count').textContent = `سُحب ${n} من ${g.words.length}`;
+      $('#ct-b-count').innerHTML = `سُحب ${n} <small>من ${g.words.length}</small>`;
       $('#ct-draw').disabled = !left().length;
       $('#ct-b-drawn').innerHTML = g.drawn.map((w, i) => `<span class="ct-chip${i === n - 1 ? ' on' : ''}"><bdi>${esc(w)}</bdi></span>`).join('');
       if (!n) { $('#ct-b-call').textContent = 'اضغط «سحب» لتبدأ'; $('#ct-b-sub').textContent = ''; }
