@@ -46,8 +46,65 @@ window.onToolOpen = function (id, fn) {
       headers.set('X-CSRF-Token', token);
       init = Object.assign({}, init, {headers: headers});
     }
+    if (method === 'POST' && init.body instanceof FormData && url.origin === location.origin) {
+      var size = 0, name = '';
+      init.body.forEach(function (v) { if (v instanceof Blob) { size += v.size; if (!name && v.name) name = v.name; } });
+      if (size >= 256 * 1024) return sendWithProgress(url.href, init, size, name);
+    }
     return nativeFetch.call(window, input, init);
   };
+  /* a file upload goes through XMLHttpRequest, the one way a page can see how much of the file has left:
+     a bar at the foot of the page shows the share sent, then that the file arrived and is being read */
+  var jobs = 0, box = null;
+  function mb(n) { return (n / 1048576).toFixed(1); }
+  function show(state, name, amount, share) {
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'up-prog no-print';
+      box.setAttribute('role', 'status');
+      box.innerHTML = '<p class="up-prog-t"><b></b><bdi></bdi><span></span></p><div class="up-prog-bar"><span></span></div>';
+      document.body.appendChild(box);
+    }
+    box.hidden = false;
+    box.querySelector('.up-prog-t b').textContent = state;
+    box.querySelector('.up-prog-t bdi').textContent = name;
+    box.querySelector('.up-prog-t span').textContent = amount;
+    box.classList.toggle('wait', share == null);
+    box.querySelector('.up-prog-bar span').style.width = share == null ? '' : Math.round(share * 100) + '%';
+  }
+  function done() { if (--jobs <= 0 && box) { jobs = 0; box.hidden = true; } }
+  function sendWithProgress(href, init, size, name) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest(), signal = init.signal;
+      xhr.open('POST', href);
+      xhr.responseType = 'blob';
+      new Headers(init.headers).forEach(function (v, k) { xhr.setRequestHeader(k, v); });
+      jobs++;
+      show('جارٍ رفع الملف…', name, '0٪', 0);
+      xhr.upload.onprogress = function (e) {
+        var total = e.lengthComputable ? e.total : size, share = Math.min(1, e.loaded / total);
+        show('جارٍ رفع الملف…', name, Math.round(share * 100) + '٪، ' + mb(e.loaded) + ' من ' + mb(total) + ' م.ب', share);
+      };
+      xhr.upload.onload = function () { show('وصل الملف، جارٍ تجهيزه…', name, '', null); };
+      xhr.onload = function () {
+        done();
+        var headers = new Headers();
+        xhr.getAllResponseHeaders().trim().split(/[\r\n]+/).forEach(function (line) {
+          var i = line.indexOf(':');
+          if (i > 0) try { headers.append(line.slice(0, i).trim(), line.slice(i + 1).trim()); } catch (e) {}
+        });
+        var empty = xhr.status === 204 || xhr.status === 205 || xhr.status === 304;
+        resolve(new Response(empty ? null : xhr.response, {status: xhr.status, statusText: xhr.statusText, headers: headers}));
+      };
+      xhr.onerror = function () { done(); reject(new TypeError('Failed to fetch')); };
+      xhr.onabort = function () { done(); reject(new DOMException('The upload was stopped.', 'AbortError')); };
+      if (signal) {
+        if (signal.aborted) { done(); return reject(new DOMException('The upload was stopped.', 'AbortError')); }
+        signal.addEventListener('abort', function () { xhr.abort(); });
+      }
+      xhr.send(init.body);
+    });
+  }
 })();
 </script>
 <link rel="preload" href="/static/fonts/plex/plex-arabic-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
