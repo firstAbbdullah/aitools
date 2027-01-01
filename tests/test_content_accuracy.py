@@ -249,3 +249,39 @@ def test_code_lines_of_a_scan_keep_their_english():
     ara = "المعامل (00673101) في لغة البرمجة\n(»)10م\nسطر عربي"
     mixed = "المعامل (operator) في لغة البرمجة\nprint(x)\nسطر LAS عربي"
     assert pdf_text._merge_code_lines(ara, mixed) == "المعامل (operator) في لغة البرمجة\nprint(x)\nسطر عربي"
+
+
+def test_questions_follow_what_the_sentences_say():
+    import random
+    import lesson_local
+    text = """[صفحة 1]
+المعاملات في بايثون
+المعامل في لغة البرمجة هو رمز يستخدم لإجراء عملية محددة على المتغيرات والقيم.
+الفئات الأربع للمعاملات الأكثر استخدامًا في بايثون هي:
+> المعاملات الرياضية.
+> معاملات الإسناد.
+> المعاملات الشرطية.
+> المعاملات المنطقية.
+تُستخدم في مقارنة القيم أثناء كتابة الجمل الشرطية.
+تُستخدم لفحص أكثر من شرط في جملة شرطية واحدة.
+تستخدم معاملات الإسناد لإسناد قيم للمتغيرات.
+ويتم حساب الضرب والقسمة قبل الجمع والطرح، وهذا يعني أن ناتج 4 + 2 * 5 هو 14 وليس 30.
+الحالة الصلبة هي حالة المادة التي لها شكل ثابت لأن جزيئاتها متقاربة جدا.
+"""
+    lessons = lesson_local.analyze_lessons(text)
+    mcq, tf, short, _ = lesson_local._questions(lessons, "intermediate", 20, 20, 20, random.Random(3))
+    q = {x["question"]: x for x in mcq}
+    odd = q["أي مما يلي ليس من الفئات الأربع للمعاملات الأكثر استخدامًا في بايثون؟"]
+    assert odd["options"][odd["answer_index"]] not in ("المعاملات الرياضية", "معاملات الإسناد", "المعاملات الشرطية", "المعاملات المنطقية")
+    use = q["ما استخدام معاملات الإسناد؟"]
+    assert use["options"][use["answer_index"]] == "لإسناد قيم للمتغيرات"
+    assert "في مقارنة القيم أثناء كتابة الجمل الشرطية" in use["options"]  # a real use of another kind, not a made-up one
+    res = q["ما ناتج 4 + 2 * 5؟"]
+    assert res["options"][res["answer_index"]] == "14" and "30" in res["options"]
+    answers = {x["question"]: x["answer"] for x in short}
+    assert answers["اذكر الفئات الأربع للمعاملات الأكثر استخدامًا في بايثون."].startswith("المعاملات الرياضية، معاملات الإسناد")
+    assert answers["أيهما يتم حسابه أولًا: الضرب والقسمة أم الجمع والطرح؟"].startswith("الضرب والقسمة")
+    assert answers["علّل: الحالة الصلبة هي حالة المادة التي لها شكل ثابت."] == "لأن جزيئاتها متقاربة جدا."
+    assert any(x["statement"] == "ناتج 4 + 2 * 5 هو 30" and x["answer"] is False for x in tf)
+    assert sum(x["question"].startswith("أكمل الفراغ") for x in mcq) <= max(2, len(mcq) // 2)
+    assert not any("الإسناد" == o for o in odd["options"])

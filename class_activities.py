@@ -190,6 +190,8 @@ def generate(text: str, raw_options: dict, seed: int = 11) -> dict:
         cards.append({"kind": "مفهوم", "front": f"ما المقصود بـ«{c['term']}»؟", "back": c["definition"]})
     for p in qa:
         cards.append({"kind": "سؤال", "front": p["question"], "back": p["answer"] or "(يُكمل المعلم الإجابة)"})
+    for q in [q for q in short if q.get("smart")][:8]:  # «اذكر …»، «ما استخدام …؟»، «لماذا …؟»: what the lesson says
+        cards.append({"kind": "سؤال", "front": q["question"], "back": _s(q["answer"], 400)})
     for q in [q for q in short if q["question"].startswith("أكمل العبارة") and not is_def_cloze(q)][:6]:
         cards.append({"kind": "أكمل", "front": q["question"].replace("أكمل العبارة: ", "أكمل: "), "back": q["answer"]})
     for q in short:

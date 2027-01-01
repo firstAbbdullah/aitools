@@ -72,12 +72,13 @@ _LEAD_DIGITS = re.compile(r"^[0-9٠-٩/\\|]{1,4}\s+(?=[؀-ۿ])")
 
 
 BROKEN = "⊘"
+USE_CELL = re.compile(r"^(?:تُ?ستخدم|يُ?ستخدم)\s+((?:ل[؀-ۿ]|في\s).{6,})$")
 # not a statement about the subject: a caption («مثال 1: …»), a line that leads into what follows («… كالتالي:»),
 # or a table's cell with no subject («تُستخدم لإسناد قيم …»)
 NOT_A_STATEMENT = re.compile(r"^(?:مثال|نشاط|تمرين|شكل|جدول)\s*[0-9٠-٩]*\s*[:：]|[:：]\s*$|"
                              r"^(?:تُ?ستخدم|يُ?ستخدم)\s+(?:ل|في|من)")
 # a sentence the book says to the pupil about the lesson, not about the subject («الآن ستتعرف على …»)
-TALK_TO_PUPIL = re.compile(r"^(?:الآن\s+)?(?:ستتعرف|ستتعلم|سنتعرف|سنتعلم|سوف تتعرف|سوف تتعلم|تعلمت|في هذا الدرس|جرب|جرّب|احسب|لاحظ|تذكر)(?![؀-ۿ])")
+TALK_TO_PUPIL = re.compile(r"^(?:الآن\s+)?(?:لت(?:جري|تعرف|تعلم|طبق|نفذ|كتب)|ستتعرف|ستتعلم|سنتعرف|سنتعلم|سوف تتعرف|سوف تتعلم|تعلمت|في هذا الدرس|جرب|جرّب|احسب|لاحظ|تذكر)(?![؀-ۿ])")
 
 
 def _broken_line(line: str) -> bool:
@@ -217,12 +218,13 @@ def split_lessons(text: str) -> list[dict]:
     for l in lessons:
         body = " ".join(l["lines"])
         sents = [s.strip(" -•–") for s in re.split(r"(?<=[.!؟?؛])\s+|\s*[•▪¶]\s*", body)]
+        cells = [USE_CELL.match(s.rstrip(".؛")).group(1) for s in sents if BROKEN not in s and USE_CELL.match(s.rstrip(".؛"))]
         # a question is not a statement: it can be neither true nor false, nor the meaning of a term
         sents = [s.rstrip(".؛") for s in sents if 15 <= len(s) <= 400 and re.search(r"[؀-ۿ]{3}", s)
                  and not s.rstrip().endswith(("؟", "?")) and BROKEN not in s and not TALK_TO_PUPIL.match(s)
                  and not NOT_A_STATEMENT.search(s) and len(s.split()) >= 4]
         if sents or l.get("qa"):
-            out.append({"title": l["title"], "sentences": sents, "qa": l.get("qa", [])})
+            out.append({"title": l["title"], "sentences": sents, "qa": l.get("qa", []), "cells": cells})
     for i, l in enumerate(out, 1):
         if not l["title"]:
             l["title"] = _shorten(l["sentences"][0], 6) if len(out) == 1 and l["sentences"] else f"الجزء {i}"
@@ -289,6 +291,7 @@ def _contains(sentence: str, term: str) -> bool:
 def analyze_lessons(text: str) -> list[dict]:
     lessons = split_lessons(text)
     for l in lessons:
+        l["facts"] = _facts(l)
         defs = _definitions(l["sentences"])
         terms = [d[0] for d in defs]
         for k in _keywords(l["sentences"]):
@@ -356,6 +359,120 @@ def _round_robin(groups: list[list]) -> list:
     return out
 
 
+# ----------------------------------------------------------------- questions that follow what a sentence says
+_LIST_RE = re.compile(r"^(.{4,90}?)\s+(?:هي|هما|هم|هو|تشمل|تتضمن|تنقسم إلى|ينقسم إلى|منها)\s*[:：]?\s+(.+)$")
+_USE_RE = [re.compile(r"^(?:تُ?ستخدم|يُ?ستخدم)\s+(.{3,45}?)\s+((?:ل[؀-ۿ]|في\s).{4,})$"),
+           re.compile(r"^(.{3,45}?)\s+(?:تُ?ستخدم|يُ?ستخدم)\s+((?:ل[؀-ۿ]|في\s).{4,})$")]
+_REASON_RE = re.compile(r"^(.{15,}?)[،,]?\s+(?:وذلك\s+)?(?:لأن|لان|بسبب|نظرًا لأن|نظرا لان)\s+(.{8,})$")
+_RESULT_RE = re.compile(r"ناتج\s+([0-9٠-٩][0-9٠-٩\s+\-*/×÷().]*[0-9٠-٩)])\s+(?:هو|يساوي)\s+([0-9٠-٩.]+)"
+                        r"(?:\s+وليس\s+([0-9٠-٩.]+))?")
+_ORDER_RE = re.compile(r"(?:يتم|تتم|يُتم)\s+(\S+)\s+(.{3,40}?)\s+قبل\s+(.{3,40}?)(?=[،,.]|\s+و(?:هذا|ذلك)|$)")
+
+
+def _items(text: str) -> list[str]:
+    parts = [x.strip(" .،") for x in re.split(r"\s*[،,]\s*|\s+و(?=ال|[؀-ۿ]{3})", text)]
+    return [x for x in parts if x and 1 <= len(x.split()) <= 5]
+
+
+def _facts(l: dict) -> dict:
+    """What the lesson's sentences say, in forms a teacher asks about: a list of things, what something is used
+    for, a reason, an order, a result."""
+    facts = {"lists": [], "uses": [], "reasons": [], "results": [], "orders": []}
+    for s in l["sentences"]:
+        m = _LIST_RE.match(s)
+        if m and ":" in s:
+            items = _items(m.group(2))
+            if 3 <= len(items) <= 8 and not MID_SENTENCE.search(m.group(1)):
+                facts["lists"].append((m.group(1).strip(), items, s))
+                continue
+        for pat in _USE_RE:
+            m = pat.match(s)
+            if m and not MID_SENTENCE.search(m.group(1)) and len(m.group(1).split()) <= 5:
+                facts["uses"].append((m.group(1).strip(), m.group(2).strip(), s))
+                break
+        m = _REASON_RE.match(s)
+        if m and len(m.group(1).split()) >= 4:
+            facts["reasons"].append((m.group(1).strip(), m.group(2).strip(), s))
+        m = _RESULT_RE.search(s)
+        if m:
+            facts["results"].append((m.group(1).strip(), m.group(2), m.group(3), s))
+        m = _ORDER_RE.search(s)
+        if m:
+            facts["orders"].append((m.group(1), m.group(2).strip(), m.group(3).strip(), s))
+    return facts
+
+
+def _kin(answer: str, pool: list[str], k: int = 3) -> list[str]:
+    """Wrong choices of the same kind as the right one: sharing a word with it first (the other «المعاملات …»),
+    then of a like length and form (both with «ال» or both without)."""
+    a, words = norm(answer), set(norm(answer).split())
+    cand = [p for p in _distinct(pool) if norm(p) != a and a not in norm(p) and norm(p) not in a]
+    score = lambda p: (-len(words & set(norm(p).split())), norm(p).startswith("ال") != a.startswith("ال"),
+                       abs(len(p.split()) - len(answer.split())))
+    return sorted(cand, key=score)[:k]
+
+
+def _choice(correct: str, wrong: list[str], rng: random.Random) -> tuple[list[str], int] | None:
+    if len(wrong) < 2:
+        return None
+    opts = wrong[:3] + [correct]
+    rng.shuffle(opts)
+    return opts, opts.index(correct)
+
+
+def _smart_questions(l: dict, lessons: list[dict], rng: random.Random) -> tuple[list, list, list]:
+    facts = l["facts"]
+    mcq, tf, short = [], [], []
+    terms_everywhere = [t for x in lessons for t in x["terms"]] + [i for x in lessons for _, it, _ in x["facts"]["lists"] for i in it]
+    for subject, items, s in facts["lists"]:
+        short.append({"question": f"اذكر {subject}.", "answer": "، ".join(items) + ".", "smart": True})
+        # the odd one out must be plainly none of the list: not one of its items, nor part of one («الإسناد»)
+        outsider = _kin(items[0], [t for t in terms_everywhere
+                                   if not any(norm(t) in norm(i) or norm(i) in norm(t) for i in items)], 1)
+        if outsider:
+            shown = rng.sample(items, 3)
+            got = _choice(outsider[0], shown, rng)
+            if got:
+                mcq.append({"question": f"أي مما يلي ليس من {subject}؟", "options": got[0], "answer_index": got[1],
+                            "explanation": f"{subject}: {'، '.join(items)}.", "smart": True})
+            swapped = list(items)
+            swapped[rng.randrange(len(items))] = outsider[0]
+            tf.append({"statement": f"{subject}: {'، '.join(swapped)}", "answer": False,
+                       "explanation": f"الصحيح: {subject}: {'، '.join(items)}."})
+        tf.append({"statement": f"{subject}: {'، '.join(items)}", "answer": True, "explanation": f"وردت في درس «{l['title']}»."})
+    uses = [u for x in lessons for u in x["facts"]["uses"]]
+    use_pool = [u[1] for u in uses] + [c for x in lessons for c in x.get("cells", [])]
+    for subject, purpose, s in facts["uses"]:
+        q = f"ما استخدام {subject}؟"
+        short.append({"question": q, "answer": f"تُستخدم {purpose}.", "smart": True})
+        got = _choice(purpose, _kin(purpose, use_pool), rng)
+        if got:
+            mcq.append({"question": q, "options": got[0], "answer_index": got[1], "explanation": f"{s}.", "smart": True})
+        other = next((u for u in uses if norm(u[0]) != norm(subject) and norm(u[1]) != norm(purpose)), None)
+        if other:
+            tf.append({"statement": f"تُستخدم {subject} {other[1]}", "answer": False, "explanation": f"الصحيح: {s}."})
+    for cause, reason, s in facts["reasons"]:
+        short.append({"question": f"علّل: {cause}.", "answer": f"لأن {reason}.", "smart": True})
+    for expr, value, wrong, s in facts["results"]:
+        q = f"ما ناتج {expr}؟"
+        short.append({"question": q, "answer": value, "smart": True})
+        try:
+            v = float(value)
+            near = [wrong] if wrong else []
+            near += [str(int(v + d)) if v.is_integer() else str(v + d) for d in (2, -2, 4) if v + d >= 0]
+            got = _choice(value, [x for x in dict.fromkeys(near) if x != value], rng)
+        except ValueError:
+            got = None
+        if got:
+            mcq.append({"question": q, "options": got[0], "answer_index": got[1], "explanation": f"{s}.", "smart": True})
+        if wrong:
+            tf.append({"statement": f"ناتج {expr} هو {wrong}", "answer": False, "explanation": f"الصحيح: {s}."})
+    for verb, first, then, s in facts["orders"]:
+        short.append({"question": f"أيهما يتم {verb}ه أولًا: {first} أم {then}؟", "answer": f"{first}، قبل {then}.", "smart": True})
+        tf.append({"statement": f"يتم {verb} {then} قبل {first}", "answer": False, "explanation": f"الصحيح: {s}."})
+    return mcq, tf, short
+
+
 def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
     all_terms = [t for l in lessons for t in l["terms"]]
     all_defs = [d[1] for l in lessons for d in l["defs"]]
@@ -366,7 +483,7 @@ def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
     for l in lessons:
         own = [d[0] for d in l["defs"]]
         pool = own if level == "advanced" and len(own) >= 4 else pool_all
-        mcq, tf, short, quiz = [], [], [], []
+        mcq, tf, short, quiz = _smart_questions(l, lessons, rng) + ([],)
         # the book's own review questions first, with the book's answers: they are right by construction
         short += [{"question": q["question"] if q["question"].endswith(("؟", "?")) else q["question"] + "؟",
                    "answer": q["answer"]} for q in l.get("qa", [])]
@@ -383,28 +500,35 @@ def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
                 if len(opts) >= 3:
                     mcq.append({"question": f"ما المقصود بـ«{term}»؟", "options": opts, "answer_index": idx,
                                 "explanation": f"{term}: {definition}."})
-            opts, idx = _options(term, pool, rng)
+            opts, idx = _choice(term, _kin(term, pool + all_terms), rng) or _options(term, pool, rng)
             if len(opts) >= 3 and len(definition) <= 95:
                 quiz.append({"question": f"أي مصطلح يدل على: {definition}؟"[:120], "options": [o[:75] for o in opts],
                              "correct": idx + 1, "time": 30 if level == "beginner" else 20})
             short.append({"question": f"عرّف «{term}».", "answer": definition})
+        key = [t for t in l["terms"] if t in defined or len(t.split()) >= 2] or l["terms"]
+        cloze_left = max(2, len(mcq))  # a fill-in-the-blank is the easy question: never most of them
+        asked = {s for q in mcq + short for s in [q.get("explanation", "")]}
         for s in l["sentences"]:
-            t = next((t for t in sorted(l["terms"], key=len, reverse=True) if _contains(s, t)), None)
+            t = next((t for t in sorted(key, key=len, reverse=True) if _contains(s, t)), None)
             # a blank in a list item («معاملات ..........») or in a line of a table asks nothing
             if not t or len(s.split()) < 6 or len(s.split()) - len(t.split()) < 4:
                 continue
             blank = s.replace(t, "..........", 1)
-            opts, idx = _options(t, pool, rng)
-            if len(opts) >= 3:
+            kin = _kin(t, pool + all_terms)
+            opts, idx = (_choice(t, kin, rng) or _options(t, pool, rng))
+            if len(opts) >= 3 and cloze_left > 0 and f"{s}." not in asked:
+                cloze_left -= 1
                 cloze = {"question": f"أكمل الفراغ: {blank}", "options": opts, "answer_index": idx,
                          "explanation": f"العبارة الكاملة: {s}."}
                 (mcq.insert(0, cloze) if level == "advanced" else mcq.append(cloze))
                 if len(blank) <= 105:
                     quiz.append({"question": f"أكمل: {blank}"[:120], "options": [o[:75] for o in opts], "correct": idx + 1,
                                  "time": 30 if level != "advanced" or len(blank) > 70 else 20})
+            # a false statement: the term changed for one of its own kind («الحالة الصلبة» → «الحالة السائلة»),
+            # which reads as a real mistake; a term of another kind would make nonsense («توجد الانصهار …»)
             swap_ok = t in defined
-            other = next((u for u in rng.sample(defined, len(defined)) if norm(u) != norm(t) and not _contains(s, u)
-                          and norm(u) not in norm(t) and norm(t) not in norm(u)), None) if swap_ok else None
+            other = next((u for u in _kin(t, defined, 3) if not _contains(s, u)
+                          and set(norm(u).split()) & set(norm(t).split())), None) if swap_ok else None
             is_def = any(s == d[2] for d in l["defs"])
             if other and not is_def and (level != "beginner" or rng.random() < 0.5):
                 tf.append({"statement": s.replace(t, other, 1), "answer": False, "explanation": f"الصحيح: {s}."})
@@ -412,7 +536,7 @@ def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
                 tf.append({"statement": s, "answer": True, "explanation": f"وردت في درس «{l['title']}»."})
             if level != "beginner":
                 short.append({"question": f"أكمل العبارة: {blank}", "answer": t})
-        for t in l["terms"]:
+        for t in key:
             if not any(norm(t) in norm(q["question"]) for q in short):
                 sents = [s for s in l["sentences"] if _contains(s, t)][:2]
                 if sents:
