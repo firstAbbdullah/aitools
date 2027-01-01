@@ -96,6 +96,7 @@
     <div class="row">
       <button class="btn dl" id="eb-dl-docx" type="button" data-fmt="docx">تنزيل Word</button>
       <button class="btn dl" id="eb-dl-pdf" type="button" data-fmt="pdf">تنزيل PDF</button>
+      <button class="btn secondary" id="eb-gf-open" type="button">تحويل إلى Google Forms</button>
       <button class="btn secondary" id="eb-edit" type="button">تعديل الأسئلة</button>
     </div>
   </div>
@@ -106,6 +107,35 @@
     <iframe id="eb-frame" title="معاينة الاختبار" class="ps-frame"></iframe>
   </div>
   <div id="eb-result-error"></div>
+</div>
+
+<div class="card no-print hidden gf-card" id="eb-gf" aria-labelledby="eb-gf-title">
+  <h3 id="eb-gf-title">تحويل إلى Google Forms</h3>
+  <p class="muted gf-sum" id="eb-gf-sum"></p>
+  <div class="gf-opts" role="radiogroup" aria-label="أين تنضاف الأسئلة">
+    <label class="gf-opt"><input type="radio" name="eb-gf-mode" value="add"><span><b>أضيف لنموذج موجود</b><small>الأسئلة تنضاف في صفحة جديدة بعد صفحة بيانات الطالب، والصفحة الأولى ما تتغير.</small></span></label>
+    <label class="gf-opt"><input type="radio" name="eb-gf-mode" value="new"><span><b>نموذج جديد</b><small>يطلع لك نموذج جديد باسم الاختبار.</small></span></label>
+  </div>
+  <div class="row gf-fields">
+    <label class="field gf-url" id="eb-gf-url-box">رابط النموذج (من شريط العنوان وأنت تعدّل النموذج)<input type="text" id="eb-gf-url" dir="ltr" inputmode="url" maxlength="400" placeholder="https://docs.google.com/forms/d/…/edit"></label>
+    <label class="field gf-page" id="eb-gf-page-box">عنوان صفحة الأسئلة<input type="text" id="eb-gf-page" maxlength="120"></label>
+  </div>
+  <label class="pf-check"><input type="checkbox" id="eb-gf-quiz"> اختبار بدرجات (يظهر للطالب درجته بعد الإرسال)</label>
+  <div id="eb-gf-notes"></div>
+  <div class="row gf-go">
+    <button class="btn" type="button" id="eb-gf-copy">نسخ السطور</button>
+    <button class="btn secondary" type="button" id="eb-gf-file">تنزيل كملف</button>
+    <span class="muted" id="eb-gf-done" aria-live="polite"></span>
+  </div>
+  <div id="eb-gf-error"></div>
+  <ol class="gf-steps">
+    <li>اضغط «نسخ السطور».</li>
+    <li>افتح <bdi class="gf-code">script.google.com</bdi> بحساب Google اللي فيه النموذج، واضغط «مشروع جديد».</li>
+    <li>امسح اللي في الصفحة والصق السطور، ثم اضغط «تشغيل».</li>
+    <li>أول مرة تطلب Google إذنك: اختر حسابك، ثم «خيارات متقدمة» ← «الانتقال إلى المشروع» ← «سماح».</li>
+    <li>افتح النموذج، تلقى الأسئلة في صفحة جديدة بعد صفحة البيانات. ورابط النموذج يطلع لك بعد تحت في «سجل التنفيذ».</li>
+  </ol>
+  <p class="gf-warn">كل تشغيل يضيف الأسئلة مرة ثانية. لكل اختبار، خذ نسخة من نموذجك الأساسي (في Google Forms: ⋮ ← «إنشاء نسخة») وحط رابط النسخة هنا.</p>
 </div>
 
 <template id="eb-part-tpl">

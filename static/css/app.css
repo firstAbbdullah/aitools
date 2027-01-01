@@ -5185,3 +5185,25 @@ table th.day,table td.day{display:table-cell;margin:0;gap:0;grid-template-column
 .cp-paste-sum b{color:var(--ink)}
 #cp-import.src-paste .cp-pdf-only{display:none}
 .cp-cmp.no-source .cp-src-hint{display:none}
+
+/* معد الأسئلة: الجواب الصحيح، والتحويل إلى Google Forms */
+.eb-key-tip{margin:2px 0 6px;font-size:.88rem}
+.eb-key{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 40px 0 34px}
+.eb-key-btn{font:inherit;font-size:.86rem;font-weight:700;border:1.5px solid var(--line-2);background:var(--surface);color:var(--muted);border-radius:999px;min-width:34px;min-height:34px;padding:0 12px;cursor:pointer}
+.eb-key-btn:hover{border-color:var(--accent);color:var(--ink)}
+.eb-key-btn.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.eb-key-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gf-card h3{margin:0 0 4px}
+.gf-sum{margin:0}
+.gf-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.gf-opt{border:1.5px solid var(--line-2);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;background:var(--surface);cursor:pointer}
+.gf-opt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.gf-opt b{display:block}
+.gf-opt small{color:var(--muted)}
+.gf-url{flex:2 1 320px}
+.gf-page{flex:1 1 200px}
+.gf-go{margin-top:12px}
+.gf-steps{margin:14px 0 0;padding-inline-start:22px;line-height:2}
+.gf-code{background:var(--paper-2);padding:1px 6px;border-radius:6px;direction:ltr;font-family:ui-monospace,monospace}
+.gf-warn{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);border-radius:12px;padding:10px 12px;margin:12px 0 0;font-size:.9rem}
+@media (max-width:760px){.gf-opts{grid-template-columns:1fr}.eb-key{margin-inline:0}}

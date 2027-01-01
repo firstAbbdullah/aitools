@@ -17,8 +17,11 @@
   }
   // a bank question as an item of the exam (only what the paper needs)
   const usable = q => (q.text || '').trim() && (q.kind !== 'mcq' || (q.choices || []).filter(c => (c || '').trim()).length >= 2);
-  const asItem = q => q.kind === 'mcq' ? {text: q.text, choices: q.choices.filter(c => (c || '').trim()), bq: q.id}
-    : q.kind === 'essay' ? {text: q.text, lines: q.lines ?? 3, bq: q.id} : {text: q.text, bq: q.id};
+  // the bank's answer goes with it (the choice's place among those kept), for the Google Forms copy
+  const keep = q => q.choices.map((c, k) => [c, k]).filter(([c]) => (c || '').trim());
+  const asItem = q => q.kind === 'mcq' ? {text: q.text, choices: keep(q).map(([c]) => c), answer: keep(q).findIndex(([, k]) => k === q.answer), bq: q.id}
+    : q.kind === 'essay' ? {text: q.text, lines: q.lines ?? 3, bq: q.id}
+    : {text: q.text, answer: typeof q.answer === 'boolean' ? q.answer : undefined, bq: q.id};
 
   let list = null, subject = null, rest = {};  // rest: the questions of the last draw not used yet, by kind
   const box = $('bank-body');

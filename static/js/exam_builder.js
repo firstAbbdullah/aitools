@@ -201,6 +201,35 @@
   document.querySelectorAll('[data-eb-add]').forEach(b => { b.onclick = () => addPart(b.dataset.ebAdd); });
   if (window.MathText) MathText.pad($('math'));
 
+  // the correct answer, optional: the paper does not show it, the Google Forms copy marks with it
+  function keyRow(item, options, label) {
+    const row = document.createElement('div');
+    row.className = 'eb-key';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'الجواب الصحيح (اختياري)');
+    row.innerHTML = `<span class="muted">${label}</span>`;
+    options.forEach(([v, text]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'eb-key-btn';
+      b.textContent = text;
+      const on = item.answer === v;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.onclick = () => {
+        if (item.answer === v) delete item.answer; else item.answer = v;
+        row.querySelectorAll('.eb-key-btn').forEach((x, n) => {
+          const sel = item.answer === options[n][0];
+          x.classList.toggle('on', sel);
+          x.setAttribute('aria-pressed', sel ? 'true' : 'false');
+        });
+        save();
+      };
+      row.appendChild(b);
+    });
+    return row;
+  }
+
   function itemNode(part, item, i, pi) {
     const li = document.createElement('li');
     li.className = `eb-item eb-${part.type}`;
@@ -228,7 +257,11 @@
         if (item.choices.length > 2) {
           const x = document.createElement('button');
           x.type = 'button'; x.className = 'eb-x sm'; x.setAttribute('aria-label', `حذف الخيار ${LETTERS[k]}`); x.textContent = '×';
-          x.onclick = () => { item.choices.splice(k, 1); save(); render(); };
+          x.onclick = () => {
+            item.choices.splice(k, 1);
+            if (item.answer === k) delete item.answer; else if (item.answer > k) item.answer--;
+            save(); render();
+          };
           lab.appendChild(x);
         }
         box.appendChild(lab);
@@ -240,6 +273,9 @@
         box.appendChild(add);
       }
       li.appendChild(box);
+      li.appendChild(keyRow(item, item.choices.map((_, k) => [k, LETTERS[k]]), 'الجواب الصحيح:'));
+    } else if (part.type === 'tf') {
+      li.appendChild(keyRow(item, [[true, 'صح'], [false, 'خطأ']], 'الجواب:'));
     } else if (part.type === 'essay') {
       const lab = document.createElement('label');
       lab.className = 'eb-lines';
@@ -284,6 +320,12 @@
       const b = micFor(title);
       if (b) title.parentElement.appendChild(b);
       const list = node.querySelector('.eb-items');
+      if (part.type !== 'essay') {
+        const tip = document.createElement('p');
+        tip.className = 'muted eb-key-tip';
+        tip.textContent = 'اختياري: حدد الجواب الصحيح تحت كل فقرة، فيصير نموذج Google Forms اختبارًا يصحح نفسه.';
+        list.before(tip);
+      }
       part.items.forEach((item, i) => list.appendChild(itemNode(part, item, i, pi)));
       node.querySelector('[data-act="add-item"]').onclick = () => {
         if (part.items.length >= L.items) return showError('error', `الحد ${L.items} فقرة في السؤال الواحد.`);
@@ -372,7 +414,146 @@
     };
   });
   $('edit').onclick = () => {
+    $('gf').classList.add('hidden');
     $('result').classList.add('hidden'); $('form-card').classList.remove('hidden'); $('editor').classList.remove('hidden');
+  };
+
+  // ---------- Google Forms: lines of Apps Script that the teacher runs in her own Google account ----------
+  const GF = 'exam_builder_gforms';
+  let gfPrefs = {mode: 'add', url: '', page: 'أسئلة الاختبار', quiz: true};
+  try { gfPrefs = Object.assign(gfPrefs, JSON.parse(localStorage.getItem(GF) || '{}')); } catch (_) { /* defaults */ }
+  const gfSave = () => { try { localStorage.setItem(GF, JSON.stringify(gfPrefs)); } catch (_) { /* storage unavailable */ } };
+  const plain = t => (window.MathText ? MathText.split(String(t || '')).map(([, s]) => s).join('') : String(t || '')).replace(/\s+/g, ' ').trim();
+  const FORM_ID = /\/forms\/d\/([A-Za-z0-9_-]{20,})/;
+
+  function gfQuestions() {
+    const parts = [];
+    let auto = 0, open = 0, nokey = 0, uneven = false;
+    S.parts.forEach((p, pi) => {
+      const items = [];
+      p.items.forEach(it => {
+        const text = plain(it.text);
+        if (!text) return;
+        if (p.type === 'mcq') {
+          const kept = (it.choices || []).map((c, k) => [plain(c), k]).filter(([c]) => c);
+          if (kept.length < 2) return;
+          const answer = kept.findIndex(([, k]) => k === it.answer);
+          items.push({type: 'mcq', text, choices: kept.map(([c]) => c), answer});
+          if (answer >= 0) auto++; else nokey++;
+        } else if (p.type === 'tf') {
+          items.push({type: 'tf', text, answer: typeof it.answer === 'boolean' ? it.answer : null});
+          if (typeof it.answer === 'boolean') auto++; else nokey++;
+        } else { items.push({type: 'essay', text}); open++; }
+      });
+      if (!items.length) return;
+      const marks = parseFloat(p.marks) > 0 ? parseFloat(p.marks) : 0;
+      const each = marks ? Math.max(1, Math.round(marks / items.length)) : 1;
+      if (marks && each * items.length !== marks) uneven = true;
+      items.forEach(x => { x.points = each; });
+      parts.push({title: `السؤال ${ORD[pi] || pi + 1}: ${plain(p.title) || CFG.kinds[p.type]}`, items});
+    });
+    return {parts, auto, open, nokey, uneven, count: auto + open + nokey};
+  }
+
+  function gfScript(q) {
+    const data = {
+      title: plain(S.title) || 'اختبار',
+      url: gfPrefs.mode === 'add' ? gfPrefs.url.trim() : '',
+      page: plain(gfPrefs.page) || 'أسئلة الاختبار',
+      quiz: !!gfPrefs.quiz,
+      parts: q.parts,
+    };
+    return `// منجزي: أسئلة «${data.title.replace(/[\r\n]/g, ' ')}» إلى Google Forms
+// الصق هذه السطور في مشروع جديد على script.google.com ثم اضغط «تشغيل».
+// ${data.url ? 'تُضاف الأسئلة في صفحة جديدة آخر النموذج، وما قبلها لا يتغير. كل تشغيل يضيفها مرة أخرى.' : 'يُنشأ نموذج جديد في حسابك باسم الاختبار.'}
+const DATA = ${JSON.stringify(data, null, 1)};
+
+function addQuestions() {
+  const form = DATA.url ? FormApp.openByUrl(DATA.url) : FormApp.create(DATA.title);
+  if (DATA.quiz) form.setIsQuiz(true);
+  if (DATA.url) form.addPageBreakItem().setTitle(DATA.page);
+  else form.setTitle(DATA.title);
+  DATA.parts.forEach(function (part) {
+    form.addSectionHeaderItem().setTitle(part.title);
+    part.items.forEach(function (it) {
+      let q;
+      if (it.type === 'essay') {
+        q = form.addParagraphTextItem().setTitle(it.text);
+      } else {
+        const names = it.type === 'tf' ? ['صح', 'خطأ'] : it.choices;
+        const right = it.type === 'tf' ? (it.answer === null ? -1 : (it.answer ? 0 : 1)) : it.answer;
+        q = form.addMultipleChoiceItem().setTitle(it.text);
+        q.setChoices(names.map(function (name, k) {
+          return DATA.quiz && right >= 0 ? q.createChoice(name, k === right) : q.createChoice(name);
+        }));
+        if (DATA.quiz && right < 0) { q.setRequired(true); return; }
+      }
+      q.setRequired(true);
+      if (DATA.quiz) q.setPoints(it.points);
+    });
+  });
+  Logger.log('تمت إضافة الأسئلة. رابط تعديل النموذج: ' + form.getEditUrl());
+  Logger.log('رابط الطلاب: ' + form.getPublishedUrl());
+}
+`;
+  }
+
+  function gfRender() {
+    const q = gfQuestions();
+    const bits = [];
+    if (q.auto) bits.push(`${q.auto} بإجابة محددة (تُصحح تلقائيًا)`);
+    if (q.nokey) bits.push(`${q.nokey} بدون جواب محدد`);
+    if (q.open) bits.push(`${q.open} مقالي يصححه المعلم`);
+    $('gf-sum').textContent = q.count ? `${plain(S.title) || 'الاختبار'} — ${itemsWord(q.count)}: ${bits.join('، ')}.` : 'لا توجد أسئلة مكتوبة بعد.';
+    document.querySelectorAll('[name="eb-gf-mode"]').forEach(r => { r.checked = r.value === gfPrefs.mode; r.closest('.gf-opt').classList.toggle('on', r.checked); });
+    $('gf-url-box').classList.toggle('hidden', gfPrefs.mode !== 'add');
+    $('gf-page-box').classList.toggle('hidden', gfPrefs.mode !== 'add');
+    $('gf-url').value = gfPrefs.url; $('gf-page').value = gfPrefs.page; $('gf-quiz').checked = gfPrefs.quiz;
+    const notes = [];
+    if (gfPrefs.quiz && q.nokey) notes.push('الفقرات اللي بدون جواب محدد تنضاف بدون درجة؛ حدد جوابها في الأسئلة لو تبيها تنحسب.');
+    if (gfPrefs.quiz && q.uneven) notes.push('درجة الفقرة في Google Forms رقم صحيح، فبعض الأسئلة قُرّبت درجة فقراتها؛ راجع المجموع في النموذج.');
+    if (S.parts.some(p => p.items.some(i => window.MathText && MathText.has(i.text || '')))) notes.push('المعادلات تنكتب في النموذج كنص عادي كما كتبتها.');
+    $('gf-notes').innerHTML = notes.map(n => `<div class="alert">${esc(n)}</div>`).join('');
+    return q;
+  }
+  function gfReady() {
+    showError('gf-error', '');
+    const q = gfRender();
+    if (!q.count) { showError('gf-error', 'اكتب نص سؤال واحد على الأقل.'); return null; }
+    if (gfPrefs.mode === 'add') {
+      const u = gfPrefs.url.trim();
+      if (/\/forms\/d\/e\//.test(u)) { showError('gf-error', 'هذا رابط الطلاب. افتح النموذج للتعديل وانسخ الرابط من شريط العنوان (فيه ‎/edit‎).'); return null; }
+      if (!FORM_ID.test(u) || !/^https:\/\/docs\.google\.com\//.test(u)) { showError('gf-error', 'الصق رابط النموذج من شريط العنوان وأنت تعدّله، يبدأ بـ https://docs.google.com/forms/d/'); return null; }
+    }
+    return gfScript(q);
+  }
+  $('gf-open').onclick = () => { gfRender(); $('gf').classList.remove('hidden'); $('gf').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+  document.querySelectorAll('[name="eb-gf-mode"]').forEach(r => { r.onchange = () => { gfPrefs.mode = r.value; gfSave(); gfRender(); }; });
+  $('gf-url').oninput = () => { gfPrefs.url = $('gf-url').value; gfSave(); showError('gf-error', ''); };
+  $('gf-page').oninput = () => { gfPrefs.page = $('gf-page').value; gfSave(); };
+  $('gf-quiz').onchange = () => { gfPrefs.quiz = $('gf-quiz').checked; gfSave(); gfRender(); };
+  $('gf-copy').onclick = async () => {
+    const code = gfReady();
+    if (!code) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(code); ok = true; } catch (_) {
+      const ta = Object.assign(document.createElement('textarea'), {value: code});
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+      ta.remove();
+    }
+    $('gf-done').textContent = ok ? 'نُسخت السطور. الصقها في script.google.com.' : 'تعذّر النسخ؛ استخدم «تنزيل كملف».';
+  };
+  $('gf-file').onclick = () => {
+    const code = gfReady();
+    if (!code) return;
+    const a = Object.assign(document.createElement('a'), {
+      href: URL.createObjectURL(new Blob([code], {type: 'text/plain;charset=utf-8'})),
+      download: `${(plain(S.title) || 'اختبار').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60)} - Google Forms.txt`,
+    });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    $('gf-done').textContent = 'نزل الملف. افتحه وانسخ كل ما فيه إلى script.google.com.';
   };
 
   // بنك الأسئلة adds its questions through this
