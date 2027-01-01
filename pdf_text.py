@@ -197,19 +197,35 @@ def _strip_latin_noise(text: str) -> str:
     return "\n".join(re.sub(r"[ \t]{2,}", " ", _LATIN_NOISE.sub("", line)).strip() for line in text.split("\n"))
 
 
+# a line that holds real English or code: a word of five letters or more, or a call such as print(
+_REAL_LATIN = re.compile(r"[A-Za-z_][A-Za-z_0-9]*\(|[A-Za-z][A-Za-z_0-9]{4,}")
+
+
+def _merge_code_lines(arabic_only: str, mixed: str) -> str:
+    """The Arabic reading is the better one for Arabic, but it turns English words and program code into
+    nonsense («المعامل (00673101)» for «(operator)», a line of Python into Arabic letters). Where the two
+    readings have the same lines, a line with real English or code in the mixed reading is taken from it."""
+    a, m = arabic_only.split("\n"), mixed.split("\n")
+    if len(a) != len(m):
+        return arabic_only if len(_REAL_LATIN.findall(mixed)) < 3 else mixed
+    return "\n".join(y if _REAL_LATIN.search(y) else x for x, y in zip(a, m))
+
+
 def _ocr(doc, i: int, timeout: float = OCR_TIMEOUT) -> tuple[str, str]:
     """One page, one time limit. A quick Arabic-only refinement runs only when the first pass finished
     in under half the limit; it is never a retry after a failure or timeout."""
     t0 = time.monotonic()
     png = _page_image(doc, i)
-    text, lang = clean(_run_tesseract(png, OCR_LANG, timeout)), OCR_LANG
+    raw_mixed = _run_tesseract(png, OCR_LANG, timeout)
+    text, lang = clean(raw_mixed), OCR_LANG
     n = letters(text)
     left = timeout - (time.monotonic() - t0)
     arabic = len(_ARABIC.findall(text))
     if "ara" in OCR_LANG.split("+") and "+" in OCR_LANG and n and arabic / n >= ARABIC_DOMINANT:
         if left > timeout / 2:
             try:
-                refined = clean(_run_tesseract(png, "ara", left))
+                raw_ara = _run_tesseract(png, "ara", left)
+                refined = clean(_merge_code_lines(raw_ara, raw_mixed))
                 if len(_ARABIC.findall(refined)) >= arabic * 0.9:
                     return refined, "ara"
             except OcrTimeout:

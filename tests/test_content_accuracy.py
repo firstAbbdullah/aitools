@@ -203,3 +203,49 @@ def test_a_contents_page_is_refused_by_the_lesson_tools_and_left_out_beside_a_le
     assert "يستقبل البيانات" in kept and "النافذة الرئيسة" not in kept and warnings
     assert lesson_local.BULLET_NOISE.sub("", "٠ جهاز الحاسب") == "جهاز الحاسب"
     assert lesson_local.BULLET_NOISE.sub("", "هذا درس") == "هذا درس"
+
+
+SCANNED_LESSON = """[صفحة 1]
+الدرس الرايع:
+المعاملات في بايثون
+المعامل (operator) في لغة البرمجة هو رمز يستخدم لإجراء عملية محددة على المتغيرات والقيم.
+يقدم بايثون فئات مختلفة من المعاملات. الفئات الأربع للمعاملات الأكثر استخدامًا في بايثون هي:
+> المعاملات الرياضية.
+> معاملات الإسناد.
+> المعاملات الشرطية.
+1 تُستخدم لإجراء العمليات الحسابية: الجمع؛ ال
+/ الضربء و القسمة وما إلى ذلك.
+الآن ستتعرف على المعاملات الرياضية ومعاملات الإسناد.
+‘wawien edusa
+[صفحة 2]
+المعاملات الرياضية
+في بايثون» يمكنك القيام بأي نوع من الحسابات: الجمع والطرح والضرب والقسمة إلخ.
+الطرح 0 | 2-4 2-4
+مثال 1: الحسابات الرياضية.
+2**طعط»*ق2+2* و دعر
+AthleteName=input()
+وبالتالي فإن متوسط النقاط هو مجموع الأرقام مقسومًا على عدد الألعاب الرياضية.
+ضرب وإسناد القيمة 22 :+ xexty
+"""
+
+
+def test_a_scanned_lesson_keeps_only_whole_sentences():
+    import lesson_local
+    [lesson] = lesson_local.split_lessons(SCANNED_LESSON)
+    assert lesson["title"] == "المعاملات في بايثون"
+    s = lesson["sentences"]
+    assert "الفئات الأربع للمعاملات الأكثر استخدامًا في بايثون هي: المعاملات الرياضية، معاملات الإسناد، المعاملات الشرطية" in s
+    assert "في بايثون، يمكنك القيام بأي نوع من الحسابات: الجمع والطرح والضرب والقسمة إلخ" in s
+    text = " ".join(s)
+    for bad in ("الضربء", "wawien", "xexty", "|", "AthleteName", "مثال 1", "ستتعرف", "طعط"):
+        assert bad not in text, bad
+    terms = {d[0] for d in lesson_local._definitions(s)}
+    assert "المعامل (operator) في لغة البرمجة" in terms
+    assert not any("وبالتالي" in t or "مثال" in t or "22" in t for t in terms)
+
+
+def test_code_lines_of_a_scan_keep_their_english():
+    import pdf_text
+    ara = "المعامل (00673101) في لغة البرمجة\n(»)10م\nسطر عربي"
+    mixed = "المعامل (operator) في لغة البرمجة\nprint(x)\nسطر LAS عربي"
+    assert pdf_text._merge_code_lines(ara, mixed) == "المعامل (operator) في لغة البرمجة\nprint(x)\nسطر عربي"

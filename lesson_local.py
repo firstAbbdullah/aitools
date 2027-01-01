@@ -12,7 +12,10 @@ DEF_PATTERNS = [
     re.compile(r"^(.{2,45}?)\s+(?:هي|هو|هما|هم)\s+(.{6,})$"),
     re.compile(r"^(.{2,45}?)\s*[:：]\s*(.{8,})$"),
 ]
-BAD_TERM_START = ("هذه", "هذا", "ذلك", "تلك", "التي", "الذي", "إن", "ان", "كما", "لكن", "حيث", "عندما", "إذا", "اذا")
+BAD_TERM_START = ("هذه", "هذا", "ذلك", "تلك", "التي", "الذي", "إن", "ان", "كما", "لكن", "حيث", "عندما", "إذا", "اذا",
+                  "وبالتالي", "بالتالي", "لذلك", "لذا", "ولذلك", "ثم", "إذ", "اذ", "أي", "أو", "و ")
+# a word that shows the «term» is the middle of a sentence («وبالتالي فإن متوسط النقاط هو …»)
+MID_SENTENCE = re.compile(r"(?<![؀-ۿ])(?:فإن|فان|بأن|لأن|أن|إن|يمكنك|يمكن|تستطيع|عليك)(?![؀-ۿ])")
 STOP = set(norm(w) for w in """في من على إلى الى عن مع هذا هذه ذلك تلك التي الذي الذين هو هي هم كان كانت يكون تكون كل بعض
 عند بين ثم أو او أن ان إن لا ما لم لن قد كما حيث أي اي غير بعد قبل حتى إذا اذا لكن وهو وهي ومن وفي التى منها منه فيها فيه
 عليها عليه لها له بها به الى أيضا ايضا جميع خلال يتم تم أكثر اكثر أقل اقل مثل نحو عدة عدد""".split())
@@ -63,7 +66,44 @@ def _repeated_lines(text: str) -> set[str]:
 
 
 # a bullet or the noise a scan makes of one («٠ جهاز الحاسب», «» النافذة الرئيسة»)
-BULLET_NOISE = re.compile(r"^(?:[•·▪◦●○■□◆◇►▶✓✔*«»٠©]|ه(?=\s))\s*")
+BULLET_NOISE = re.compile(r"^(?:[•·▪◦●○■□◆◇►▶✓✔*«»٠©>]|ه(?=\s))\s*")
+# a stray number a scan puts before a line of text («1 تُستخدم لإجراء …»: the table's cell beside it)
+_LEAD_DIGITS = re.compile(r"^[0-9٠-٩/\\|]{1,4}\s+(?=[؀-ۿ])")
+
+
+BROKEN = "⊘"
+# not a statement about the subject: a caption («مثال 1: …»), a line that leads into what follows («… كالتالي:»),
+# or a table's cell with no subject («تُستخدم لإسناد قيم …»)
+NOT_A_STATEMENT = re.compile(r"^(?:مثال|نشاط|تمرين|شكل|جدول)\s*[0-9٠-٩]*\s*[:：]|[:：]\s*$|"
+                             r"^(?:تُ?ستخدم|يُ?ستخدم)\s+(?:ل|في|من)")
+# a sentence the book says to the pupil about the lesson, not about the subject («الآن ستتعرف على …»)
+TALK_TO_PUPIL = re.compile(r"^(?:الآن\s+)?(?:ستتعرف|ستتعلم|سنتعرف|سنتعلم|سوف تتعرف|سوف تتعلم|تعلمت|في هذا الدرس|جرب|جرّب|احسب|لاحظ|تذكر)(?![؀-ۿ])")
+
+
+def _broken_line(line: str) -> bool:
+    """A line a scan spoiled: a lone Arabic letter with a mark («الحساء ذْ المعاملات»), a cut word («الجمع؛ ال»)
+    or a word run into digits («هذه 0م المعاملات»)."""
+    return (re.search(r"(?<![؀-ۿ])[ء-غف-ي][ًٌٍَُِّْ]+(?![؀-ۿ])", line) is not None
+            or re.search(r"(?<![؀-ۿ])ال(?![؀-ۿ])", line) is not None
+            or re.search(r"[0-9٠-٩][؀-ۿ]|[؀-ۿ][0-9٠-٩]", line) is not None)
+
+
+def _noise_line(line: str) -> bool:
+    """Not prose: a table row, a line of program code or of symbols, or letters a scan made of a picture.
+    Such a line would run into the sentences around it and give «definitions» of nonsense."""
+    if "|" in line or line.startswith("#") or line.endswith("#"):
+        return True
+    if re.search(r"[A-Za-z_]\w*\s*(?:\(|=)|print|input", line):
+        return True
+    words = re.findall(r"[؀-ۿ]{3,}", line)
+    if not words:
+        return True
+    signs = sum(1 for c in line if not (c.isalpha() or c.isspace() or c in "،.؛:؟!()«»\"'-"))
+    if signs / max(1, len(line)) > 0.2:
+        return True
+    # Latin letters outside «(operator)» on an Arabic line: what a scan made of a symbol or a picture
+    loose = re.findall(r"[A-Za-z]+", re.sub(r"\([A-Za-z ]+\)", "", line))
+    return bool(loose) and (len(loose) > len(words) or len(words) <= 6 or not re.search(r"[.؟!]$", line))
 _TOC_WORD = re.compile(r"^(?:ال)?(?:درس|وحدة|فصل)\s|الفهرس|المحتويات")
 _NUM_TAIL = re.compile(r"(?:^|\s)[0-9٠-٩]{1,3}$")
 
@@ -111,9 +151,28 @@ def split_lessons(text: str) -> list[dict]:
     text = without_contents(text)[0]
     repeated, question = _repeated_lines(text), None
     for raw in text.split("\n"):
-        line = BULLET_NOISE.sub("", raw.strip())
+        bullet = bool(BULLET_NOISE.match(raw.strip()))
+        line = _LEAD_DIGITS.sub("", BULLET_NOISE.sub("", raw.strip()))
+        line = re.sub(r"(?<=[؀-ۿ])»(?=\s)", "،", line)  # a scan reads the Arabic comma as «»»
         if not line or PAGE_RE.match(line):
             continue
+        if _noise_line(line) or _broken_line(line):
+            if cur is not None and cur["lines"]:
+                # a line of prose the scan spoiled: the sentence it was part of is not whole, so it is left out
+                # (BROKEN); a table or code between sentences only ends the sentence before it (¶)
+                mark = BROKEN if len(re.findall(r"[؀-ۿ]{3,}", line)) >= 4 else "¶"
+                if cur["lines"][-1] not in ("¶", BROKEN):
+                    cur["lines"].append(mark)
+                elif mark == BROKEN:
+                    cur["lines"][-1] = BROKEN
+            continue
+        # a list under «… هي:»: its items belong to that sentence («هي: أ، ب، ج.»), not one each on its own
+        if bullet and cur is not None and cur["lines"] and (cur["lines"][-1].endswith(":") or cur.get("in_list")):
+            head = cur["lines"][-1].rstrip(".")
+            cur["lines"][-1] = head + (" " if head.endswith(":") else "، ") + line.rstrip(".") + "."
+            cur["in_list"] = True
+            continue
+        cur is not None and cur.pop("in_list", None)
         # not the lesson's content: the page's head and foot, and the book's own review questions (kept apart,
         # each with its answer, so none of them becomes a "definition" or a wrong choice of another question)
         if norm(line) in repeated or _meta_line(line) or (len(line) <= 60 and FOOTER_LINE.search(line)):
@@ -135,8 +194,13 @@ def split_lessons(text: str) -> list[dict]:
             continue
         # a sub-heading ("دورة الماء في الطبيعة"): a short line with no closing mark after a finished sentence.
         # It is kept out of the sentences, or it would run into the first sentence after it
+        # «الدرس الرابع:» and the lesson's name on the next line: the name is the title
+        if (cur is not None and not cur["lines"] and len(line.split()) <= 8 and not re.search(r"[.!؟?؛،,]$", line)
+                and re.match(r"^(?:ال)?(?:درس|وحده|فصل|وحدة)\s+\S+$", norm(cur["title"]))):
+            cur["title"] = line.rstrip(":").strip()
+            continue
         if (cur is not None and len(line.split()) <= 6 and not re.search(r"[.!؟?؛،,:]$", line)
-                and (not cur["lines"] or re.search(r"[.!؟?؛]$", cur["lines"][-1]))):
+                and (not cur["lines"] or cur["lines"][-1] in ("¶", BROKEN) or re.search(r"[.!؟?؛]$", cur["lines"][-1]))):
             cur["lines"].append("¶")
             continue
         is_heading = len(line) <= 70 and not line.endswith((".", "؟", "?", "!", "،")) and (
@@ -155,7 +219,8 @@ def split_lessons(text: str) -> list[dict]:
         sents = [s.strip(" -•–") for s in re.split(r"(?<=[.!؟?؛])\s+|\s*[•▪¶]\s*", body)]
         # a question is not a statement: it can be neither true nor false, nor the meaning of a term
         sents = [s.rstrip(".؛") for s in sents if 15 <= len(s) <= 400 and re.search(r"[؀-ۿ]{3}", s)
-                 and not s.rstrip().endswith(("؟", "?"))]
+                 and not s.rstrip().endswith(("؟", "?")) and BROKEN not in s and not TALK_TO_PUPIL.match(s)
+                 and not NOT_A_STATEMENT.search(s) and len(s.split()) >= 4]
         if sents or l.get("qa"):
             out.append({"title": l["title"], "sentences": sents, "qa": l.get("qa", [])})
     for i, l in enumerate(out, 1):
@@ -174,6 +239,12 @@ def _definitions(sents: list[str]) -> list[tuple[str, str, str]]:
             term, definition = m.group(1).strip(" ،,«»\"'()"), m.group(2).strip(" .،")
             term = re.sub(r"^(?:و|ف)(?=ال)", "", term)
             if (len(term.split()) > 5 or term.startswith(BAD_TERM_START) or not re.search(r"[؀-ۿ]{2}", term)
+                    or MID_SENTENCE.search(term) or re.search(r"[>|<]", definition)
+                    # a caption («مثال 1: …», «شكل 3: …») or a table's row is not a term
+                    or re.search(r"[0-9٠-٩]", term) or re.match(r"^(?:مثال|نشاط|تمرين|شكل|جدول|صورة|الخطوة|خطوة)(?![؀-ۿ])", term)
+                    or not re.match(r"^[؀-ۿ(«\"]", definition) or _noise_line(definition)
+                    # a term «defined» by words that hold it again is a list, not a meaning
+                    or (len(definition.split()) <= 4 and norm(term.split()[-1]) in norm(definition))
                     or norm(term) in seen or len(definition.split()) < 2
                     # a page's label ("إعداد: …"), a question, or a date is not a definition
                     or (norm(term) in META_LABELS and len(definition.split()) <= 5)
@@ -231,7 +302,11 @@ def analyze_lessons(text: str) -> list[dict]:
             if t in def_map:
                 key_terms.append({"term": t, "definition": def_map[t]})
             else:
-                src = next((s for s in l["sentences"] if _contains(s, t)), "")
+                # a sentence that says something about the term: it begins with it, or the term is followed by what
+                # it is or does. A sentence that only names it («… هي: المعاملات الرياضية») explains nothing
+                tail = r"\s+(?:هو|هي|هما|تستخدم|يستخدم|تُستخدم|يُستخدم|تعني|يعني|يتكون|تتكون|يحدث|تحدث|من)(?![؀-ۿ])"
+                src = next((s for s in l["sentences"] if norm(s).startswith(norm(t) + " ")), "") or next(
+                    (s for s in l["sentences"] if re.search(re.escape(t) + tail, s)), "")
                 if src:
                     key_terms.append({"term": t, "definition": _shorten(src, 18)})
         l.update(defs=defs, terms=terms, key_terms=key_terms,
@@ -315,7 +390,8 @@ def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
             short.append({"question": f"عرّف «{term}».", "answer": definition})
         for s in l["sentences"]:
             t = next((t for t in sorted(l["terms"], key=len, reverse=True) if _contains(s, t)), None)
-            if not t:
+            # a blank in a list item («معاملات ..........») or in a line of a table asks nothing
+            if not t or len(s.split()) < 6 or len(s.split()) - len(t.split()) < 4:
                 continue
             blank = s.replace(t, "..........", 1)
             opts, idx = _options(t, pool, rng)
