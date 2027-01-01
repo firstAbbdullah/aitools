@@ -18,6 +18,17 @@ STOP = set(norm(w) for w in """في من على إلى الى عن مع هذا �
 عليها عليه لها له بها به الى أيضا ايضا جميع خلال يتم تم أكثر اكثر أقل اقل مثل نحو عدة عدد""".split())
 PROCESS_WORDS = ("مراحل", "خطوات", "عمليه", "يتم", "ينتج", "يؤدي", "تحدث", "طريقه")
 LETTERS_TF = {True: "صح", False: "خطأ"}
+# the labels of a page's head (who made it, for whom, when): a "label: value" line with one of them is not content
+META_LABELS = set(norm(w) for w in """الجهة|إعداد|اعداد|إعداد المعلم|المعلم|المعلمة|الأستاذ|الاستاذ|التاريخ|تاريخ الإصدار|تاريخ
+|اليوم|المدرسة|مدرسة|الاسم|اسم الطالب|اسم الطالبة|الطالب|الطالبة|الصف|الفصل|الفصل الدراسي|الشعبة|المادة|المقرر|العام الدراسي
+|الزمن|الدرجة|الدرجة الكلية|إدارة التعليم|ادارة التعليم|الإدارة|وزارة التعليم|المملكة العربية السعودية|التوقيع|رقم الجلوس
+|المرحلة|الوحدة|الأسبوع|الحصة""".replace("\n", "").split("|"))
+QUESTION_LINE = re.compile(r"^(?:س|سؤال|السؤال)\s*[0-9٠-٩]*\s*[:：\-/)]\s*(.{3,})$")
+ANSWER_LINE = re.compile(r"^(?:ج|جواب|الجواب|الإجابة|الاجابة)\s*[0-9٠-٩]*\s*[:：\-/)]\s*(.{1,})$")
+EXERCISE_HEAD = re.compile(r"^(?:أسئلة|اسئلة|تقويم|التقويم|مراجعة|اختبر نفسك|أختبر نفسي|تمارين|أنشطة|نشاط)(?:\s.{0,30})?$")
+FOOTER_LINE = re.compile(r"(?:صفحة|الصفحة)\s*[0-9٠-٩]+\s*(?:من\s*[0-9٠-٩]+)?|^[0-9٠-٩]+\s*من\s*[0-9٠-٩]+|^[0-9٠-٩\s\-–]+$")
+DATE_RE = re.compile(r"\b[0-9٠-٩]{1,4}[-/][0-9٠-٩]{1,2}[-/][0-9٠-٩]{1,4}\b")
+QUESTION_START = tuple(norm(w) for w in ("ما", "ماذا", "لماذا", "كيف", "متى", "أين", "اين", "هل", "من", "كم", "أي", "اي", "علل", "اذكر", "عرف"))
 
 
 def _shorten(text: str, words: int = 14) -> str:
@@ -29,11 +40,56 @@ def _strip_heading(line: str) -> str:
     return line.split(":", 1)[1].strip() if ":" in line and len(line.split(":", 1)[1].strip()) > 2 else line.strip(" :")
 
 
+def _meta_line(line: str) -> bool:
+    """A line of a page's head: every part of it is "label: value" with a label such as الجهة or إعداد."""
+    parts = [x.strip() for x in re.split(r"\s*[•|▪]\s*|\s{3,}", line) if x.strip()]
+    labelled = [x for x in parts if re.match(r"^[^:：]{2,25}[:：]", x)]
+    # the value of such a label is a name or a date, a few words: «المادة: كل شيء له كتلة…» is a definition
+    return bool(parts) and len(labelled) == len(parts) and all(
+        norm(re.split(r"[:：]", x, maxsplit=1)[0].strip()) in META_LABELS and len(re.split(r"[:：]", x, maxsplit=1)[1].split()) <= 5
+        for x in labelled)
+
+
+def _repeated_lines(text: str) -> set[str]:
+    """Lines printed on two pages or more (a running head or foot such as the book's title and school)."""
+    pages, seen = re.split(r"^\[صفحة \d+\]$", text, flags=re.M), {}
+    for i, page in enumerate(pages):
+        for line in {norm(x.strip()) for x in page.split("\n") if 0 < len(x.strip()) <= 90}:
+            seen.setdefault(line, set()).add(i)
+    return {line for line, where in seen.items() if len(where) >= 2} if len(pages) > 2 else set()
+
+
 def split_lessons(text: str) -> list[dict]:
     lessons, cur = [], None
+    repeated, question = _repeated_lines(text), None
     for raw in text.split("\n"):
         line = raw.strip()
         if not line or PAGE_RE.match(line):
+            continue
+        # not the lesson's content: the page's head and foot, and the book's own review questions (kept apart,
+        # each with its answer, so none of them becomes a "definition" or a wrong choice of another question)
+        if norm(line) in repeated or _meta_line(line) or (len(line) <= 60 and FOOTER_LINE.search(line)):
+            continue
+        q, a = QUESTION_LINE.match(line), ANSWER_LINE.match(line)
+        if q:
+            question = q.group(1).strip()
+            continue
+        if a:
+            if question and cur is not None:
+                cur.setdefault("qa", []).append({"question": question, "answer": a.group(1).strip().rstrip(".")})
+            elif question:
+                lessons.append(cur := {"title": "", "lines": [], "qa": [{"question": question, "answer": a.group(1).strip().rstrip(".")}]})
+            question = None
+            continue
+        if question is not None:  # a question whose answer is not printed: not content either
+            question = None
+        if EXERCISE_HEAD.match(line) and not line.endswith("."):
+            continue
+        # a sub-heading ("دورة الماء في الطبيعة"): a short line with no closing mark after a finished sentence.
+        # It is kept out of the sentences, or it would run into the first sentence after it
+        if (cur is not None and len(line.split()) <= 6 and not re.search(r"[.!؟?؛،,:]$", line)
+                and (not cur["lines"] or re.search(r"[.!؟?؛]$", cur["lines"][-1]))):
+            cur["lines"].append("¶")
             continue
         is_heading = len(line) <= 70 and not line.endswith((".", "؟", "?", "!", "،")) and (
             HEADING_RE.search(line) or (line.endswith(":") and len(line.split()) <= 6))
@@ -48,13 +104,15 @@ def split_lessons(text: str) -> list[dict]:
     out = []
     for l in lessons:
         body = " ".join(l["lines"])
-        sents = [s.strip(" -•–") for s in re.split(r"(?<=[.!؟?؛])\s+|\s*[•▪]\s*", body)]
-        sents = [s.rstrip(".؛") for s in sents if 15 <= len(s) <= 400 and re.search(r"[؀-ۿ]{3}", s)]
-        if sents:
-            out.append({"title": l["title"], "sentences": sents})
+        sents = [s.strip(" -•–") for s in re.split(r"(?<=[.!؟?؛])\s+|\s*[•▪¶]\s*", body)]
+        # a question is not a statement: it can be neither true nor false, nor the meaning of a term
+        sents = [s.rstrip(".؛") for s in sents if 15 <= len(s) <= 400 and re.search(r"[؀-ۿ]{3}", s)
+                 and not s.rstrip().endswith(("؟", "?"))]
+        if sents or l.get("qa"):
+            out.append({"title": l["title"], "sentences": sents, "qa": l.get("qa", [])})
     for i, l in enumerate(out, 1):
         if not l["title"]:
-            l["title"] = _shorten(l["sentences"][0], 6) if len(out) == 1 else f"الجزء {i}"
+            l["title"] = _shorten(l["sentences"][0], 6) if len(out) == 1 and l["sentences"] else f"الجزء {i}"
     return out[:8]
 
 
@@ -68,7 +126,11 @@ def _definitions(sents: list[str]) -> list[tuple[str, str, str]]:
             term, definition = m.group(1).strip(" ،,«»\"'()"), m.group(2).strip(" .،")
             term = re.sub(r"^(?:و|ف)(?=ال)", "", term)
             if (len(term.split()) > 5 or term.startswith(BAD_TERM_START) or not re.search(r"[؀-ۿ]{2}", term)
-                    or norm(term) in seen or len(definition.split()) < 2):
+                    or norm(term) in seen or len(definition.split()) < 2
+                    # a page's label ("إعداد: …"), a question, or a date is not a definition
+                    or (norm(term) in META_LABELS and len(definition.split()) <= 5)
+                    or DATE_RE.search(definition) or DATE_RE.search(term)
+                    or definition.endswith(("؟", "?")) or norm(definition.split()[0]) in QUESTION_START):
                 continue
             seen.add(norm(term))
             found.append((term, definition, s))
@@ -125,7 +187,7 @@ def analyze_lessons(text: str) -> list[dict]:
                 if src:
                     key_terms.append({"term": t, "definition": _shorten(src, 18)})
         l.update(defs=defs, terms=terms, key_terms=key_terms,
-                 summary=" ".join(l["sentences"][:2])[:400],
+                 summary=" ".join(l["sentences"][:2])[:400] or " ".join(q["answer"] for q in l["qa"][:2])[:400],
                  is_process=any(w in norm(" ".join(l["sentences"])) for w in PROCESS_WORDS))
     return lessons
 
@@ -182,6 +244,9 @@ def _questions(lessons, level, n_mcq, n_tf, n_short, rng):
         own = [d[0] for d in l["defs"]]
         pool = own if level == "advanced" and len(own) >= 4 else pool_all
         mcq, tf, short, quiz = [], [], [], []
+        # the book's own review questions first, with the book's answers: they are right by construction
+        short += [{"question": q["question"] if q["question"].endswith(("؟", "?")) else q["question"] + "؟",
+                   "answer": q["answer"]} for q in l.get("qa", [])]
         for term, definition, src in l["defs"]:
             wrong = next((d for d in rng.sample(all_defs, len(all_defs)) if d != definition), None)
             if wrong and rng.random() < 0.5:

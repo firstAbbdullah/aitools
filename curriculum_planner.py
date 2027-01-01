@@ -27,10 +27,14 @@ _LEADER_CUT = re.compile(r"\s*(?:[.…_·•]{3,}|…{2,}|\.{2,}\s*\S{0,4}\s*$)"
 _NOISE_TOKEN = re.compile(r"[^\w]+|\w|(\w)\1+|[\d٠-٩۰-۹/+*.\-]+\w?|\w?[\d٠-٩۰-۹/+*.\-]+")
 _LEADERS = re.compile(r"[.…_ـ·•]{2,}|[–—-]{3,}")
 _JUNK = {"الفهرس", "فهرس", "المحتويات", "فهرس المحتويات", "قائمه المحتويات", "الصفحه", "رقم الصفحه", "الموضوع",
-         "الموضوعات", "المقدمه", "مقدمه", "contents", "index", "page", "الصفحة"}
+         "الموضوعات", "المقدمه", "مقدمه", "contents", "index", "page", "الصفحة", "صفحه"}
 _JUNK_WORDS = {"الموضوع", "الموضوعات", "العنوان", "الصفحه", "الصفحات", "رقم", "ص", "الدرس", "الدروس", "الوحده",
                "الفهرس", "المحتويات", "فهرس", "contents", "page", "unit", "lesson"}
 _SKIP_PREFIX = ("مقدمه", "المقدمه", "تمهيد", "التمهيد", "المراجع", "مراجع", "الملاحق", "ملحق", "فهرس", "الفهرس", "قائمه المراجع")
+# a review or a test at the end of a unit is not a lesson to teach (numbered contents never list it among them)
+_ASSESS_RE = re.compile(r"^(?:ال)?(?:مراجعه|اختبار|تقويم|دليل مراجعه|اسئله|تمارين)(?:\s|$)")
+# the term on a page's head ("الفصل الدراسي الأول") is not a unit
+_TERM_RE = re.compile(r"^(?:ال)?فصل\s+(?:ال)?دراسي")
 _INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 
@@ -120,15 +124,20 @@ def clean_title(line: str) -> str:
 def _is_junk(title: str) -> bool:
     n = norm(title)
     letters = pdf_text.letters(title)
-    return (letters < 3 or n in _JUNK or set(n.split()) <= _JUNK_WORDS or n.startswith(_SKIP_PREFIX) or len(title) > 90 or len(title.split()) > 12
+    # a whole word: «مراجعة الوحدة» is not «المراجع»
+    skip = any(n == p or n.startswith(p + " ") for p in _SKIP_PREFIX)
+    return (letters < 3 or n in _JUNK or set(n.split()) <= _JUNK_WORDS or skip or len(title) > 90 or len(title.split()) > 12
+            or _TERM_RE.match(n) is not None
             or re.fullmatch(r"[\d\s/.\-]+", title) is not None or (title.endswith(".") and len(title.split()) > 8))
 
 
 def parse_toc(text: str) -> dict:
+    import lesson_local
     rows = []
+    repeated = lesson_local._repeated_lines(text)  # a running head or foot printed on every page
     for raw in text.split("\n"):
         raw = raw.strip()
-        if not raw or raw.startswith("[صفحة "):
+        if not raw or raw.startswith("[صفحة ") or norm(raw) in repeated or lesson_local._meta_line(raw):
             continue
         had_page = bool(_PAGE_TAIL.search(unicodedata.normalize("NFKC", raw).translate(_INDIC))
                         or _PAGE_HEAD.match(unicodedata.normalize("NFKC", raw).translate(_INDIC)))
@@ -136,6 +145,8 @@ def parse_toc(text: str) -> dict:
         if _is_junk(title):
             continue
         n = norm(title)
+        if _ASSESS_RE.match(n):
+            continue
         kind = "unit" if _UNIT_RE.match(n) else "lesson" if _LESSON_RE.match(n) else (
             "numbered" if _NUMBERED_RE.match(title) else "plain")
         rows.append({"title": title, "kind": kind, "page": had_page})

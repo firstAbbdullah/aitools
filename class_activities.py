@@ -60,8 +60,14 @@ def parse_qa(text: str) -> tuple[list[dict], str]:
         m = _INLINE_QA.match(line)
         if _Q_PREFIX.match(line) or (line.endswith(("؟", "?")) and len(line) <= 220):
             q = _Q_PREFIX.sub("", line).strip()
-            if nxt is not None and (_A_PREFIX.match(lines[nxt]) or (not lines[nxt].endswith(("؟", "?"))
-                                                                    and not _Q_PREFIX.match(lines[nxt]) and len(lines[nxt]) <= 300)):
+            after = lines[nxt] if nxt is not None else ""
+            # the next line is the answer when it says so (ج:), or when the teacher wrote the question as «س:» and
+            # the answer under it; a line that merely ends with «؟» in a book is followed by anything (a page
+            # number, the next paragraph), which must never be shown as its answer
+            plain = (_Q_PREFIX.match(line) and not after.endswith(("؟", "?")) and not _Q_PREFIX.match(after)
+                     and len(after) <= 300 and pdf_text.letters(after) >= 3 and not lesson_local.FOOTER_LINE.search(after)
+                     and not lesson_local._meta_line(after))
+            if nxt is not None and (_A_PREFIX.match(after) or plain):
                 if pdf_text.letters(q) >= 4:
                     pairs.append({"question": _s(q), "answer": _s(_A_PREFIX.sub("", lines[nxt]))})
                 i = nxt + 1

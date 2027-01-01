@@ -345,7 +345,10 @@ def pdf_paragraph(text: str, font: str = "Amiri", size: float = 10.5, align: int
                         alignment=align, textColor=colors.HexColor("#" + color))
     import terms
     text = terms.apply(str(text))  # an institute's words (المدرب، المتدرب، الدورة) in its files
-    lines = wrap(text, font, size, width).split("\n") if width else [ar(text)]
+    # the line is broken here, then shaped into visual order; a line ReportLab finds too wide would be broken
+    # again at its visual end, which is the logical start of an Arabic line, and its first word would drop to
+    # the next line. The frame or table cell around a paragraph pads it by 6 pt on each side: measure inside that
+    lines = wrap(text, font, size, max(20, width - 14)).split("\n") if width else [ar(text)]
     return Paragraph("<br/>".join(escape(x) for x in lines), st)
 
 
