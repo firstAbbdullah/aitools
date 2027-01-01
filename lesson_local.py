@@ -62,11 +62,56 @@ def _repeated_lines(text: str) -> set[str]:
     return {line for line, where in seen.items() if len(where) >= 2} if len(pages) > 2 else set()
 
 
+# a bullet or the noise a scan makes of one («٠ جهاز الحاسب», «» النافذة الرئيسة»)
+BULLET_NOISE = re.compile(r"^(?:[•·▪◦●○■□◆◇►▶✓✔*«»٠©]|ه(?=\s))\s*")
+_TOC_WORD = re.compile(r"^(?:ال)?(?:درس|وحدة|فصل)\s|الفهرس|المحتويات")
+_NUM_TAIL = re.compile(r"(?:^|\s)[0-9٠-٩]{1,3}$")
+
+
+def _contents_page(page: str) -> bool:
+    """A page of the book's contents: short headings with page numbers, no sentences. A lesson tool given one
+    would take the list of headings for the lesson's text and make nonsense of it."""
+    lines = [BULLET_NOISE.sub("", x.strip()) for x in page.split("\n")
+             if x.strip() and not PAGE_RE.match(x.strip()) and not _meta_line(x.strip())]
+    if len(lines) < 8:
+        return False
+    prose = sum(1 for x in lines if len(x.split()) >= 10 or x.endswith((".", "،", "!")))
+    short = sum(1 for x in lines if len(x.split()) <= 8)
+    numbered = sum(1 for x in lines if _NUM_TAIL.search(x))
+    titled = sum(1 for x in lines if _TOC_WORD.search(norm(x)))
+    return prose / len(lines) < 0.1 and short / len(lines) >= 0.7 and (numbered / len(lines) >= 0.3 or titled >= 3)
+
+
+def without_contents(text: str) -> tuple[str, int, int]:
+    """The text without the pages that are the book's contents; with how many pages there were and were left out."""
+    parts = re.split(r"(?m)^(?=\[صفحة \d+\]$)", text)
+    pages = [p for p in parts if p.strip()]
+    kept = [p for p in pages if not _contents_page(p)]
+    return "".join(kept), len(pages), len(pages) - len(kept)
+
+
+CONTENTS_ONLY = ("الصفحات المحددة فهرس للكتاب وليست شرح درس، فلا يُبنى منها محتوى صحيح. "
+                 "حدّد صفحات الدرس نفسه (الشرح والأمثلة والأسئلة)، ولتوزيع الدروس من الفهرس استخدم أداة خطة التوزيع.")
+
+
+def drop_contents(text: str, warnings: list) -> str:
+    """For a lesson tool: the text without the book's contents pages. Only contents → a clear refusal; some
+    contents pages → a note that they were left out."""
+    from analyzer import AnalysisError
+    kept, total, dropped = without_contents(text)
+    if dropped and dropped == total:
+        raise AnalysisError(CONTENTS_ONLY)
+    if dropped:
+        warnings.append(f"تم تجاوز {dropped} من صفحات الفهرس لأنها عناوين وليست شرحًا للدرس.")
+    return kept
+
+
 def split_lessons(text: str) -> list[dict]:
     lessons, cur = [], None
+    text = without_contents(text)[0]
     repeated, question = _repeated_lines(text), None
     for raw in text.split("\n"):
-        line = raw.strip()
+        line = BULLET_NOISE.sub("", raw.strip())
         if not line or PAGE_RE.match(line):
             continue
         # not the lesson's content: the page's head and foot, and the book's own review questions (kept apart,

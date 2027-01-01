@@ -171,3 +171,35 @@ def test_a_long_unit_title_on_two_lines_and_a_lesson_name_in_two_units():
 def test_a_text_layer_with_unnamed_letters_is_read_again_from_the_picture():
     assert pdf_text._lossy_words("الدرس الثاي\ufffd: نظام التشغيل • الب\ufffdامج") == 2
     assert pdf_text._lossy_words("الدرس الثاني: نظام التشغيل") == 0
+
+
+CONTENTS_PAGE = """[صفحة 1]
+الفهرس
+الوحدة الأولى: تعلم الأساسيات
+٠ هل تذكر؟
+الدرس الأول: أجهزة الحاسب
+٠ جهاز الحاسب
+« أنواع أجهزة جهاز الحاسب
+٠ مكونات جهاز الحاسب
+الدرس الثاني: نظام التشغيل
+» بدء تشغيل جهاز الحاسب
+» النافذة الرئيسة
+13
+14
+16
+24
+"""
+
+
+def test_a_contents_page_is_refused_by_the_lesson_tools_and_left_out_beside_a_lesson():
+    import pytest
+    import lesson_local
+    from analyzer import AnalysisError
+    with pytest.raises(AnalysisError, match="فهرس"):
+        lesson_local.drop_contents(CONTENTS_PAGE, [])
+    lesson = "[صفحة 2]\nالدرس الأول: أجهزة الحاسب\nالحاسب جهاز إلكتروني يستقبل البيانات ويعالجها ويخرج النتائج للمستخدم.\n"
+    warnings = []
+    kept = lesson_local.drop_contents(CONTENTS_PAGE + lesson, warnings)
+    assert "يستقبل البيانات" in kept and "النافذة الرئيسة" not in kept and warnings
+    assert lesson_local.BULLET_NOISE.sub("", "٠ جهاز الحاسب") == "جهاز الحاسب"
+    assert lesson_local.BULLET_NOISE.sub("", "هذا درس") == "هذا درس"

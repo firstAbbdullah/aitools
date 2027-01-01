@@ -343,6 +343,7 @@ def build(files, options: dict) -> dict:
     if pdf_text.letters(text) < MIN_LETTERS * 2:
         raise AnalysisError(pdf_text.no_text_message(
             ext, "تعذر استخراج نص واضح من الصفحات المحددة. جرّب نطاق صفحات آخر أو نسخة أوضح من الملف."))
+    text = lesson_local.drop_contents(text, ext["warnings"])
     try:
         pack, smart = _prepare(text, options)
     except AnalysisError:

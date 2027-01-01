@@ -132,6 +132,7 @@ def build(files: list[tuple[str, bytes]], raw_options: dict) -> dict:
         log.warning("no usable text file=%s pages=%s-%s letters=%d ocr_available=%s",
                     name, s, e, pdf_text.letters(text), ext["ocr_available"])
         raise AnalysisError(pdf_text.no_text_message(ext, MSG_NO_TEXT))
+    text = lesson_local.drop_contents(text, warnings)
     smart, note = None, ""
     if opts.get("ai_uid"):
         import lesson_ai  # the smart preparation, only when the teacher chose it
