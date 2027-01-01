@@ -38,7 +38,18 @@
 </div>
 
 <div class="card no-print" id="cp-import">
-  <h3>استخراج الدروس من الكتاب (اختياري)</h3>
+  <h3>دروس المادة</h3>
+  <div class="tabs cp-src-tabs" role="tablist" aria-label="من أين تأتي الدروس">
+    <button type="button" class="tab active" role="tab" id="cp-tab-pdf" aria-selected="true" aria-controls="cp-pane-pdf" data-cp-src="pdf">من ملف الكتاب (PDF)</button>
+    <button type="button" class="tab" role="tab" id="cp-tab-paste" aria-selected="false" aria-controls="cp-pane-paste" data-cp-src="paste">اكتب أو الصق الدروس</button>
+  </div>
+  <div id="cp-pane-paste" role="tabpanel" aria-labelledby="cp-tab-paste" hidden>
+    <p class="muted cp-paste-tip">اكتب كل درس في سطر، أو الصق قائمة الدروس من أي مكان. السطر اللي يبدأ بـ«الوحدة» أو «الفصل» يصير عنوان وحدة، والدروس اللي تحته تنحط فيها.</p>
+    <label class="sr-only" for="cp-paste">أسماء الدروس، كل درس في سطر</label>
+    <textarea id="cp-paste" class="cp-paste" rows="11" dir="auto" maxlength="30000" placeholder="الوحدة الأولى: …&#10;الدرس الأول: …&#10;الدرس الثاني: …"></textarea>
+    <p class="cp-paste-sum" id="cp-paste-sum" aria-live="polite"></p>
+  </div>
+  <div id="cp-pane-pdf" role="tabpanel" aria-labelledby="cp-tab-pdf">
   <p class="muted">ارفع ملف PDF للكتاب أو لصفحات الفهرس فقط، وحدد الصفحات إن أردت، وستُوزَّع الدروس بالترتيب على أيام حصة المادة.</p>
   <div class="dropzone" id="cp-drop">
     <div class="big"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M12.5 17.5v-6M10 14l2.5-2.5L15 14"/></svg></div>
@@ -47,21 +58,23 @@
     <input type="file" id="cp-file" accept=".pdf" hidden>
   </div>
   <ul class="file-list" id="cp-file-list"></ul>
+  </div>
   <div class="row" style="margin-top:14px">
-    <label class="field">من صفحة (اختياري)<input type="number" id="cp-from" min="1" placeholder="1"></label>
-    <label class="field">إلى صفحة (اختياري)<input type="number" id="cp-to" min="1" placeholder="آخر صفحة"></label>
+    <label class="field cp-pdf-only">من صفحة (اختياري)<input type="number" id="cp-from" min="1" placeholder="1"></label>
+    <label class="field cp-pdf-only">إلى صفحة (اختياري)<input type="number" id="cp-to" min="1" placeholder="آخر صفحة"></label>
     <label class="field">حصص لكل درس
       <select id="cp-dpl"><option value="0" selected>على كل الأسابيع</option><option value="1">حصة واحدة</option><option value="2">حصتان</option><option value="3">3 حصص</option><option value="5">أسبوع كامل</option></select>
     </label>
     <label class="cp-chip cp-review"><input type="checkbox" id="cp-review" checked><span>حصة مراجعة بنهاية كل وحدة</span></label>
-    <button class="btn" id="cp-run" disabled>سحب الدروس من الملف</button>
+    <button class="btn cp-pdf-only" id="cp-run" disabled>سحب الدروس من الملف</button>
+    <button class="btn hidden" id="cp-paste-run" disabled>توزيع الدروس على الأسابيع</button>
     <span class="muted" id="cp-status"></span>
   </div>
   <div id="cp-error"></div>
   <div id="cp-warnings"></div>
   <div id="cp-lessons" class="hidden">
     <div class="row between" style="margin-top:10px">
-      <b>الدروس المستخرجة (<span id="cp-count">0</span>)</b>
+      <b>الدروس (<span id="cp-count">0</span>)</b>
       <button class="btn secondary sm" id="cp-redistribute">↻ إعادة التوزيع على الأسابيع</button>
     </div>
     <div class="cmp cp-cmp" data-cmp data-view="split" data-auto="1" data-lead="b" data-sync="off" id="cp-cmp">
@@ -73,7 +86,7 @@
       <div class="cmp-panes">
         <section class="cmp-pane" data-pane="a"><h4 class="cmp-title">النص المقروء من الملف <span class="muted" id="cp-source-note"></span></h4>
           <div class="cmp-body cp-source" tabindex="0" role="region" aria-label="النص المقروء من الملف" id="cp-source"></div></section>
-        <section class="cmp-pane" data-pane="b"><h4 class="cmp-title">الدروس المكتشفة <span class="muted">— اضغط درسًا لرؤية موضعه في النص</span></h4>
+        <section class="cmp-pane" data-pane="b"><h4 class="cmp-title">الدروس المكتشفة <span class="muted cp-src-hint">— اضغط درسًا لرؤية موضعه في النص</span></h4>
           <div class="cmp-body" tabindex="0" role="region" aria-label="الدروس المكتشفة"><ol class="cp-lesson-list" id="cp-lesson-list"></ol></div></section>
       </div>
     </div>

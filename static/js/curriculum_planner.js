@@ -96,6 +96,7 @@
     const per = ND() === 1 ? 'يوم واحد' : ND() === 2 ? 'يومين' : `${ND()} أيام`;
     $('cp-sum').innerHTML = `<strong>${n}</strong> حصة في الفصل (${per} × ${state.grid.length} أسبوع${off ? `، بعد خصم الإجازات: <b>${n - off}</b>` : ''})`;
     document.querySelectorAll('#cp-days input').forEach(x => { x.checked = state.days.includes(+x.value); });
+    if (!$('cp-pane-paste').hidden) pasteSummary();  // the classes the typed lessons will share
   }
 
   // the teaching-day cells in order, week by week; the other days keep what they had
@@ -301,7 +302,7 @@
     const wasEmpty = cmp.classList.contains('no-source') || !cmp.dataset.ready;
     cmp.classList.toggle('no-source', !state.source);
     cmp.dataset.ready = '1';
-    if (!state.source) window.PlatformCompare?.setView(cmp, 'b');
+    if (!state.source) { cmp.dataset.view = 'b'; window.PlatformCompare?.setView(cmp, 'b'); }  // compare.js may load later
     else if (wasEmpty || cmp.dataset.auto) { cmp.dataset.auto = '1'; window.PlatformCompare?.setView(cmp, 'split'); }  // phones: setView shows the lessons
   }
   function renderLessons() {
@@ -327,6 +328,73 @@
     line.classList.add('flash');
     $('cp-source').scrollTop = Math.max(0, line.offsetTop - 40);
   });
+
+  // ----- the lessons typed or pasted, one a line; a line with «الوحدة …» or «الفصل …» heads the lessons under it
+  const PASTE_KEY = KEY + ':paste';
+  const UNIT_LINE = /^(?:ال)?(?:وحد[ةه]|فصل|باب)(?:\s|[:：\-–]|$)/;
+  function parsePaste(text) {
+    const out = [];
+    let unit = '';
+    String(text || '').split(/\r?\n/).forEach(raw => {
+      const line = raw.replace(/^\s*(?:[•·▪◦●○■□*\-–—]+|\(?[0-9٠-٩]{1,3}[).\-–:]\s*|[0-9٠-٩]{1,3}\s+)/, '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      if (!line) return;
+      if (UNIT_LINE.test(fold(line))) { unit = line; return; }
+      if (out.length < 300) out.push({title: line, unit});
+    });
+    return out;
+  }
+  const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+  function openSlots() {
+    const weeks = state.cal?.weeks || [];
+    let n = 0;
+    for (let w = 0; w < weekCount(); w++) state.days.forEach(d => { if (!weeks[w]?.off?.[d]) n++; });
+    return n;
+  }
+  function pasteSummary() {
+    const list = parsePaste($('cp-paste').value);
+    const units = new Set(list.map(l => l.unit).filter(Boolean)).size;
+    $('cp-paste-run').disabled = !list.length;
+    if (!list.length) { $('cp-paste-sum').textContent = ''; return; }
+    const review = units && $('cp-review').checked ? '، مع حصة مراجعة بعد كل وحدة' : '';
+    $('cp-paste-sum').innerHTML = `<b>${count(list.length, 'درس واحد', 'درسان', 'دروس', 'درسًا')}</b>` +
+      (units ? ` في ${count(units, 'وحدة واحدة', 'وحدتين', 'وحدات', 'وحدة')}` : '') +
+      ` — تتوزع على ${openSlots()} حصة${review}`;
+  }
+  function showSource(src) {
+    const paste = src === 'paste';
+    document.querySelectorAll('[data-cp-src]').forEach(b => {
+      const on = b.dataset.cpSrc === src;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $('cp-pane-paste').hidden = !paste;
+    $('cp-pane-pdf').hidden = paste;
+    $('cp-import').classList.toggle('src-paste', paste);
+    $('cp-paste-run').classList.toggle('hidden', !paste);
+    try { localStorage.setItem(PASTE_KEY + ':tab', src); } catch (_) { /* storage unavailable */ }
+    if (paste) pasteSummary();
+  }
+  document.querySelectorAll('[data-cp-src]').forEach(b => b.addEventListener('click', () => showSource(b.dataset.cpSrc)));
+  $('cp-paste').addEventListener('input', () => {
+    pasteSummary();
+    try { localStorage.setItem(PASTE_KEY, $('cp-paste').value); } catch (_) { /* storage unavailable */ }
+  });
+  $('cp-review').addEventListener('change', () => { if (!$('cp-pane-paste').hidden) pasteSummary(); });
+  $('cp-paste-run').onclick = () => {
+    const list = parsePaste($('cp-paste').value);
+    if (!list.length) return;
+    if (hasContent() && !confirm('سيتم استبدال محتوى الجدول الحالي بالدروس المكتوبة. هل تريد المتابعة؟')) return;
+    showError('');
+    state.lessons = list;
+    state.source = '';
+    renderLessons();
+    distributeNow();
+    $('cp-plan').scrollIntoView({behavior: 'smooth'});
+  };
+  try {
+    $('cp-paste').value = localStorage.getItem(PASTE_KEY) || '';
+    if (localStorage.getItem(PASTE_KEY + ':tab') === 'paste') showSource('paste');
+  } catch (_) { /* storage unavailable */ }
 
   $('cp-redistribute').onclick = () => {
     if (!state.lessons.length) return;
