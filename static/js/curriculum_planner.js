@@ -257,6 +257,7 @@
     fd.append('weeks', weekCount());
     fd.append('days_per_lesson', $('cp-dpl').value);
     fd.append('days', state.days.join(','));
+    fd.append('review', $('cp-review').checked ? '1' : '0');
     busy($('cp-run'), true, 'جارٍ قراءة الملف...');
     $('cp-status').textContent = 'قد تستغرق القراءة دقيقة إذا كانت الصفحات مصوّرة.';
     try {
@@ -267,6 +268,7 @@
       state.source = body.source || '';
       state.grid = (body.grid || []).map(w => DAYS.map((_, i) => String(w?.[i] ?? '')));
       $('cp-weeks').value = state.grid.length || weekCount();
+      if (state.lessons.length) distributeNow();  // here the holidays of the calendar are known: none gets a lesson
       $('cp-warnings').innerHTML = (body.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
       renderLessons();
       save();
@@ -331,20 +333,37 @@
     if (hasContent() && !confirm('سيتم إعادة توزيع الدروس المستخرجة واستبدال تعديلاتك على الجدول. هل تريد المتابعة؟')) return;
     distributeNow();
   };
+  // the same order as curriculum_planner.sequence: 0 = spread over every class of the term, and a review class
+  // after the last lesson of each unit when asked and when there is room
+  const reviewTitle = u => 'مراجعة ' + String(u).trim().split(/\s*[:：]\s*/)[0].slice(0, 60);
+  function lessonSequence(slots, want) {
+    const L = state.lessons, n = L.length;
+    let ends = $('cp-review').checked ? L.map((l, i) => l.unit && (i + 1 === n || L[i + 1].unit !== l.unit) ? i : -1).filter(i => i >= 0) : [];
+    if (n + ends.length > slots) ends = [];
+    const free = Math.max(n, slots - ends.length);
+    const counts = want <= 0
+      ? L.map((_, i) => Math.floor(free / n) + (i < free % n ? 1 : 0))
+      : L.map(() => Math.max(1, Math.min(want, Math.floor(free / n))));
+    return L.flatMap((l, i) => [...Array(counts[i]).fill(l.title), ...(ends.includes(i) ? [reviewTitle(l.unit)] : [])]);
+  }
   function distributeNow() {
-    const slots = weekCount() * ND();
-    const want = +$('cp-dpl').value || 1;
-    const per = Math.max(1, Math.min(want >= 5 ? ND() : want, Math.floor(slots / state.lessons.length)));
-    const seqList = state.lessons.flatMap(l => Array(per).fill(l.title));
+    const all = weekCount() * ND();
+    const weeks = state.cal?.weeks || [];
+    // classes on a holiday of the calendar stay empty
+    const open = [...Array(all).keys()].filter(i => !weeks[Math.floor(i / ND())]?.off?.[state.days[i % ND()]]);
+    const slots = open.length || all;
+    const want = +$('cp-dpl').value || 0;
+    const seqList = lessonSequence(slots, want >= 5 ? ND() : want);
     $('cp-warnings').innerHTML = '';
-    const cells = Array(slots).fill('');
-    if (seqList.length <= slots) seqList.forEach((t, i) => { cells[i] = t; });
+    const cells = Array(all).fill('');
+    const at = k => (open.length ? open[k] : k);
+    if (seqList.length <= slots) seqList.forEach((t, i) => { cells[at(i)] = t; });
     else {
       const base = Math.floor(seqList.length / slots), extra = seqList.length % slots;
       let pos = 0;
       for (let i = 0; i < slots; i++) {
         const take = base + (i < extra ? 1 : 0);
-        cells[i] = [...new Set(seqList.slice(pos, pos + take))].join('\n');
+        cells[at(i)] = [...new Set(seqList.slice(pos, pos + take))].join('\n');
         pos += take;
       }
       $('cp-warnings').innerHTML = '<div class="alert">عدد الدروس أكبر من الحصص المتاحة، فتم وضع أكثر من درس في بعض الحصص.</div>';

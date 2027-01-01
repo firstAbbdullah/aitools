@@ -230,15 +230,44 @@ def parse_days(value) -> list[int]:
     return days or list(range(5))
 
 
-def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 1, days=None) -> tuple[list[list[str]], int]:
+def review_title(unit: str) -> str:
+    """«مراجعة الوحدة الأولى» for «الوحدة الأولى: تعلم الأساسيات»."""
+    head = re.split(r"\s*[:：]\s*", unit.strip(), maxsplit=1)[0].strip()
+    return f"مراجعة {head[:60]}"
+
+
+def sequence(lessons: list[str], slots: int, days_per_lesson: int = 0, units=None, review: bool = False) -> list[str]:
+    """The lessons in order, one entry per class. days_per_lesson 0 spreads them over every class of the term
+    (13 lessons in 50 classes: 3 or 4 classes each); a review class follows the last lesson of each unit when
+    asked and when there is room for it."""
+    n = len(lessons)
+    units = list(units or [""] * n) + [""] * n
+    ends = [i for i in range(n) if units[i] and (i + 1 == n or units[i + 1] != units[i])] if review else []
+    if n + len(ends) > slots:
+        ends = []
+    free = max(n, slots - len(ends))
+    if days_per_lesson <= 0:
+        base, extra = divmod(free, max(1, n))
+        counts = [base + (1 if i < extra else 0) for i in range(n)]
+    else:
+        counts = [max(1, min(days_per_lesson, free // max(1, n)))] * n
+    seq = []
+    for i, title in enumerate(lessons):
+        seq += [title] * counts[i]
+        if i in ends:
+            seq.append(review_title(units[i]))
+    return seq
+
+
+def distribute(lessons: list[str], n_weeks: int, days_per_lesson: int = 0, days=None, units=None,
+               review: bool = False) -> tuple[list[list[str]], int]:
     """Lessons in order on the teaching days only; the grid stays five days wide, the other days left empty."""
     days = parse_days(days)
     nd = len(days)
     if days_per_lesson >= 5:  # «أسبوع كامل»: every teaching day of a week
         days_per_lesson = nd
     slots = n_weeks * nd
-    per_lesson = max(1, min(days_per_lesson, slots // max(1, len(lessons))))
-    seq = [title for title in lessons for _ in range(per_lesson)]
+    seq = sequence(lessons, slots, days_per_lesson, units, review)
     grid_flat = [""] * slots
     overflow = 0
     if len(seq) <= slots:
@@ -286,12 +315,13 @@ def build(files, options: dict) -> dict:
     toc = extract_lessons(data, options.get("start_page"), options.get("end_page"))
     try:
         n_weeks = max(1, min(MAX_WEEKS, int(options.get("weeks") or DEFAULT_WEEKS)))
-        dpl = max(1, min(5, int(options.get("days_per_lesson") or 1)))
+        dpl = max(0, min(5, int(options.get("days_per_lesson") or 0)))  # 0: spread over the whole term
     except ValueError:
-        n_weeks, dpl = DEFAULT_WEEKS, 1
+        n_weeks, dpl = DEFAULT_WEEKS, 0
     titles = [l["title"] for l in toc["lessons"]]
     days = parse_days(options.get("days"))
-    grid, overflow = distribute(titles, n_weeks, dpl, days)
+    review = str(options.get("review", "1")).lower() not in ("0", "false", "off", "")
+    grid, overflow = distribute(titles, n_weeks, dpl, days, [l["unit"] for l in toc["lessons"]], review)
     warnings = list(toc["warnings"])
     if 1 < dpl < 5 and len(titles) * dpl > n_weeks * len(days):
         warnings.append("عدد الأيام غير كافٍ لتخصيص الأيام المطلوبة لكل درس، فتم تقليلها تلقائيًا لتتسع الدروس في الأسابيع المحددة.")

@@ -7,6 +7,22 @@ import planner_exporters
 def test_lessons_go_on_the_teaching_days_only():
     grid, overflow = curriculum_planner.distribute(["أ", "ب", "ج"], 2, 1, [0, 2])
     assert grid == [["أ", "", "ب", "", ""], ["ج", "", "", "", ""]] and overflow == 0
+    grid, _ = curriculum_planner.distribute(["أ", "ب"], 2, 5, "1,3")
+    assert grid == [["", "أ", "", "أ", ""], ["", "ب", "", "ب", ""]]
+
+
+def test_lessons_spread_over_the_whole_term_with_a_review_after_each_unit():
+    titles = [f"درس {i}" for i in range(13)]
+    units = ["الوحدة الأولى: أ"] * 3 + ["الوحدة الثانية: ب"] * 3 + ["الوحدة الثالثة"] * 2 + ["الوحدة الرابعة: د"] * 5
+    grid, overflow = curriculum_planner.distribute(titles, 10, 0, None, units, review=True)
+    cells = [c for row in grid for c in row]
+    assert overflow == 0 and all(cells) and len(cells) == 50  # every class of the term is used
+    assert cells.count("مراجعة الوحدة الأولى") == 1 and cells.count("مراجعة الوحدة الرابعة") == 1
+    assert cells.index("مراجعة الوحدة الأولى") == cells.index("درس 3") - 1  # right after the unit's last lesson
+    assert cells[-1] == "مراجعة الوحدة الرابعة"
+    assert all(3 <= cells.count(t) <= 4 for t in titles)
+    grid, _ = curriculum_planner.distribute(titles, 2, 0, None, units, review=True)  # no room: no reviews
+    assert not any(c.startswith("مراجعة") for row in grid for c in row)
     grid, _ = curriculum_planner.distribute(["أ", "ب"], 2, 5, "1,3")  # «أسبوع كامل» = every teaching day of a week
     assert grid == [["", "أ", "", "أ", ""], ["", "ب", "", "ب", ""]]
     assert curriculum_planner.parse_days("x,9") == [0, 1, 2, 3, 4]

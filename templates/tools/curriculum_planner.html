@@ -51,8 +51,9 @@
     <label class="field">من صفحة (اختياري)<input type="number" id="cp-from" min="1" placeholder="1"></label>
     <label class="field">إلى صفحة (اختياري)<input type="number" id="cp-to" min="1" placeholder="آخر صفحة"></label>
     <label class="field">حصص لكل درس
-      <select id="cp-dpl"><option value="1">حصة واحدة</option><option value="2">حصتان</option><option value="3">3 حصص</option><option value="5">أسبوع كامل</option></select>
+      <select id="cp-dpl"><option value="0" selected>على كل الأسابيع</option><option value="1">حصة واحدة</option><option value="2">حصتان</option><option value="3">3 حصص</option><option value="5">أسبوع كامل</option></select>
     </label>
+    <label class="cp-chip cp-review"><input type="checkbox" id="cp-review" checked><span>حصة مراجعة بنهاية كل وحدة</span></label>
     <button class="btn" id="cp-run" disabled>سحب الدروس من الملف</button>
     <span class="muted" id="cp-status"></span>
   </div>
