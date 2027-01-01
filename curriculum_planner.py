@@ -131,28 +131,61 @@ def _is_junk(title: str) -> bool:
             or re.fullmatch(r"[\d\s/.\-]+", title) is not None or (title.endswith(".") and len(title.split()) > 8))
 
 
-def parse_toc(text: str) -> dict:
+# two columns of contents read as one line: «الدرس الأول: أجهزة الحاسب 14 •خصائص الملفات 32» is two rows.
+# A row ends at its page number when another begins after it (a bullet, or a lesson or unit word), and a lesson
+# or unit word with its colon starts a row even in the middle of a line
+_COLUMN_CUT = re.compile(r"(?<=\d)\s+(?=[•·▪◦●]|(?:ال)?(?:درس|وحدة|فصل)\s)|\s+(?=(?:الدرس|الوحدة|الفصل)\s+\S+\s*[:：])")
+_BULLET = re.compile(r"^\s*[•·▪◦●○■□◆◇►▶✓✔*«»٠ه©]+\s*|^\s*[0-9]{1,2}\s+(?=[•·▪◦●«»٠ه])")
+# the parts of every unit that are not lessons, as book contents list them under a lesson
+_UNIT_PARTS = {norm(x) for x in ("هل تذكر؟", "هل تذكر", "لنطبق معا", "لنطبق معًا", "مشروع الوحدة", "برامج أخرى",
+                                 "في الختام", "جدول المهارات", "المصطلحات", "اختبر نفسك")}
+
+
+def _rows_of(text: str) -> list[str]:
     import lesson_local
-    rows = []
     repeated = lesson_local._repeated_lines(text)  # a running head or foot printed on every page
+    out = []
     for raw in text.split("\n"):
         raw = raw.strip()
-        if not raw or raw.startswith("[صفحة ") or norm(raw) in repeated or lesson_local._meta_line(raw):
+        if not raw or raw.startswith("[صفحة ") or lesson_local._meta_line(raw):
             continue
+        # a running head is dropped, never a unit or lesson title (a short contents page is all «edges»)
+        if norm(raw) in repeated and not (_UNIT_RE.match(norm(raw)) or _LESSON_RE.match(norm(raw))):
+            continue
+        out += [x.strip() for x in _COLUMN_CUT.split(raw) if x.strip()]
+    return out
+
+
+def parse_toc(text: str) -> dict:
+    rows = []
+    for raw in _rows_of(text):
         had_page = bool(_PAGE_TAIL.search(unicodedata.normalize("NFKC", raw).translate(_INDIC))
                         or _PAGE_HEAD.match(unicodedata.normalize("NFKC", raw).translate(_INDIC)))
-        title = clean_title(raw)
-        if _is_junk(title):
-            continue
+        bullet = bool(_BULLET.match(raw))
+        title = clean_title(_BULLET.sub("", raw))
         n = norm(title)
+        # the second line of a long title («الوحدة الثانية: معالجة» / «النصوص المتقدمة»): short, with no bullet,
+        # no page of its own before it and no colon, right under a unit or lesson title that had no page number
+        prev = rows[-1] if rows else None
+        if (prev and prev["kind"] in ("unit", "lesson") and not prev["page"] and not prev.get("joined") and not bullet
+                and title and len(title.split()) <= 4 and ":" not in title and n not in _UNIT_PARTS
+                and not _UNIT_RE.match(n) and not _LESSON_RE.match(n) and not _is_junk(title)):
+            prev.update(title=f"{prev['title']} {title}", page=had_page, joined=True)
+            continue
+        if _is_junk(title) or n in _UNIT_PARTS:
+            continue
         if _ASSESS_RE.match(n):
             continue
         kind = "unit" if _UNIT_RE.match(n) else "lesson" if _LESSON_RE.match(n) else (
             "numbered" if _NUMBERED_RE.match(title) else "plain")
-        rows.append({"title": title, "kind": kind, "page": had_page})
+        rows.append({"title": title, "kind": kind, "page": had_page, "bullet": bullet})
 
     explicit = [r for r in rows if r["kind"] == "lesson"]
-    if len(explicit) >= 3:
+    lessons_named = [r for r in explicit if re.match(r"^(?:ال)?درس", norm(r["title"]))]
+    if len(lessons_named) >= 3:  # the book names its lessons: a project or an activity is not one of them
+        picked = lambda r: r["kind"] == "lesson" and re.match(r"^(?:ال)?درس", norm(r["title"])) is not None
+        mode = "lesson-keywords"
+    elif len(explicit) >= 3:
         picked = lambda r: r["kind"] == "lesson"
         mode = "lesson-keywords"
     elif sum(1 for r in rows if r["kind"] == "numbered") >= 3:
@@ -175,7 +208,7 @@ def parse_toc(text: str) -> dict:
         if not picked(r):
             continue
         title = _NUMBERED_RE.sub("", r["title"]).strip() if mode == "numbered" else r["title"]
-        key = norm(title)
+        key = (current["title"] if current else "", norm(title))  # two units may each have a lesson of one name
         if not title or key in seen:
             continue
         seen.add(key)

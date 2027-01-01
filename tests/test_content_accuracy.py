@@ -128,3 +128,46 @@ def test_a_question_in_a_book_does_not_take_the_page_number_as_its_answer():
     assert got["ما حالات المادة؟"].startswith("الصلبة")
     qa, _ = class_activities.parse_qa("س: ما التبخر؟\nتحول الماء من سائل إلى غاز.")  # typed by the teacher
     assert qa[0]["answer"].startswith("تحول الماء")
+
+
+def test_two_columns_of_contents_read_as_one_line_become_two_rows():
+    text = """[صفحة 1]
+الفهرس
+الوحدة الأولى: تعلم الأساسيات 12 •البحث عن مجلد أو ملف 29
+الدرس الأول: أجهزة الحاسب 14 •خصائص الملفات 32
+•جهاز الحاسب 14 •إزالة جهاز التخزين 34
+•لنطبق معًا 22 الدرس الثالث: إعدادات نظام
+التشغيل الأساسية 41
+الدرس الثاني: نظام التشغيل 24
+•مشروع الوحدة 54
+7"""
+    toc = curriculum_planner.parse_toc(text)
+    assert [l["title"] for l in toc["lessons"]] == ["الدرس الأول: أجهزة الحاسب", "الدرس الثالث: إعدادات نظام التشغيل الأساسية",
+                                                   "الدرس الثاني: نظام التشغيل"]
+    assert toc["units"][0]["title"] == "الوحدة الأولى: تعلم الأساسيات"
+
+
+def test_a_long_unit_title_on_two_lines_and_a_lesson_name_in_two_units():
+    text = """[صفحة 1]
+الوحدة الثانية: معالجة
+النصوص المتقدمة
+• هل تذكر؟
+الدرس الأول: التنسيق المتقدم
+• تنسيق الخط
+الدرس الثاني: دمج المراسلات
+[صفحة 2]
+الوحدة الثالثة: التنسيق
+المتقدم والدوال
+الدرس الأول: التنسيق المتقدم
+• العملة
+الدرس الثاني: الدوال المتقدمة
+• مشروع الوحدة"""
+    toc = curriculum_planner.parse_toc(text)
+    assert [(u["title"], u["lessons"]) for u in toc["units"]] == [
+        ("الوحدة الثانية: معالجة النصوص المتقدمة", ["الدرس الأول: التنسيق المتقدم", "الدرس الثاني: دمج المراسلات"]),
+        ("الوحدة الثالثة: التنسيق المتقدم والدوال", ["الدرس الأول: التنسيق المتقدم", "الدرس الثاني: الدوال المتقدمة"])]
+
+
+def test_a_text_layer_with_unnamed_letters_is_read_again_from_the_picture():
+    assert pdf_text._lossy_words("الدرس الثاي\ufffd: نظام التشغيل • الب\ufffdامج") == 2
+    assert pdf_text._lossy_words("الدرس الثاني: نظام التشغيل") == 0

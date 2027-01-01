@@ -51,10 +51,13 @@ def _meta_line(line: str) -> bool:
 
 
 def _repeated_lines(text: str) -> set[str]:
-    """Lines printed on two pages or more (a running head or foot such as the book's title and school)."""
+    """Lines printed at the top or the foot of two pages or more (a running head or foot: the book's title, the
+    school). Only those places count: a lesson title can rightly be printed on two pages (two units can each
+    have a lesson «التنسيق المتقدم»)."""
     pages, seen = re.split(r"^\[صفحة \d+\]$", text, flags=re.M), {}
     for i, page in enumerate(pages):
-        for line in {norm(x.strip()) for x in page.split("\n") if 0 < len(x.strip()) <= 90}:
+        lines = [x.strip() for x in page.split("\n") if 0 < len(x.strip()) <= 90]
+        for line in {norm(x) for x in lines[:3] + lines[-3:]}:
             seen.setdefault(line, set()).add(i)
     return {line for line, where in seen.items() if len(where) >= 2} if len(pages) > 2 else set()
 

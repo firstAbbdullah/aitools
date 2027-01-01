@@ -218,6 +218,11 @@ def _ocr(doc, i: int, timeout: float = OCR_TIMEOUT) -> tuple[str, str]:
     return text, lang
 
 
+def _lossy_words(text: str) -> int:
+    """Words with a letter the text layer could not name (U+FFFD inside or at the edge of an Arabic word)."""
+    return len(re.findall(r"[؀-ۿ]\ufffd|\ufffd[؀-ۿ]", text or ""))
+
+
 def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: int = MIN_PAGE_CHARS) -> dict:
     import pdfplumber
     from pypdf import PdfReader
@@ -252,7 +257,11 @@ def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: i
     try:
         for i in range(s - 1, e):
             text, method = _embedded(reader, plumber, i, doc)
-            if letters(text) < min_chars:
+            # letters the file draws with no character behind them (a ligature such as «ني» or «بر» with no
+            # map) leave «�» inside words: «الثاي�» for «الثاني». Few on the page, but each makes a word wrong,
+            # so such a page is read from its picture as well, and that reading is kept when it is as full
+            lossy = _lossy_words(text) >= 2
+            if letters(text) < min_chars or lossy:
                 if not ocr_checked:
                     ocr_ok, ocr_checked = ocr_available(), True
                     if not ocr_ok:
@@ -269,7 +278,8 @@ def extract(data: bytes, start=None, end=None, max_pages: int = 30, min_chars: i
                             doc = pymupdf.open(stream=data, filetype="pdf")
                         ocr_text, lang = _ocr(doc, i, min(OCR_TIMEOUT, remaining))
                         timeouts_in_row = 0
-                        if letters(ocr_text) > letters(text):
+                        if letters(ocr_text) > letters(text) or (lossy and letters(ocr_text) >= 0.85 * letters(text)
+                                                                 and _lossy_words(ocr_text) < _lossy_words(text)):
                             text, method = ocr_text, f"ocr:{lang}"
                     except OcrTimeout as exc:
                         timeouts_in_row += 1
