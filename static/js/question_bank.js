@@ -88,13 +88,14 @@
     {k: 'monthly', label: 'التقرير الشهري للمدير', icon: '<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 15v-3M12 15V9M16 15v-5"/>', hint: () => 'الحضور والملاحظات والخطط والاختبارات في شهر'},
     {k: 'parents', label: 'تقارير أولياء الأمور', icon: '<circle cx="8" cy="7.5" r="2.8"/><path d="M3 18.5c.5-3 2.4-4.8 5-4.8s4.5 1.8 5 4.8"/><rect x="13.5" y="9.5" width="7.5" height="10" rx="1.2"/><path d="M15.5 13h3.5M15.5 16h2.5"/>', hint: () => 'رابط خاص لكل طالب يُرسل بالواتساب، وPDF للطباعة'},
     {k: 'mquiz', label: 'الاختبارات القصيرة', icon: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10.5 18.5h3"/><path d="M9.5 9l1.8 1.8L15 7.2M9.5 13.5h5"/>', hint: () => 'فصلي بالجوال برمز QR، أو إلكتروني برابط يُرسل للبيت؛ ويتصحح تلقائيًا'},
+    {k: 'paper', label: 'تحليل الاختبار الورقي', icon: '<path d="M6 3.5h8.5l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7H18"/><path d="M9 17v-3M12 17v-6M15 17v-4"/>', hint: () => 'درجة كل طالب في كل سؤال، ومتوسط الأسئلة، ومن تحت النجاح'},
     {k: 'certificates', label: 'شهادات الشكر والتقدير', icon: '<rect x="3.5" y="4.5" width="17" height="12" rx="1.5"/><path d="M7.5 8.5h9M8.5 11.5h7"/><circle cx="12" cy="17.5" r="2.5"/><path d="M10.8 19.7l-.8 2.8 2-1 2 1-.8-2.8"/>', hint: () => 'شهادة جاهزة باسم كل طالب'},
     {k: 'random', label: 'الاختيار العشوائي والمجموعات', icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="8.5" cy="8.5" r="1.1"/><circle cx="15.5" cy="15.5" r="1.1"/><circle cx="15.5" cy="8.5" r="1.1"/><circle cx="8.5" cy="15.5" r="1.1"/><circle cx="12" cy="12" r="1.1"/>', hint: () => 'من يجاوب؟ أو قسّم الصف لمجموعات'},
     {k: 'games', label: 'الألعاب التعليمية', icon: '<path d="M7 9.5h10a4 4 0 0 1 3.9 4.9l-.6 2.6a2.4 2.4 0 0 1-4 1.2L14.5 16h-5l-1.8 2.2a2.4 2.4 0 0 1-4-1.2l-.6-2.6A4 4 0 0 1 7 9.5z"/><path d="M8 12v3M6.5 13.5h3M15.5 12.8h.01M17.5 14.5h.01M12 9.5V6.5a2 2 0 0 1 2-2"/>', hint: () => 'لوحة الشرف، نقاط، مسابقة، صح وخطأ، ذاكرة، بنغو، عجلة الحظ، الفرق، وألعاب لمس'},
     {k: 'plan', label: 'توزيع المنهج', icon: '<rect x="3.5" y="4" width="17" height="16.5" rx="1.5"/><path d="M9 4v16.5M15 4v16.5M3.5 9h17"/><path d="M5.6 12.5h1.6M11.2 15h1.6M16.8 17.5h1.6"/>', hint: () => 'وحدات البنك ودروسه على أسابيع الفصل'},
   ];
   // the grade's tools on three shelves; random picks sit with the lesson's big buttons
-  const SHELVES = [['السجلات', ['students', 'attendance', 'marks', 'notes']], ['التقويم والأسئلة', ['bank', 'mquiz', 'plan', 'remedial']],
+  const SHELVES = [['السجلات', ['students', 'attendance', 'marks', 'notes']], ['التقويم والأسئلة', ['bank', 'mquiz', 'paper', 'plan', 'remedial']],
     ['التقارير والمشاركة', ['parents', 'monthly', 'certificates', 'games']]];
   function showHub(g) {
     grade = g; cur = null;

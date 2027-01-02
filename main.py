@@ -47,6 +47,7 @@ import classes
 import quizzes
 import quiz_stats
 import behaviour
+import paper_exams
 import remedial
 import timetable
 import org_timetable
@@ -3379,6 +3380,106 @@ async def class_remedial_file(grade_id: int, pid: str, request: Request):
         raise HTTPException(400, str(exc))
     storage.track("export")
     return _class_file(data, "pdf", f"خطة-علاجية-{plan['subject'] or grade['name']}")
+
+
+# ---------- تحليل الاختبار الورقي (paper_exams.py) ----------
+
+async def _paper(user, grade_id):
+    roster = await _roster(user, grade_id)
+    return roster, paper_exams.exams(await run_in_threadpool(db.class_doc, user["id"], grade_id, "paper_exams"), roster)
+
+
+async def _paper_one(request: Request, grade_id: int, eid: str):
+    user, grade = await _class(request, grade_id)
+    roster, doc = await _paper(user, grade_id)
+    exam = next((e for e in doc if e["id"] == eid), None)
+    if not exam:
+        raise HTTPException(404, "الاختبار غير موجود.")
+    return user, grade, roster, exam
+
+
+@app.get("/profile/classes/{grade_id}/paper-exams")
+async def class_paper_exams(grade_id: int, request: Request):
+    user, _ = await _class(request, grade_id)
+    roster, doc = await _paper(user, grade_id)
+    return {"exams": doc, "summaries": {e["id"]: {k: v for k, v in paper_exams.analyze(e, roster).items()
+                                                  if k in ("sat", "max", "avg", "pass_pct")} for e in doc},
+            "limits": {"exams": paper_exams.MAX_EXAMS, "questions": paper_exams.MAX_QUESTIONS, "mark": paper_exams.MAX_MARK}}
+
+
+@app.put("/profile/classes/{grade_id}/paper-exams")
+async def class_paper_exam_save(grade_id: int, request: Request):
+    """One exam, new (no id or an unknown one) or changed, with the marks typed so far."""
+    user, _ = await _class(request, grade_id)
+    roster, doc = await _paper(user, grade_id)
+    try:
+        doc, exam = paper_exams.save(doc, (await _json_body(request)).get("exam"), roster)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "paper_exams", doc)
+    return {"ok": True, "exam": exam}
+
+
+@app.delete("/profile/classes/{grade_id}/paper-exams/{eid}")
+async def class_paper_exam_delete(grade_id: int, eid: str, request: Request):
+    user, _ = await _class(request, grade_id)
+    _, doc = await _paper(user, grade_id)
+    left = [e for e in doc if e["id"] != eid]
+    if len(left) == len(doc):
+        raise HTTPException(404, "الاختبار غير موجود.")
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "paper_exams", left)
+    return {"ok": True}
+
+
+@app.get("/profile/classes/{grade_id}/paper-exams/{eid}/analysis")
+async def class_paper_exam_analysis(grade_id: int, eid: str, request: Request):
+    _, _, roster, exam = await _paper_one(request, grade_id, eid)
+    return paper_exams.analyze(exam, roster)
+
+
+@app.post("/profile/classes/{grade_id}/paper-exams/{eid}/report")
+async def class_paper_exam_report(grade_id: int, eid: str, request: Request):
+    user, grade, roster, exam = await _paper_one(request, grade_id, eid)
+    body = await _json_body(request)
+    fmt = "xlsx" if body.get("fmt") == "xlsx" else "pdf"
+    a = paper_exams.analyze(exam, roster)
+    ident = await _identity(user, {}, "")
+    try:
+        if fmt == "xlsx":
+            data = await run_in_threadpool(paper_exams.class_xlsx, ident, grade["label"], a)
+        else:
+            data = await run_in_threadpool(paper_exams.class_pdf, ident, grade["label"], user.get("full_name") or "", a)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    storage.track("export")
+    return _class_file(data, fmt, f"تحليل-{exam['title']}")
+
+
+@app.post("/profile/classes/{grade_id}/paper-exams/{eid}/to-marks")
+async def class_paper_exam_to_marks(grade_id: int, eid: str, request: Request):
+    """The totals of the students with every mark typed become a new column of a grade book (only when the teacher asks)."""
+    user, _, roster, exam = await _paper_one(request, grade_id, eid)
+    body = await _json_body(request)
+    a = paper_exams.analyze(exam, roster)
+    if not a["students"]:
+        raise HTTPException(400, "ما فيه طالب مكتملة درجاته.")
+    saved = classes.books(await run_in_threadpool(db.class_doc, user["id"], grade_id, "marks") or {}, roster)
+    book = next((b for b in saved["books"] if b["id"] == body.get("book")), None)
+    if not book:
+        if saved["books"]:
+            raise HTTPException(400, "اختر سجل الدرجات.")
+        book = {"id": "b" + secrets.token_hex(4), "name": "الدرجات", "columns": [], "values": {}}
+        saved["books"].append(book)
+    col = {"id": "c" + secrets.token_hex(4), "name": classes.text(body.get("name"), 40) or exam["title"][:40], "max": a["max"]}
+    book["columns"].append(col)
+    for s in a["students"]:
+        book["values"].setdefault(s["id"], {})[col["id"]] = s["total"]
+    try:
+        data = classes.books(saved, roster)
+    except classes.ClassError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(db.save_class_doc, user["id"], grade_id, "marks", data)
+    return {"ok": True, "added": len(a["students"]), "book": book["name"], "column": col["name"]}
 
 
 # ---------- اختبار قصير بالجوال (quizzes.py): the teacher's side, then the student's page at /q/<token> ----------

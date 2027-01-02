@@ -5349,3 +5349,50 @@ table th.day,table td.day{display:table-cell;margin:0;gap:0;grid-template-column
 #wc-game .ct-stage{margin:0}
 @media (max-width:760px){.wb{padding:14px;border-width:6px}.wb-head{flex-direction:column}.wb-ch{grid-template-columns:1fr}.wb-wheel-wrap{grid-template-columns:1fr}.wb-teams{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){.wb-wheel{transition-duration:.01s}.wb-bar i{transition:none}.wb-team.pop{animation:none}}
+
+/* تحليل الاختبار الورقي */
+.pe-src{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--sunk);border-radius:14px;padding:10px 14px;margin:12px 0}
+.pe-chip{font:inherit;border:1px solid var(--line-2);background:var(--surface);color:inherit;border-radius:999px;padding:6px 14px;cursor:pointer}
+.pe-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pe-qs{margin:10px 0;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.pe-qs summary{cursor:pointer;font-weight:600}
+.pe-qrow{align-items:flex-end;gap:8px;margin:8px 0}
+.pe-qrow .field{margin:0}
+.pe-wrap{overflow-x:auto;margin-top:10px}
+.pe-grid{width:100%;border-collapse:collapse;min-width:420px}
+.pe-grid th{background:var(--sunk);padding:8px 6px;font-weight:700;text-align:center;white-space:nowrap}
+.pe-grid th:first-child{text-align:start}
+.pe-grid th small{display:block;font-weight:400;color:var(--muted);font-size:.8em}
+.pe-grid td{border-top:1px solid var(--line);padding:6px;text-align:center}
+.pe-grid td:first-child{text-align:start}
+.pe-name{font:inherit;color:inherit;background:none;border:0;padding:4px 0;cursor:pointer;text-align:start}
+.pe-name:hover{text-decoration:underline}
+input.pe-num{width:4.2em;text-align:center;padding:6px 4px}
+input.pe-num.bad{border-color:var(--third);background:color-mix(in srgb,var(--third) 10%,var(--surface))}
+.pe-tot{font-weight:700;white-space:nowrap}
+.pe-tot.low{color:var(--third)}
+.pe-absent td{color:var(--muted);font-size:.92em}
+.pe-hint{font-size:.9em}
+.pe-h{margin:10px 0 2px}
+.pe-sum{display:flex;flex-wrap:wrap;gap:12px 36px;padding:12px 0 16px;border-bottom:1px solid var(--line)}
+.pe-sum div{display:flex;flex-direction:column}
+.pe-sum b{font-size:1.9rem;line-height:1.2}
+.pe-sum b small{font-size:.5em;font-weight:600}
+.pe-sum span{color:var(--muted);font-size:.9em}
+.pe-sec{margin-top:18px}
+.pe-sec h4{margin:0 0 8px}
+.pe-qb{display:grid;grid-template-columns:13em 1fr 3.6em;align-items:center;gap:12px;margin:8px 0}
+.pe-qb em{display:block;font-style:normal;color:var(--third);font-weight:700;font-size:.88em}
+.pe-tr{display:block;height:14px;border-radius:7px;background:var(--sunk);overflow:hidden}
+.pe-tr i{display:block;height:100%;background:var(--accent);border-radius:7px}
+.pe-qb.weak .pe-tr i{background:var(--third)}
+.pe-v{font-weight:700;text-align:end}
+.pe-bands{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.pe-band{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}
+.pe-band b{font-size:1.4rem}
+.pe-band span{color:var(--muted);font-size:.88em}
+.pe-band.fail{border-color:color-mix(in srgb,var(--third) 45%,var(--line));background:color-mix(in srgb,var(--third) 5%,var(--surface))}
+.pe-list{list-style:none;padding:0;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:8px}
+.pe-list li{border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.pe-list small{color:var(--third);font-weight:700;margin-inline-start:6px}
+@media (max-width:560px){.pe-qb{grid-template-columns:1fr 3em}.pe-qb>span:first-child{grid-column:1/-1}}

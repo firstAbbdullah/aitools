@@ -2159,7 +2159,204 @@
     draw();
   }
 
-  const TOOLS = {students, mquiz, notes, remedial, monthly, parents, attendance, marks, certificates, random, plan, games,
+  // ---------------------------------------------------------------- تحليل الاختبار الورقي (paper_exams.py)
+  const ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
+  const qName = i => i < ORD.length ? `السؤال ${ORD[i]}` : `السؤال ${i + 1}`;
+  const PKIND = {mcq: 'اختيار', tf: 'صح وخطأ', essay: 'مقالي', other: ''};
+  const num = v => { const t = String(v ?? '').trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.'); if (!t) return null; const x = Number(t); return Number.isFinite(x) ? x : NaN; };
+  const fmt = x => String(Math.round(x * 100) / 100);
+  // the last exam of «معد الأسئلة» kept in this browser: its parts and their marks
+  function builderExam() {
+    let S = null;
+    try { S = JSON.parse(localStorage.getItem('exam_builder_draft') || 'null'); } catch (_) { return null; }
+    const parts = (S && Array.isArray(S.parts) ? S.parts : []).filter(p => (p.items || []).some(i => (i.text || '').trim()));
+    if (!parts.length) return null;
+    return {title: (S.title || '').trim(), questions: parts.map((p, i) => ({name: qName(i), kind: PKIND[p.type] !== undefined ? p.type : 'other', max: num((String(p.marks || '').match(/[\d٠-٩]+(?:[.,٫][\d٠-٩]+)?/) || [''])[0]) || ''}))};
+  }
+  async function paper() {
+    if (!roster.length) { box().innerHTML = noRoster(); return; }
+    let data;
+    try { data = await ctx.call(url('/paper-exams')); } catch (err) { msg(err.message, true); return; }
+    const list = data.exams.slice().reverse();
+    box().innerHTML = `<p class="muted" style="margin-top:0">بعد ما تصحح الاختبار الورقي، اكتب درجة كل طالب في كل سؤال، ويطلع لك التحليل على طول.</p>
+      <div class="row"><button type="button" class="btn" id="pe-new">+ اختبار جديد</button></div>
+      <div class="rm-list">${list.length ? list.map(e => { const s = data.summaries[e.id] || {};
+        return `<button type="button" class="card rm-item" data-open="${esc(e.id)}"><b>${esc(e.title)}</b><span class="muted">${esc(e.date)} · ${e.questions.length === 1 ? 'سؤال واحد' : e.questions.length + ' أسئلة'} · ${s.sat ? `${sWord(s.sat)}، المتوسط ${fmt(s.avg)} من ${fmt(s.max)}` : 'ما انرصدت الدرجات بعد'}</span></button>`; }).join('')
+        : '<p class="muted">لا توجد اختبارات بعد.</p>'}</div>`;
+    $('#pe-new').onclick = () => {
+      if (data.exams.length >= data.limits.exams) { msg(`وصلت إلى الحد (${data.limits.exams} اختبارًا في الصف)؛ احذف اختبارًا قديمًا.`, true); return; }
+      const b = builderExam();
+      paperOne({title: b?.title || '', date: today(), pass: 50, source: b ? b.title || 'معد الأسئلة' : '', questions: b ? b.questions : [{name: qName(0), kind: 'other', max: ''}], marks: {}, absent: [], _new: true, _from: b ? 'builder' : 'own'}, data);
+    };
+    $$('[data-open]').forEach(b => { b.onclick = () => paperOne(data.exams.find(e => e.id === b.dataset.open), data); });
+  }
+  function paperOne(exam, data) {
+    exam = JSON.parse(JSON.stringify(exam));
+    if (!exam.id) exam.id = [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const built = builderExam();
+    let editQs = !!exam._new && exam._from === 'own';
+    const top = () => exam.questions.reduce((a, q) => a + (Number(q.max) || 0), 0);
+    const valid = () => exam.questions.length && exam.questions.every(q => Number(q.max) > 0);
+    const store = () => later(async () => {
+      if (!valid()) throw new Error('اكتب درجة كل سؤال.');
+      const r = await ctx.call(url('/paper-exams'), {method: 'PUT', json: {exam: {...exam, _new: undefined, _from: undefined}}});
+      exam.questions = r.exam.questions; delete exam._new;
+    });
+    const passOpts = () => [40, 50, 60].map(p => `<option value="${p}"${exam.pass === p ? ' selected' : ''}>${p}%${top() ? ` (${fmt(top() * p / 100)} من ${fmt(top())})` : ''}</option>`).join('');
+    const draw = () => {
+      const absent = new Set(exam.absent);
+      box().innerHTML = `<div class="row between"><button type="button" class="btn ghost sm" id="pe-back">→ الاختبارات</button>${exam._new ? '' : '<button type="button" class="btn ghost sm" id="pe-del">حذف الاختبار</button>'}</div>
+        ${exam._new ? `<div class="pe-src" role="radiogroup" aria-label="الأسئلة ودرجاتها"><span>الأسئلة ودرجاتها:</span>
+          ${built ? `<button type="button" class="pe-chip${exam._from === 'builder' ? ' on' : ''}" data-from="builder" role="radio" aria-checked="${exam._from === 'builder'}">من آخر اختبار في «معد الأسئلة»${built.title ? `: <bdi>${esc(built.title)}</bdi>` : ''}</button>` : ''}
+          <button type="button" class="pe-chip${exam._from === 'own' ? ' on' : ''}" data-from="own" role="radio" aria-checked="${exam._from === 'own'}">أكتبها بنفسي</button>
+          ${built ? '' : '<small class="muted">ما لقيت اختبارًا من «معد الأسئلة» في هذا المتصفح.</small>'}</div>` : ''}
+        <div class="ct-range">
+          <label class="field">اسم الاختبار<input type="text" id="pe-title" maxlength="80" placeholder="مثال: اختبار الفترة الأولى" value="${esc(exam.title)}"></label>
+          <label class="field">التاريخ<input type="date" id="pe-date" value="${esc(exam.date)}"></label>
+          <label class="field">درجة النجاح<select id="pe-pass">${passOpts()}</select></label>
+        </div>
+        <details class="pe-qs"${editQs ? ' open' : ''}><summary>الأسئلة ودرجاتها (${exam.questions.length === 1 ? 'سؤال واحد' : exam.questions.length + ' أسئلة'}، المجموع ${fmt(top())})</summary>
+          <div id="pe-qrows">${exam.questions.map((q, i) => `<div class="row pe-qrow" data-i="${i}">
+            <label class="field">السؤال<input type="text" maxlength="40" data-q="name" value="${esc(q.name)}"></label>
+            <label class="field">النوع<select data-q="kind">${Object.entries({other: '—', mcq: 'اختيار', tf: 'صح وخطأ', essay: 'مقالي'}).map(([k, v]) => `<option value="${k}"${q.kind === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+            <label class="field">الدرجة<input type="text" inputmode="decimal" data-q="max" value="${esc(q.max)}" class="pe-num"></label>
+            ${exam.questions.length > 1 ? '<button type="button" class="btn ghost sm" data-q="drop">حذف</button>' : ''}</div>`).join('')}</div>
+          ${exam.questions.length < data.limits.questions ? '<button type="button" class="btn secondary sm" id="pe-addq">+ سؤال</button>' : ''}
+        </details>
+        <div class="pe-wrap"><table class="pe-grid"><thead><tr><th>الطالب</th>${exam.questions.map(q => `<th>${esc(q.name)}<small>من ${esc(fmt(Number(q.max) || 0))}</small></th>`).join('')}<th>المجموع<small>من ${fmt(top())}</small></th></tr></thead>
+          <tbody>${roster.map(s => absent.has(s.id)
+            ? `<tr class="pe-absent"><td><button type="button" class="pe-name" data-abs="${esc(s.id)}" aria-label="${esc(s.name)}: غائب، اضغط للرجوع">${esc(s.name)}</button></td><td colspan="${exam.questions.length}">غائب يوم الاختبار</td><td>—</td></tr>`
+            : `<tr data-s="${esc(s.id)}"><td><button type="button" class="pe-name" data-abs="${esc(s.id)}" title="اضغط لتعليمه غائب">${esc(s.name)}</button></td>${exam.questions.map(q => { const v = (exam.marks[s.id] || {})[q.id]; return `<td><input type="text" inputmode="decimal" class="pe-num" data-q="${esc(q.id)}" value="${v ?? ''}" aria-label="${esc(s.name)}: ${esc(q.name)}"></td>`; }).join('')}<td class="pe-tot"></td></tr>`).join('')}</tbody></table></div>
+        <p class="muted pe-hint">الطالب الغائب تضغط على اسمه ويتعلّم «غائب». الخانة اللي درجتها أكبر من درجة السؤال تتلوّن بالأحمر ولا تنحفظ لين تصححها. والحفظ يصير تلقائي.</p>
+        <div class="row"><button type="button" class="btn" id="pe-show">عرض التحليل</button></div>`;
+      bind();
+    };
+    const rowTotal = tr => {
+      const sid = tr.dataset.s, got = exam.marks[sid] || {};
+      const all = exam.questions.every(q => got[q.id] !== undefined);
+      const t = exam.questions.reduce((a, q) => a + (got[q.id] || 0), 0);
+      const cell = tr.querySelector('.pe-tot');
+      cell.textContent = all ? fmt(t) : Object.keys(got).length ? `${fmt(t)} …` : '—';
+      cell.classList.toggle('low', all && top() && 100 * t / top() < exam.pass);
+    };
+    function bind() {
+      const chips = box().querySelectorAll('[data-from]');
+      chips.forEach(c => { c.onclick = () => {
+        exam._from = c.dataset.from;
+        if (exam._from === 'builder' && built) { exam.questions = built.questions.map(q => ({...q})); exam.source = built.title || 'معد الأسئلة'; if (!exam.title) exam.title = built.title; editQs = false; }
+        else { exam.questions = [{name: qName(0), kind: 'other', max: ''}]; exam.source = ''; editQs = true; }
+        exam.marks = {}; draw();
+      }; });
+      $('#pe-back').onclick = async () => { await flush(); paper(); };
+      const del = $('#pe-del');
+      if (del) del.onclick = async () => {
+        if (!await ctx.ask('حذف الاختبار وكل درجاته؟', {title: 'حذف الاختبار؟', ok: 'حذف'})) return;
+        clearTimeout(timer); timer = null;
+        try { await ctx.call(url(`/paper-exams/${exam.id}`), {method: 'DELETE'}); paper(); } catch (err) { msg(err.message, true); }
+      };
+      $('#pe-title').oninput = e => { exam.title = e.target.value; store(); };
+      $('#pe-date').onchange = e => { exam.date = e.target.value; store(); };
+      $('#pe-pass').onchange = e => { exam.pass = Number(e.target.value); $$('tr[data-s]').forEach(rowTotal); store(); };
+      box().querySelector('.pe-qs').ontoggle = e => { editQs = e.target.open; };
+      $$('.pe-qrow').forEach(r => {
+        const q = exam.questions[Number(r.dataset.i)];
+        r.querySelector('[data-q="name"]').oninput = e => { q.name = e.target.value; store(); };
+        r.querySelector('[data-q="kind"]').onchange = e => { q.kind = e.target.value; store(); };
+        const mx = r.querySelector('[data-q="max"]');
+        mx.onchange = () => { const v = num(mx.value); q.max = v && v > 0 ? v : ''; draw(); if (valid()) store(); };
+        const d = r.querySelector('[data-q="drop"]');
+        if (d) d.onclick = () => { exam.questions.splice(Number(r.dataset.i), 1); draw(); if (valid()) store(); };
+      });
+      const add = $('#pe-addq');
+      if (add) add.onclick = () => { exam.questions.push({name: qName(exam.questions.length), kind: 'other', max: ''}); editQs = true; draw(); };
+      $$('[data-abs]').forEach(b => { b.onclick = () => {
+        const sid = b.dataset.abs, i = exam.absent.indexOf(sid);
+        if (i >= 0) exam.absent.splice(i, 1); else { exam.absent.push(sid); delete exam.marks[sid]; }
+        draw(); if (valid()) store();
+      }; });
+      $$('tr[data-s]').forEach(tr => {
+        rowTotal(tr);
+        tr.querySelectorAll('input[data-q]').forEach(inp => {
+          inp.oninput = () => {
+            const q = exam.questions.find(x => x.id === inp.dataset.q), v = num(inp.value), sid = tr.dataset.s;
+            const bad = v !== null && (Number.isNaN(v) || v < 0 || v > Number(q.max));
+            inp.classList.toggle('bad', bad); inp.setAttribute('aria-invalid', String(bad));
+            if (bad) return;
+            exam.marks[sid] = exam.marks[sid] || {};
+            if (v === null) delete exam.marks[sid][q.id]; else exam.marks[sid][q.id] = v;
+            rowTotal(tr);
+            if (valid()) store();
+          };
+          inp.onkeydown = e => {  // Enter goes down the column, as in a register
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const rows = $$('tr[data-s]'), k = rows.indexOf(tr), col = inp.dataset.q;
+            const next = rows[k + 1]?.querySelector(`input[data-q="${CSS.escape(col)}"]`);
+            if (next) next.focus();
+          };
+        });
+      });
+      // the questions' ids are given by the server: a new exam is saved before its marks can be typed
+      if (!exam.questions.every(q => q.id)) {
+        $$('tr[data-s] input').forEach(i => { i.disabled = true; });
+        if (valid()) { later(async () => {
+          const r = await ctx.call(url('/paper-exams'), {method: 'PUT', json: {exam: {...exam, _new: undefined, _from: undefined}}});
+          exam.questions = r.exam.questions; exam.id = r.exam.id; delete exam._new; draw();
+        }, 50); }
+      }
+      $('#pe-show').onclick = e => busy(e.currentTarget, async () => {
+        if (!valid()) throw new Error('اكتب درجة كل سؤال.');
+        await flush();
+        paperReport(exam, data);
+      });
+    }
+    draw();
+  }
+  async function paperReport(exam, data) {
+    const a = await ctx.call(url(`/paper-exams/${exam.id}/analysis`));
+    const books = (await ctx.call(url('/marks')).catch(() => ({books: []}))).books || [];
+    const pctOf = x => `${fmt(x)}%`;
+    const sat = a.sat;
+    box().innerHTML = `<div class="row between"><button type="button" class="btn ghost sm" id="pe-edit">→ رصد الدرجات</button></div>
+      <h3 class="pe-h">تحليل: <bdi>${esc(a.title)}</bdi></h3>
+      <p class="muted">${esc(grade.name)} · ${sat ? `${sWord(sat)} اختبروا` : 'ما فيه طالب مكتملة درجاته'}${a.absent.length ? `، وغاب ${a.absent.length === 1 ? 'واحد' : sWord(a.absent.length)}` : ''}</p>
+      ${a.missing.length ? `<p class="alert">درجاتهم ناقصة وما دخلوا في التحليل: ${a.missing.map(m => esc(m.name)).join('، ')}.</p>` : ''}
+      ${sat ? `<div class="pe-sum">
+          <div><b>${fmt(a.avg)} <small>من ${fmt(a.max)}</small></b><span>متوسط الصف</span></div>
+          <div><b>${a.passed} من ${sat}</b><span>نجحوا (${pctOf(a.pass_pct)})</span></div>
+          <div><b>${fmt(a.high)}</b><span>أعلى درجة</span></div>
+          <div><b>${fmt(a.low)}</b><span>أقل درجة</span></div></div>
+        <section class="pe-sec"><h4>متوسط كل سؤال</h4>${a.questions.map(q => `<div class="pe-qb${q.n === a.weakest ? ' weak' : ''}"><span>${esc(q.name)}${q.kind ? ` (${esc(q.kind)})` : ''}${q.n === a.weakest ? '<em>أضعف سؤال</em>' : ''}</span>
+          <span class="pe-tr" role="img" aria-label="${esc(q.name)}: ${pctOf(q.share)}"><i style="width:${Math.max(0, Math.min(100, q.share))}%"></i></span><span class="pe-v">${pctOf(q.share)}</span></div>`).join('')}</section>
+        <section class="pe-sec"><h4>توزيع الطلاب</h4><div class="pe-bands">${a.bands.map(b => `<div class="pe-band${b.fail ? ' fail' : ''}"><b>${b.count}</b><span>${esc(b.label)}</span></div>`).join('')}</div></section>
+        <section class="pe-sec"><h4>دون النجاح (${a.below.length})</h4>${a.below.length ? `<ul class="pe-list">${a.below.map(s => `<li>${esc(s.name)}<small>${fmt(s.total)}</small></li>`).join('')}</ul>
+          <button type="button" class="btn" id="pe-rem">خطة علاجية لهم</button>` : '<p class="muted">كل الطلاب نجحوا.</p>'}</section>
+        <section class="pe-sec"><h4>إضافة المجموع لسجل الدرجات</h4><p class="muted">ما تنضاف الدرجات للسجل إلا إذا ضغطت الزر.</p>
+          <div class="ct-range">${books.length ? `<label class="field">السجل<select id="pe-book">${books.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>` : ''}
+          <label class="field">اسم العمود<input type="text" id="pe-col" maxlength="40" value="${esc(a.title)}"></label></div>
+          <button type="button" class="btn secondary" id="pe-push">إضافة المجموع لسجل الدرجات</button></section>
+        <div class="row"><button type="button" class="btn secondary" id="pe-pdf">تنزيل PDF</button><button type="button" class="btn secondary" id="pe-xlsx">تنزيل Excel</button></div>`
+        : '<p class="muted">اكتب درجات الطلاب في كل الأسئلة، ويطلع التحليل.</p>'}`;
+    $('#pe-edit').onclick = () => paperOne(exam, data);
+    if (!sat) return;
+    const rem = $('#pe-rem');
+    if (rem) rem.onclick = e => busy(e.currentTarget, async () => {
+      const d = await ctx.call(url('/remedial'));
+      kind = 'remedial';
+      const weak = a.weakest ? a.questions[a.weakest - 1] : null;
+      remedialOne({title: `خطة علاجية: ${a.title}`, subject: (grade.subjects || [])[0]?.name || '', skills: weak ? [`${weak.name} في ${a.title}`] : [], methods: [],
+        start: today(), end: shift(today(), 28), goal: `رفع مستوى الطلاب فوق درجة النجاح في ${a.title}.`,
+        students: a.below.map(s => ({id: s.id, before: `${fmt(s.total)} من ${fmt(a.max)}`, note: ''}))}, d);
+    });
+    $('#pe-push').onclick = e => busy(e.currentTarget, async () => {
+      const r = await ctx.call(url(`/paper-exams/${exam.id}/to-marks`), {method: 'POST', json: {book: $('#pe-book')?.value, name: $('#pe-col').value}});
+      toast(`انضاف مجموع ${sWord(r.added)} إلى «${r.book}» في عمود «${r.column}».`);
+    });
+    $('#pe-pdf').onclick = e => busy(e.currentTarget, () => download(`/paper-exams/${exam.id}/report`, {fmt: 'pdf'}, 'تحليل.pdf'));
+    $('#pe-xlsx').onclick = e => busy(e.currentTarget, () => download(`/paper-exams/${exam.id}/report`, {fmt: 'xlsx'}, 'تحليل.xlsx'));
+  }
+
+  const TOOLS = {students, mquiz, paper, notes, remedial, monthly, parents, attendance, marks, certificates, random, plan, games,
     'games-honor': gameHonor, 'games-points': gamePoints, 'games-quiz': gameQuiz, 'games-wheel': gameWheel, 'games-teams': gameTeams,
     'games-tf': gameTf, 'games-memory': gameMemory, 'games-bingo': gameBingo};
   // what class_games.js needs from here
