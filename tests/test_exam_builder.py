@@ -168,3 +168,33 @@ def test_ready_heads_without_a_form(tmp_path):
     eb.write(exam, None, tmp_path / "none.docx")
     d = docx.Document(tmp_path / "none.docx")
     assert "وزارة التعليم" not in " ".join(c.text for t in d.tables for r in t.rows for c in r.cells)
+
+
+def test_the_answer_key_marks_the_correct_answers_and_leaves_the_paper_alone():
+    """نموذج الإجابة: the same exam, stamped, the correct choice framed in green, ✓/✗ in the brackets, a note where
+    no answer was set; the paper itself shows none of it."""
+    c = _client()
+    parts = [{"type": "mcq", "marks": "4", "items": [
+                 {"text": "ما معامل الإسناد؟", "choices": ["", "==", "=", "+"], "answer": 2},  # an empty choice before it
+                 {"text": "أي معامل للضرب؟", "choices": ["*", "/"]}]},
+             {"type": "tf", "items": [{"text": "الضرب قبل الجمع.", "answer": True},
+                                      {"text": "القسمة قبل الأقواس.", "answer": False},
+                                      {"text": "عبارة بلا جواب."}]},
+             {"type": "essay", "items": [{"text": "اشرح الفرق بين = و =="}]}]
+    tok = c.post("/tools/exam_builder/action/build", json={"title": "المعاملات", "parts": parts}).json()["token"]
+    paper = [t for t in _texts(c.post("/tools/exam_builder/export/docx", json={"token": tok}).content) if t]
+    res = c.post("/tools/exam_builder/export/key-docx", json={"token": tok})
+    assert res.status_code == 200
+    d = docx.Document(io.BytesIO(res.content))
+    key = [p.text for p in d.paragraphs if p.text.strip()]
+    assert "نموذج الإجابة" in key[0] and not any("نموذج الإجابة" in t for t in paper)
+    assert any(t.endswith("(   ✓   )") for t in key) and any(t.endswith("(   ✗   )") for t in key)
+    assert any("عبارة بلا جواب.  (بدون جواب محدد)" in t for t in key)
+    assert any("أي معامل للضرب؟  (بدون جواب محدد)" in t for t in key)
+    assert any("(يصححه المعلم)" in t for t in key) and not any("يصححه" in t or "✓   )" in t for t in paper)
+    framed = [cell.text for t in d.tables for cell in t._cells
+              if cell._tc.tcPr is not None and cell._tc.tcPr.find(docx.oxml.ns.qn("w:tcBorders")) is not None]
+    assert framed == ["ب) ="], "the empty choice is dropped, the frame stays on «=»"
+    pdf = c.post("/tools/exam_builder/export/key-pdf", json={"token": tok})
+    if pdf.status_code == 200:  # where LibreOffice is there
+        assert "نموذج الإجابة" in "".join(pg.get_text() for pg in pymupdf.open(stream=pdf.content, filetype="pdf"))

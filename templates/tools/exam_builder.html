@@ -96,10 +96,18 @@
     <div class="row">
       <button class="btn dl" id="eb-dl-docx" type="button" data-fmt="docx">تنزيل Word</button>
       <button class="btn dl" id="eb-dl-pdf" type="button" data-fmt="pdf">تنزيل PDF</button>
+      <div class="eb-key-dl">
+        <button class="btn secondary" id="eb-key-open" type="button" aria-expanded="false" aria-controls="eb-key-menu">نموذج الإجابة</button>
+        <div class="eb-key-menu hidden" id="eb-key-menu" role="group" aria-label="تنزيل نموذج الإجابة">
+          <button class="btn secondary sm dl" type="button" data-fmt="key-docx">Word</button>
+          <button class="btn secondary sm dl" type="button" data-fmt="key-pdf">PDF</button>
+        </div>
+      </div>
       <button class="btn secondary" id="eb-gf-open" type="button">تحويل إلى Google Forms</button>
       <button class="btn secondary" id="eb-edit" type="button">تعديل الأسئلة</button>
     </div>
   </div>
+  <p class="muted eb-key-note" id="eb-key-note"></p>
   <dl class="pt-facts" id="eb-facts"></dl>
   <div id="eb-notes"></div>
   <div class="ps-viewer">

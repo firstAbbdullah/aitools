@@ -162,10 +162,15 @@ def parse(payload: dict) -> dict:
             item = {"text": text}
             if kind == "mcq":
                 raw = it.get("choices") if isinstance(it.get("choices"), list) else []
-                choices = [c for c in (_clean(c, MAX_CHOICE).replace("\n", " ") for c in raw[:MAX_CHOICES]) if c]
-                if len(choices) < 2:
+                kept = [(k, c) for k, c in enumerate(_clean(c, MAX_CHOICE).replace("\n", " ") for c in raw[:MAX_CHOICES]) if c]
+                if len(kept) < 2:
                     raise AnalysisError(f"السؤال «{text[:40]}» يحتاج خيارين على الأقل.")
-                item["choices"] = choices
+                item["choices"] = [c for _, c in kept]
+                a = it.get("answer")  # the teacher's correct choice, counted among those kept (for the answer key)
+                ok = isinstance(a, int) and not isinstance(a, bool)
+                item["answer"] = next((i for i, (k, _) in enumerate(kept) if ok and k == a), None)
+            elif kind == "tf":
+                item["answer"] = it.get("answer") if isinstance(it.get("answer"), bool) else None
             elif kind == "essay":
                 lines = it.get("lines")
                 item["lines"] = lines if isinstance(lines, int) and not isinstance(lines, bool) and 0 <= lines <= MAX_LINES else 3
@@ -284,7 +289,7 @@ class _Writer:
             e.set(qn(f"w:{k}"), str(v))
         return e
 
-    def run(self, p, text: str, bold=False, size=None):
+    def run(self, p, text: str, bold=False, size=None, color: str | None = None, box: str | None = None):
         r = p.add_run()
         rpr = r._r.get_or_add_rPr()
         if self.font:
@@ -292,6 +297,10 @@ class _Writer:
         if bold:
             rpr.append(self._el("w:b"))
             rpr.append(self._el("w:bCs"))
+        if color:
+            rpr.append(self._el("w:color", val=color))
+        if box:  # a frame around the words (the answer key's correct choice)
+            rpr.append(self._el("w:bdr", val="single", sz=12, space=1, color=box))
         half = int(round((size or self.size) * 2))
         rpr.append(self._el("w:sz", val=half))
         rpr.append(self._el("w:szCs", val=half))
@@ -307,12 +316,12 @@ class _Writer:
                     r.add_text(piece)
         return r
 
-    def rich(self, p, text: str, bold=False, size=None):
+    def rich(self, p, text: str, bold=False, size=None, color: str | None = None, box: str | None = None):
         """Text whose «$…$» parts are equations (mathtext.py): runs and m:oMath side by side in the paragraph."""
         import mathtext
         for kind, piece in mathtext.split(text):
             if kind == "text":
-                self.run(p, piece, bold=bold, size=size)
+                self.run(p, piece, bold=bold, size=size, color=color, box=box)
             else:
                 p._p.append(mathtext.omml(piece, self.font, size or self.size, bold))
 
@@ -388,7 +397,7 @@ class _Writer:
                 first._p.getparent().remove(first._p)
         return t
 
-    def choices_table(self, choices: list[str]):
+    def choices_table(self, choices: list[str], right: int | None = None):
         """Short choices side by side in one borderless row (أ on the right)."""
         n = len(choices)
         t = self.doc.add_table(rows=1, cols=n)
@@ -413,12 +422,29 @@ class _Writer:
             cell = t.cell(0, i)
             tcpr = cell._tc.get_or_add_tcPr()
             tcpr.append(self._el("w:tcW", w=tw // n, type="dxa"))
+            mark = KEY_INK if i == right else None
+            if mark:  # the whole cell framed, so a choice on two lines keeps one frame
+                bd = self._el("w:tcBorders")
+                for side in ("top", "left", "bottom", "right"):
+                    bd.append(self._el(f"w:{side}", val="single", sz=12, space=0, color=mark))
+                tcpr.append(bd)
             first = cell.paragraphs[0]
             p = self.para(cell, after=2)
             first._p.addprevious(p._p)
             first._p.getparent().remove(first._p)
-            self.run(p, f"{LETTERS[i]}) ", bold=True)
-            self.rich(p, c)
+            self.run(p, f"{LETTERS[i]}) ", bold=True, color=mark)
+            self.rich(p, c, bold=mark is not None, color=mark)
+
+
+KEY_INK = "1C7349"   # the correct answer in the answer key
+KEY_NOTE = "8A8177"  # the key's notes: no answer set, marked by the teacher
+KEY_STAMP = "B02A22"
+
+
+def _key_stamp(w) -> None:
+    """«نموذج الإجابة» in a red frame at the top, so the key is never handed out as the paper."""
+    p = w.para(align="left", after=4)
+    w.run(p, "  نموذج الإجابة  ", bold=True, size=w.size + 2, color=KEY_STAMP, box=KEY_STAMP)
 
 
 def _width(doc) -> int:
@@ -513,8 +539,9 @@ def _head(w, exam: dict, size: float) -> None:
     w.para(after=6)
 
 
-def write(exam: dict, form: Path | None, dest: Path) -> dict:
-    """The exam written into the form (or a plain document), saved to `dest`. Returns facts for the summary."""
+def write(exam: dict, form: Path | None, dest: Path, key: bool = False) -> dict:
+    """The exam written into the form (or a plain document), saved to `dest`. Returns facts for the summary.
+    `key`: the answer key, the same paper with the correct answers marked."""
     import docx
     import mathtext
     from docx.oxml.ns import qn
@@ -534,6 +561,8 @@ def write(exam: dict, form: Path | None, dest: Path) -> dict:
     size = min(max(size or 13, 10), 20)
     in_cell = marker is not None and any(a.tag == qn("w:tc") for a in marker._p.iterancestors())
     w = _Writer(doc, font, size, in_cell, _width(doc), exam["digits"])
+    if key:
+        _key_stamp(w)
 
     if form is None and exam["header"]["kind"] != "none":
         _head(w, exam, size)
@@ -548,6 +577,8 @@ def write(exam: dict, form: Path | None, dest: Path) -> dict:
         w.run(head, part["title"], bold=True, size=size + 1)
         if part["marks"]:
             w.run(head, f"  ({part['marks']})", bold=True, size=size)
+        if key and part["type"] == "essay":
+            w.run(head, "  (يصححه المعلم)", size=size - 2, color=KEY_NOTE)
         for i, item in enumerate(part["items"], 1):
             items += 1
             label = f"{w.num(i)}- "
@@ -555,21 +586,35 @@ def write(exam: dict, form: Path | None, dest: Path) -> dict:
                 p = w.para(after=3, indent=6, tab="none")
                 w.run(p, label, bold=True)
                 w.rich(p, item["text"])
+                a = item.get("answer") if key else None
+                if key and a is None:
+                    w.run(p, "  (بدون جواب محدد)", size=size - 3, color=KEY_NOTE)
                 w.run(p, "\t")
-                w.run(p, "(        )", bold=True)
+                if a is None:
+                    w.run(p, "(        )", bold=True)
+                else:
+                    w.run(p, "(   ", bold=True)
+                    w.run(p, "✓" if a else "✗", bold=True, color=KEY_INK)
+                    w.run(p, "   )", bold=True)
                 continue
             q = w.para(after=2, indent=6, keep_next=True)
             w.run(q, label, bold=True)
             w.rich(q, item["text"])
             if part["type"] == "mcq":
+                right = item.get("answer") if key else None
+                if key and right is None:
+                    w.run(q, "  (بدون جواب محدد)", size=size - 3, color=KEY_NOTE)
                 short = all(len(mathtext.plain(c)) <= 24 for c in item["choices"]) and len(item["choices"]) <= 4
                 if short and not in_cell:
-                    w.choices_table(item["choices"])
+                    w.choices_table(item["choices"], right)
                 else:
                     for k, c in enumerate(item["choices"]):
                         p = w.para(after=1, indent=22, keep_next=k < len(item["choices"]) - 1)
-                        w.run(p, f"{LETTERS[k]}) ", bold=True)
-                        w.rich(p, c)
+                        mark = KEY_INK if k == right else None
+                        w.run(p, f"{LETTERS[k]}) ", bold=True, color=mark)
+                        w.rich(p, c, bold=mark is not None, color=mark)
+                        if mark:
+                            w.run(p, "  ✓", bold=True, color=mark)
                 w.para(after=2, line=6)
             else:
                 for k in range(item["lines"]):
@@ -629,7 +674,9 @@ def build(payload: dict) -> dict:
         meta = {"name": "", "stem": "", "marker": False, "out": None}
     name = stem(exam["title"]) if exam["title"] else (meta["stem"] or "اختبار")
     facts = write(exam, form, _path(token, "out.docx"))
+    write(exam, form, _path(token, "key.docx"), key=True)
     _path(token, "out.pdf").unlink(missing_ok=True)
+    _path(token, "key.pdf").unlink(missing_ok=True)
     meta["out"] = {"name": name, **facts}
     _save_meta(token, meta)
     log.info("exam built parts=%d items=%d form=%s", facts["parts"], facts["items"], form is not None)
@@ -656,14 +703,14 @@ def _built(payload) -> tuple[str, dict]:
     return token, meta
 
 
-def pdf(token: str) -> Path:
-    """The Word file laid out as PDF by LibreOffice (once per build)."""
+def pdf(token: str, which: str = "out") -> Path:
+    """The Word file laid out as PDF by LibreOffice (once per build); `which`: "out" the paper, "key" its answer key."""
     import doc_convert
-    out = _path(token, "out.pdf")
+    out = _path(token, f"{which}.pdf")
     if not out.is_file():
         if not doc_convert.word_available():
             raise ValueError("تحويل الملف إلى PDF غير متاح الآن؛ نزّله بصيغة Word.")
-        doc_convert.docx_preview(_path(token, "out.docx"), out)
+        doc_convert.docx_preview(_path(token, f"{which}.docx"), out)
     return out
 
 
@@ -675,4 +722,11 @@ def output(payload: dict, fmt: str) -> tuple[Path, str, str, dict]:
         return _path(token, "out.docx"), f"{info['name']}.docx", DOCX_MEDIA, summary
     if fmt == "pdf":
         return pdf(token), f"{info['name']}.pdf", "application/pdf", summary
+    if fmt in ("key-docx", "key-pdf"):  # the answer key, written with the paper at each build
+        if not _path(token, "key.docx").is_file():
+            raise ValueError("جهّز الاختبار مرة ثانية لتنزيل نموذج الإجابة.")
+        name = f"{info['name']} - نموذج الإجابة"
+        if fmt == "key-docx":
+            return _path(token, "key.docx"), f"{name}.docx", DOCX_MEDIA, summary
+        return pdf(token, "key"), f"{name}.pdf", "application/pdf", summary
     raise ValueError("صيغة غير مدعومة؛ التنزيل بصيغة Word أو PDF.")

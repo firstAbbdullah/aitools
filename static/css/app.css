@@ -5244,3 +5244,7 @@ table th.day,table td.day{display:table-cell;margin:0;gap:0;grid-template-column
   .cp-day-head{min-height:0;justify-content:center;border-bottom:0;border-inline-end:2px solid var(--wk-wood);margin:8px 0;padding:0 8px;text-align:start}
   .cp-cell textarea{min-height:52px}
 }
+.eb-key-dl{position:relative;display:inline-flex}
+.eb-key-menu{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:5;display:flex;gap:6px;padding:8px;background:var(--surface);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 6px 18px rgba(31,58,50,.14)}
+.eb-key-menu.hidden{display:none}
+.eb-key-note{margin:6px 0 0}

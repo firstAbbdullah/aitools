@@ -380,6 +380,13 @@
       built = out.token;
       $('out-name').innerHTML = `<bdi>${esc(out.name)}</bdi>`;
       $('out-info').textContent = form ? `في نموذج «${form.name}»` : 'بدون نموذج';
+      const keyed = S.parts.flatMap(p => p.type === 'essay' ? [] : p.items.filter(i => (i.text || '').trim()));
+      const open = keyed.filter(i => i.answer === undefined || i.answer === null).length;
+      $('key-note').textContent = !keyed.length ? 'نموذج الإجابة: الأسئلة كلها مقالية، فيطلع الاختبار نفسه ومكتوب عند كل سؤال «يصححه المعلم».'
+        : open === keyed.length ? 'نموذج الإجابة: ما حددت الجواب الصحيح لأي فقرة؛ حدده في الأسئلة عشان يتعلّم في النموذج.'
+        : open ? `نموذج الإجابة: نفس الاختبار والأجوبة الصحيحة معلّمة فيه. ${open === 1 ? 'فقرة وحدة' : `${open} فقرات`} بدون جواب محدد.`
+        : 'نموذج الإجابة: نفس الاختبار والأجوبة الصحيحة معلّمة فيه.';
+      $('key-menu').classList.add('hidden'); $('key-open').setAttribute('aria-expanded', 'false');
       $('facts').innerHTML = out.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
       $('notes').innerHTML = (out.warnings || []).map(w => `<div class="alert">${esc(w)}</div>`).join('');
       $('editor').classList.add('hidden'); $('form-card').classList.add('hidden'); $('result').classList.remove('hidden');
@@ -399,6 +406,10 @@
   document.querySelectorAll('#eb-result [data-fmt]').forEach(btn => {
     btn.onclick = async () => {
       showError('result-error', '');
+      if (btn.closest('#eb-key-menu')) {  // the menu closes, the key button shows the wait
+        $('key-menu').classList.add('hidden'); $('key-open').setAttribute('aria-expanded', 'false');
+        return keyDownload(btn);
+      }
       busy(btn, true, 'جارٍ التنزيل…');
       try {
         const res = await post(`/tools/${TOOL}/export/${btn.dataset.fmt}`, {token: built}, 'تنزيل الملف');
@@ -413,6 +424,23 @@
       finally { busy(btn, false); }
     };
   });
+  async function keyDownload(btn) {
+    busy($('key-open'), true, 'جارٍ التنزيل…');
+    try {
+      const res = await post(`/tools/${TOOL}/export/${btn.dataset.fmt}`, {token: built}, 'تنزيل نموذج الإجابة');
+      const star = (res.headers.get('Content-Disposition') || '').match(/filename\*=UTF-8''([^;]+)/i);
+      let name = `نموذج الإجابة.${btn.dataset.fmt.replace('key-', '')}`;
+      try { if (star) name = decodeURIComponent(star[1]); } catch (_) { /* keep */ }
+      const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(await res.blob()), download: name});
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (err) { showError('result-error', err.message); }
+    finally { busy($('key-open'), false); }
+  }
+  $('key-open').onclick = () => {
+    const open = $('key-menu').classList.toggle('hidden') === false;
+    $('key-open').setAttribute('aria-expanded', String(open));
+  };
   $('edit').onclick = () => {
     $('gf').classList.add('hidden');
     $('result').classList.add('hidden'); $('form-card').classList.remove('hidden'); $('editor').classList.remove('hidden');
