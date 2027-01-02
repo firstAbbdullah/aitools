@@ -49,6 +49,7 @@
     $('#cg-src').onchange = () => { const list = $('#cg-src').value === 'list'; $('#cg-list-f').classList.toggle('hidden', !list); $('#cg-bank').classList.toggle('hidden', list); have(); };
     $('#cg-list').oninput = have;
     box.querySelectorAll('.ct-range input, .ct-range select').forEach(el => { if (el.id !== 'cg-src') el.addEventListener('change', have); });
+    if (K.auto) box.classList.add('hidden');  // حصة الانتظار: its questions are chosen already, the game starts at once
     picker = await K.bankPicker($('#cg-bank'), have);
     if (!picker.ready) { $('#cg-src').value = 'list'; $('#cg-src').onchange(); }
     have();
@@ -56,6 +57,12 @@
       const n = Math.max(min, Math.min(maxCount, Number($('#cg-count').value) || count));
       start(K.shuffle(items()).slice(0, n), items());
     };
+    if (K.auto) {
+      box.classList.remove('hidden');
+      if ($('#cg-play').disabled) { box.innerHTML = `<div class="ct-empty"><p>${esc(K.auto.empty || 'لا توجد أسئلة تناسب هذه اللعبة.')}</p></div>`; return; }
+      $('#cg-count').value = Math.min(maxCount, items().length);
+      $('#cg-play').onclick();
+    }
   }
   const shortAnswers = it => it.a.length <= 24 && it.opts.every(o => o.length <= 30);
 

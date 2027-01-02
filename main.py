@@ -4041,6 +4041,20 @@ async def export_preview(tool_id: str, fmt: str, request: Request):
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
+@app.get("/tools/waiting_class/questions")
+async def waiting_questions(catalog: str = "", request: Request = None):
+    """حصة الانتظار: the playable questions of a grade's subject in «بنك منجزي» (and the teacher's school bank)."""
+    import waiting_class
+    if not get_enabled("waiting_class"):
+        raise HTTPException(404, "الأداة غير متاحة حاليًا")
+    user = auth.current_user(request)
+    try:
+        out = await run_in_threadpool(waiting_class.questions, catalog, user)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/tools/previews/{token}")
 async def kept_preview(token: str, request: Request):
     """More pages (or rows) of a preview made by export-preview."""

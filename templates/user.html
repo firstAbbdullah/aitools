@@ -24,6 +24,7 @@
   "pdf_sign": {"shape": "file", "kind": "توقيع وختم", "out": ["PDF"]},
   "exam_builder": {"shape": "file", "kind": "ورقة اختبار", "out": ["Word", "PDF"]},
   "slides_template": {"shape": "slides", "kind": "عرض بقالب المدرسة", "out": ["PowerPoint", "PDF"]},
+  "waiting_class": {"shape": "file", "kind": "حصة كاملة على السبورة", "out": []},
   "_default": {"shape": "file", "kind": "أداة", "out": []},
 } -%}
 {#- A tool's page: a small board with its name and three steps, the step reached lit (ui.js); the simpler file tools also
@@ -35,7 +36,7 @@
   "exam_builder": ["نموذج المدرسة", "اكتب الأسئلة", "حمّل الاختبار"], "lesson_builder": ["ارفع الكتاب", "راجع الدرس", "حمّل العرض"],
   "slides_template": ["ارفع القالب", "اكتب الشرائح", "حمّل العرض"], "class_activities": ["ارفع الدرس", "اختر الأنشطة", "حمّل البطاقات"],
   "curriculum_planner": ["أدخل الدروس", "وزّعها على الأسابيع", "حمّل الخطة"], "grade_calculator": ["أدخل الدرجات", "راجع المعدل", "حمّل الكشف"],
-  "study_timer": ["اضبط المدة", "ذاكر", "راجع جلساتك"], "study_planner": ["أضف الاختبارات", "رتّب المهام", "حمّل الجدول"],
+  "study_timer": ["اضبط المدة", "ذاكر", "راجع جلساتك"], "waiting_class": ["اختر الصف والمادة", "راجع خطة الحصة", "ابدأ على السبورة"], "study_planner": ["أضف الاختبارات", "رتّب المهام", "حمّل الجدول"],
   "trainer_schedule": ["ارفع الجدول", "راجع التقسيم", "حمّل الجداول"], "data_cleaner": ["ارفع الملف", "اختر التنظيف", "حمّل الملف"],
 } -%}
 {%- set tool_side = ["pdf_merge", "pdf_compress", "pdf_stamp", "pdf_images", "pdf_splitter", "pdf_ocr", "pdf_tables", "images_pdf", "doc_convert", "office_pdf"] -%}

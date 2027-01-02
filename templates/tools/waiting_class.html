@@ -1,0 +1,53 @@
+{# حصة الانتظار: a whole period for a class that is not the teacher's, on the board, with no roster (waiting_class.js) #}
+<div class="card no-print wc-setup" id="wc-setup">
+  <h2>حصة الانتظار</h2>
+  <p class="muted wc-lead">تدخل صف مو صفك؟ اختر الصف والمادة، ويجهز لك نشاط يعبّي الحصة كاملة. ما يحتاج كشف طلاب.</p>
+  <div class="wc-grid">
+    <label class="field">الصف<select id="wc-grade">{% for k, v in wc_grades.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    <label class="field">المادة<select id="wc-subject"></select></label>
+    <label class="field">مدة الحصة<select id="wc-mins">{% for m in [35, 40, 45, 50, 60] %}<option value="{{ m }}"{% if m == 45 %} selected{% endif %}>{{ m }} دقيقة</option>{% endfor %}</select></label>
+    <label class="field">عدد الفرق<select id="wc-teams">{% for n in [2, 3, 4] %}<option value="{{ n }}"{% if n == 3 %} selected{% endif %}>{{ 'فريقان' if n == 2 else n ~ ' فرق' }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="field wc-src-f"><span>الأسئلة من</span>
+    <div class="wc-src" id="wc-src" role="radiogroup" aria-label="الأسئلة من">
+      <button type="button" class="wc-chip" role="radio" data-src="public">بنك منجزي لهذا الصف <span class="wc-n" data-n="public"></span></button>
+      <button type="button" class="wc-chip hidden" role="radio" data-src="school">بنك المدرسة <span class="wc-n" data-n="school"></span></button>
+      {% if user %}<button type="button" class="wc-chip" role="radio" data-src="mine">بنكي</button>{% endif %}
+      <button type="button" class="wc-chip" role="radio" data-src="none">بدون أسئلة</button>
+    </div>
+  </div>
+  <label class="field hidden" id="wc-mine-f">المادة من بنكي<select id="wc-mine"></select></label>
+  <p class="muted" id="wc-have" aria-live="polite"></p>
+
+  <div class="wc-plan">
+    <h3><span>خطة الحصة</span><span class="muted" id="wc-total"></span></h3>
+    <ol id="wc-steps"></ol>
+  </div>
+  <p class="wc-note" id="wc-note"></p>
+  <p class="error hidden" id="wc-error" role="alert"></p>
+  <button type="button" class="btn wc-go" id="wc-go">ابدأ الحصة</button>
+</div>
+
+<div class="wb hidden" id="wc-board" aria-live="off">
+  <div class="wb-head">
+    <div><div class="wb-title" id="wc-title"></div><div class="wb-sub" id="wc-sub" aria-live="polite"></div></div>
+    <div class="wb-side">
+      <div class="wb-clock"><span id="wc-clock">00:00</span><small id="wc-clock-l">باقي على نهاية الحصة</small></div>
+      <div class="wb-tools">
+        <button type="button" class="wb-btn g sm" id="wc-full">ملء الشاشة</button>
+        <button type="button" class="wb-btn g sm" id="wc-end">إنهاء الحصة</button>
+      </div>
+    </div>
+  </div>
+  <div class="wb-rail" id="wc-rail"></div>
+  <div class="wb-over hidden" id="wc-over" role="status"><span>انتهى وقت هذا الجزء.</span><button type="button" class="wb-btn sm" id="wc-over-next">الجزء التالي</button></div>
+  <div class="wb-body" id="wc-body"></div>
+  <div class="wb-teams" id="wc-scores"></div>
+  <div class="wb-foot"><span id="wc-hint"></span><span class="wb-actions" id="wc-actions"></span></div>
+</div>
+
+<script type="application/json" id="wc-data">{{ {"subjects": wc_subjects, "signed": user is not none} | tojson }}</script>
+<script src="{{ static_url('js/game_fx.js') }}" defer></script>
+<script src="{{ static_url('js/math_text.js') }}" defer></script>
+<script src="{{ static_url('js/class_games.js') }}" defer></script>
+<script src="{{ static_url('js/waiting_class.js') }}" defer></script>

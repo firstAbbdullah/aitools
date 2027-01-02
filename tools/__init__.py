@@ -16,11 +16,12 @@ from tools.pdf_tools import all_tools as pdf_toolbox
 from tools.study_planner import StudyPlannerTool
 from tools.study_timer import StudyTimerTool
 from tools.trainer_schedule import TrainerScheduleTool
+from tools.waiting_class import WaitingClassTool
 
 REGISTRY: dict[str, Tool] = {t.id: t for t in (TrainerScheduleTool(), LessonBuilderTool(), CurriculumPlannerTool(), ClassActivitiesTool(),
                                      DataCleanerTool(), GradeCalculatorTool(), StudyTimerTool(),
                                      StudyPlannerTool(), PdfOcrTool(), PdfSplitterTool(), DocConvertTool(),
-                                     ImagesPdfTool(), *pdf_toolbox(), PdfSignTool(), ExamBuilderTool(), SlidesTemplateTool())}
+                                     ImagesPdfTool(), *pdf_toolbox(), PdfSignTool(), ExamBuilderTool(), SlidesTemplateTool(), WaitingClassTool())}
 
 
 def enabled_tools() -> list[Tool]:
