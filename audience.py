@@ -20,6 +20,7 @@ TOOLS: dict[str, set[str]] = {
     "class_activities": {"teacher"},
     "exam_builder": {"teacher"},
     "waiting_class": {"teacher"},
+    "robot_maze": {"teacher"},
     "slides_template": {"teacher"},
     "grade_calculator": {"teacher", "student"},
     "study_timer": {"student"},
@@ -46,7 +47,7 @@ def of(tool_id: str, kind: str = "") -> str:
 # the home page's chips: the job a tool does for the teacher (a tool may sit in two; the first is the one its card names)
 CATEGORIES = (("prep", "أجهّز درسي"), ("assess", "أقيّم طلابي"), ("record", "أوثّق إنجازي"), ("files", "أرتّب ملفاتي"), ("time", "أنظّم وقتي"))
 _CATS: dict[str, tuple[str, ...]] = {
-    "portfolio": ("record",), "lesson_builder": ("prep",), "curriculum_planner": ("prep", "time"), "class_activities": ("prep",), "waiting_class": ("prep",),
+    "portfolio": ("record",), "lesson_builder": ("prep",), "curriculum_planner": ("prep", "time"), "class_activities": ("prep",), "waiting_class": ("prep",), "robot_maze": ("prep",),
     "slides_template": ("prep",), "exam_builder": ("assess", "prep"), "grade_calculator": ("assess",),
     "trainer_schedule": ("time",), "study_timer": ("time",), "study_planner": ("time",),
     "data_cleaner": ("files",), "doc_convert": ("files",), "office_pdf": ("files",), "pdf_tables": ("files",),

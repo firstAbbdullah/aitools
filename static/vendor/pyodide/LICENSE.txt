@@ -1,0 +1,4 @@
+Pyodide 314.0.8 (https://pyodide.org), from the npm package "pyodide".
+License: Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/
+Source: https://github.com/pyodide/pyodide
+Used as is by the maze robot (static/js/robot_worker.js).

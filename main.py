@@ -246,7 +246,7 @@ class _Compress:
 app.add_middleware(_Compress)
 
 
-CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
        "font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' data: blob:; "
        "connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 PRIVATE_PREFIXES = ("/admin", "/profile", "/auth")
@@ -3705,6 +3705,12 @@ async def class_impact_report(grade_id: int, request: Request):
         data, fmt = await run_in_threadpool(quiz_stats.impact_pdf, ident, grade["label"], user.get("full_name") or "", d), "pdf"
     storage.track("export")
     return _class_file(data, fmt, f"قياس-الأثر-{grade['name']}")
+
+
+@app.get("/robot", response_class=HTMLResponse)
+async def robot_page(request: Request):
+    """روبوت المتاهة for the students: open to all, no account (their progress stays in their browser)."""
+    return templates.TemplateResponse(request, "robot.html", {"user": auth.current_user(request), "is_admin": False, "page": "robot"})
 
 
 @app.get("/q/{token}", response_class=HTMLResponse)

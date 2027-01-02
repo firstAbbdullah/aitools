@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}روبوت المتاهة — منجزي{% endblock %}
+{% block meta %}<meta name="description" content="حرّك الروبوت في المتاهة بأوامر بايثون حقيقية: مراحل على دروس المهارات الرقمية لأول وثاني وثالث متوسط.">{% endblock %}
+{% block content %}
+<section class="card rb-page">
+  <h1 class="rb-h1">روبوت المتاهة</h1>
+  <p class="muted rb-lead">حرّك الروبوت لين يوصل للعلم، بأوامر بايثون حقيقية. اختر صفك، وكل مرحلة على درس من كتابك.</p>
+  {% include "_robot_app.html" %}
+</section>
+{% endblock %}

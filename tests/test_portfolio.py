@@ -97,8 +97,8 @@ def test_home_lists_the_portfolio_as_tool_01(guest):
     grid = html[html.index('id="toolList"'):html.index("</ol>", html.index('id="toolList"'))]
     first = grid[:grid.index("</li>")]
     assert 'href="/portfolio"' in first and "ملف الإنجاز" in first
-    assert grid.count('<li class="tc ') == 23 and 'class="idx"' not in grid  # the cards carry no numbers
-    assert "23 أداة" in html
+    assert grid.count('<li class="tc ') == 24 and 'class="idx"' not in grid  # the cards carry no numbers
+    assert "24 أداة" in html
 
 
 # ---------------------------------------------------------------- the full path

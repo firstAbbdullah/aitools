@@ -1,0 +1,55 @@
+{# روبوت المتاهة: the levels of each grade, and a level: the task, the code, the maze (robot_maze.js) #}
+<div class="rb" id="rb" data-levels="{{ static_url('robot/levels.json') }}" data-worker="{{ static_url('js/robot_worker.js') }}">
+  <section class="rb-home" id="rb-home">
+    <div class="rb-tabs" role="tablist" aria-label="الصف" id="rb-tabs"></div>
+    <p class="muted rb-unit" id="rb-unit"></p>
+    <div class="rb-path" id="rb-path"></div>
+    <p class="muted rb-note" id="rb-note"></p>
+  </section>
+
+  <section class="rb-level hidden" id="rb-level" aria-live="polite">
+    <div class="rb-top">
+      <button type="button" class="btn ghost sm" id="rb-back">→ المراحل</button>
+      <span class="muted" id="rb-lesson"></span>
+    </div>
+    <h2 class="rb-title" id="rb-title"></h2>
+    <div class="rb-task" id="rb-task"></div>
+    <div class="rb-stage">
+      <div class="rb-boardwrap">
+        <div class="rb-board" id="rb-board" tabindex="0" aria-label="المتاهة"></div>
+        <p class="rb-mazes muted" id="rb-mazes"></p>
+        <div class="rb-keys hidden" id="rb-keys" aria-label="أسهم التحكم">
+          <button type="button" data-key="Left" aria-label="السهم يسار">◀</button>
+          <button type="button" data-key="Up" aria-label="السهم فوق">▲</button>
+          <button type="button" data-key="Right" aria-label="السهم يمين">▶</button>
+        </div>
+      </div>
+      <div class="rb-side">
+        <div class="rb-ed">
+          <div class="rb-edh"><span>الكود</span><span id="rb-pos"></span></div>
+          <div class="rb-code" id="rb-code">
+            <pre class="rb-hl" id="rb-hl" aria-hidden="true"></pre>
+            <div class="rb-cur hidden" id="rb-cur"></div>
+            <textarea id="rb-src" spellcheck="false" autocapitalize="off" autocomplete="off" dir="ltr" aria-label="الكود"></textarea>
+          </div>
+          <div class="rb-vars" id="rb-vars"><span class="muted">المتغيرات:</span> <span id="rb-vlist" class="muted">تطلع هنا وأنت تمشي خطوة خطوة</span></div>
+          <div class="rb-cmds" id="rb-cmds" dir="ltr"></div>
+          <label class="rb-in hidden" id="rb-in-f"><span>المدخلات (اللي بيكتبه المستخدم للبرنامج):</span><input type="text" id="rb-in" dir="ltr"></label>
+        </div>
+        <div class="rb-btns">
+          <button type="button" class="btn" id="rb-run">▶ تشغيل</button>
+          <button type="button" class="btn secondary" id="rb-step">خطوة خطوة</button>
+          <button type="button" class="btn secondary" id="rb-reset">من جديد</button>
+        </div>
+        <div class="rb-msg hidden" id="rb-msg" role="status"></div>
+        <div class="rb-out hidden" id="rb-out"><span class="muted">الناتج:</span><pre id="rb-outp" dir="ltr"></pre></div>
+        <div class="rb-more">
+          <button type="button" class="linkish" id="rb-hint-b">تلميح</button>
+          <button type="button" class="linkish" id="rb-orig">رجّع الكود الأصلي</button>
+        </div>
+        <p class="rb-hint hidden" id="rb-hint"></p>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="{{ static_url('js/robot_maze.js') }}" defer></script>

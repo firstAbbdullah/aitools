@@ -1,0 +1,21 @@
+{# روبوت المتاهة on the home page: the link for the students, and the levels themselves for the board #}
+<div class="card no-print rb-page">
+  <h2>روبوت المتاهة</h2>
+  <p class="muted rb-lead">الطالب يحرك روبوت في متاهة بأوامر بايثون حقيقية. كل صف له مراحل على دروس كتابه في المهارات الرقمية، وتقدر تعرضها على السبورة من هنا.</p>
+  <div class="rb-share">
+    <span>رابط الطلاب:</span>
+    <code dir="ltr" id="rb-link">/robot</code>
+    <button type="button" class="btn secondary sm" id="rb-copy">نسخ الرابط</button>
+    <a class="btn ghost sm" href="/robot" target="_blank" rel="noopener">فتح في صفحة</a>
+  </div>
+  <p class="muted rb-small">ما يحتاج حساب. تقدم كل طالب ينحفظ في متصفحه.</p>
+  {% include "_robot_app.html" %}
+</div>
+<script>
+document.getElementById('rb-link').textContent = location.origin + '/robot';
+document.getElementById('rb-copy')?.addEventListener('click', async e => {
+  const t = document.getElementById('rb-link').textContent.trim();
+  try { await navigator.clipboard.writeText(t); e.target.textContent = 'نُسخ ✓'; setTimeout(() => { e.target.textContent = 'نسخ الرابط'; }, 1800); }
+  catch (_) { prompt('انسخ الرابط:', t); }
+});
+</script>
