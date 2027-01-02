@@ -70,21 +70,34 @@
     }, 250);
   }
 
+  // the week that holds today (Sunday to the Saturday after), and the review classes, drawn apart
+  const isoToday = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+  function isThisWeek(wk, today) {
+    if (!wk.start_iso || !wk.end_iso) return false;
+    const end = new Date(`${wk.end_iso}T12:00:00`);
+    end.setDate(end.getDate() + 2);
+    return today >= wk.start_iso && today <= end.toISOString().slice(0, 10);
+  }
+  const isReview = t => /^\s*مراجعة(?:\s|$)/.test(t || '');
   function renderGrid() {
     const weeks = state.cal?.weeks || [];
+    const today = isoToday();
     $('cp-grid').innerHTML = state.grid.map((row, w) => {
       const wk = weeks[w];
-      const dates = wk ? `<small>من الأحد ${esc(wk.start)} — إلى الخميس ${esc(wk.end)}</small>` : '';
+      const dates = wk ? `<small class="cp-wk-dates">من ${esc(wk.start)}<br>إلى ${esc(wk.end)}</small>` : '';
+      const now = wk && isThisWeek(wk, today);
       const days = state.days.map((d, k) => [row[d], d, k]).map(([txt, d, k]) => `
         <div class="cp-day">
           <div class="cp-day-head">${DAYS[d]}${wk ? `<small>${esc(wk.days[d])}</small>` : ''}${wk?.off?.[d] ? `<small class="cp-off-tag">${esc(wk.off[d])}</small>` : ''}</div>
-          <div class="cp-cell${wk?.off?.[d] ? ' cp-off' : ''}" data-i="${w * ND() + k}">
+          <div class="cp-cell${wk?.off?.[d] ? ' cp-off' : ''}${isReview(txt) ? ' cp-rev' : ''}" data-i="${w * ND() + k}">
             <textarea rows="3" placeholder="—" aria-label="${esc(`${wk?.label || 'الأسبوع ' + (w + 1)} - ${DAYS[d]}`)}">${esc(txt)}</textarea>
             <button type="button" class="cp-handle" draggable="true" title="اسحب لتبديل الخانة">⠿</button>
             <button type="button" class="cp-insert" title="إدراج يوم فارغ هنا وإزاحة ما بعده">⤵</button>
           </div>
         </div>`).join('');
-      return `<div class="cp-week"><div class="cp-week-head"><span>${esc(wk?.label || 'الأسبوع ' + (w + 1))}</span>${dates}</div>
+      const label = wk?.label || 'الأسبوع ' + (w + 1);
+      return `<div class="cp-week${now ? ' cp-now' : ''}"><div class="cp-week-head" role="heading" aria-level="4" aria-label="${esc(label + (now ? '، هذا الأسبوع' : ''))}">
+        <span class="cp-wk-k" aria-hidden="true">الأسبوع</span><span class="cp-wk-n" aria-hidden="true">${w + 1}</span>${dates}${now ? '<span class="cp-wk-now" aria-hidden="true">هذا الأسبوع</span>' : ''}</div>
         <div class="cp-days" style="--cp-n:${ND()}">${days}</div></div>`;
     }).join('');
     renderSum();
@@ -116,6 +129,7 @@
   grid.addEventListener('input', e => {
     const cell = e.target.closest('.cp-cell');
     if (!cell || e.target.tagName !== 'TEXTAREA') return;
+    cell.classList.toggle('cp-rev', isReview(e.target.value));
     const [w, d] = cellAt(+cell.dataset.i);
     state.grid[w][d] = e.target.value.slice(0, 300);
     save();
